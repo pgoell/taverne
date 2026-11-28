@@ -243,6 +243,12 @@ impl DataDir {
         Ok(found)
     }
 
+    /// The presets `kind` holds: the `.json` files of its folder, sorted by
+    /// file name. A folder SillyTavern never wrote to holds none.
+    pub fn presets(&self, kind: Kind) -> Result<Vec<PathBuf>, DataDirError> {
+        list(&self.path(kind), "json")
+    }
+
     /// The chats of the card whose file is `<card>.png`: the `.jsonl` files of
     /// `chats/<card>`, sorted by name. A card that was never chatted with has
     /// no such folder, and no chats.
