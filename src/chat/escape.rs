@@ -1,5 +1,3 @@
-use serde_json::Value;
-
 /// Marks an escape that `serde_json` refuses. A code point equal to the mark is
 /// stored twice, so that a mark is always the start of a marked escape.
 const MARK: char = '\u{10FFFF}';
@@ -11,16 +9,6 @@ const FIRST_LOW_SURROGATE: u32 = 0xDC00;
 const LAST_SURROGATE: u32 = 0xDFFF;
 /// The length of `\uXXXX` in characters.
 const ESCAPE_WIDTH: usize = 6;
-
-fn is_falsy(line: &Value) -> bool {
-    match line {
-        Value::Null => true,
-        Value::Bool(flag) => !flag,
-        Value::Number(number) => number.as_f64() == Some(0.0),
-        Value::String(text) => text.is_empty(),
-        Value::Array(_) | Value::Object(_) => false,
-    }
-}
 
 /// The code point of the `\uXXXX` escape at `at`.
 fn escape_at(text: &[char], at: usize) -> Option<u32> {
@@ -80,7 +68,7 @@ fn mark_at(text: &[char], at: usize, marked: &mut String) -> usize {
 /// Rewrites the escapes `serde_json` refuses but `JSON.parse` keeps, so that
 /// `serde_json` reads the line. Chats SillyTavern wrote hold a lone surrogate
 /// escape such as `\ud83d`, which is not a character.
-fn mark_escapes(line: &str) -> String {
+pub(crate) fn mark(line: &str) -> String {
     let text: Vec<char> = line.chars().collect();
     let mut marked = String::with_capacity(line.len());
     let mut at = 0;
@@ -117,7 +105,7 @@ fn unmark_at(marked: &[char], at: usize, line: &mut String) -> usize {
 
 /// Writes marked escapes the way SillyTavern's `JSON.stringify` writes them: a
 /// lone surrogate as a lowercase `\uXXXX`, every other character as itself.
-fn unmark_escapes(text: &str) -> String {
+pub(crate) fn unmark(text: &str) -> String {
     let marked: Vec<char> = text.chars().collect();
     let mut line = String::with_capacity(text.len());
     let mut at = 0;
@@ -125,28 +113,4 @@ fn unmark_escapes(text: &str) -> String {
         at += unmark_at(&marked, at, &mut line);
     }
     line
-}
-
-/// Reads a `.jsonl` chat: the header line, then one message per line. As in
-/// SillyTavern, a line that is not JSON, or is an empty value, is dropped. A
-/// lone surrogate escape is kept, and [`render`] writes it back:
-///
-/// ```
-/// let stored = r#"{"mes":"\ud83d"}"#;
-/// assert_eq!(taverne::chat::render(&taverne::chat::parse(stored)), stored);
-/// ```
-pub fn parse(text: &str) -> Vec<Value> {
-    text.split('\n')
-        .filter_map(|line| serde_json::from_str(&mark_escapes(line)).ok())
-        .filter(|line| !is_falsy(line))
-        .collect()
-}
-
-/// Writes a chat as SillyTavern stores it: one line each, no trailing newline.
-pub fn render(lines: &[Value]) -> String {
-    lines
-        .iter()
-        .map(|line| unmark_escapes(&line.to_string()))
-        .collect::<Vec<_>>()
-        .join("\n")
 }
