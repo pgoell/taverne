@@ -1060,6 +1060,7 @@ dependencies = [
  "base64 0.23.1",
  "crc32fast",
  "futures-util",
+ "regex",
  "reqwest",
  "rustls",
  "serde",

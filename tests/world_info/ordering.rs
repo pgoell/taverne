@@ -1,0 +1,167 @@
+use serde_json::{Value, json};
+use taverne::prompt::world_info::activation::Settings;
+use taverne::prompt::world_info::book::Group;
+
+use crate::{activated, book, chat, named_book, settings, uids};
+
+/// An entry of its own id and order that any chat activates.
+fn standing(uid: i64, order: i64) -> Value {
+    json!({ "uid": uid, "order": order, "constant": true, "content": "x".repeat(20) })
+}
+
+/// The settings with a budget of `cap` tokens. An entry of [`standing`] costs
+/// seven tokens, and every entry after it costs seven more.
+fn capped(cap: usize) -> Settings {
+    Settings {
+        budget_cap: cap,
+        ..settings()
+    }
+}
+
+#[test]
+fn the_highest_order_is_weighed_first_and_so_lands_last() {
+    let books = [book(&[
+        standing(1, 300),
+        standing(2, 200),
+        standing(3, 100),
+    ])];
+
+    let out = activated(&books, &chat(&["anything"]), &settings());
+
+    assert_eq!(uids(&out.before), [3, 2, 1]);
+}
+
+#[test]
+fn entries_of_one_order_keep_the_order_of_the_file() {
+    let books = [book(&[standing(5, 100), standing(6, 100)])];
+
+    let out = activated(&books, &chat(&["anything"]), &settings());
+
+    assert_eq!(uids(&out.before), [6, 5]);
+}
+
+#[test]
+fn chat_lore_is_weighed_before_character_lore_and_that_before_global_lore() {
+    let books = [
+        named_book("world", Group::Global, &[standing(3, 999)]),
+        named_book("chat", Group::Chat, &[standing(1, 1)]),
+        named_book("card", Group::Character, &[standing(2, 500)]),
+    ];
+
+    let out = activated(&books, &chat(&["anything"]), &settings());
+
+    assert_eq!(uids(&out.before), [3, 2, 1]);
+}
+
+#[test]
+fn a_constant_entry_is_weighed_by_order_like_a_keyword_entry() {
+    let books = [book(&[
+        json!({ "uid": 1, "order": 999, "key": ["sword"], "content": "x".repeat(20) }),
+        standing(2, 1),
+    ])];
+
+    let out = activated(&books, &chat(&["a sword here"]), &capped(10));
+
+    assert_eq!(uids(&out.before), [1]);
+    assert!(out.over_budget);
+}
+
+#[test]
+fn an_entry_of_one_book_and_id_is_weighed_once() {
+    let books = [
+        named_book("world", Group::Chat, &[standing(1, 100)]),
+        named_book("world", Group::Global, &[standing(1, 100)]),
+    ];
+
+    let out = activated(&books, &chat(&["anything"]), &settings());
+
+    assert_eq!(uids(&out.before), [1]);
+}
+
+#[test]
+fn the_budget_stops_the_pass_once_an_entry_would_pass_it() {
+    let books = [book(&[
+        standing(1, 300),
+        standing(2, 200),
+        standing(3, 100),
+    ])];
+
+    let out = activated(&books, &chat(&["anything"]), &capped(20));
+
+    let mut taken = uids(&out.before);
+    taken.sort_unstable();
+    assert_eq!(taken, [1, 2]);
+    assert!(out.over_budget);
+}
+
+#[test]
+fn a_budget_that_fits_every_entry_leaves_the_pass_whole() {
+    let books = [book(&[standing(1, 300), standing(2, 200)])];
+
+    let out = activated(&books, &chat(&["anything"]), &capped(20));
+
+    assert_eq!(uids(&out.before), [2, 1]);
+    assert!(!out.over_budget);
+}
+
+#[test]
+fn the_budget_is_a_share_of_the_context() {
+    let books = [book(&[
+        standing(1, 400),
+        standing(2, 300),
+        standing(3, 200),
+        standing(4, 100),
+    ])];
+
+    let out = activated(
+        &books,
+        &chat(&["anything"]),
+        &Settings {
+            max_context: 100,
+            budget_percent: 25,
+            ..settings()
+        },
+    );
+
+    let mut taken = uids(&out.before);
+    taken.sort_unstable();
+    assert_eq!(taken, [1, 2, 3]);
+    assert!(out.over_budget);
+}
+
+#[test]
+fn the_cap_holds_the_budget_down_whatever_the_share_comes_to() {
+    let books = [book(&[standing(1, 300), standing(2, 200)])];
+    let roomy = Settings {
+        max_context: 10_000,
+        budget_percent: 100,
+        ..settings()
+    };
+
+    let out = activated(&books, &chat(&["anything"]), &roomy);
+    let capped = activated(
+        &books,
+        &chat(&["anything"]),
+        &Settings {
+            budget_cap: 10,
+            ..roomy.clone()
+        },
+    );
+
+    assert_eq!(uids(&out.before), [2, 1]);
+    assert_eq!(uids(&capped.before), [1]);
+}
+
+#[test]
+fn an_entry_that_ignores_the_budget_goes_in_anyway() {
+    let ignoring = json!({ "uid": 1, "order": 300, "constant": true, "ignoreBudget": true, "content": "x".repeat(20) });
+    let ignores = [book(&[ignoring, standing(2, 200)])];
+    let plain = [book(&[standing(1, 300), standing(2, 200)])];
+
+    let out = activated(&ignores, &chat(&["anything"]), &capped(1));
+    let without = activated(&plain, &chat(&["anything"]), &capped(1));
+
+    assert_eq!(uids(&out.before), [1]);
+    assert!(out.over_budget);
+    assert!(without.before.is_empty());
+}
