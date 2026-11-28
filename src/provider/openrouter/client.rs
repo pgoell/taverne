@@ -1,0 +1,132 @@
+use futures_util::StreamExt;
+
+use crate::provider::backend::{
+    Backend, Effort, Events, Message, Model, Request, Routing, Sampling,
+};
+use crate::provider::error::ProviderError;
+use crate::provider::key::Key;
+use crate::provider::openrouter::{models, stream};
+
+/// OpenRouter's API root.
+pub const BASE: &str = "https://openrouter.ai/api/v1";
+
+/// The environment variable that holds the API key.
+pub const KEY_VAR: &str = "OPENROUTER_API_KEY";
+
+/// OpenRouter lists the referer and the title on the account's activity page,
+/// and SillyTavern sends the same pair.
+/// <https://openrouter.ai/docs/api-reference/overview>
+const REFERER: &str = "https://github.com/pgoell/taverne";
+
+/// A client for OpenRouter's chat completions API.
+pub struct Client {
+    http: reqwest::Client,
+    base: String,
+    key: Key,
+}
+
+impl Client {
+    /// `base` is the API root, [`BASE`] or the address of a test's own server.
+    ///
+    /// Hands the process rustls' `ring` provider when it has none yet: reqwest
+    /// is built without a default provider, which keeps `aws-lc` and its
+    /// licence out of the dependency tree.
+    pub fn new(key: Key, base: impl Into<String>) -> Self {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        Self {
+            http: reqwest::Client::new(),
+            base: base.into(),
+            key,
+        }
+    }
+
+    fn signed(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        request
+            .header("Authorization", self.key.bearer())
+            .header("HTTP-Referer", REFERER)
+            .header("X-Title", crate::NAME)
+    }
+}
+
+impl Backend for Client {
+    async fn reply(&self, request: &Request) -> Result<Events, ProviderError> {
+        let response = self
+            .signed(self.http.post(format!("{}/chat/completions", self.base)))
+            .json(&Wire::new(request))
+            .send()
+            .await?;
+        let status = response.status();
+        if !status.is_success() {
+            let body = response.text().await.unwrap_or_default();
+            return Err(ProviderError::from_api(
+                Some(status.as_u16()),
+                &body,
+                &request.model,
+                &self.key,
+            ));
+        }
+        let body = response
+            .bytes_stream()
+            .map(|chunk| chunk.map(|bytes| bytes.to_vec()));
+        Ok(Events::new(stream::events(
+            body,
+            request.model.clone(),
+            self.key.clone(),
+        )))
+    }
+
+    async fn models(&self) -> Result<Vec<Model>, ProviderError> {
+        let response = self
+            .signed(self.http.get(format!("{}/models", self.base)))
+            .send()
+            .await?;
+        let status = response.status();
+        let body = response.text().await?;
+        if !status.is_success() {
+            return Err(ProviderError::from_api(
+                Some(status.as_u16()),
+                &body,
+                "",
+                &self.key,
+            ));
+        }
+        models::parse(&body)
+    }
+}
+
+/// The request body, which carries the sampler settings as its own fields.
+/// <https://openrouter.ai/docs/api-reference/chat-completion>
+#[derive(serde::Serialize)]
+struct Wire<'a> {
+    model: &'a str,
+    messages: &'a [Message],
+    stream: bool,
+    #[serde(flatten)]
+    sampling: &'a Sampling,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning: Option<Thinking>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    include_reasoning: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider: Option<&'a Routing>,
+}
+
+/// Asking for reasoning takes both fields, as SillyTavern sends them.
+#[derive(serde::Serialize)]
+struct Thinking {
+    effort: Effort,
+}
+
+impl<'a> Wire<'a> {
+    fn new(request: &'a Request) -> Self {
+        Self {
+            model: &request.model,
+            messages: &request.messages,
+            stream: true,
+            sampling: &request.sampling,
+            reasoning: request.reasoning.map(|effort| Thinking { effort }),
+            include_reasoning: request.reasoning.map(|_| true),
+            provider: (!request.routing.is_default()).then_some(&request.routing),
+        }
+    }
+}
