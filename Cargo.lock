@@ -1128,6 +1128,7 @@ dependencies = [
  "crc32fast",
  "futures-util",
  "jiff",
+ "regex",
  "reqwest",
  "rustls",
  "serde",
