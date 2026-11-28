@@ -1,2 +1,7 @@
-/// Character chat server in Rust with an Effect UI frontend, reading and writing SillyTavern's cards, chats and macros.
+/// Character cards stored in PNG files.
+pub mod card;
+/// Chats stored as `.jsonl` files.
+pub mod chat;
+
+/// The name of this program.
 pub const NAME: &str = "taverne";
