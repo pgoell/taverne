@@ -1,0 +1,11 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: 6fdcfca
+_src_path: gh:pgoell/project-template
+approvers: pgoell
+context: personal
+default_branch: master
+description: Character chat server in Rust with an Effect UI frontend, reading and
+    writing SillyTavern's cards, chats and macros.
+frontend: true
+project_name: taverne
+stack: rust
