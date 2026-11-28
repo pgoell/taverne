@@ -7,7 +7,7 @@ use taverne::store::data_dir::{DataDir, Kind};
 
 use crate::Scratch;
 
-const PIXEL: &[u8] = include_bytes!("../pixel.png");
+const PIXEL: &[u8] = include_bytes!("../card/pixel.png");
 
 /// What the fixture's card and chat say. No run of the command may print it.
 const SECRET: &str = "the difference engine hums";
