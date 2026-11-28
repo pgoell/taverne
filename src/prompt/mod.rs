@@ -1,6 +1,6 @@
 /// SillyTavern's `{{macro}}` engine.
 pub mod macros;
-/// The templates that lay out the prompt.
+/// The templates that shape a text completion prompt.
 pub mod template;
 /// Token counting for the prompt budget.
 pub mod tokens;

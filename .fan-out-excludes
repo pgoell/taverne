@@ -12,3 +12,7 @@ tests/prompt/context/presets
 # One file per recorded story string, plus the inputs and the recorder that
 # writes them, so the list grows with the recorded cases rather than by concept.
 tests/prompt/context/golden
+
+# One file per instruct preset SillyTavern 1.19.0 ships, copied in as the
+# fixture the round-trip test reads.
+tests/instruct/presets
