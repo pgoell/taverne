@@ -20,6 +20,18 @@ The Claude Code hook in `.claude/settings.json` needs `jq` on `PATH` or in mise'
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org); the `commit-msg` hook checks them with cocogitto.
 
+## The data folder
+
+taverne works in a SillyTavern data folder and leaves an existing one as it is. `TAVERNE_DATA` names it, the folder SillyTavern's `dataRoot` points at, the one that holds `default-user`:
+
+```sh
+TAVERNE_DATA=~/SillyTavern/data cargo run
+```
+
+Unset, taverne reads `data` in the working directory, SillyTavern's own default. The folder has to be there: taverne prints the path it looked at and stops when it is not. Everything below it, `default-user` included, is made as taverne writes to it.
+
+taverne serves the one user `default-user`, as SillyTavern does with accounts turned off.
+
 ## Licence and credits
 
 taverne is licensed under the GNU Affero General Public License, version 3 (see `LICENSE`).
