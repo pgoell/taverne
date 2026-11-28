@@ -2,6 +2,8 @@
 pub mod card;
 /// Chats stored as `.jsonl` files.
 pub mod chat;
+/// Building prompts for the model.
+pub mod prompt;
 /// The folder taverne keeps its files in.
 pub mod store;
 
