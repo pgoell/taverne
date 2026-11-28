@@ -6,6 +6,7 @@ use taverne::store::data_dir::DataDir;
 
 mod characters;
 mod data_dir;
+mod settings;
 
 /// A folder of its own for one test, removed when the test ends.
 pub struct Scratch {

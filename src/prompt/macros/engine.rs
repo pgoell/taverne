@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::ops::Range;
 
+use super::chance;
 use super::context::Context;
 use super::parse::{self, Call, Node};
 use super::registry::{self, Lookup};
@@ -29,12 +30,14 @@ pub fn evaluate(text: &str, context: &Context) -> String {
     if text.is_empty() {
         return String::new();
     }
-    let prepared = legacy_markers(text);
+    let prepared = legacy_markers(&legacy_time(text));
     let nodes = parse::parse(&prepared);
     let walker = Walker {
         text: &prepared,
         context,
         original_used: Cell::new(false),
+        drawn: Cell::new(0),
+        content: chance::string_hash(text),
     };
     drop_trim_markers(&unescape_braces(&walker.run(&nodes)))
 }
@@ -43,6 +46,8 @@ struct Walker<'a> {
     text: &'a str,
     context: &'a Context,
     original_used: Cell<bool>,
+    drawn: Cell<u64>,
+    content: f64,
 }
 
 impl Walker<'_> {
@@ -77,6 +82,9 @@ impl Walker<'_> {
             context: self.context,
             scoped: block.is_some(),
             original_used: &self.original_used,
+            offset: self.text[..call.span.start].encode_utf16().count(),
+            content: self.content,
+            drawn: &self.drawn,
         };
         (def.look_up)(&lookup).unwrap_or_else(|| self.as_written(call, block, &args[..in_braces]))
     }
@@ -271,6 +279,55 @@ fn trim_block(content: &str) -> String {
         .join("\n")
         .trim()
         .to_owned()
+}
+
+/// Rewrites `{{time_UTC+2}}`, which SillyTavern's parser never sees, into the
+/// `{{time::UTC+2}}` its `{{time}}` macro takes. This runs before
+/// [`legacy_markers`], as SillyTavern's own two pre-processors do, and the
+/// offset `{{pick}}` seeds on counts from the text both have rewritten.
+///
+/// The offset travels as it was written, down to its case, so `{{time_utc+2}}`
+/// arrives at a macro whose own pattern wants `UTC` and answers the local time.
+fn legacy_time(text: &str) -> String {
+    const OPEN: &str = "{{time_";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = find_ignoring_case(rest, OPEN) {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + OPEN.len()..];
+        match utc_spec(after) {
+            Some(spec) => {
+                out.push_str("{{time::");
+                out.push_str(spec);
+                out.push_str("}}");
+                rest = &after[spec.len() + 2..];
+            }
+            None => {
+                out.push_str(OPEN);
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The `UTC±(offset)` that `{{time_` opens, when `}}` closes it right after.
+fn utc_spec(text: &str) -> Option<&str> {
+    const UTC: usize = 3;
+    if !text.get(..UTC)?.eq_ignore_ascii_case("UTC") {
+        return None;
+    }
+    let signed = text[UTC..].strip_prefix(['+', '-'])?;
+    let digits = signed.len()
+        - signed
+            .trim_start_matches(|byte: char| byte.is_ascii_digit())
+            .len();
+    let end = UTC + 1 + digits;
+    if digits == 0 || !text[end..].starts_with("}}") {
+        return None;
+    }
+    Some(&text[..end])
 }
 
 /// Rewrites the markers SillyTavern kept from before it had macros, so they go

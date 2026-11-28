@@ -1,0 +1,72 @@
+use std::fs;
+
+use serde_json::json;
+use taverne::store::settings::file::{Settings, SettingsError};
+
+use super::{STORED, Scratch, stored};
+
+#[test]
+fn reads_the_active_chat_completion_preset() {
+    assert_eq!(stored().preset(), Some("Default"));
+}
+
+#[test]
+fn changes_the_preset_and_leaves_every_other_key() {
+    let mut settings = stored();
+
+    settings.set_preset("Mistral");
+
+    assert_eq!(settings.preset(), Some("Mistral"));
+    assert_eq!(
+        settings.render(),
+        STORED.replace(
+            "\"preset_settings_openai\": \"Default\"",
+            "\"preset_settings_openai\": \"Mistral\"",
+        )
+    );
+}
+
+#[test]
+fn writes_the_file_back_byte_for_byte() {
+    let scratch = Scratch::new("settings");
+    let data = scratch.open();
+    data.write(&data.settings(), &mut STORED.as_bytes())
+        .expect("a write");
+
+    let settings = Settings::read(&data).expect("the settings read");
+    settings.save(&data).expect("the settings save");
+
+    assert_eq!(
+        fs::read_to_string(data.settings()).expect("the file reads"),
+        STORED
+    );
+}
+
+#[test]
+fn makes_the_keys_a_path_crosses() {
+    let mut settings = stored();
+
+    settings.set(&["ui", "taverne", "picked"], json!(["ada.png"]));
+
+    let kept = STORED
+        .strip_suffix("\n}")
+        .expect("the fixture ends in a closing brace");
+    assert_eq!(
+        settings.render(),
+        format!(
+            "{kept},\n    \"ui\": {{\n        \"taverne\": {{\n            \"picked\": [\n                \"ada.png\"\n            ]\n        }}\n    }}\n}}"
+        )
+    );
+}
+
+#[test]
+fn refuses_settings_that_are_no_object() {
+    assert!(matches!(
+        Settings::parse("[1, 2]"),
+        Err(SettingsError::NotAnObject)
+    ));
+    assert!(matches!(
+        Settings::parse("{\"user_avatar\":"),
+        Err(SettingsError::Json(_))
+    ));
+}

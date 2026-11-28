@@ -5,10 +5,11 @@ use futures_util::StreamExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-use taverne::provider::backend::{Backend, Event, Message, Request, Role};
+use taverne::provider::backend::{Backend, Event, Events, Message, Request, Role};
 use taverne::provider::error::ProviderError;
 use taverne::provider::key::Key;
 use taverne::provider::openrouter::client::Client;
+use taverne::provider::text::client::{Client as TextClient, Endpoint};
 
 /// The key every test uses, so that a test can look for it in a log line, a
 /// header or an error message.
@@ -57,6 +58,13 @@ impl Fake {
 
     pub(crate) fn client(&self) -> Client {
         Client::new(Key::new(KEY), self.base.clone())
+    }
+
+    /// A text completion client that talks to the fake as if it were
+    /// `endpoint`. `key` is `None` for a server on the same machine, which
+    /// usually asks for none.
+    pub(crate) fn text(&self, endpoint: Endpoint, key: Option<&str>) -> TextClient {
+        TextClient::new(endpoint, self.base.clone(), key.map(Key::new))
     }
 
     /// The request line and headers of the last request.
@@ -172,7 +180,11 @@ pub(crate) async fn drain(
     backend: &impl Backend,
     request: &Request,
 ) -> Result<Vec<Event>, ProviderError> {
-    let mut events = backend.reply(request).await?;
+    collect(backend.reply(request).await?).await
+}
+
+/// Reads a reply to its end, whatever asked for it.
+pub(crate) async fn collect(mut events: Events) -> Result<Vec<Event>, ProviderError> {
     let mut all = Vec::new();
     while let Some(event) = events.next().await {
         all.push(event?);
