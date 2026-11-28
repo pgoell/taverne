@@ -5,3 +5,7 @@ tests
 # One file per preset SillyTavern ships, copied from its
 # default/content/presets/sysprompt.
 tests/presets/sysprompt
+
+# One file per instruct preset SillyTavern 1.19.0 ships, copied in as the
+# fixture the round-trip test reads.
+tests/instruct/presets

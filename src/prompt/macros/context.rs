@@ -1,3 +1,5 @@
+use crate::prompt::template::instruct::Instruct;
+
 /// A chat message, holding the fields the macros read from SillyTavern's
 /// message objects.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -50,8 +52,16 @@ pub struct Clock {
 /// Every field is a name SillyTavern's `MacroEnv` carries, so filling it is a
 /// copy rather than a decision. A field left empty makes its macro expand to
 /// the empty string, which is what SillyTavern does for a missing value.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Context {
+    /// The instruct template in force, or `None` when instruct mode is off.
+    /// Every `{{instruct...}}` macro then expands to the empty string, as
+    /// SillyTavern's `registerInstructMacros` does for a disabled template.
+    pub instruct: Option<Instruct>,
+    /// `{{defaultSystemPrompt}}`, `{{instructSystem}}`,
+    /// `{{instructSystemPrompt}}`: the system prompt's text, or `None` when the
+    /// system prompt is off.
+    pub system_prompt: Option<String>,
     /// `{{user}}`: the persona's name.
     pub user: String,
     /// `{{char}}`: the character's name.

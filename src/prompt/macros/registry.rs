@@ -2,6 +2,7 @@ use std::cell::Cell;
 
 use super::context::Context;
 use super::{chance, clock};
+use crate::prompt::template::instruct::Instruct;
 
 /// What an argument has to look like for the macro to run.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -130,7 +131,15 @@ const TWO_TEXTS: Args = Args::Fixed(&[ArgType::Text, ArgType::Text]);
 const INTEGER: Args = Args::Fixed(&[ArgType::Integer]);
 
 /// SillyTavern 1.19.0's registrations, from
-/// `public/scripts/macros/definitions/{env,chat,core,time}-macros.js`.
+/// `public/scripts/macros/definitions/{env,chat,core,time,instruct}-macros.js`.
+///
+/// The instruct family spells two of its names differently in the deprecated
+/// `getInstructMacros` of `public/scripts/instruct-mode.js`
+/// (`instructFirstOutput`, `instructLastOutput`); these follow the registry the
+/// live engine reads. `{{systemPrompt}}` is left out because it picks between
+/// the system prompt and the card's, which is a setting taverne does not hold
+/// yet, and the context template's `{{chatStart}}` and `{{exampleSeparator}}`
+/// belong to issue #37.
 ///
 /// Four entries differ from those files. `charJailbreak` is an alias of
 /// `charInstruction`, the name the older engine used for the same field.
@@ -363,7 +372,137 @@ const DEFS: &[Def] = &[
         args: NONE,
         look_up: idle_duration,
     },
+    Def {
+        names: &["instructUserPrefix", "instructInput"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| sequence(call, |it| &it.input_sequence),
+    },
+    Def {
+        names: &["instructUserSuffix"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| sequence(call, |it| &it.input_suffix),
+    },
+    Def {
+        names: &["instructAssistantPrefix", "instructOutput"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| sequence(call, |it| &it.output_sequence),
+    },
+    Def {
+        names: &["instructAssistantSuffix", "instructSeparator"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| sequence(call, |it| &it.output_suffix),
+    },
+    Def {
+        names: &["instructSystemPrefix"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| sequence(call, |it| &it.system_sequence),
+    },
+    Def {
+        names: &["instructSystemSuffix"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| sequence(call, |it| &it.system_suffix),
+    },
+    Def {
+        names: &["instructSystemInstructionPrefix"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| sequence(call, |it| &it.last_system_sequence),
+    },
+    Def {
+        names: &["instructFirstUserPrefix", "instructFirstInput"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| {
+            sequence(call, |it| {
+                or_else(&it.first_input_sequence, &it.input_sequence)
+            })
+        },
+    },
+    Def {
+        names: &["instructLastUserPrefix", "instructLastInput"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| {
+            sequence(call, |it| {
+                or_else(&it.last_input_sequence, &it.input_sequence)
+            })
+        },
+    },
+    Def {
+        names: &["instructFirstAssistantPrefix", "instructFirstOutputPrefix"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| {
+            sequence(call, |it| {
+                or_else(&it.first_output_sequence, &it.output_sequence)
+            })
+        },
+    },
+    Def {
+        names: &["instructLastAssistantPrefix", "instructLastOutputPrefix"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| {
+            sequence(call, |it| {
+                or_else(&it.last_output_sequence, &it.output_sequence)
+            })
+        },
+    },
+    Def {
+        names: &["instructStoryStringPrefix"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| sequence(call, |it| &it.story_string_prefix),
+    },
+    Def {
+        names: &["instructStoryStringSuffix"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| sequence(call, |it| &it.story_string_suffix),
+    },
+    Def {
+        names: &["instructStop"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| sequence(call, |it| &it.stop_sequence),
+    },
+    Def {
+        names: &["instructUserFiller"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| sequence(call, |it| &it.user_alignment_message),
+    },
+    Def {
+        names: &[
+            "defaultSystemPrompt",
+            "instructSystem",
+            "instructSystemPrompt",
+        ],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| Some(call.context.system_prompt.clone().unwrap_or_default()),
+    },
 ];
+
+/// One sequence of the instruct template, empty when instruct mode is off.
+fn sequence(call: &Lookup, read: fn(&Instruct) -> &str) -> Option<String> {
+    Some(
+        call.context
+            .instruct
+            .as_ref()
+            .map_or_else(String::new, |template| read(template).to_owned()),
+    )
+}
+
+fn or_else<'a>(value: &'a str, fallback: &'a str) -> &'a str {
+    if value.is_empty() { fallback } else { value }
+}
 
 fn original(call: &Lookup) -> Option<String> {
     let value = call.context.original.as_ref()?;
