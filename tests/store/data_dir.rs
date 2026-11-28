@@ -2,41 +2,10 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use taverne::store::data_dir::{DataDir, DataDirError, Kind};
 
-struct Scratch {
-    root: PathBuf,
-}
-
-impl Scratch {
-    fn new(label: &str) -> Self {
-        static MADE: AtomicU64 = AtomicU64::new(0);
-        let turn = MADE.fetch_add(1, Ordering::Relaxed);
-        let root =
-            std::env::temp_dir().join(format!("taverne-{}-{label}-{turn}", std::process::id()));
-        drop(fs::remove_dir_all(&root));
-        fs::create_dir_all(&root).expect("a scratch folder");
-        Self { root }
-    }
-
-    fn data(&self) -> PathBuf {
-        let data = self.root.join("data");
-        fs::create_dir_all(&data).expect("a data folder");
-        data
-    }
-
-    fn open(&self) -> DataDir {
-        DataDir::open(&self.data()).expect("the data folder opens")
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        drop(fs::remove_dir_all(&self.root));
-    }
-}
+use crate::Scratch;
 
 struct Breaks {
     left: usize,
