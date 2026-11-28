@@ -19,3 +19,9 @@ mise run fe:dev   # the frontend on Vite's dev server
 The Claude Code hook in `.claude/settings.json` needs `jq` on `PATH` or in mise's global config (`mise use -g jq`): it reads no project's mise config, so the `jq` above does not serve it.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org); the `commit-msg` hook checks them with cocogitto.
+
+## Licence and credits
+
+taverne is licensed under the GNU Affero General Public License, version 3 (see `LICENSE`).
+
+It reads and writes the character cards, chat files and macros of [SillyTavern](https://github.com/SillyTavern/SillyTavern), and its handling of them follows SillyTavern's source, which is under the same licence. taverne is a separate project and not part of SillyTavern.

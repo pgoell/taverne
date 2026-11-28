@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Character chat server in Rust with an Effect UI frontend, reading and writing SillyTavern's cards, chats and macros."
 publish = false
+license = "AGPL-3.0-only"
 
 [lints.clippy]
 cognitive_complexity = "deny"
