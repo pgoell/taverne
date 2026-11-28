@@ -2,6 +2,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::Value;
 
+use super::Card;
+
 const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
 #[derive(Debug, thiserror::Error)]
@@ -79,7 +81,7 @@ fn chunks(png: &[u8]) -> Result<Vec<Chunk<'_>>, CardError> {
 
 /// Reads the character card from a PNG. As in SillyTavern, the `ccv3` chunk
 /// wins over `chara`, and only `tEXt` chunks count.
-pub fn read(png: &[u8]) -> Result<Value, CardError> {
+pub fn read(png: &[u8]) -> Result<Card, CardError> {
     let chunks = chunks(png)?;
     let card = ["ccv3", "chara"]
         .into_iter()
@@ -89,7 +91,8 @@ pub fn read(png: &[u8]) -> Result<Value, CardError> {
                 .find(|chunk| chunk.card_keyword() == Some(name))
         })
         .ok_or(CardError::NoCard)?;
-    Ok(serde_json::from_slice(&STANDARD.decode(card.text())?)?)
+    let raw: Value = serde_json::from_slice(&STANDARD.decode(card.text())?)?;
+    Ok(Card::from_value(&raw))
 }
 
 fn text_chunk(keyword: &str, card: &Value) -> Vec<u8> {
@@ -100,26 +103,25 @@ fn text_chunk(keyword: &str, card: &Value) -> Vec<u8> {
 }
 
 /// Returns the PNG with `card` in place of any card it held. Writes a `chara`
-/// chunk with the card as given and a `ccv3` chunk marked as a V3 card, as
+/// chunk holding the V2 card and a `ccv3` chunk marked as a V3 card, as
 /// SillyTavern does. Every other chunk stays as it is.
-pub fn write(png: &[u8], card: &Value) -> Result<Vec<u8>, CardError> {
+pub fn write(png: &[u8], card: &Card) -> Result<Vec<u8>, CardError> {
     let mut kept = chunks(png)?;
     kept.retain(|chunk| chunk.card_keyword().is_none());
     let end = kept.pop().ok_or(CardError::Truncated)?;
 
-    let chara = text_chunk("chara", card);
-    let ccv3 = card.as_object().map(|fields| {
-        let mut v3 = fields.clone();
-        v3.insert("spec".into(), "chara_card_v3".into());
-        v3.insert("spec_version".into(), "3.0".into());
-        text_chunk("ccv3", &Value::Object(v3))
-    });
+    let v2 = card.to_fields();
+    let mut v3 = v2.clone();
+    v3.insert("spec".to_owned(), "chara_card_v3".into());
+    v3.insert("spec_version".to_owned(), "3.0".into());
+    let chara = text_chunk("chara", &Value::Object(v2));
+    let ccv3 = text_chunk("ccv3", &Value::Object(v3));
 
     let mut out = SIGNATURE.to_vec();
     for chunk in &kept {
         chunk.encode(&mut out);
     }
-    for data in std::iter::once(&chara).chain(&ccv3) {
+    for data in [&chara, &ccv3] {
         Chunk {
             kind: *b"tEXt",
             data,
