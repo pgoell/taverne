@@ -1,0 +1,142 @@
+{
+    "username": "User",
+    "active_character": "d41d8cd98f00b204e9800998ecf8427e",
+    "active_group": null,
+    "user_avatar": "user-default.png",
+    "amount_gen": 320,
+    "max_context": 4096,
+    "temperature": 0.7,
+    "rep_pen": 1.18,
+    "rep_pen_range": 0,
+    "stream": true,
+    "world_info": {
+        "globalSelect": [
+            "Lorebook"
+        ],
+        "depth": 2,
+        "budget": 25,
+        "recursive": false
+    },
+    "tags": [
+        {
+            "id": "8f4b",
+            "name": "Fantasy",
+            "folder_type": "NONE"
+        },
+        {
+            "id": "c21e",
+            "name": "日本語",
+            "folder_type": "OPEN"
+        }
+    ],
+    "tag_map": {
+        "d41d8cd98f00b204e9800998ecf8427e": [
+            "8f4b"
+        ]
+    },
+    "nai_settings": {
+        "temperature": 1.35,
+        "min_length": 1,
+        "model_novel": "kayra-v1"
+    },
+    "oai_settings": {
+        "preset_settings_openai": "Default",
+        "temp_openai": 0.98,
+        "freq_pen_openai": 0,
+        "pres_pen_openai": 0,
+        "top_p_openai": 1,
+        "openai_max_context": 128000,
+        "openai_max_tokens": 1000,
+        "chat_completion_source": "openrouter",
+        "openai_model": "gpt-4o",
+        "prompts": [
+            {
+                "name": "Main Prompt",
+                "system_prompt": true,
+                "role": "system",
+                "content": "Write {{char}}'s next reply.",
+                "identifier": "main"
+            },
+            {
+                "name": "Enhance Definitions",
+                "system_prompt": true,
+                "role": "system",
+                "content": "",
+                "identifier": "enhanceDefinitions",
+                "injection_position": 0,
+                "injection_depth": 4
+            }
+        ],
+        "assistant_prefill": "",
+        "squash_system_messages": false,
+        "names_behavior": -1
+    },
+    "power_user": {
+        "tokenizer": 99,
+        "token_padding": 64,
+        "collapse_newlines": false,
+        "trim_sentences": true,
+        "custom_stopping_strings": "[\"\\n\\n\", \"</s>\"]",
+        "personas": {
+            "user-default.png": "User",
+            "ada.png": "Ada Lovelace",
+            "はるか.png": "はるか",
+            "zoe.png": "Zoe"
+        },
+        "persona_descriptions": {
+            "user-default.png": {
+                "description": "",
+                "position": 0,
+                "depth": 2,
+                "role": 0,
+                "lorebook": "",
+                "title": "",
+                "connections": []
+            },
+            "ada.png": {
+                "description": "A mathematician who writes \"notes\" on an engine.\nShe takes her time.",
+                "position": 4,
+                "depth": 5,
+                "role": 1,
+                "lorebook": "Ada's world",
+                "title": "Engineer",
+                "connections": [
+                    {
+                        "type": "character",
+                        "id": "d41d8cd98f00b204e9800998ecf8427e"
+                    }
+                ]
+            },
+            "はるか.png": {
+                "description": "教師。",
+                "position": 42
+            }
+        },
+        "default_persona": "ada.png",
+        "persona_show_notifications": true,
+        "themes": [
+            {
+                "name": "Dark Lite",
+                "blur_strength": 1.5,
+                "shadow_width": 2
+            }
+        ],
+        "movingUIState": {},
+        "chat_width": 50
+    },
+    "extension_settings": {
+        "memory": {
+            "source": "extras",
+            "prompt": "Summarize the chat.",
+            "promptWords": 200
+        },
+        "note": {
+            "default": "",
+            "chara": [],
+            "wiAddition": []
+        },
+        "disabledExtensions": [
+            "quick-reply"
+        ]
+    }
+}
