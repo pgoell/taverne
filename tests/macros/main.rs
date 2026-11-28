@@ -25,6 +25,8 @@ pub fn fixture() -> Context {
             ..Instruct::default()
         }),
         system_prompt: Some("Answer plainly.".to_owned()),
+        chat_start: "***".to_owned(),
+        example_separator: "---".to_owned(),
         user: "Ada".to_owned(),
         char: "Bob".to_owned(),
         group: "Bob, Cleo".to_owned(),
