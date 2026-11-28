@@ -1,3 +1,5 @@
+/// taverne's HTTP API and the server that serves it.
+pub mod api;
 /// Character cards stored in PNG files.
 pub mod card;
 /// Chats stored as `.jsonl` files.

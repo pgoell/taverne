@@ -1,0 +1,134 @@
+use std::any::Any;
+use std::sync::LazyLock;
+
+use axum::Router;
+use axum::extract::Request;
+use axum::http::header;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use serde::Serialize;
+use tower_http::catch_panic::CatchPanicLayer;
+use tower_http::trace::{DefaultOnResponse, TraceLayer};
+use tracing::{Level, error, info_span};
+use utoipa::{OpenApi, ToSchema};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+
+use crate::api::error::{Code, Error, Failure};
+
+/// How the server is doing. There is one answer: a server that is not up
+/// answers nothing at all.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    /// The server is up and answering.
+    Ok,
+}
+
+/// The answer to a health check.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Health {
+    status: Status,
+}
+
+/// Answers while the server is up.
+///
+/// A reverse proxy or a container runtime probes this to tell whether taverne
+/// is answering yet.
+#[utoipa::path(
+    get,
+    path = "/health",
+    tag = "server",
+    responses((status = OK, description = "The server is up.", body = Health)),
+)]
+async fn health() -> axum::Json<Health> {
+    axum::Json(Health { status: Status::Ok })
+}
+
+/// taverne's own API. It is not SillyTavern's: it has taverne's resources and
+/// plain verbs over them, and the frontend is written against it.
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "taverne",
+        description = "taverne's HTTP API. It serves one user and trusts no \
+            header for who is asking, so it listens on localhost or a container \
+            network and the reverse proxy in front of it asks for the login. \
+            Every failed answer, whatever the route, carries the `Failure` \
+            shape with a `code` to branch on.",
+    ),
+    components(schemas(Failure)),
+    tags((name = "server", description = "The server itself.")),
+)]
+struct Description;
+
+fn parts() -> (Router, utoipa::openapi::OpenApi) {
+    OpenApiRouter::with_openapi(Description::openapi())
+        .nest("/api", OpenApiRouter::new().routes(routes!(health)))
+        .split_for_parts()
+}
+
+static DOCUMENT: LazyLock<String> = LazyLock::new(|| {
+    let (_, description) = parts();
+    let mut json = description
+        .to_pretty_json()
+        .expect("an OpenAPI document serializes");
+    json.push('\n');
+    json
+});
+
+/// taverne's OpenAPI description, byte for byte as `openapi.json` at the root
+/// of the repository holds it. `taverne openapi` writes that file and
+/// `GET /api/openapi.json` serves this, so the file, the running server and
+/// the code it came from cannot drift apart.
+pub fn document() -> &'static str {
+    &DOCUMENT
+}
+
+async fn describe() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "application/json")], document())
+}
+
+async fn unknown() -> Error {
+    Error::new(Code::NotFound, "no route answers here")
+}
+
+fn panicked(panic: Box<dyn Any + Send + 'static>) -> Response {
+    let reason = panic
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| panic.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("no message");
+    error!(reason, "a route panicked");
+    Error::new(Code::Internal, "the server failed to answer").into_response()
+}
+
+/// `routes` under the layers every answer passes through: a route that panics
+/// answers [`Code::Internal`] and leaves its reason in the log instead of the
+/// answer, a route that is not there answers [`Code::NotFound`], and each
+/// request leaves one log line with its method, path, status and how long it
+/// took, and nothing it carried.
+pub fn wrap(routes: Router) -> Router {
+    routes
+        .fallback(unknown)
+        .layer(CatchPanicLayer::custom(panicked))
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(|request: &Request| {
+                    info_span!(
+                        "request",
+                        method = %request.method(),
+                        path = request.uri().path(),
+                    )
+                })
+                .on_request(())
+                .on_response(DefaultOnResponse::new().level(Level::INFO)),
+        )
+}
+
+/// taverne's HTTP app: every route under `/api`, the OpenAPI document that
+/// describes them at `/api/openapi.json`, and [`wrap`] around the lot.
+pub fn router() -> Router {
+    let (routes, _) = parts();
+    wrap(routes.route("/api/openapi.json", get(describe)))
+}
