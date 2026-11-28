@@ -8,6 +8,7 @@ use taverne::store::presets::folder::{Folder, PresetError};
 use taverne::store::presets::sysprompt::Sysprompt;
 use taverne::store::presets::text_completion::TextCompletion;
 
+mod chat_completion;
 mod shipped;
 
 struct Scratch {
