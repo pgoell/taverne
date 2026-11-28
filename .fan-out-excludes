@@ -1,0 +1,7 @@
+# cargo discovers one integration test target per entry here, so this folder is
+# a list of test targets rather than a group of concepts.
+tests
+
+# One file per preset SillyTavern ships, copied from its
+# default/content/presets/sysprompt.
+tests/presets/sysprompt
