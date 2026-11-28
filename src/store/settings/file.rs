@@ -1,0 +1,132 @@
+use std::fs;
+use std::io;
+use std::path::PathBuf;
+
+use serde::Serialize;
+use serde_json::ser::{PrettyFormatter, Serializer};
+use serde_json::{Map, Value};
+
+use crate::store::data_dir::{DataDir, DataDirError};
+
+/// SillyTavern writes the file as `JSON.stringify(settings, null, 4)` in
+/// `writeSettings` of `src/endpoints/settings.js`
+/// (<https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/settings.js>),
+/// which indents with four spaces and ends in no newline.
+const INDENT: &[u8] = b"    ";
+
+const PRESET: [&str; 2] = ["oai_settings", "preset_settings_openai"];
+
+/// Why the settings could not be read or written.
+#[derive(Debug, thiserror::Error)]
+pub enum SettingsError {
+    #[error("{}: {source}", path.display())]
+    Io { path: PathBuf, source: io::Error },
+    #[error("the settings are no JSON object")]
+    NotAnObject,
+    #[error("the settings are no JSON: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Dir(#[from] DataDirError),
+}
+
+/// SillyTavern's `settings.json`, as the keys it holds. taverne knows a few of
+/// the hundreds of keys in it; every other key keeps its value and its place,
+/// so that SillyTavern reads the file taverne wrote as its own:
+///
+/// ```
+/// use taverne::store::settings::file::Settings;
+///
+/// let stored = "{\n    \"user_avatar\": \"ada.png\",\n    \"themes\": [\n        1\n    ]\n}";
+/// let mut settings = Settings::parse(stored).expect("the settings parse");
+/// settings.set(&["user_avatar"], "zoe.png".into());
+/// assert_eq!(settings.render(), stored.replace("ada.png", "zoe.png"));
+/// ```
+#[derive(Clone, Debug)]
+pub struct Settings {
+    keys: Map<String, Value>,
+}
+
+impl Settings {
+    /// Reads the text of a `settings.json`.
+    pub fn parse(text: &str) -> Result<Self, SettingsError> {
+        match serde_json::from_str(text)? {
+            Value::Object(keys) => Ok(Self { keys }),
+            _ => Err(SettingsError::NotAnObject),
+        }
+    }
+
+    /// Reads the `settings.json` of the data folder.
+    pub fn read(data: &DataDir) -> Result<Self, SettingsError> {
+        let path = data.settings();
+        let text =
+            fs::read_to_string(&path).map_err(|source| SettingsError::Io { path, source })?;
+        Self::parse(&text)
+    }
+
+    /// The settings as SillyTavern writes them.
+    pub fn render(&self) -> String {
+        let mut text = Vec::new();
+        let mut writer =
+            Serializer::with_formatter(&mut text, PrettyFormatter::with_indent(INDENT));
+        self.keys
+            .serialize(&mut writer)
+            .expect("the keys write to a vector");
+        String::from_utf8(text).expect("serde_json writes UTF-8")
+    }
+
+    /// Writes the settings over the `settings.json` of the data folder, as
+    /// SillyTavern writes it.
+    pub fn save(&self, data: &DataDir) -> Result<(), SettingsError> {
+        let text = self.render();
+        data.write(&data.settings(), &mut text.as_bytes())?;
+        Ok(())
+    }
+
+    /// The value `path` names, a key per step, or `None` when a step names
+    /// nothing or holds no object.
+    pub fn at(&self, path: &[&str]) -> Option<&Value> {
+        let (first, rest) = path.split_first()?;
+        let mut found = self.keys.get(*first)?;
+        for step in rest {
+            found = found.get(*step)?;
+        }
+        Some(found)
+    }
+
+    /// Puts `value` where `path` names, keeping every other key and the order
+    /// the keys are in. A key `path` crosses that holds no object comes to hold
+    /// one.
+    pub fn set(&mut self, path: &[&str], value: Value) {
+        put(&mut self.keys, path, value);
+    }
+
+    /// The name of the active chat completion preset.
+    pub fn preset(&self) -> Option<&str> {
+        self.at(&PRESET)?.as_str()
+    }
+
+    /// Makes the preset `name` the active chat completion preset.
+    pub fn set_preset(&mut self, name: &str) {
+        self.set(&PRESET, Value::from(name));
+    }
+}
+
+fn put(keys: &mut Map<String, Value>, path: &[&str], value: Value) {
+    match path {
+        [] => {}
+        [last] => {
+            keys.insert((*last).to_owned(), value);
+        }
+        [step, rest @ ..] => {
+            let found = keys
+                .entry(*step)
+                .or_insert_with(|| Value::Object(Map::new()));
+            if !found.is_object() {
+                *found = Value::Object(Map::new());
+            }
+            if let Value::Object(below) = found {
+                put(below, rest, value);
+            }
+        }
+    }
+}
