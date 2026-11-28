@@ -3,7 +3,7 @@ use std::fs;
 use serde_json::json;
 use taverne::store::settings::file::{Settings, SettingsError};
 
-use crate::{STORED, Scratch, stored};
+use super::{STORED, Scratch, stored};
 
 #[test]
 fn reads_the_active_chat_completion_preset() {

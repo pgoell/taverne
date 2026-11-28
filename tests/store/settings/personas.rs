@@ -3,7 +3,7 @@ use taverne::chat;
 use taverne::store::data_dir::Kind;
 use taverne::store::personas::{self, Persona, Position, Role};
 
-use crate::{STORED, Scratch, stored};
+use super::{STORED, Scratch, stored};
 
 fn header(line: &str) -> Value {
     chat::parse(&format!("{line}\n{{\"name\":\"Ada\",\"mes\":\"Hello\"}}"))
