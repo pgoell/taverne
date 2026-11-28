@@ -129,9 +129,8 @@ pub struct Activated {
 /// A constant entry always activates. Any other activates when one of its
 /// primary keys is in the newest messages and its secondary keys agree.
 /// Entries are weighed chat lore first, then character lore, then global lore,
-/// and within each the constant ones first and then by order, highest first.
-/// Issue #23 asks for the constant ones first, where SillyTavern leaves them
-/// among the rest (<https://github.com/pgoell/taverne/issues/23>).
+/// and within each by order, highest first, constant or not, as SillyTavern
+/// does.
 ///
 /// The budget is [`Settings::budget_percent`] of [`Settings::max_context`],
 /// never under one token and never over [`Settings::budget_cap`]. An entry
@@ -202,7 +201,7 @@ fn firings<'a>(
         .flat_map(|book| book.entries.iter().map(move |entry| (book, entry)))
         .filter(|(_, entry)| !entry.disabled)
         .collect();
-    weighed.sort_by_key(|(book, entry)| (book.group, !entry.constant, Reverse(entry.order)));
+    weighed.sort_by_key(|(book, entry)| (book.group, Reverse(entry.order)));
     let mut seen = HashSet::new();
     weighed
         .into_iter()

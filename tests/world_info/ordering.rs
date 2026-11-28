@@ -54,7 +54,7 @@ fn chat_lore_is_weighed_before_character_lore_and_that_before_global_lore() {
 }
 
 #[test]
-fn a_constant_entry_is_weighed_before_a_keyword_entry_of_a_higher_order() {
+fn a_constant_entry_is_weighed_by_order_like_a_keyword_entry() {
     let books = [book(&[
         json!({ "uid": 1, "order": 999, "key": ["sword"], "content": "x".repeat(20) }),
         standing(2, 1),
@@ -62,7 +62,7 @@ fn a_constant_entry_is_weighed_before_a_keyword_entry_of_a_higher_order() {
 
     let out = activated(&books, &chat(&["a sword here"]), &capped(10));
 
-    assert_eq!(uids(&out.before), [2]);
+    assert_eq!(uids(&out.before), [1]);
     assert!(out.over_budget);
 }
 
