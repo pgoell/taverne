@@ -1,0 +1,155 @@
+/// A chat message, holding the fields the macros read from SillyTavern's
+/// message objects.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Message {
+    /// The message text (`mes`).
+    pub text: String,
+    /// Whether the persona sent it (`is_user`).
+    pub is_user: bool,
+    /// Whether it is a system note (`is_system`).
+    pub is_system: bool,
+    /// The message's swipes, when it has any.
+    pub swipes: Option<Vec<String>>,
+    /// Which swipe is shown (`swipe_id`), counted from zero.
+    pub swipe_id: Option<usize>,
+}
+
+impl Message {
+    /// Whether a swipe has been asked for but not yet written. SillyTavern
+    /// marks this by pointing `swipe_id` one past the last swipe, and skips such
+    /// a message when it looks for the last message.
+    fn swipe_unfinished(&self) -> bool {
+        let Some(swipes) = &self.swipes else {
+            return false;
+        };
+        self.swipe_id.is_some_and(|shown| shown >= swipes.len())
+    }
+}
+
+/// Everything the macros can look up. The prompt builder fills it, so the
+/// engine itself reads no files and no global state.
+///
+/// Every field is a name SillyTavern's `MacroEnv` carries, so filling it is a
+/// copy rather than a decision. A field left empty makes its macro expand to
+/// the empty string, which is what SillyTavern does for a missing value.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Context {
+    /// `{{user}}`: the persona's name.
+    pub user: String,
+    /// `{{char}}`: the character's name.
+    pub char: String,
+    /// `{{group}}` and `{{charIfNotGroup}}`: the group members' names, comma
+    /// separated. SillyTavern's `MacroEnvBuilder` puts the character's name
+    /// here for a one-on-one chat, so the caller does that too; the engine does
+    /// not fall back to [`Context::char`] on its own.
+    pub group: String,
+    /// `{{description}}`, `{{charDescription}}`.
+    pub description: String,
+    /// `{{personality}}`, `{{charPersonality}}`.
+    pub personality: String,
+    /// `{{scenario}}`, `{{charScenario}}`.
+    pub scenario: String,
+    /// `{{persona}}`: the persona's description.
+    pub persona: String,
+    /// `{{mesExamples}}`, `{{mesExamplesRaw}}`: the card's dialogue examples,
+    /// as the card stores them.
+    pub mes_examples: String,
+    /// `{{charPrompt}}`: the card's main prompt override.
+    pub char_prompt: String,
+    /// `{{charInstruction}}`, `{{charJailbreak}}`: the card's post-history
+    /// instructions.
+    pub char_instruction: String,
+    /// `{{charVersion}}`, `{{version}}`, `{{char_version}}`.
+    pub char_version: String,
+    /// `{{input}}`: what the user has typed and not yet sent.
+    pub input: String,
+    /// `{{model}}`: the model that will answer.
+    pub model: String,
+    /// `{{original}}`: the text a prompt override replaces. `None` leaves
+    /// `{{original}}` in the text untouched. The first `{{original}}` of a run
+    /// consumes the value and every later one is empty, as SillyTavern's
+    /// one-shot `env.functions.original` does.
+    pub original: Option<String>,
+    /// The chat, oldest message first.
+    pub messages: Vec<Message>,
+    /// `{{firstIncludedMessageId}}`: the chat metadata's
+    /// `lastInContextMessageId`, the first message the context still holds.
+    pub first_included_message_id: Option<usize>,
+}
+
+impl Context {
+    /// The index of the last message that `keep` accepts. `skip_unfinished`
+    /// passes over a message whose swipe is still being written, which is what
+    /// SillyTavern's `exclude_swipe_in_propress` does.
+    fn last_index(&self, skip_unfinished: bool, keep: impl Fn(&Message) -> bool) -> Option<usize> {
+        self.messages
+            .iter()
+            .enumerate()
+            .rev()
+            .find(|(_, message)| !(skip_unfinished && message.swipe_unfinished()) && keep(message))
+            .map(|(index, _)| index)
+    }
+
+    fn text_of(&self, index: Option<usize>) -> String {
+        index.map_or_else(String::new, |index| self.messages[index].text.clone())
+    }
+
+    /// `{{lastMessage}}`.
+    pub(super) fn last_message(&self) -> String {
+        self.text_of(self.last_index(true, |_| true))
+    }
+
+    /// `{{lastMessageId}}`, empty when the chat holds no message.
+    pub(super) fn last_message_id(&self) -> String {
+        number_or_empty(self.last_index(true, |_| true))
+    }
+
+    /// `{{lastUserMessage}}`.
+    pub(super) fn last_user_message(&self) -> String {
+        self.text_of(self.last_index(true, |message| message.is_user && !message.is_system))
+    }
+
+    /// `{{lastCharMessage}}`.
+    pub(super) fn last_char_message(&self) -> String {
+        self.text_of(self.last_index(true, |message| !message.is_user && !message.is_system))
+    }
+
+    /// `{{firstIncludedMessageId}}`.
+    pub(super) fn first_included_id(&self) -> String {
+        number_or_empty(self.first_included_message_id)
+    }
+
+    /// `{{lastSwipeId}}`: how many swipes the last message has. Counts the
+    /// message whose swipe is still being written, unlike `{{lastMessageId}}`.
+    pub(super) fn last_swipe_id(&self) -> String {
+        let index = self.last_index(false, |_| true);
+        number_or_empty(
+            index
+                .and_then(|index| self.messages[index].swipes.as_ref())
+                .map(Vec::len),
+        )
+    }
+
+    /// `{{currentSwipeId}}`: which swipe of the last message is shown, counted
+    /// from one.
+    pub(super) fn current_swipe_id(&self) -> String {
+        let index = self.last_index(false, |_| true);
+        number_or_empty(
+            index
+                .and_then(|index| self.messages[index].swipe_id)
+                .map(|id| id + 1),
+        )
+    }
+
+    /// `{{allChatRange}}`: `0-<last index>`, empty for an empty chat.
+    pub(super) fn all_chat_range(&self) -> String {
+        match self.messages.len() {
+            0 => String::new(),
+            count => format!("0-{}", count - 1),
+        }
+    }
+}
+
+fn number_or_empty(value: Option<usize>) -> String {
+    value.map_or_else(String::new, |value| value.to_string())
+}
