@@ -62,6 +62,11 @@ pub struct Context {
     /// `{{instructSystemPrompt}}`: the system prompt's text, or `None` when the
     /// system prompt is off.
     pub system_prompt: Option<String>,
+    /// `{{chatStart}}`: the context template's chat start marker.
+    pub chat_start: String,
+    /// `{{exampleSeparator}}`, `{{chatSeparator}}`: the context template's
+    /// separator between example chats.
+    pub example_separator: String,
     /// `{{user}}`: the persona's name.
     pub user: String,
     /// `{{char}}`: the character's name.

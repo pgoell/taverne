@@ -138,8 +138,7 @@ const INTEGER: Args = Args::Fixed(&[ArgType::Integer]);
 /// (`instructFirstOutput`, `instructLastOutput`); these follow the registry the
 /// live engine reads. `{{systemPrompt}}` is left out because it picks between
 /// the system prompt and the card's, which is a setting taverne does not hold
-/// yet, and the context template's `{{chatStart}}` and `{{exampleSeparator}}`
-/// belong to issue #37.
+/// yet.
 ///
 /// Four entries differ from those files. `charJailbreak` is an alias of
 /// `charInstruction`, the name the older engine used for the same field.
@@ -395,6 +394,18 @@ const DEFS: &[Def] = &[
         min_args: 0,
         args: NONE,
         look_up: |call| sequence(call, |it| &it.output_suffix),
+    },
+    Def {
+        names: &["chatStart"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| Some(call.context.chat_start.clone()),
+    },
+    Def {
+        names: &["exampleSeparator", "chatSeparator"],
+        min_args: 0,
+        args: NONE,
+        look_up: |call| Some(call.context.example_separator.clone()),
     },
     Def {
         names: &["instructSystemPrefix"],
