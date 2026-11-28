@@ -1,0 +1,8 @@
+# Folders that are lists by design, as git pathspec globs. A folder here is
+# exempt from the fan-out limit.
+
+# One integration-test target per subsystem. The entries are the list of
+# subsystems, so no concept groups them: card, chat, data_dir, macros,
+# openrouter, presets and tokens each stand alone, and a subfolder over any
+# two of them would be a bucket, not a module.
+tests
