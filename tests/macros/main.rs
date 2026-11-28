@@ -1,5 +1,6 @@
 use taverne::prompt::macros::context::{Clock, Context, Message};
 use taverne::prompt::macros::engine::evaluate;
+use taverne::prompt::template::instruct::Instruct;
 
 mod chance;
 mod clock;
@@ -14,9 +15,16 @@ pub const NOW: i64 = 1_700_000_000_123;
 /// The values the tables resolve against. Every field is filled, so a row that
 /// comes out empty means the macro read nothing rather than that the fixture
 /// forgot it. Its clock stands at [`NOW`] under UTC, where every recorded row
-/// of a time macro was read.
+/// of a time macro was read. The instruct family has its own tables, in
+/// `tests/instruct`.
 pub fn fixture() -> Context {
     Context {
+        instruct: Some(Instruct {
+            input_sequence: "### Instruction:".to_owned(),
+            output_sequence: "### Response:".to_owned(),
+            ..Instruct::default()
+        }),
+        system_prompt: Some("Answer plainly.".to_owned()),
         user: "Ada".to_owned(),
         char: "Bob".to_owned(),
         group: "Bob, Cleo".to_owned(),
