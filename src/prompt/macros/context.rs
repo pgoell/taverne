@@ -8,6 +8,10 @@ pub struct Message {
     pub is_user: bool,
     /// Whether it is a system note (`is_system`).
     pub is_system: bool,
+    /// When it was sent, in milliseconds since the Unix epoch, which
+    /// `{{idle_duration}}` measures from. SillyTavern keeps `send_date` as
+    /// text in several shapes, so the caller reads it rather than the engine.
+    pub send_date: Option<i64>,
     /// The message's swipes, when it has any.
     pub swipes: Option<Vec<String>>,
     /// Which swipe is shown (`swipe_id`), counted from zero.
@@ -24,6 +28,20 @@ impl Message {
         };
         self.swipe_id.is_some_and(|shown| shown >= swipes.len())
     }
+}
+
+/// The moment the time macros read, and the zone they read it in.
+///
+/// SillyTavern's time macros call `moment()`, which answers the browser's clock
+/// in the browser's own zone. A server has neither, so the caller says which
+/// moment and which zone it means. A clock nobody filled stands at the epoch,
+/// under UTC.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Clock {
+    /// Milliseconds since the Unix epoch.
+    pub now: i64,
+    /// The zone's offset at that moment, in minutes east of UTC.
+    pub offset: i32,
 }
 
 /// Everything the macros can look up. The prompt builder fills it, so the
@@ -70,6 +88,22 @@ pub struct Context {
     /// consumes the value and every later one is empty, as SillyTavern's
     /// one-shot `env.functions.original` does.
     pub original: Option<String>,
+    /// What `{{time}}`, `{{date}}`, `{{weekday}}`, `{{isotime}}`,
+    /// `{{isodate}}`, `{{datetimeformat}}`, `{{timeDiff}}` and
+    /// `{{idle_duration}}` read.
+    pub clock: Clock,
+    /// The chat's id, which SillyTavern takes from the chat's file name. Only
+    /// `{{pick}}` reads it, to hold one chat's picks apart from another's.
+    pub chat_id: String,
+    /// The chat metadata's `pick_reroll_seed`, which `/reroll-pick` raises to
+    /// move every `{{pick}}` in the chat to another item. Zero, what a fresh
+    /// chat carries, stays out of the seed, as it does in SillyTavern.
+    pub pick_reroll_seed: u64,
+    /// What `{{random}}` and `{{roll}}` draw on. SillyTavern asks the browser
+    /// for fresh entropy at every call, so a caller that wants the same fills
+    /// this with a fresh value per prompt; holding it still makes every draw
+    /// repeatable.
+    pub random_seed: u64,
     /// The chat, oldest message first.
     pub messages: Vec<Message>,
     /// `{{firstIncludedMessageId}}`: the chat metadata's
@@ -139,6 +173,27 @@ impl Context {
                 .and_then(|index| self.messages[index].swipe_id)
                 .map(|id| id + 1),
         )
+    }
+
+    /// When the message `{{idle_duration}}` measures from was sent.
+    ///
+    /// SillyTavern walks the chat backwards, passes over system notes, passes
+    /// over the newest message it finds, and takes the newest one the persona
+    /// sent before that (`time-macros.js`, `getTimeSinceLastMessage`). So the
+    /// answer is the message before the one being answered, not the one that
+    /// just arrived.
+    pub(super) fn idle_since(&self) -> Option<i64> {
+        let mut passed_newest = false;
+        for message in self.messages.iter().rev() {
+            if message.is_system {
+                continue;
+            }
+            if message.is_user && passed_newest {
+                return message.send_date;
+            }
+            passed_newest = true;
+        }
+        None
     }
 
     /// `{{allChatRange}}`: `0-<last index>`, empty for an empty chat.
