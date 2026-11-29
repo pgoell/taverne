@@ -1,6 +1,6 @@
 use serde_json::{Map, Value, json};
 
-use super::truthy;
+use super::chat::is_truthy as truthy;
 
 const BEFORE_CHARACTER: i64 = 0;
 const AFTER_CHARACTER: i64 = 1;

@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 
 use super::archive::{Archive, normalize};
 use super::{Card, CardError};
-use crate::format::truthy;
+use crate::format::chat::is_truthy as truthy;
 
 /// A BYAF archive as SillyTavern's `ByafParser` reads it
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/byaf.js>): the
