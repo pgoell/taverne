@@ -161,21 +161,20 @@ pub(super) fn settings(shared: &Shared) -> Result<Option<Settings>, Error> {
 /// Moves the tags of the character `<old>.png` to `<new>.png`, or drops them
 /// when `new` is `None`, writing the settings only when they held any.
 pub(super) fn move_tags(shared: &Shared, old: &str, new: Option<&str>) -> Result<(), Error> {
-    let Some(mut settings) = settings(shared)? else {
+    if settings(shared)?.is_none() {
         return Ok(());
-    };
-    let moved = match new {
-        Some(new) => tags::rename_key(
-            &mut settings,
-            &tags::character_key(old),
-            &tags::character_key(new),
-        ),
-        None => tags::forget_key(&mut settings, &tags::character_key(old)),
-    };
-    if moved {
-        settings.save(shared.data())?;
     }
-    Ok(())
+    shared.change_settings(|settings| {
+        match new {
+            Some(new) => tags::rename_key(
+                settings,
+                &tags::character_key(old),
+                &tags::character_key(new),
+            ),
+            None => tags::forget_key(settings, &tags::character_key(old)),
+        };
+        Ok(())
+    })
 }
 
 fn missing() -> Error {
