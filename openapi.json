@@ -2152,7 +2152,7 @@
           "chats"
         ],
         "summary": "Asks for the character's reply and streams it.",
-        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, then one `done` event (`Done`) once\nthe reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped, fails, or loses its reader, so\nwhat arrived is kept whichever way it ends.",
+        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, a `tools` event (`Called`) each\ntime the model's tool calls have run and gone into the chat, then one\n`done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped, fails, or loses its reader, so\nwhat arrived is kept whichever way it ends.",
         "operationId": "reply",
         "parameters": [
           {
@@ -8427,6 +8427,46 @@
                 "type": "string",
                 "enum": [
                   "assistant_prefill"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The tool calls the chat's message keeps, by its index.",
+            "required": [
+              "index",
+              "kind"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "tool_calls"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The result of one of them.",
+            "required": [
+              "index",
+              "kind"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "tool_result"
                 ]
               }
             }

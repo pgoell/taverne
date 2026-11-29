@@ -124,6 +124,7 @@ fn sent(messages: &[Message]) -> Vec<backend::Message> {
                 Role::System => backend::Role::System,
                 Role::User => backend::Role::User,
                 Role::Assistant => backend::Role::Assistant,
+                Role::Tool => backend::Role::Tool,
             };
             backend::Message::text(role, message.text.clone())
         })

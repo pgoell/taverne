@@ -8,6 +8,8 @@ use std::sync::LazyLock;
 use serde_json::Value;
 
 pub mod cast;
+/// The tool calls of a reply: run, kept in the chat, and sent back.
+pub(super) mod tools;
 
 use cast::{Cast, Ensemble};
 
@@ -31,6 +33,7 @@ use crate::prompt::build::reasoning::history::{self, Turn as Reasoned};
 use crate::prompt::build::reasoning::split::Split;
 use crate::prompt::build::reasoning::stored::Reasoning;
 use crate::prompt::build::reasoning::template::Settings as Thinking;
+use crate::prompt::build::tools::set::Tools;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
 use crate::prompt::macros::context::variables::Variables;
@@ -134,14 +137,16 @@ pub(super) struct Turn {
     members: Vec<String>,
     /// The attachments the prompt goes without.
     pub left_out: Vec<LeftOut>,
+    /// The tools the model is told of, none when the preset offers none.
+    pub tools: Tools,
     pending: Vec<Pending>,
     inlining: Inlining,
-    processing: Processing,
+    pub processing: Processing,
     /// Where each message of the processed request came from, once it is
     /// ready.
     origins: Option<Vec<Option<usize>>>,
     scripts: Scripts,
-    context: Context,
+    pub context: Context,
 }
 
 impl Turn {
@@ -405,8 +410,15 @@ pub(super) async fn prepare(
     });
     let prompt = built.messages;
     let pending = media::pending(&prompt, &prompted);
+    let tools = if builder.function_calling {
+        Tools::read(&settings)
+    } else {
+        Tools::default()
+    };
     let request = Request {
         caching: CACHING,
+        tools: tools.offered(),
+        may_call: matches!(plan, Plan::Append | Plan::Replace(_)),
         ..request(&Outgoing {
             model: &model,
             messages: &prompt,
@@ -430,6 +442,7 @@ pub(super) async fn prepare(
         split,
         earlier,
         left_out,
+        tools,
         pending,
         inlining: Inlining::of(&fields),
         processing: builder.processing,

@@ -149,6 +149,14 @@ pub enum Origin {
         index: usize,
     },
     AssistantPrefill,
+    /// The tool calls the chat's message keeps, by its index.
+    ToolCalls {
+        index: usize,
+    },
+    /// The result of one of them.
+    ToolResult {
+        index: usize,
+    },
 }
 
 impl Origin {
@@ -172,6 +180,8 @@ impl Origin {
             Source::ContinueNudge => Self::ContinueNudge,
             Source::ContinuePrefill(index) => Self::ContinuePrefill { index: *index },
             Source::AssistantPrefill => Self::AssistantPrefill,
+            Source::ToolCalls(index) => Self::ToolCalls { index: *index },
+            Source::ToolResult(index) => Self::ToolResult { index: *index },
         }
     }
 }
@@ -280,6 +290,7 @@ pub struct Done {
     #[schema(value_type = Option<Object>)]
     pub message: Option<Value>,
     pub finish: Ended,
+    /// The tokens of every request the reply made, its tool rounds summed.
     pub usage: Option<Used>,
     pub cache_break: Option<CacheBreak>,
     /// What went wrong, with the provider or with saving. What arrived before
@@ -355,8 +366,9 @@ fn opened(
 ///
 /// The stream is `text/event-stream`. A `saved` event (`Saved`) comes first
 /// when the user's message went into the chat, then `text` and `reasoning`
-/// events (`Piece`) as the reply arrives, then one `done` event (`Done`) once
-/// the reply is in the chat. The user's message is saved before the model is
+/// events (`Piece`) as the reply arrives, a `tools` event (`Called`) each
+/// time the model's tool calls have run and gone into the chat, then one
+/// `done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is
 /// asked; the reply when it ends, is stopped, fails, or loses its reader, so
 /// what arrived is kept whichever way it ends.
 #[utoipa::path(

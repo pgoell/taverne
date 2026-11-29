@@ -19,7 +19,7 @@ use crate::prompt::build::chat_completion::request::prefix::broken;
 use crate::prompt::build::reasoning::split::{Piece as Part, Split};
 use crate::prompt::build::reasoning::stored::{Kind, Reasoning};
 use crate::prompt::regex::script::Placement;
-use crate::provider::backend::{Backend, Event, Finish, Usage};
+use crate::provider::backend::{Backend, Event, Finish, ToolCall, Usage};
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
 use crate::provider::openrouter::client::Client;
@@ -44,9 +44,9 @@ pub(super) struct Reply {
 
 /// What arrived before the reply ended.
 #[derive(Default)]
-struct Arrived {
-    text: String,
-    reasoning: String,
+pub(super) struct Arrived {
+    pub text: String,
+    pub reasoning: String,
     /// Where the reasoning came from, once some has arrived.
     kind: Option<Kind>,
     /// When the first reasoning arrived, and when the first text after it.
@@ -55,20 +55,54 @@ struct Arrived {
     finish: Option<Finish>,
     stopped: bool,
     failure: Option<ProviderError>,
+    /// The tools the model calls.
+    pub calls: Vec<ToolCall>,
+}
+
+impl Arrived {
+    /// Whether the reply ended on tool calls that may still run.
+    fn calls_tools(&self, offered: bool) -> bool {
+        offered && !self.calls.is_empty() && !self.stopped && self.failure.is_none()
+    }
 }
 
 impl Reply {
     /// Asks for the reply, passes its pieces on, saves what arrived, and sends
     /// and answers [`Done`].
+    ///
+    /// A reply that calls tools has them run and asks again with their
+    /// results, up to [`super::turn::tools::ROUNDS`] times.
     pub async fn run(mut self) -> Done {
-        let cache_break = self.cache_break();
-        let split = self.turn.split.take();
-        let mut arrived = self.receive(split).await;
-        arrived.text = self.turn.received(&arrived.text, Placement::AiOutput);
-        if !arrived.reasoning.is_empty() {
-            arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
-        }
-        let done = self.save(arrived, cache_break);
+        let mut cache_break = self.cache_break();
+        let mut round = 0;
+        let mut billed: Option<Usage> = None;
+        let mut done = loop {
+            let mut arrived = self.receive(self.turn.split.clone()).await;
+            billed = match (billed, arrived.usage) {
+                (Some(earlier), Some(now)) => Some(Usage {
+                    prompt: earlier.prompt + now.prompt,
+                    cached: earlier.cached + now.cached,
+                    completion: earlier.completion + now.completion,
+                }),
+                (earlier, now) => now.or(earlier),
+            };
+            arrived.text = self.turn.received(&arrived.text, Placement::AiOutput);
+            if !arrived.reasoning.is_empty() {
+                arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
+            }
+            if !arrived
+                .calls_tools(self.turn.request.may_call && !self.turn.request.tools.is_empty())
+            {
+                break self.save(arrived, cache_break.take());
+            }
+            round += 1;
+            if let Err(failed) = self.call_tools(&arrived, round).await {
+                let mut done = self.save(Arrived::default(), cache_break.take());
+                done.error = Some(failed);
+                break done;
+            }
+        };
+        done.usage = billed.map(Used::of);
         let _gone = self.out.send(event("done", &done)).await;
         done
     }
@@ -163,6 +197,7 @@ impl Reply {
             }
             Event::Finish(finish) => arrived.finish = Some(finish),
             Event::Usage(usage) => arrived.usage = Some(usage),
+            Event::ToolCalls(calls) => arrived.calls = calls,
         }
     }
 
@@ -245,7 +280,7 @@ impl Reply {
     }
 
     /// Puts the reply where the plan says.
-    fn apply(
+    pub(super) fn apply(
         &self,
         chat: &mut Chat,
         text: &str,
@@ -294,7 +329,7 @@ impl Reply {
 
     /// The chat's own variables and the world info timers, as the build left
     /// them. A chat with no header has nowhere to keep them.
-    fn keep_state(&self, chat: &mut Chat) {
+    pub(super) fn keep_state(&self, chat: &mut Chat) {
         let held = chat
             .header()
             .and_then(|header| header.variables())
@@ -330,7 +365,7 @@ impl Reply {
     /// `extra` of the saved message: what SillyTavern writes, `api`, `model`,
     /// the reasoning keys and `token_count`, and the tokens the reply was
     /// billed for. A continued message's new reasoning follows what it held.
-    fn extra(&self, arrived: &Arrived) -> Map<String, Value> {
+    pub(super) fn extra(&self, arrived: &Arrived) -> Map<String, Value> {
         let mut extra = Map::new();
         extra.insert("api".to_owned(), "openrouter".into());
         extra.insert("model".to_owned(), self.turn.request.model.clone().into());

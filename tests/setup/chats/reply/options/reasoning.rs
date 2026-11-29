@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 use taverne::store::settings::file::Settings;
 
-use super::fake::{Answer, data, reply};
-use super::{MODEL, QUICK, Scene, done, quick, streamed};
+use super::super::fake::{Answer, data, reply};
+use super::super::{MODEL, QUICK, Scene, done, quick, streamed};
 
 /// Turns on splitting marked reasoning out and sending it back in.
 fn think_aloud(scene: &Scene) {

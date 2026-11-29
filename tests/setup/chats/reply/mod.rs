@@ -12,10 +12,9 @@ use tower::ServiceExt;
 use super::{BEA, bea, route, start};
 use crate::{Fixture, ask};
 
-mod caching;
 pub(crate) mod fake;
 mod media;
-mod reasoning;
+mod options;
 pub(crate) mod vectors;
 
 use fake::{Answer, Fake, data, reply};
