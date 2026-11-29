@@ -358,3 +358,14 @@ async fn a_variable_the_run_set_is_in_the_prompt_the_generation_builds() {
         "{said:?}"
     );
 }
+
+#[tokio::test]
+async fn a_variable_the_run_set_outlives_a_generation_that_brought_no_text() {
+    let scene = Scene::asking("script-gen-empty", vec![quick(&[])]).await;
+
+    let events = scene
+        .run("/pass {{setvar::x::1}} | /gen hi | /pass {{getvar::x}}")
+        .await;
+
+    assert_eq!(ended(&events)["pipe"], "1", "{events:?}");
+}

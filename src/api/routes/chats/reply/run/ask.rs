@@ -21,7 +21,7 @@ use crate::api::routes::chats::reply::turn::cast::{Cast, Home};
 use crate::api::routes::chats::reply::turn::{self, Wanted};
 use crate::api::routes::chats::reply::{Done, Kind, Slot, key_of, save_user};
 use crate::api::state::Shared;
-use crate::format::chat::{Header, NewMessage, Speaker};
+use crate::format::chat::{NewMessage, Speaker};
 use crate::prompt::macros::context::variables::Variables;
 use crate::provider::error::ProviderError;
 use crate::provider::openrouter::client::KEY_VAR;
@@ -86,8 +86,9 @@ pub(crate) struct Answered {
     /// What went wrong, with the provider or with saving. What arrived before
     /// it is kept all the same.
     pub error: Option<Error>,
-    /// The two variable stores as the generation left them on disk, so a
-    /// caller that holds them in memory can take back what the prompt wrote.
+    /// The two variable stores as the prompt's build left them, whether or not
+    /// the reply brought text to save, so a caller that holds them in memory
+    /// takes back what the macros wrote and loses nothing it set itself.
     pub variables: Variables,
 }
 
@@ -129,27 +130,8 @@ impl Held {
 /// SillyTavern waits, and refused after that.
 pub(crate) async fn generate(shared: &Shared, asking: Asking) -> Result<Answered, Error> {
     let held = claim(shared, &asking.card, &asking.chat).await?;
-    let kept = asking.variables.clone().unwrap_or_default();
-    let done = asked(shared, &asking, &held).await?;
-    Ok(Answered::of(done, stored(shared, &asking, kept)))
-}
-
-/// The two variable stores as the generation left them: the chat's own out of
-/// the chat file it saved, and the shared ones out of the settings. A
-/// generation that brought no text at all saved neither, so what the caller
-/// handed in stands.
-fn stored(shared: &Shared, asking: &Asking, kept: Variables) -> Variables {
-    let home = Home::Card(asking.card.clone());
-    let Ok(opened) = shared.chats().open(home.folder(), &asking.chat) else {
-        return kept;
-    };
-    let Ok(settings) = shared.settings() else {
-        return kept;
-    };
-    Variables::new(
-        opened.chat.header().and_then(Header::variables),
-        settings.variables(),
-    )
+    let (done, variables) = asked(shared, &asking, &held).await?;
+    Ok(Answered::of(done, variables))
 }
 
 /// Stops the generation under way to that chat, and answers whether there was
@@ -184,7 +166,7 @@ async fn claim(shared: &Shared, card: &str, chat: &str) -> Result<Held, Error> {
 /// Builds the turn, saves the user's message, runs the reply and drains its
 /// stream, which nobody out here reads: the other devices are told over the
 /// change feed instead.
-async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<Done, Error> {
+async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, Variables), Error> {
     let (key, _source) = shared
         .key(Service::OpenRouter)?
         .ok_or_else(|| ProviderError::NoKey {
@@ -232,6 +214,7 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<Done, Er
         .sampling
         .stop
         .extend(asking.stop.iter().cloned());
+    let variables = turn.variables.clone();
     let (out, mut events) = mpsc::channel(EVENTS);
     let revision = save_user(
         shared,
@@ -254,7 +237,8 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<Done, Er
     };
     let running = tokio::spawn(reply.run());
     while events.recv().await.is_some() {}
-    running
+    let done = running
         .await
-        .map_err(|_| Error::new(Code::Internal, "the reply did not run to its end"))
+        .map_err(|_| Error::new(Code::Internal, "the reply did not run to its end"))?;
+    Ok((done, variables))
 }
