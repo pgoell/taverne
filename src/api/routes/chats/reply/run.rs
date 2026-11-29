@@ -61,7 +61,7 @@ impl Reply {
     /// the provider could have read back.
     fn cache_break(&self) -> Option<CacheBreak> {
         let key = self.slot.key().to_owned();
-        let previous = self.shared.replies().sent(&key, self.turn.prompt.clone())?;
+        let previous = self.shared.replies().last_sent(&key)?;
         let deepest = *self.turn.breakpoints().last()?;
         let found = broken(&previous, &self.turn.prompt).filter(|found| found.at <= deepest)?;
         warn!(chat = %key, at = found.at, was = ?found.was, now = ?found.now, "the cached prefix broke");
@@ -83,7 +83,12 @@ impl Reply {
             }
         };
         let mut events = match asked {
-            Ok(events) => events,
+            Ok(events) => {
+                self.shared
+                    .replies()
+                    .keep_sent(self.slot.key(), self.turn.prompt.clone());
+                events
+            }
             Err(failure) => {
                 arrived.failure = Some(failure);
                 return arrived;
@@ -213,7 +218,7 @@ impl Reply {
                     .ok_or(ChatError::NoMessage(index))?
                     .text()
                     .to_owned();
-                if !chat.edit(index, &format!("{before}{text}")) {
+                if !chat.edit(index, &format!("{before}{text}")) || !chat.set_extra(index, extra) {
                     return Err(ChatError::NoMessage(index));
                 }
                 Ok((index, None))

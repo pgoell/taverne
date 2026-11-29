@@ -136,10 +136,16 @@ impl Replies {
         running.remove(key);
     }
 
-    /// Keeps `prompt` as the one chat `key` sent last, and answers the one it
-    /// sent before.
-    pub(crate) fn sent(&self, key: &str, prompt: Vec<Message>) -> Option<Vec<Message>> {
+    /// The prompt chat `key` last sent to a provider that answered it.
+    pub(crate) fn last_sent(&self, key: &str) -> Option<Vec<Message>> {
+        let sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
+        sent.get(key).cloned()
+    }
+
+    /// Keeps `prompt` as the one chat `key` last sent to a provider that
+    /// answered it.
+    pub(crate) fn keep_sent(&self, key: &str, prompt: Vec<Message>) {
         let mut sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
-        sent.insert(key.to_owned(), prompt)
+        sent.insert(key.to_owned(), prompt);
     }
 }

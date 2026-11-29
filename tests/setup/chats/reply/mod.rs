@@ -222,6 +222,10 @@ async fn regenerates_swipes_and_continues_the_last_reply() {
         scene.texts(),
         ["Hello, {{user}}.", "Hi.", "Third. And more."]
     );
+    assert_eq!(
+        scene.file().message(2).unwrap().extra().unwrap()["model"],
+        MODEL
+    );
     let asked = scene.fake.bodies()[3]["messages"]
         .as_array()
         .unwrap()
