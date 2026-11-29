@@ -1,5 +1,10 @@
 //! Running an STscript in a chat, streamed as server-sent events.
 
+/// Answering the effect a run is suspended on.
+mod answers;
+/// The command registry a command input completes against.
+mod commands;
+
 use std::convert::Infallible;
 use std::sync::Arc;
 
@@ -142,7 +147,7 @@ impl Streamed {
     post,
     path = "/characters/{card}/chats/{chat}/script",
     operation_id = "runScript",
-    tag = "chats",
+    tag = "scripts",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT)),
     request_body = Asked,
     responses(
@@ -156,14 +161,14 @@ async fn run(
     Path((card, chat)): Path<(String, String)>,
     Json(asked): Json<Asked>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, Error> {
-    let key = format!("script/{card}/{chat}");
+    let key = key_of(&card, &chat);
     let _running = shared
         .replies()
         .start(&key)
         .ok_or_else(|| Error::new(Code::Conflict, "a script is already running in this chat"))?;
     let slot = Slot {
         replies: Arc::clone(shared.replies()),
-        key,
+        key: key.clone(),
     };
     let _card = Characters::new(shared.data().clone()).read(&card)?;
     let _held = shared.chats().read(Folder::Card(&card), &chat)?;
@@ -172,6 +177,7 @@ async fn run(
         shared,
         card,
         chat,
+        key,
         script: asked.script,
         out,
     };
@@ -202,6 +208,9 @@ struct Run {
     shared: Shared,
     card: String,
     chat: String,
+    /// What the chat's one script run is held under, which the answer route
+    /// reaches this run's answers by.
+    key: String,
     script: String,
     out: mpsc::Sender<Event>,
 }
@@ -210,10 +219,16 @@ impl Run {
     async fn go(self) {
         let (sent, mut events) = mpsc::channel(256);
         let abort = Abort::default();
-        let watched = (abort.clone(), self.out.clone());
+        let sink = Sink::new(sent);
+        let answers = Arc::clone(sink.answers());
+        self.shared
+            .replies()
+            .asking(&self.key, Arc::clone(&answers));
+        let watched = (abort.clone(), self.out.clone(), answers);
         let gone = tokio::spawn(async move {
             watched.1.closed().await;
             watched.0.stop("the script's reader went away", true);
+            watched.2.close();
         });
         let forwarding = {
             let out = self.out.clone();
@@ -225,7 +240,7 @@ impl Run {
                 }
             })
         };
-        let ended = self.script(Sink::new(sent), abort).await;
+        let ended = self.script(sink, abort).await;
         forwarding.await.ok();
         gone.abort();
         let _last = self.out.send(ended.event()).await;
@@ -272,7 +287,17 @@ fn stopped(error: &RunError) -> Streamed {
     })
 }
 
-/// The route that runs a script in a chat.
+/// The routes a script needs: running one in a chat, answering the effect a
+/// run is suspended on, and the commands a command input completes against.
 pub fn routes() -> OpenApiRouter<Shared> {
-    OpenApiRouter::new().routes(routes!(run))
+    OpenApiRouter::new()
+        .routes(routes!(run))
+        .merge(answers::routes())
+        .merge(commands::routes())
+}
+
+/// What a chat's one script run is held under, which both the run and the
+/// answers to its effects are found by.
+fn key_of(card: &str, chat: &str) -> String {
+    format!("script/{card}/{chat}")
 }

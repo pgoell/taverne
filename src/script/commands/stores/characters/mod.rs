@@ -22,36 +22,43 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["char-find", "findchar"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(find),
     },
     Command {
         names: &["char-get", "char-data"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(get),
     },
     Command {
         names: &["char-create"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(create),
     },
     Command {
         names: &["char-update"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(update),
     },
     Command {
         names: &["char-duplicate", "dupe"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(duplicate),
     },
     Command {
         names: &["char-delete"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(delete),
     },
     Command {
         names: &["rename-char"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(rename),
     },
 ];

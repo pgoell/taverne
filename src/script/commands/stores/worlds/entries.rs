@@ -13,21 +13,25 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["createentry", "createlore", "createwi"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(create),
     },
     Command {
         names: &["findentry", "findlore", "findwi"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(find),
     },
     Command {
         names: &["getentryfield", "getlorefield", "getwifield"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(get),
     },
     Command {
         names: &["setentryfield", "setlorefield", "setwifield"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(set),
     },
 ];

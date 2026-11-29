@@ -13,14 +13,15 @@ import type { ChatPage as Page } from "../messages/Message.ts";
 import { MessageList } from "../messages/MessageView.ts";
 import { replying, shownMessages, streaming, withRemote } from "../messages/Pending.ts";
 import { UndoBar } from "../messages/UndoBar.ts";
-import { castOf, type Member, MemberStrip } from "../panels/MembersPanel.ts";
-import { SidePanel } from "../panels/SidePanel.ts";
 import { lockedPersona, personaFor } from "../persona/Persona.ts";
+import { offering, Running } from "../script/composing.ts";
 import { Composer, Header, NoChats } from "./ChatFrame.ts";
 import { ChatPageDef, type ChatPageModel, chatName, orUndefined } from "./def.ts";
 import { ChatBackground } from "./menu/BackgroundPicker.ts";
 import { lockedBackground } from "./menu/background.ts";
 import { ChatMenu } from "./menu/ChatMenu.ts";
+import { castOf, type Member, MemberStrip } from "./panels/MembersPanel.ts";
+import { SidePanel } from "./panels/SidePanel.ts";
 
 const controlsOf = (model: ChatPageModel, page: Page | undefined, forks: boolean): Controls => ({
   busy: replying(model.reply, page) || model.deleting !== null,
@@ -75,7 +76,7 @@ const QuickReplies = (h: ViewH, who: Who, chat: string | undefined, draft: strin
   QuickReplyBar(h, {
     props: { card: who.portrait, chat, draft },
     onEmit: {
-      Pressed: ({ text }) => ChatPageMessage.UpdatedDraft({ text }),
+      Pressed: ({ text }) => ChatPageMessage.UpdatedDraft({ text, caret: text.length }),
       RequestedSend: () => ChatPageMessage.SubmittedDraft(),
     },
   });
@@ -185,10 +186,13 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         ...writtenIn(h.props.owner, chat, locked, model.impersonating),
         name: who.name,
         draft: model.draft,
-        streaming: streaming(model.reply),
         reply: model.reply,
         ready,
+        offer: offering(model, h.queries.commands),
+        picked: model.picked,
+        placed: model.placed,
       }),
+      Running(h, model, h.props.owner, chat),
       card !== undefined && ChatMenu(h, { card, chat, open: model.menu }),
     ),
     SidePanel(h, {

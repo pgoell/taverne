@@ -26,16 +26,19 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["gen"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(generated),
     },
     Command {
         names: &["ask"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(ask),
     },
     Command {
         names: &["sysgen"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(sysgen),
     },
 ];

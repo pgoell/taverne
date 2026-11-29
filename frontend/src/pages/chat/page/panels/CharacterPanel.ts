@@ -1,16 +1,16 @@
 import type { Html } from "@effect/ui/html";
 import { Pencil, X } from "lucide";
-import { pictureUrl } from "../../../api/Taverne.ts";
-import { cn } from "../../../components/ui/cn.ts";
-import { glass } from "../../../components/ui/glass.ts";
-import { Icon } from "../../../components/ui/Icon.ts";
-import type { Character } from "../../../queries/characters/ReadCharacter.ts";
-import type { MediaPolicy } from "../../../queries/settings/ReadExternalMedia.ts";
-import { AppRoute } from "../../../routes.ts";
-import { ChatPageMessage } from "../actions.ts";
-import { ChatQuickReplySets } from "../extensions/quickReplies/ChatSets.ts";
-import { BlockedMedia } from "../messages/MessageView.ts";
-import { Prose, render } from "../messages/prose/Prose.ts";
+import { pictureUrl } from "../../../../api/Taverne.ts";
+import { cn } from "../../../../components/ui/cn.ts";
+import { glass } from "../../../../components/ui/glass.ts";
+import { Icon } from "../../../../components/ui/Icon.ts";
+import type { Character } from "../../../../queries/characters/ReadCharacter.ts";
+import type { MediaPolicy } from "../../../../queries/settings/ReadExternalMedia.ts";
+import { AppRoute } from "../../../../routes.ts";
+import { ChatPageMessage } from "../../actions.ts";
+import { ChatQuickReplySets } from "../../extensions/quickReplies/ChatSets.ts";
+import { BlockedMedia } from "../../messages/MessageView.ts";
+import { Prose, render } from "../../messages/prose/Prose.ts";
 
 const Row = <M>(h: Html.H<M>, label: string, value: string) =>
   h.div

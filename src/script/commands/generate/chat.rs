@@ -12,26 +12,31 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["trigger"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(trigger),
     },
     Command {
         names: &["continue", "cont"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(carry_on),
     },
     Command {
         names: &["regenerate", "regen"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Later(regenerate),
     },
     Command {
         names: &["impersonate", "imp"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(impersonate),
     },
     Command {
         names: &["stop", "generate-stop"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(stop),
     },
 ];

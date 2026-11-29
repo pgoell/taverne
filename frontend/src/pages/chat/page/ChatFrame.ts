@@ -20,8 +20,10 @@ import { ChatPageMessage } from "../actions.ts";
 import { Microphone } from "../extensions/speech/Dictation.ts";
 import { AutoNarration, arrived } from "../extensions/speech/Narrator.ts";
 import { FocusAtEnd } from "../messages/Controls.ts";
-import type { Reply } from "../messages/Pending.ts";
+import { type Reply, streaming } from "../messages/Pending.ts";
 import { PersonaPicker } from "../persona/Persona.ts";
+import { CommandBar, PlaceCaret } from "../script/CommandBar.ts";
+import type { Offer } from "../script/Completion.ts";
 import { ChatMenuButton } from "./menu/ChatMenu.ts";
 
 /** The look of the one main button on a page. */
@@ -246,6 +248,22 @@ export const Header = (
 const composerRows = (draft: string) =>
   Math.min(8, Math.max(1, draft.split("\n").length + Math.floor(draft.length / 60)));
 
+/** What a key in the composer does: an open completion list takes it first. */
+const typed = (
+  options: { readonly offer: Offer | null; readonly picked: number },
+  pressed: { readonly key: string; readonly shift: boolean; readonly composing: boolean },
+) => {
+  const enter = pressed.key === "Enter" && !pressed.shift && !pressed.composing;
+  if (options.offer !== null) {
+    if (pressed.key === "ArrowUp") return ChatPageMessage.MovedCompletion({ by: -1 });
+    if (pressed.key === "ArrowDown") return ChatPageMessage.MovedCompletion({ by: 1 });
+    if (pressed.key === "Tab" || enter)
+      return ChatPageMessage.TookCompletion({ index: options.picked });
+    if (pressed.key === "Escape") return ChatPageMessage.ClosedCompletion();
+  }
+  return enter && !touchFirst() ? ChatPageMessage.SubmittedDraft() : undefined;
+};
+
 /** The box a person writes the next message in, which turns into Stop while a reply streams. */
 export const Composer = (
   h: Html.H<ChatPageMessage>,
@@ -256,84 +274,97 @@ export const Composer = (
       | undefined;
     readonly name: string;
     readonly draft: string;
-    readonly streaming: boolean;
     /** Whether a turn is being written into the draft, or null where the server writes none. */
     readonly impersonating: boolean | null;
-    /** The reply on screen, which the narrator reads aloud once it has arrived. */
+    /** The reply on screen: stopped while it streams, read aloud once it has arrived. */
     readonly reply: Reply | null;
     readonly ready: boolean;
+    /** What the command input offers, or null when it offers nothing. */
+    readonly offer: Offer | null;
+    readonly picked: number;
+    /** Where the last completion taken left the caret, which the box restores. */
+    readonly placed: { readonly at: number; readonly step: number };
   },
 ) =>
-  h.form
-    .class(
-      cn(
-        "mx-2 mb-2 flex flex-col gap-2 rounded-2xl sm:mx-5 sm:mb-4 border border-border bg-input p-2 pl-4 focus-within:border-primary/50",
+  h.div.class(cn("contents")).children(
+    options.offer !== null &&
+      CommandBar(h, options.offer, options.picked, (index) =>
+        ChatPageMessage.TookCompletion({ index }),
       ),
-    )
-    .on("submit", ChatPageMessage.SubmittedDraft())
-    .children(
-      options.persona !== undefined && PersonaPicker(h, { props: options.persona }),
-      h.div.class(cn("flex items-end gap-2")).children(
-        h.textarea
-          .class(
-            cn(
-              "max-h-56 min-h-10 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none placeholder:text-muted-foreground",
-            ),
-          )
-          .attrs({
-            "aria-label": "Message",
-            placeholder: `Message ${options.name}…`,
-            rows: String(composerRows(options.draft)),
-          })
-          .value(options.draft)
-          .on("input", ({ value }) => ChatPageMessage.UpdatedDraft({ text: value }))
-          .on(
-            "keydown",
-            ({ key, shift, composing }) =>
-              key === "Enter" && !shift && !composing && !touchFirst()
-                ? ChatPageMessage.SubmittedDraft()
-                : undefined,
-            { preventDefault: true },
-          ),
-        AutoNarration(h, arrived(options.reply)),
-        Microphone(h, options.draft, (draft) => ChatPageMessage.UpdatedDraft({ text: draft })),
-        options.impersonating !== null &&
-          h.button
+    h.form
+      .class(
+        cn(
+          "mx-2 mb-2 flex flex-col gap-2 rounded-2xl sm:mx-5 sm:mb-4 border border-border bg-input p-2 pl-4 focus-within:border-primary/50",
+        ),
+      )
+      .on("submit", ChatPageMessage.SubmittedDraft())
+      .children(
+        options.persona !== undefined && PersonaPicker(h, { props: options.persona }),
+        h.div.class(cn("flex items-end gap-2")).children(
+          h.textarea
             .class(
               cn(
-                "flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
-                options.impersonating && "bg-accent text-foreground",
+                "max-h-56 min-h-10 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none placeholder:text-muted-foreground",
               ),
             )
             .attrs({
-              type: "button",
-              "aria-label": "Impersonate",
-              title: "Write my turn for me, into the box",
+              "aria-label": "Message",
+              placeholder: `Message ${options.name}…`,
+              rows: String(composerRows(options.draft)),
             })
-            .disabled(!options.ready || options.streaming || options.impersonating)
-            .on("click", ChatPageMessage.ClickedImpersonate())
-            .children(Icon(h, PenLine, "size-[18px]")),
-        options.streaming || options.impersonating === true
-          ? h.button
+            .value(options.draft)
+            .onMount(PlaceCaret(options.placed))
+            .on("input", ({ value, selectionStart }) =>
+              ChatPageMessage.UpdatedDraft({ text: value, caret: selectionStart ?? value.length }),
+            )
+            .on("selectionchange", ({ selectionStart }) =>
+              selectionStart === null
+                ? undefined
+                : ChatPageMessage.MovedCaret({ at: selectionStart }),
+            )
+            .on("keydown", (key) => typed(options, key), { preventDefault: true }),
+          AutoNarration(h, arrived(options.reply)),
+          Microphone(h, options.draft, (draft) =>
+            ChatPageMessage.UpdatedDraft({ text: draft, caret: draft.length }),
+          ),
+          options.impersonating !== null &&
+            h.button
               .class(
                 cn(
-                  "flex size-10 shrink-0 items-center justify-center rounded-xl bg-foreground text-background transition-opacity hover:opacity-90",
+                  "flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
+                  options.impersonating && "bg-accent text-foreground",
                 ),
               )
-              .attrs({ type: "button", "aria-label": "Stop" })
-              .on("click", ChatPageMessage.ClickedStop())
-              .children(Icon(h, Square, "size-4 fill-current"))
-          : h.button
-              .class(
-                cn(
-                  "flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
-                ),
-              )
-              .attrs({ type: "submit", "aria-label": "Send" })
-              .disabled(!options.ready)
-              .children(Icon(h, SendHorizontal)),
+              .attrs({
+                type: "button",
+                "aria-label": "Impersonate",
+                title: "Write my turn for me, into the box",
+              })
+              .disabled(!options.ready || streaming(options.reply) || options.impersonating)
+              .on("click", ChatPageMessage.ClickedImpersonate())
+              .children(Icon(h, PenLine, "size-[18px]")),
+          streaming(options.reply) || options.impersonating === true
+            ? h.button
+                .class(
+                  cn(
+                    "flex size-10 shrink-0 items-center justify-center rounded-xl bg-foreground text-background transition-opacity hover:opacity-90",
+                  ),
+                )
+                .attrs({ type: "button", "aria-label": "Stop" })
+                .on("click", ChatPageMessage.ClickedStop())
+                .children(Icon(h, Square, "size-4 fill-current"))
+            : h.button
+                .class(
+                  cn(
+                    "flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
+                  ),
+                )
+                .attrs({ type: "submit", "aria-label": "Send" })
+                .disabled(!options.ready)
+                .children(Icon(h, SendHorizontal)),
+        ),
       ),
-    );
+  );
 
 /** What a chat page shows before its character or group has any chat. */
 export const NoChats = (h: Html.H<ChatPageMessage>) =>

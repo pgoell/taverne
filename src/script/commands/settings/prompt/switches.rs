@@ -25,36 +25,43 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["instruct-on"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(instruct_on),
     },
     Command {
         names: &["instruct-off"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(instruct_off),
     },
     Command {
         names: &["instruct-state", "instruct-toggle"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(instruct_state),
     },
     Command {
         names: &["sysprompt-on", "sysprompt-enable"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(sysprompt_on),
     },
     Command {
         names: &["sysprompt-off", "sysprompt-disable"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(sysprompt_off),
     },
     Command {
         names: &["sysprompt-state", "sysprompt-toggle"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(sysprompt_state),
     },
     Command {
         names: &["start-reply-with"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(start_reply_with),
     },
     Command {
@@ -65,6 +72,7 @@ pub const COMMANDS: &[Command] = &[
             "custom-stop-strings",
         ],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(stop_strings),
     },
 ];

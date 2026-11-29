@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Note } from "../messages/Message.ts";
+import type { Note } from "../../messages/Message.ts";
 import { summary, withNumber } from "./NotePanel.ts";
 
 /** The note SillyTavern reads a chat that names none with. */

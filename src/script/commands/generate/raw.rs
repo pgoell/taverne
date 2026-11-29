@@ -25,11 +25,13 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["genraw"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(genraw),
     },
     Command {
         names: &["profile-genstream"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(genstream),
     },
 ];

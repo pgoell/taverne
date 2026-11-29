@@ -11,21 +11,25 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["len", "length"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(length),
     },
     Command {
         names: &["sort"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(sort),
     },
     Command {
         names: &["array-wrap", "list-wrap"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(wrap),
     },
     Command {
         names: &["array-unwrap", "list-unwrap"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(unwrap),
     },
 ];

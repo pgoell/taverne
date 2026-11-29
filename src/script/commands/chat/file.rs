@@ -22,46 +22,55 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["getchatname"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(name),
     },
     Command {
         names: &["renamechat"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(rename),
     },
     Command {
         names: &["forcesave"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(force_save),
     },
     Command {
         names: &["reroll-pick"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(reroll),
     },
     Command {
         names: &["branch-create"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(branch),
     },
     Command {
         names: &["checkpoint-create"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(checkpoint),
     },
     Command {
         names: &["checkpoint-get"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(checkpoint_of),
     },
     Command {
         names: &["checkpoint-list"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(checkpoints),
     },
     Command {
         names: &["checkpoint-parent"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(parent),
     },
 ];

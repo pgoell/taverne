@@ -18,46 +18,55 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["upper", "uppercase", "to-upper"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(|call| Ok(Value::Text(call.text().to_uppercase()))),
     },
     Command {
         names: &["lower", "lowercase", "to-lower"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(|call| Ok(Value::Text(call.text().to_lowercase()))),
     },
     Command {
         names: &["substr", "substring"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(substr),
     },
     Command {
         names: &["replace", "re"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(replace),
     },
     Command {
         names: &["test"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(test),
     },
     Command {
         names: &["match"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(matched),
     },
     Command {
         names: &["trimstart"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(|call| Ok(Value::Text(trim_start(&call.text())))),
     },
     Command {
         names: &["trimend"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(|call| Ok(Value::Text(trim_end(&call.text())))),
     },
     Command {
         names: &["fuzzy"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(closest),
     },
 ];

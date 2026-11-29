@@ -54,6 +54,8 @@ import {
 } from "./page/def.ts";
 import { view } from "./page/view.ts";
 import { personaNameOf } from "./persona/Persona.ts";
+import { isScript, ScriptCommands } from "./script/Completion.ts";
+import { composing, moving, NEEDS_A_CARD, starting, taking, typing } from "./script/composing.ts";
 
 /** The reply an ask starts and the stream that brings it, or undefined when none can start now. */
 const asked = (
@@ -124,6 +126,7 @@ const openChat = (owner: Owner, chat: string) =>
 export const ChatPageNoDeps = ChatPageDef.make({
   init: () => ({
     draft: "",
+    ...composing,
     reply: null,
     notice: "",
     editing: null,
@@ -138,9 +141,23 @@ export const ChatPageNoDeps = ChatPageDef.make({
     picking: false,
   }),
   update: {
-    UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
+    UpdatedDraft: ($, { text, caret }) => $.evolve(typing(text, caret)),
+    MovedCaret: ($, { at }) => $.evolve({ caret: at }),
+    MovedCompletion: ($, { by }) => $.evolve(moving($.model, $.queries.commands, by)),
+    TookCompletion: ($, { index }) => $.evolve(taking($.model, $.queries.commands, index)),
+    ClosedCompletion: ($) => $.evolve({ completing: false }),
+    EndedScript: ($) => $.evolve({ script: null }),
+    FailedScript: ($, { reason }) => $.evolve({ script: null, notice: reason }),
+    ComposedDraft: ($, { text }) =>
+      $.evolve({ draft: text, caret: text.length, completing: false }),
     ClickedImpersonate: clickedImpersonate,
     SubmittedDraft: ($) => {
+      if (isScript($.model.draft)) {
+        const open = target($);
+        if (open === undefined || !("card" in open.owner))
+          return $.evolve({ notice: NEEDS_A_CARD });
+        return $.evolve(starting($.model.draft));
+      }
       const next = asked($, "send", { text: $.model.draft, member: null, auto: false });
       return next === undefined
         ? $.model
@@ -355,6 +372,7 @@ export const ChatPage = ChatPageNoDeps.pipe(
       ListCharacters.layer,
       ReadChat.layer,
       ReadPrompt.layer,
+      ScriptCommands.layer,
       StreamReply.layer,
       StopReply.layer,
       CreateChat.layer,

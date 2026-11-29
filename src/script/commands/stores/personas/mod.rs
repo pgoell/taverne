@@ -72,41 +72,49 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["persona-create"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(create),
     },
     Command {
         names: &["persona-update"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(update),
     },
     Command {
         names: &["persona-get", "persona-data"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(get),
     },
     Command {
         names: &["persona-delete"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(delete),
     },
     Command {
         names: &["persona-duplicate"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(duplicate),
     },
     Command {
         names: &["persona-set", "persona", "name"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(set),
     },
     Command {
         names: &["persona-lock", "lock", "bind"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(lock),
     },
     Command {
         names: &["persona-sync", "sync"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(sync),
     },
 ];
