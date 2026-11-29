@@ -34,7 +34,11 @@ pub(super) const AUTHORS_NOTE_PROMPT: &str = "authorsNote";
 /// The extension prompts that go above or below the main prompt when their
 /// place is in the prompt, in the order `populateChatCompletion` inserts
 /// them: the author's note, chat memory and the Data Bank's chunks.
-pub(super) const BESIDE_MAIN: [&str; 3] = [AUTHORS_NOTE_PROMPT, "vectorsMemory", "vectorsDataBank"];
+pub(super) const BESIDE_MAIN: [&str; 3] = [
+    AUTHORS_NOTE_PROMPT,
+    recall::PROMPTS[0].0,
+    recall::PROMPTS[1].0,
+];
 
 /// `DEFAULT_ORDER` of `PromptManager.js`, the order group the extension
 /// prompts join.
@@ -373,20 +377,11 @@ fn markers(
             beside_main(note.place),
         ));
     }
-    let vectors = [
-        (BESIDE_MAIN[1], recall::CHAT),
-        (BESIDE_MAIN[2], recall::DATA_BANK),
-    ];
-    for (identifier, key) in vectors {
+    for (identifier, key) in recall::PROMPTS {
         if let Some(prompt) = request.injections.get(key) {
-            let role = if key == recall::CHAT {
-                Role::System
-            } else {
-                Role::of_injected(prompt.role)
-            };
             out.push((
                 identifier,
-                role,
+                Role::of_injected(prompt.role),
                 prompt.text.clone(),
                 beside_main(prompt.place),
             ));

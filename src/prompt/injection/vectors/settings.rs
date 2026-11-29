@@ -1,21 +1,15 @@
 //! What `settings.json` holds for the vector storage under
 //! `extension_settings.vectors`, with the defaults of the `settings` object in
-//! SillyTavern's `public/scripts/extensions/vectors/index.js`, and the files
-//! of the Data Bank, which SillyTavern's `getDataBankAttachments` in
-//! `public/scripts/chats.js` reads from the settings and the chat
-//! (<https://github.com/SillyTavern/SillyTavern/tree/release/public/scripts>).
+//! SillyTavern's `public/scripts/extensions/vectors/index.js`
+//! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/extensions/vectors/index.js>).
 
-use serde_json::{Map, Value};
+use std::sync::LazyLock;
+
+use serde_json::{Map, Value, json};
 
 use crate::prompt::injection::prompts::Place;
 use crate::store::settings::file::Settings as File;
 use crate::store::settings::personas::Role;
-
-/// `openai_model`'s default.
-const OPENAI_MODEL: &str = "text-embedding-ada-002";
-
-/// `openrouter_model`'s default.
-const OPENROUTER_MODEL: &str = "openai/text-embedding-3-large";
 
 /// Who embeds the texts: the settings' `source` and the model it names.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -118,44 +112,80 @@ pub struct Settings {
     pub lore: Option<Lore>,
 }
 
+/// Every key taverne reads from `extension_settings.vectors`, at the value
+/// SillyTavern's `settings` object starts it at.
+static DEFAULTS: LazyLock<Map<String, Value>> = LazyLock::new(|| {
+    let defaults = json!({
+        "source": "transformers",
+        "alt_endpoint_url": "",
+        "use_alt_endpoint": false,
+        "openai_model": "text-embedding-ada-002",
+        "openrouter_model": "openai/text-embedding-3-large",
+        "vllm_model": "",
+        "force_chunk_delimiter": "",
+        "enabled_chats": false,
+        "keep_hidden": false,
+        "template": "Past events:\n{{text}}",
+        "depth": 2,
+        "position": 0,
+        "protect": 5,
+        "insert": 3,
+        "query": 2,
+        "message_chunk_size": 400,
+        "score_threshold": 0.25,
+        "enabled_files": false,
+        "only_custom_boundary": false,
+        "size_threshold_db": 5,
+        "chunk_size_db": 2500,
+        "chunk_count_db": 5,
+        "overlap_percent_db": 0,
+        "file_template_db": "Related information:\n{{text}}",
+        "file_position_db": 0,
+        "file_depth_db": 4,
+        "file_depth_role_db": 0,
+        "enabled_world_info": false,
+        "enabled_for_all": false,
+        "max_entries": 5,
+    });
+    match defaults {
+        Value::Object(map) => map,
+        _ => Map::new(),
+    }
+});
+
 impl Settings {
     /// The vector settings `settings` holds, each one it leaves out at
     /// SillyTavern's default.
     pub fn read(settings: &File) -> Self {
-        let empty = Map::new();
-        let held = settings
-            .at(&["extension_settings", "vectors"])
-            .and_then(Value::as_object)
-            .unwrap_or(&empty);
-        let read = Read(held);
+        let read = Read(held(settings));
         Self {
             source: read.source(),
-            query: read.count("query", 2),
-            score_threshold: read.number("score_threshold", 0.25),
-            forced_delimiter: read.text("force_chunk_delimiter", ""),
+            query: read.count("query"),
+            score_threshold: read.number("score_threshold") as f32,
+            forced_delimiter: read.text("force_chunk_delimiter"),
             chats: read.switch("enabled_chats").then(|| Chats {
-                template: read.text("template", "Past events:\n{{text}}"),
-                place: Place::of(read.whole("position", 0)),
-                depth: read.whole("depth", 2),
+                template: read.text("template"),
+                place: Place::of(read.whole("position")),
+                depth: read.whole("depth"),
                 keep_hidden: read.switch("keep_hidden"),
-                protect: read.count("protect", 5),
-                insert: read.count("insert", 3),
-                chunk_size: read.count("message_chunk_size", 400),
+                protect: read.count("protect"),
+                insert: read.count("insert"),
+                chunk_size: read.count("message_chunk_size"),
             }),
             files: read.switch("enabled_files").then(|| Files {
-                size_threshold: read.count("size_threshold_db", 5),
-                chunk_size: read.count("chunk_size_db", 2500),
-                chunk_count: read.count("chunk_count_db", 5),
-                overlap_percent: read.count("overlap_percent_db", 0),
-                template: read.text("file_template_db", "Related information:\n{{text}}"),
-                place: Place::of(read.whole("file_position_db", 0)),
-                depth: read.whole("file_depth_db", 4),
-                role: Role::of(read.whole("file_depth_role_db", 0)),
+                size_threshold: read.count("size_threshold_db"),
+                chunk_size: read.count("chunk_size_db"),
+                chunk_count: read.count("chunk_count_db"),
+                overlap_percent: read.count("overlap_percent_db"),
+                template: read.text("file_template_db"),
+                place: Place::of(read.whole("file_position_db")),
+                depth: read.whole("file_depth_db"),
+                role: Role::of(read.whole("file_depth_role_db")),
                 only_forced: read.switch("only_custom_boundary"),
             }),
             lore: read.switch("enabled_world_info").then(|| Lore {
                 every_entry: read.switch("enabled_for_all"),
-                max_entries: read.count("max_entries", 5),
+                max_entries: read.count("max_entries"),
             }),
         }
     }
@@ -166,59 +196,99 @@ impl Settings {
     }
 }
 
+/// Every key taverne reads, as `settings` holds it or at its default, each of
+/// the type its default has: a number kept as text reads as the number, and a
+/// value of another type reads as the default.
+pub fn view(settings: &File) -> Map<String, Value> {
+    let held = held(settings);
+    DEFAULTS
+        .iter()
+        .map(|(key, default)| {
+            let found = held.get(key);
+            let value = match default {
+                Value::Bool(_) => found.filter(|value| value.is_boolean()).cloned(),
+                Value::String(_) => found.filter(|value| value.is_string()).cloned(),
+                Value::Number(number) if number.is_f64() => {
+                    found.and_then(self::number).map(Value::from)
+                }
+                Value::Number(_) => found
+                    .and_then(self::number)
+                    .map(|found| Value::from(found as i64)),
+                _ => None,
+            };
+            (key.clone(), value.unwrap_or_else(|| default.clone()))
+        })
+        .collect()
+}
+
+fn held(settings: &File) -> &Map<String, Value> {
+    static EMPTY: LazyLock<Map<String, Value>> = LazyLock::new(Map::new);
+    settings
+        .at(&["extension_settings", "vectors"])
+        .and_then(Value::as_object)
+        .unwrap_or(&EMPTY)
+}
+
 struct Read<'a>(&'a Map<String, Value>);
 
 impl Read<'_> {
     fn source(&self) -> Source {
         let alternative = self
             .switch("use_alt_endpoint")
-            .then(|| self.text("alt_endpoint_url", ""))
+            .then(|| self.text("alt_endpoint_url"))
             .filter(|url| !url.is_empty());
-        match self.text("source", "transformers").as_str() {
+        match self.text("source").as_str() {
             "openrouter" => Source::OpenRouter {
-                model: self.text("openrouter_model", OPENROUTER_MODEL),
+                model: self.text("openrouter_model"),
             },
             "openai" => Source::OpenAi {
-                model: self.text("openai_model", OPENAI_MODEL),
+                model: self.text("openai_model"),
                 url: alternative,
             },
             "vllm" => Source::Vllm {
-                model: self.text("vllm_model", ""),
-                url: self.text("alt_endpoint_url", ""),
+                model: self.text("vllm_model"),
+                url: self.text("alt_endpoint_url"),
             },
             other => Source::Other(other.to_owned()),
         }
     }
 
-    fn switch(&self, key: &str) -> bool {
-        self.0.get(key).and_then(Value::as_bool).unwrap_or(false)
+    fn get(&self, key: &str) -> Option<&Value> {
+        self.0.get(key)
     }
 
-    fn text(&self, key: &str, default: &str) -> String {
-        self.0
-            .get(key)
+    fn default(key: &str) -> &'static Value {
+        DEFAULTS.get(key).unwrap_or(&Value::Null)
+    }
+
+    fn switch(&self, key: &str) -> bool {
+        self.get(key)
+            .and_then(Value::as_bool)
+            .or_else(|| Self::default(key).as_bool())
+            .unwrap_or(false)
+    }
+
+    fn text(&self, key: &str) -> String {
+        self.get(key)
             .and_then(Value::as_str)
-            .unwrap_or(default)
+            .or_else(|| Self::default(key).as_str())
+            .unwrap_or_default()
             .to_owned()
     }
 
-    fn number(&self, key: &str, default: f32) -> f32 {
-        self.0
-            .get(key)
+    fn number(&self, key: &str) -> f64 {
+        self.get(key)
             .and_then(number)
-            .map_or(default, |found| found as f32)
-    }
-
-    fn whole(&self, key: &str, default: i64) -> i64 {
-        self.0
-            .get(key)
-            .and_then(number)
-            .map_or(default, |found| found as i64)
-    }
-
-    fn count(&self, key: &str, default: usize) -> usize {
-        usize::try_from(self.whole(key, i64::try_from(default).unwrap_or(i64::MAX)))
+            .or_else(|| Self::default(key).as_f64())
             .unwrap_or_default()
+    }
+
+    fn whole(&self, key: &str) -> i64 {
+        self.number(key) as i64
+    }
+
+    fn count(&self, key: &str) -> usize {
+        usize::try_from(self.whole(key)).unwrap_or_default()
     }
 }
 
@@ -228,58 +298,4 @@ fn number(value: &Value) -> Option<f64> {
     value
         .as_f64()
         .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()))
-}
-
-/// One file of the Data Bank: an entry of `extension_settings.attachments`,
-/// `extension_settings.character_attachments[avatar]` or the chat's
-/// `chat_metadata.attachments`.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct BankFile {
-    /// Where the file is stored, `/user/files/<name>`.
-    pub url: String,
-    pub name: String,
-    /// Its length in bytes, as the entry records it.
-    pub size: usize,
-}
-
-/// The files of the Data Bank a chat with the card `avatar` draws on: the
-/// global ones, the character's and the chat's, without the ones
-/// `extension_settings.disabled_attachments` switches off.
-pub fn data_bank(
-    settings: &File,
-    avatar: &str,
-    metadata: Option<&Map<String, Value>>,
-) -> Vec<BankFile> {
-    let disabled: Vec<&str> = settings
-        .at(&["extension_settings", "disabled_attachments"])
-        .and_then(Value::as_array)
-        .map(|urls| urls.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
-    let lists = [
-        settings.at(&["extension_settings", "attachments"]),
-        settings.at(&["extension_settings", "character_attachments", avatar]),
-        metadata.and_then(|metadata| metadata.get("attachments")),
-    ];
-    lists
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_array)
-        .flatten()
-        .filter_map(|entry| {
-            Some(BankFile {
-                url: entry.get("url")?.as_str()?.to_owned(),
-                name: entry
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned(),
-                size: entry
-                    .get("size")
-                    .and_then(Value::as_u64)
-                    .and_then(|size| usize::try_from(size).ok())
-                    .unwrap_or_default(),
-            })
-        })
-        .filter(|file| !disabled.contains(&file.url.as_str()))
-        .collect()
 }

@@ -20,6 +20,9 @@ pub struct Embeddings {
     base: String,
     key: Option<Key>,
     model: String,
+    /// Whether the requests name taverne to OpenRouter, which only OpenRouter
+    /// reads.
+    named: bool,
 }
 
 impl Embeddings {
@@ -32,7 +35,17 @@ impl Embeddings {
             base: base.into(),
             key,
             model: model.into(),
+            named: false,
         }
+    }
+
+    /// The same client, naming taverne in the referer and title headers
+    /// OpenRouter lists on the account's activity page, as the chat client
+    /// does.
+    #[must_use]
+    pub fn on_openrouter(mut self) -> Self {
+        self.named = true;
+        self
     }
 
     pub fn model(&self) -> &str {
@@ -52,9 +65,12 @@ impl Embeddings {
         let mut request = self
             .http
             .post(format!("{}/embeddings", self.base))
-            .header("HTTP-Referer", REFERER)
-            .header("X-Title", crate::NAME)
             .json(&json!({"model": self.model, "input": texts}));
+        if self.named {
+            request = request
+                .header("HTTP-Referer", REFERER)
+                .header("X-Title", crate::NAME);
+        }
         if let Some(key) = &self.key {
             request = request.header("Authorization", key.bearer());
         }

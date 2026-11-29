@@ -15,11 +15,12 @@ use std::sync::LazyLock;
 use regex::{NoExpand, Regex};
 use sha2::{Digest, Sha256};
 
+use super::bank::BankFile;
 use super::chunks::{self, Cut};
-use super::settings::{BankFile, Files, Settings};
+use super::settings::{Files, Settings};
 use crate::format::chat::{Chat, Message};
 use crate::prompt::injection::prompts::{Place, Prompts};
-use crate::prompt::world_info::book::Book;
+use crate::prompt::world_info::book::{Book, Entry};
 use crate::provider::error::ProviderError;
 use crate::provider::openrouter::embeddings::Embeddings;
 use crate::store::data_dir::attachments::Attachments;
@@ -32,6 +33,11 @@ pub const CHAT: &str = "3_vectors";
 
 /// The key the Data Bank's chunks are raised under, `EXTENSION_PROMPT_TAG_DB`.
 pub const DATA_BANK: &str = "4_vectors_data_bank";
+
+/// The prompt manager's identifier of each prompt retrieval raises, by the
+/// key it is raised under, in the order `populateChatCompletion` places them
+/// against the main prompt.
+pub const PROMPTS: [(&str, &str); 2] = [("vectorsMemory", CHAT), ("vectorsDataBank", DATA_BANK)];
 
 /// `{{text}}` in a template, in any case, as `substituteParamsExtended`
 /// matches its names.
@@ -172,8 +178,8 @@ impl Memory<'_> {
             });
         }
         if let Some(lore) = &self.settings.lore {
-            let hashes = unique(&self.query(&books, &vector, lore.max_entries)?);
-            out.entries = activated(asked.books, &hashes);
+            let found = self.query(&books, &vector, lore.max_entries)?;
+            out.entries = activated(asked.books, lore.every_entry, &found);
         }
         if let Some(chats) = self
             .settings
@@ -293,11 +299,7 @@ impl Memory<'_> {
     async fn sync_books(&self, books: &[Book], every: bool) -> Result<Vec<String>, RecallError> {
         let mut collections = Vec::new();
         for book in books {
-            let items: Vec<Item> = book
-                .entries
-                .iter()
-                .filter(|entry| !entry.disabled && !entry.content.is_empty())
-                .filter(|entry| entry.vectorized || every)
+            let items: Vec<Item> = searched(book, every)
                 .map(|entry| Item {
                     hash: hash(&entry.content),
                     index: entry.uid,
@@ -445,17 +447,34 @@ fn bank_text(found: &[Found]) -> Option<String> {
     Some(text)
 }
 
-/// The entries of `books` whose content one of `hashes` names.
-fn activated(books: &[Book], hashes: &[i64]) -> Vec<(String, i64)> {
-    books
+/// The entries of `book` a vector search weighs: switched on, with content,
+/// and marked `vectorized` unless `every` entry is.
+fn searched(book: &Book, every: bool) -> impl Iterator<Item = &Entry> {
+    book.entries
         .iter()
-        .flat_map(|book| {
-            book.entries
-                .iter()
-                .filter(|entry| hashes.contains(&hash(&entry.content)))
-                .map(|entry| (book.name.clone(), entry.uid))
-        })
-        .collect()
+        .filter(|entry| !entry.disabled && !entry.content.is_empty())
+        .filter(move |entry| entry.vectorized || every)
+}
+
+/// The searched entries whose content a query found, each looked up in the
+/// book its collection was made of.
+fn activated(books: &[Book], every: bool, found: &[Found]) -> Vec<(String, i64)> {
+    let mut out: Vec<(String, i64)> = Vec::new();
+    for hit in found {
+        let Some(book) = books
+            .iter()
+            .find(|book| book_collection(&book.name) == hit.collection)
+        else {
+            continue;
+        };
+        for entry in searched(book, every).filter(|entry| hash(&entry.content) == hit.item.hash) {
+            let named = (book.name.clone(), entry.uid);
+            if !out.contains(&named) {
+                out.push(named);
+            }
+        }
+    }
+    out
 }
 
 /// `template` with the found text at each `{{text}}`.

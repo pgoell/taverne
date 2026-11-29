@@ -8,7 +8,7 @@ use tower::ServiceExt;
 
 use crate::{Fixture, ask};
 
-mod attachments;
+pub mod attachments;
 mod files;
 mod forks;
 mod messages;
