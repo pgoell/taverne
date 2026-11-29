@@ -30,8 +30,10 @@ use crate::api::state::{Replies, Shared};
 use crate::format::chat::{self, Chat, NewMessage, Speaker};
 use crate::prompt::build::chat_completion::message::{Message, Source};
 use crate::prompt::build::chat_completion::request::prefix::Break;
+use crate::prompt::build::context::Kind as Generation;
 use crate::provider::backend::Usage;
 use crate::provider::error::ProviderError;
+use crate::provider::key::Key;
 use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Revision;
 use crate::store::settings::secrets::Service;
@@ -77,6 +79,16 @@ impl Kind {
             Self::Quiet => "quiet",
         }
     }
+
+    /// The builders' kind of turn, a quiet one answering `instruction`.
+    fn generation(self, instruction: &str) -> Generation<'_> {
+        match self {
+            Self::Send | Self::Regenerate | Self::Swipe => Generation::Normal,
+            Self::Continue => Generation::Continue,
+            Self::Impersonate => Generation::Impersonate,
+            Self::Quiet => Generation::Quiet(instruction),
+        }
+    }
 }
 
 /// A reply to ask for.
@@ -104,6 +116,11 @@ pub struct Asked {
 #[schema(as = reply::Prompt)]
 pub struct Prompt {
     pub model: String,
+    /// The prompt of a text completion turn, as one string. `messages` is
+    /// empty then.
+    pub text: Option<String>,
+    /// The strings a text completion stops at.
+    pub stops: Vec<String>,
     pub messages: Vec<Shown>,
     /// What the prompt costs against the preset's budget.
     pub tokens: usize,
@@ -420,11 +437,6 @@ async fn reply(
         replies: Arc::clone(shared.replies()),
         key,
     };
-    let (key, _) = shared
-        .key(Service::OpenRouter)?
-        .ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
     let cast = Cast {
         speaker: card,
         ensemble: None,
@@ -433,6 +445,7 @@ async fn reply(
     let (held, sent) = opened(&shared, &home, &chat, &asked)?;
     let mut turn =
         turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
+    let key = key_for(&shared, &turn)?;
     turn.ready(&shared).await;
     let (out, events) = mpsc::channel(64);
     let revision = save_user(
@@ -523,14 +536,37 @@ async fn prompt(
 
 impl Prompt {
     fn of(turn: turn::Turn) -> Self {
+        let model = turn.request.model.clone();
+        let completion = turn.text.as_ref().map(|text| &text.completion);
         Self {
-            model: turn.request.model.clone(),
-            tokens: turn.prompt.iter().map(|message| message.tokens).sum(),
+            text: completion.map(|found| found.prompt.clone()),
+            stops: completion
+                .map(|found| found.samplers.common.stop.clone())
+                .unwrap_or_default(),
+            tokens: match completion {
+                Some(found) => turn::COUNTER.count(&model, &found.prompt),
+                None => turn.prompt.iter().map(|message| message.tokens).sum(),
+            },
+            model,
             messages: turn.prompt.iter().map(Shown::of).collect(),
             exceeded: turn.exceeded,
             left_out: turn.left_out,
         }
     }
+}
+
+/// The OpenRouter key `turn` is asked with, which a text completion turn
+/// does not need.
+fn key_for(shared: &Shared, turn: &turn::Turn) -> Result<Option<Key>, Error> {
+    if turn.text.is_some() {
+        return Ok(None);
+    }
+    let (key, _) = shared
+        .key(Service::OpenRouter)?
+        .ok_or_else(|| ProviderError::NoKey {
+            var: KEY_VAR.to_owned(),
+        })?;
+    Ok(Some(key))
 }
 
 /// Saves the user's new message, if any, against `revision`, tells the
