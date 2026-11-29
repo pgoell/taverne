@@ -62,7 +62,10 @@ async fn health() -> axum::Json<Health> {
             page, by its `Sec-Fetch-Site` or `Origin`, answers `forbidden`, \
             and one whose body is `text/plain`, a form or multipart answers \
             `bad_request`, so a raw upload comes as \
-            `application/octet-stream` or its own media type. \
+            `application/octet-stream` or its own media type. A request \
+            for a host name taverne does not answer to, which are the \
+            loopback names and those `TAVERNE_HOSTS` lists, answers \
+            `forbidden` too. \
             Every failed answer, whatever the route, carries the `Failure` \
             shape with a `code` to branch on.",
     ),
@@ -171,13 +174,16 @@ pub fn wrap(routes: Router) -> Router {
 }
 
 /// taverne's HTTP app: every route under `/api`, each working on `shared`, the
-/// OpenAPI document that describes them at `/api/openapi.json`, and [`wrap`]
-/// around the lot.
+/// OpenAPI document that describes them at `/api/openapi.json`, [`wrap`]
+/// around the lot, and outside it the refusal of a host name `shared` does not
+/// answer to, which logs a warning of its own.
 pub fn router(shared: Shared) -> Router {
     let (routes, _) = parts();
+    let hosts = shared.hosts();
     wrap(
         routes
             .with_state(shared)
             .route("/api/openapi.json", get(describe)),
     )
+    .layer(middleware::from_fn_with_state(hosts, guard::known_host))
 }

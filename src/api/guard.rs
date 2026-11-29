@@ -1,9 +1,15 @@
-use axum::extract::Request;
+use std::net::IpAddr;
+use std::sync::Arc;
+
+use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use tracing::warn;
 
 use crate::api::error::{Code, Error};
+
+const LOOPBACK: &[&str] = &["localhost", "127.0.0.1", "[::1]"];
 
 const SAME_ORIGIN: &[&str] = &["same-origin", "none"];
 
@@ -25,8 +31,9 @@ const UNASKED: &[&str] = &[
 /// or, from a browser that sends no `Sec-Fetch-Site`, when its `Origin` names
 /// another host than the one it was sent to. A request with neither header
 /// comes from no browser, and passes. A write whose body comes as a media type
-/// a page may send unasked is refused as [`Code::BadRequest`], so a page the
-/// browser does not tell taverne about cannot write either.
+/// a page may send unasked, or with no media type at all, is refused as
+/// [`Code::BadRequest`], so a page the browser does not tell taverne about
+/// cannot write either.
 ///
 /// It follows the check Go's `net/http.CrossOriginProtection` makes:
 /// <https://pkg.go.dev/net/http#CrossOriginProtection>
@@ -48,11 +55,11 @@ fn refusal(request: &Request) -> Option<Error> {
             "a page of another site cannot change anything here",
         ));
     }
-    if unasked(headers) {
+    if unasked(headers) || untyped(headers) {
         return Some(Error::new(
             Code::BadRequest,
             "send the body as application/octet-stream or its own media type, \
-             not as text/plain, a form or multipart",
+             not untyped, as text/plain, a form or multipart",
         ));
     }
     None
@@ -93,4 +100,97 @@ fn unasked(headers: &HeaderMap) -> bool {
     UNASKED
         .iter()
         .any(|plain| essence.eq_ignore_ascii_case(plain))
+}
+
+fn untyped(headers: &HeaderMap) -> bool {
+    if headers.contains_key(header::CONTENT_TYPE) {
+        return false;
+    }
+    let sized = headers
+        .get(header::CONTENT_LENGTH)
+        .is_some_and(|length| length != "0");
+    sized || headers.contains_key(header::TRANSFER_ENCODING)
+}
+
+/// The host names taverne answers to: `localhost`, `127.0.0.1` and `[::1]`
+/// always, and the names it was given on top.
+///
+/// A page whose own name an attacker points at taverne's address is
+/// same-origin with itself, so [`same_origin`] lets it through; only the name
+/// in `Host` tells it apart. This is the defence against DNS rebinding:
+/// <https://en.wikipedia.org/wiki/DNS_rebinding#Protection>
+#[derive(Clone, Debug)]
+pub struct Hosts {
+    names: Vec<String>,
+}
+
+impl Default for Hosts {
+    fn default() -> Self {
+        Self::new(std::iter::empty::<&str>())
+    }
+}
+
+impl Hosts {
+    /// The loopback names and `names`, each a host name or IP address without
+    /// a port, such as the name the reverse proxy serves taverne under.
+    pub fn new(names: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
+        let given = names
+            .into_iter()
+            .map(|name| comparable(name.as_ref().trim()))
+            .filter(|name| !name.is_empty());
+        let mut names: Vec<String> = LOOPBACK.iter().map(|name| (*name).to_owned()).collect();
+        names.extend(given);
+        Self { names }
+    }
+
+    /// The same names and `ip` too, the address taverne listens on, unless it
+    /// is the unspecified address that stands for every interface.
+    #[must_use]
+    pub fn with_address(mut self, ip: IpAddr) -> Self {
+        if !ip.is_unspecified() {
+            self.names.push(match ip {
+                IpAddr::V4(v4) => v4.to_string(),
+                IpAddr::V6(v6) => format!("[{v6}]"),
+            });
+        }
+        self
+    }
+
+    fn allows(&self, host: &str) -> bool {
+        let name = comparable(without_port(host));
+        self.names.contains(&name)
+    }
+}
+
+fn without_port(host: &str) -> &str {
+    if host.starts_with('[') {
+        return host.find(']').map_or(host, |end| &host[..=end]);
+    }
+    host.rsplit_once(':').map_or(host, |(name, _)| name)
+}
+
+fn comparable(name: &str) -> String {
+    name.trim_end_matches('.').to_ascii_lowercase()
+}
+
+/// Refuses as [`Code::Forbidden`] a request whose `Host` is no name in
+/// `hosts`, read or write. A request with no `Host` comes from no browser,
+/// and passes.
+pub(crate) async fn known_host(
+    State(hosts): State<Arc<Hosts>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .map(|host| host.to_str().unwrap_or_default().to_owned())
+        .or_else(|| request.uri().authority().map(|a| a.as_str().to_owned()));
+    match host {
+        Some(host) if !hosts.allows(&host) => {
+            warn!(%host, "refused a request for a host name taverne does not answer to; TAVERNE_HOSTS lists the names it does");
+            Error::new(Code::Forbidden, "taverne does not answer to this host name").into_response()
+        }
+        _ => next.run(request).await,
+    }
 }

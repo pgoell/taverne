@@ -12,6 +12,7 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use taverne::api::app::{document, router, wrap};
 use taverne::api::error::{Code, Error, Json};
+use taverne::api::guard::Hosts;
 use taverne::api::state::Shared;
 use taverne::store::data_dir::DataDir;
 use tower::ServiceExt;
@@ -165,6 +166,7 @@ impl Server {
             .current_dir(&root)
             .env_remove("TAVERNE_DATA")
             .env("TAVERNE_ADDR", "127.0.0.1:0")
+            .env("TAVERNE_HOSTS", " Taverne.test , ")
             .stderr(Stdio::piped())
             .spawn()
             .expect("the binary runs");
@@ -197,11 +199,16 @@ impl Server {
 
     /// `GET path` over a socket, answer and all, as a client sees it.
     fn asked(&self, path: &str) -> String {
+        self.asked_as(self.said("addr"), path)
+    }
+
+    /// `GET path` over a socket, sent for the host name `host`.
+    fn asked_as(&self, host: &str, path: &str) -> String {
         let addr = self.said("addr");
         let mut socket = TcpStream::connect(addr).expect("the server takes the connection");
         write!(
             socket,
-            "GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
         )
         .expect("the request goes out");
         let mut answer = String::new();
@@ -239,11 +246,16 @@ fn the_server_answers_on_its_socket_and_stops_on_a_signal() {
     let answer = server.asked("/api/health");
     assert!(answer.starts_with("HTTP/1.1 200 OK"), "{answer}");
     assert!(answer.ends_with("{\"status\":\"ok\"}"), "{answer}");
+    let named = server.asked_as("taverne.test:443", "/api/health");
+    assert!(named.starts_with("HTTP/1.1 200 OK"), "{named}");
+    let rebound = server.asked_as("evil.test:8000", "/api/health");
+    assert!(rebound.starts_with("HTTP/1.1 403"), "{rebound}");
 
     let (ended_well, rest) = server.stopped();
 
     assert!(ended_well, "a signal left the server with a failing exit");
     assert!(rest.contains("taverne stopped"), "{rest}");
+    assert!(rest.contains("host=evil.test:8000"), "{rest}");
 }
 
 #[test]
@@ -369,9 +381,45 @@ async fn a_write_whose_body_a_page_may_send_unasked_answers_bad_request() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{kind}");
         assert_eq!(body["error"]["code"], "bad_request");
     }
+    let untyped = Request::builder()
+        .method("POST")
+        .uri("/api/write")
+        .header("content-length", "6")
+        .body(Body::from("filler"))
+        .unwrap();
+    assert_eq!(status_of(untyped).await, StatusCode::BAD_REQUEST, "no type");
     let raw = [("content-type", "application/octet-stream")];
     assert_eq!(
         status_of(writing("POST", &raw)).await,
         StatusCode::NO_CONTENT
     );
+}
+
+#[tokio::test]
+async fn only_the_loopback_names_and_the_given_ones_are_answered() {
+    let data = DataDir::open(&std::env::temp_dir()).expect("the data folder opens");
+    let shared = Shared::new(data, "http://127.0.0.1:1/api/v1");
+    let app = router(shared.with_hosts(Hosts::new(["Taverne.example"])));
+    for (host, expected) in [
+        ("localhost:8000", StatusCode::OK),
+        ("127.0.0.1", StatusCode::OK),
+        ("[::1]:8000", StatusCode::OK),
+        ("taverne.EXAMPLE.:443", StatusCode::OK),
+        ("evil.test", StatusCode::FORBIDDEN),
+        ("127.0.0.1.evil.test", StatusCode::FORBIDDEN),
+        ("[::2]:8000", StatusCode::FORBIDDEN),
+    ] {
+        let request = Request::builder()
+            .uri("/api/health")
+            .header("host", host)
+            .body(Body::empty())
+            .unwrap();
+        let (status, body) = ask(app.clone(), request).await;
+        assert_eq!(status, expected, "{host}");
+        if expected == StatusCode::FORBIDDEN {
+            assert_eq!(body["error"]["code"], "forbidden", "{host}");
+        }
+    }
+    let (status, _) = ask(app, asking("/api/health")).await;
+    assert_eq!(status, StatusCode::OK, "no Host");
 }

@@ -47,6 +47,12 @@ Delete a row that no longer fires. For example:
   whole of its access control. A change that binds wider than localhost or a
   container network, or that reads who is asking out of a request, changes that
   model and has to say so in the pull request.
+- **Which pages reach it.** `src/api/guard.rs`, around every route: a request
+  for a `Host` outside the loopback names and `TAVERNE_HOSTS` answers 403, and
+  so does a write whose `Sec-Fetch-Site` or `Origin` says another site's page
+  sent it; a write sent untyped, as `text/plain`, a form or multipart answers
+  400. A route or layer added outside `app::router`, or a CORS layer, changes
+  that and has to say so in the pull request.
 - **Where the key lives.** The one file that may hold the key is
   SillyTavern's `secrets.json` in the data folder, which
   `PUT /api/keys/openrouter` writes (`src/store/settings/secrets.rs`);

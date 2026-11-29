@@ -65,6 +65,15 @@ network only, and put the reverse proxy that asks for the login in front of it.
 In a container that means `TAVERNE_ADDR=0.0.0.0:8000` with the port published to
 that proxy alone.
 
+**Which names it answers to.** `localhost`, `127.0.0.1`, `[::1]`, the address
+in `TAVERNE_ADDR` unless it is `0.0.0.0`, and the comma-separated host names in
+`TAVERNE_HOSTS`. A request for any other name in `Host` answers 403 and leaves
+a warning in the log, which keeps a DNS-rebinding page off a taverne on
+localhost. Behind a reverse proxy, put the name it serves taverne under in
+`TAVERNE_HOSTS`, such as `TAVERNE_HOSTS=taverne.example.com`. A write that
+another site's page sends answers 403 too, whatever the name, and an upload
+names its media type, such as `application/octet-stream`.
+
 **Where it finds its data.** `TAVERNE_DATA`, as above. The server logs the user
 folder it found as it starts, and stops with the path it looked at when the
 folder is not there.
@@ -126,8 +135,9 @@ networks:
 `user` is the owner of the data folder, so files taverne writes stay
 readable to SillyTavern; leave it out for a fresh named volume, which the image
 already gives to `nonroot`. `taverne.env` sits outside git and holds
-`OPENROUTER_API_KEY=...`, or nothing when the key lives in `secrets.json`.
-`RUST_LOG` goes there too.
+`TAVERNE_HOSTS=` with the name the proxy serves taverne under, and
+`OPENROUTER_API_KEY=...` unless the key lives in `secrets.json`. `RUST_LOG`
+goes there too.
 
 **Rolling back.** Every release stays on ghcr.io under its version. Set
 `image:` back to the version before, say `ghcr.io/pgoell/taverne:0.1.0`, and

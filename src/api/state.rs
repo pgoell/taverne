@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::Notify;
 
 use crate::api::error::Error;
+use crate::api::guard::Hosts;
 use crate::prompt::build::chat_completion::message::Message;
 use crate::provider::backend::{Backend, Inputs, Model};
 use crate::provider::error::ProviderError;
@@ -27,6 +28,7 @@ pub struct Shared {
     replies: Arc<Replies>,
     sites: Arc<Sites>,
     inputs: Arc<Mutex<HashMap<String, Inputs>>>,
+    hosts: Arc<Hosts>,
 }
 
 impl Shared {
@@ -41,6 +43,7 @@ impl Shared {
             models: models.into(),
             sites: Arc::default(),
             inputs: Arc::default(),
+            hosts: Arc::default(),
         }
     }
 
@@ -50,6 +53,19 @@ impl Shared {
     pub fn with_sites(mut self, sites: Sites) -> Self {
         self.sites = Arc::new(sites);
         self
+    }
+
+    /// The same state, answering to `hosts`; [`Hosts::default`], the loopback
+    /// names alone, when this is not called.
+    #[must_use]
+    pub fn with_hosts(mut self, hosts: Hosts) -> Self {
+        self.hosts = Arc::new(hosts);
+        self
+    }
+
+    /// The host names taverne answers to.
+    pub fn hosts(&self) -> Arc<Hosts> {
+        Arc::clone(&self.hosts)
     }
 
     /// The card sites a character is imported from by its URL.
