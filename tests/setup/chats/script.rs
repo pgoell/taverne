@@ -3,6 +3,7 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use taverne::format::chat::Chat;
 use taverne::store::data_dir::Kind;
+use taverne::store::settings::file::{Settings, SettingsError};
 use tower::ServiceExt;
 
 use super::reply::events;
@@ -131,6 +132,32 @@ async fn a_chat_variable_the_script_writes_lands_in_the_chat_file() {
         .cloned()
         .expect("the chat keeps its variables");
     assert_eq!(variables["mood"], "warm");
+}
+
+#[tokio::test]
+async fn a_shared_variable_written_while_a_script_runs_is_kept() {
+    let scene = Scene::new("script-global-meanwhile").await;
+    let data = scene.fixture.data();
+    let meanwhile = async {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        Settings::change(&data, |settings| {
+            let mut variables = settings.variables().cloned().unwrap_or_default();
+            variables.insert("other".into(), json!("kept"));
+            settings.set_variables(&variables);
+            Ok::<(), SettingsError>(())
+        })
+        .expect("a change to the settings");
+    };
+
+    let (events, ()) = tokio::join!(
+        scene.run("/delay 400 | /pass {{setglobalvar::theme::dark}}"),
+        meanwhile
+    );
+
+    assert_eq!(ended(&events)["type"], "done");
+    let global = &scene.fixture.settings()["extension_settings"]["variables"]["global"];
+    assert_eq!(global["theme"], "dark");
+    assert_eq!(global["other"], "kept");
 }
 
 #[tokio::test]

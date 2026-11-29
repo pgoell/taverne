@@ -306,9 +306,10 @@ impl Run {
         }
     }
 
-    /// The chat's own variables back into `chat_metadata.variables`, through
-    /// the store, so the change feed sees them; and the shared ones back into
-    /// `settings.json`. A store that did not change is left alone.
+    /// What this run set or deleted in the chat's own variables, applied to
+    /// `chat_metadata.variables` as the file holds it when the run ends; and
+    /// likewise for the shared ones in `settings.json`. A variable someone
+    /// else wrote while the run went on keeps its value.
     fn keep(&self, held: &Chat, settings: &Settings, variables: &Variables) -> Result<(), Error> {
         let before = held
             .header()
@@ -316,23 +317,46 @@ impl Run {
             .cloned()
             .unwrap_or_default();
         if &before != variables.chat() {
-            self.shared.chats().set_metadata(
+            self.shared.chats().update_metadata(
                 Folder::Card(&self.card),
                 &self.chat,
                 "variables",
-                Some(Value::Object(variables.chat().clone())),
+                |now| {
+                    let now = now.and_then(Value::as_object).cloned().unwrap_or_default();
+                    Some(Value::Object(applied(&before, variables.chat(), now)))
+                },
             )?;
         }
         let shared: Map<String, Value> = settings.variables().cloned().unwrap_or_default();
         if &shared != variables.global() {
-            let global = variables.global().clone();
             Settings::change(self.shared.data(), |settings| {
-                settings.set_variables(&global);
+                let now = settings.variables().cloned().unwrap_or_default();
+                settings.set_variables(&applied(&shared, variables.global(), now));
                 Ok::<(), Error>(())
             })?;
         }
         Ok(())
     }
+}
+
+/// `now` with the keys `after` changed against `before`: those it set, and
+/// those it removed.
+fn applied(
+    before: &Map<String, Value>,
+    after: &Map<String, Value>,
+    mut now: Map<String, Value>,
+) -> Map<String, Value> {
+    for (key, value) in after {
+        if before.get(key) != Some(value) {
+            now.insert(key.clone(), value.clone());
+        }
+    }
+    for key in before.keys() {
+        if !after.contains_key(key) {
+            now.remove(key);
+        }
+    }
+    now
 }
 
 /// The name the user writes under: the chat's persona's, else the settings'
