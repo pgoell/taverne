@@ -1,16 +1,45 @@
 //! The selected chat completion preset, as a turn reads it: its fields, the
-//! builder's settings, the samplers and the reasoning effort it asks for.
+//! builder's settings, the samplers, the reasoning effort it asks for, and
+//! which media go to the model.
 
 use serde_json::{Map, Value};
 
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
 use crate::prompt::build::chat_completion;
-use crate::provider::backend::{Effort, Sampling};
+use crate::provider::backend::{Detail, Effort, Sampling};
 use crate::store::data_dir::Kind as Folder;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::presets::folder::Folder as Presets;
 use crate::store::settings::file::Settings;
+
+/// Which media the preset sends to a model that takes them:
+/// `image_inlining`, `video_inlining` and `audio_inlining` of SillyTavern's
+/// `oai_settings`, each off unless the preset turns it on, and
+/// `inline_image_quality`.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Inlining {
+    pub image: bool,
+    pub video: bool,
+    pub audio: bool,
+    pub detail: Detail,
+}
+
+impl Inlining {
+    pub(super) fn of(fields: &Map<String, Value>) -> Self {
+        let switch = |key: &str| fields.get(key).and_then(Value::as_bool).unwrap_or(false);
+        Self {
+            image: switch("image_inlining"),
+            video: switch("video_inlining"),
+            audio: switch("audio_inlining"),
+            detail: match fields.get("inline_image_quality").and_then(Value::as_str) {
+                Some("low") => Detail::Low,
+                Some("high") => Detail::High,
+                _ => Detail::Auto,
+            },
+        }
+    }
+}
 
 /// The fields of the preset the settings select.
 pub(super) fn preset_fields(

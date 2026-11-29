@@ -3944,6 +3944,329 @@
         }
       }
     },
+    "/api/user/files": {
+      "post": {
+        "tags": [
+          "attachments"
+        ],
+        "summary": "Keeps a text file, whose text goes into the prompt ahead of the message\nthat carries it.",
+        "description": "The body is the file itself, which must be UTF-8 text of at most 4 MiB.\nIt is stored under a name of the server's choosing.",
+        "operationId": "add_file",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The file's own name, which is kept to show.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Kept. Put the entry in the message's `attachments.files`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/attachments.FileEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Too large, or no UTF-8 text.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/user/files/{name}": {
+      "get": {
+        "tags": [
+          "attachments"
+        ],
+        "summary": "A file, served as plain text.",
+        "operationId": "file",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A name that would leave the folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "attachments"
+        ],
+        "summary": "Deletes a file. A message that names it goes without.",
+        "operationId": "delete_file",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "description": "A name that would leave the folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/user/images/{folder}": {
+      "post": {
+        "tags": [
+          "attachments"
+        ],
+        "summary": "Keeps a picture, video or sound for the messages of a character.",
+        "description": "The body is the file itself. Its kind comes from its bytes: PNG, JPEG,\nGIF, WebP and BMP pictures, MP4 and WebM videos, and WAV, Ogg, FLAC and MP3\nsounds are kept, anything else is turned down, as is a body past 32 MiB.",
+        "operationId": "add_media",
+        "parameters": [
+          {
+            "name": "folder",
+            "in": "path",
+            "description": "The folder it goes in, the character's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Kept. Put the entry in the message's `attachments.media`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/attachments.MediaEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Too large, of a kind taverne keeps no media of, or a folder name that is no file name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/user/images/{folder}/{name}": {
+      "get": {
+        "tags": [
+          "attachments"
+        ],
+        "summary": "A picture, video or sound, served with the type its bytes show.",
+        "operationId": "media",
+        "parameters": [
+          {
+            "name": "folder",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A name that would leave the folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "attachments"
+        ],
+        "summary": "Deletes a picture, video or sound. A message that names it goes without.",
+        "operationId": "delete_media",
+        "parameters": [
+          {
+            "name": "folder",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "description": "A name that would leave the folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds": {
       "get": {
         "tags": [
@@ -4143,6 +4466,81 @@
         "description": "How the server is doing. There is one answer: a server that is not up\nanswers nothing at all.",
         "enum": [
           "ok"
+        ]
+      },
+      "attachments.Attached": {
+        "type": "object",
+        "description": "What a new message carries besides its text: entries an upload answered\nwith.",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/attachments.FileEntry"
+            }
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/attachments.MediaEntry"
+            }
+          }
+        }
+      },
+      "attachments.FileEntry": {
+        "type": "object",
+        "description": "A file as a message's `extra.files` holds it.",
+        "required": [
+          "url",
+          "size",
+          "name",
+          "created"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was uploaded, in milliseconds since the Unix epoch."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name it was uploaded under."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its size in bytes.",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "description": "Where it is served, under `/api`."
+          }
+        }
+      },
+      "attachments.MediaEntry": {
+        "type": "object",
+        "description": "A picture, video or sound as a message's `extra.media` holds it.",
+        "required": [
+          "url",
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/attachments.Medium"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where it is served, under `/api`."
+          }
+        }
+      },
+      "attachments.Medium": {
+        "type": "string",
+        "description": "What kind of media an entry is.",
+        "enum": [
+          "image",
+          "video",
+          "audio"
         ]
       },
       "backgrounds.Named": {
@@ -4591,6 +4989,10 @@
           "text"
         ],
         "properties": {
+          "attachments": {
+            "$ref": "#/components/schemas/attachments.Attached",
+            "description": "What it carries besides its text."
+          },
           "hidden": {
             "type": "boolean",
             "description": "Whether to keep it out of the prompt."
@@ -4782,7 +5184,8 @@
           "name",
           "context_length",
           "prompt_price",
-          "completion_price"
+          "completion_price",
+          "inputs"
         ],
         "properties": {
           "completion_price": {
@@ -4799,6 +5202,13 @@
           "id": {
             "type": "string",
             "description": "The id a request names the model by."
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the model takes besides text: `image`, `video` or `audio`."
           },
           "name": {
             "type": "string"
@@ -5026,6 +5436,10 @@
           "revision"
         ],
         "properties": {
+          "attachments": {
+            "$ref": "#/components/schemas/attachments.Attached",
+            "description": "What the user's new message carries besides its text, for `send`."
+          },
           "kind": {
             "$ref": "#/components/schemas/reply.Kind"
           },
@@ -5055,6 +5469,28 @@
           "swipe",
           "continue"
         ]
+      },
+      "reply.LeftOut": {
+        "type": "object",
+        "description": "An attachment the prompt goes without, and why.",
+        "required": [
+          "message",
+          "url",
+          "reason"
+        ],
+        "properties": {
+          "message": {
+            "type": "integer",
+            "description": "The index in the chat of the message that carries it.",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
       },
       "reply.Origin": {
         "oneOf": [
@@ -5214,7 +5650,8 @@
         "required": [
           "model",
           "messages",
-          "tokens"
+          "tokens",
+          "left_out"
         ],
         "properties": {
           "exceeded": {
@@ -5223,6 +5660,13 @@
               "null"
             ],
             "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it."
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/reply.LeftOut"
+            },
+            "description": "The attachments the prompt goes without, and why."
           },
           "messages": {
             "type": "array",
@@ -5608,6 +6052,10 @@
     {
       "name": "chats",
       "description": "The chats of each card, and their messages. Every change names the revision the chat was read at, and a chat that changed since answers `conflict`."
+    },
+    {
+      "name": "attachments",
+      "description": "The pictures, videos, sounds and files messages carry, at the URL a message's `extra` names each by."
     },
     {
       "name": "personas",
