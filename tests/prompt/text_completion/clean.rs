@@ -1,7 +1,8 @@
 //! Each clean-up option on its own, with the persona Ada and the character
 //! Bob of the `plain` fixture, whose ChatML template is in force.
 
-use taverne::prompt::build::text_completion::options::{Kind, Options};
+use taverne::prompt::build::context::Kind;
+use taverne::prompt::build::text_completion::options::Options;
 use taverne::prompt::build::text_completion::reply::{clean, trim_to_end_sentence};
 use taverne::prompt::macros::context::variables::Variables;
 
