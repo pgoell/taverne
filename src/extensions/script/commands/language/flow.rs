@@ -2,10 +2,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::compare::{holds, operands};
-use crate::script::commands::{Act, Answer, Call, Command, is_off};
-use crate::script::parse::{self, Shape};
-use crate::script::run::error::Error;
-use crate::script::run::value::{self, Value};
+use crate::extensions::script::commands::{Act, Answer, Call, Command, is_off};
+use crate::extensions::script::parse::{self, Shape};
+use crate::extensions::script::run::error::Error;
+use crate::extensions::script::run::value::{self, Value};
 
 /// How many passes a loop takes without `guard=off`, SillyTavern's `MAX_LOOPS`.
 const MAX_LOOPS: usize = 100;

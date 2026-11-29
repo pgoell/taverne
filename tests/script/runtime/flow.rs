@@ -1,4 +1,4 @@
-use taverne::script::run::error::Error;
+use taverne::extensions::script::run::error::Error;
 
 use super::{failure, pipe, ran};
 

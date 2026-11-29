@@ -1,9 +1,9 @@
 use serde_json::Value as Json;
 
-use crate::script::commands::{Act, Call, Command};
-use crate::script::parse::Shape;
-use crate::script::run::error::Error;
-use crate::script::run::value::{self, Value};
+use crate::extensions::script::commands::{Act, Call, Command};
+use crate::extensions::script::parse::Shape;
+use crate::extensions::script::run::error::Error;
+use crate::extensions::script::run::value::{self, Value};
 
 /// Arithmetic on the arguments, which touches nothing outside the run.
 ///

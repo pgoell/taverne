@@ -102,10 +102,10 @@ impl<'a> Runtime<'a> {
     /// use taverne::api::state::Shared;
     /// use taverne::prompt::macros::context::Context;
     /// use taverne::prompt::macros::context::variables::Variables;
-    /// use taverne::script::commands::registry;
-    /// use taverne::script::parse::Flags;
-    /// use taverne::script::run::effect::{Abort, Sink};
-    /// use taverne::script::run::{Runtime, Setting, Site};
+    /// use taverne::extensions::script::commands::registry;
+    /// use taverne::extensions::script::parse::Flags;
+    /// use taverne::extensions::script::run::effect::{Abort, Sink};
+    /// use taverne::extensions::script::run::{Runtime, Setting, Site};
     /// use taverne::store::data_dir::DataDir;
     ///
     /// # let block = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();

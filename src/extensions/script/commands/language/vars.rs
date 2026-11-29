@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use crate::script::commands::{Act, Call, Command};
-use crate::script::parse::{self, Shape};
-use crate::script::run::error::Error;
-use crate::script::run::value::Value;
+use crate::extensions::script::commands::{Act, Call, Command};
+use crate::extensions::script::parse::{self, Shape};
+use crate::extensions::script::run::error::Error;
+use crate::extensions::script::run::value::Value;
 
 /// The scope variables, and the two commands that turn a closure into text and
 /// back.

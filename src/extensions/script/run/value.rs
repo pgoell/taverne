@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::script::parse::Closure;
+use crate::extensions::script::parse::Closure;
 
 /// What a command is given and what it hands down the pipe.
 ///

@@ -1,6 +1,6 @@
-use crate::script::commands::{Call, is_off, is_on};
-use crate::script::run::error::Error;
-use crate::script::run::value::{self, Value};
+use crate::extensions::script::commands::{Call, is_off, is_on};
+use crate::extensions::script::run::error::Error;
+use crate::extensions::script::run::value::{self, Value};
 
 /// The names `/if` and `/while` take their left operand under.
 const LEFT: &[&str] = &["a", "left", "first", "x"];

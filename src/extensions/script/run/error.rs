@@ -27,7 +27,7 @@ pub enum Error {
     /// The script text could not be read. The message names the problem
     /// alone, since [`Error::position`] carries the place counted from 1.
     #[error("{}", .0.problem)]
-    Unreadable(#[from] crate::script::parse::Error),
+    Unreadable(#[from] crate::extensions::script::parse::Error),
 }
 
 /// Where in the script a command stands.

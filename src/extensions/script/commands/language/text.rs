@@ -1,10 +1,10 @@
 use serde_json::Value as Json;
 
+use crate::extensions::script::commands::{Act, Call, Command};
+use crate::extensions::script::parse::Shape;
+use crate::extensions::script::run::error::Error;
+use crate::extensions::script::run::value::{self, Value};
 use crate::prompt::regex::pattern::Pattern;
-use crate::script::commands::{Act, Call, Command};
-use crate::script::parse::Shape;
-use crate::script::run::error::Error;
-use crate::script::run::value::{self, Value};
 
 /// The punctuation `/trimend` cuts a text back to, SillyTavern's own set in
 /// `trimToEndSentence`.
