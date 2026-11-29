@@ -269,6 +269,18 @@ async fn a_reply_whose_quick_replies_write_the_chat_still_saves() {
     saved_after_them(&scene, &streamed);
 }
 
+#[tokio::test]
+async fn a_quick_reply_that_wrote_the_chat_and_then_failed_leaves_the_reply_saving() {
+    let mut failing = reply(1, "user", json!({"executeOnUser": true}));
+    failing["message"] = json!("/setvar key=user yes | /abort");
+    let scene = Scene::replying("qr-failing-trigger", json!([failing])).await;
+
+    let streamed = scene.reply("Hi.").await;
+
+    assert_eq!(scene.settled("user").await["user"], json!("yes"));
+    saved_after_them(&scene, &streamed);
+}
+
 /// The reply ended without an error, its text is in the chat, and the
 /// revision `done` hands back is the file's, so the next edit is not refused.
 fn saved_after_them(scene: &Scene, streamed: &[(String, Value)]) {
