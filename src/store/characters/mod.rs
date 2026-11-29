@@ -1,5 +1,3 @@
-mod thumbnail;
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,6 +7,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 use super::data_dir::{DataDir, DataDirError, Kind};
+use super::pictures::{Album, AlbumError, Pictures};
 use crate::format::card::{self, Card, CardError};
 
 /// The picture a card created without one gets. SillyTavern puts
@@ -29,11 +28,8 @@ pub enum CharacterError {
     /// asked for.
     #[error("the picture given: {0}")]
     Given(CardError),
-    #[error("{}: {source}", path.display())]
-    Thumbnail {
-        path: PathBuf,
-        source: image::ImageError,
-    },
+    #[error(transparent)]
+    Pictures(#[from] AlbumError),
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
 }
@@ -211,6 +207,13 @@ impl Characters {
         }
         remove_file(&path)?;
         self.forget_thumbnail(stem)
+    }
+
+    /// Removes the kept thumbnail of `<stem>.png`, so a card that takes the
+    /// name later starts without it.
+    fn forget_thumbnail(&self, stem: &str) -> Result<(), CharacterError> {
+        let named = format!("{stem}.png");
+        Ok(Pictures::new(self.data.clone()).forget_thumbnail(Album::Characters, &named)?)
     }
 
     fn store(&self, path: &Path, png: &[u8]) -> Result<(), CharacterError> {

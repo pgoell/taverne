@@ -1,7 +1,6 @@
 /// The characters: their cards, their pictures, and PNG import and export.
 pub mod characters;
-/// What one chat alone is set up with: the persona it is written with and the
-/// lorebook it draws on.
+/// What one chat alone is set up with, and the backgrounds it can be shown on.
 pub mod chats;
 /// The personas the user writes as.
 pub mod personas;

@@ -257,6 +257,6 @@ fn the_document_describes_the_health_route_and_the_one_error_shape() {
     );
     assert_eq!(
         api["components"]["schemas"]["Code"]["enum"],
-        json!(["bad_request", "not_found", "internal", "upstream"])
+        json!(["bad_request", "not_found", "conflict", "internal", "upstream"])
     );
 }

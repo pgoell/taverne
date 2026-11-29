@@ -1,11 +1,13 @@
 use std::fs;
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::Router;
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use axum::body::{Body, Bytes};
+use axum::http::{HeaderMap, Request, StatusCode, header};
 use http_body_util::BodyExt;
+use image::{ImageFormat, Rgb, RgbImage};
 use serde_json::Value;
 use taverne::api::app::router;
 use taverne::api::state::Shared;
@@ -209,4 +211,49 @@ pub async fn put(app: Router, path: &str, sent: Value) -> (StatusCode, Value) {
 
 pub async fn delete(app: Router, path: &str) -> (StatusCode, Value) {
     ask(app, "DELETE", path, None).await
+}
+
+/// Sends `body` as `kind`, and reads the answer as bytes, headers and all.
+pub async fn send(
+    app: Router,
+    method: &str,
+    path: &str,
+    kind: &str,
+    body: Vec<u8>,
+) -> (StatusCode, HeaderMap, Bytes) {
+    let request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::CONTENT_TYPE, kind)
+        .body(Body::from(body))
+        .expect("a request");
+    let answer = app.oneshot(request).await.expect("an answer");
+    let status = answer.status();
+    let headers = answer.headers().clone();
+    let bytes = answer
+        .into_body()
+        .collect()
+        .await
+        .expect("the whole body")
+        .to_bytes();
+    (status, headers, bytes)
+}
+
+pub async fn fetch(app: Router, path: &str) -> (StatusCode, HeaderMap, Bytes) {
+    send(app, "GET", path, "application/octet-stream", Vec::new()).await
+}
+
+/// A plain PNG of `width` by `height` in one colour, with no card in it.
+pub fn picture(width: u32, height: u32, colour: [u8; 3]) -> Vec<u8> {
+    let mut out = Cursor::new(Vec::new());
+    RgbImage::from_pixel(width, height, Rgb(colour))
+        .write_to(&mut out, ImageFormat::Png)
+        .expect("a PNG");
+    out.into_inner()
+}
+
+/// The width and height of a picture.
+pub fn size(bytes: &[u8]) -> (u32, u32) {
+    let read = image::load_from_memory(bytes).expect("a picture");
+    (read.width(), read.height())
 }
