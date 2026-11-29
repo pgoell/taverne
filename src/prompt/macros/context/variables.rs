@@ -2,9 +2,9 @@ use serde_json::{Map, Number, Value};
 
 use crate::prompt::macros::registry::{ArgType, Args, Def, Lookup};
 
-/// Which of the two stores a macro reads and writes.
+/// Which of the two stores a variable reads and writes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Scope {
+pub enum Store {
     /// The chat's own variables, in `chat_metadata.variables` of the chat
     /// file.
     Chat,
@@ -70,7 +70,7 @@ impl Variables {
     /// the way JSON writes it, so that an object or a list arrives as the text
     /// SillyTavern's `JSON.stringify` makes of it. A name the store does not
     /// carry, or carries as `null`, is empty.
-    fn stored(&self, scope: Scope, name: &str) -> String {
+    fn stored(&self, scope: Store, name: &str) -> String {
         match self.store(scope).get(name) {
             None | Some(Value::Null) => String::new(),
             Some(Value::String(text)) => text.clone(),
@@ -78,16 +78,19 @@ impl Variables {
         }
     }
 
-    /// What `{{getvar}}` answers: the stored value, read the way JavaScript
-    /// reads it.
-    fn read(&self, scope: Scope, name: &str) -> String {
+    /// What `{{getvar}}` and `/getvar` answer: the stored value, read the way
+    /// JavaScript reads it.
+    #[must_use]
+    pub fn read(&self, scope: Store, name: &str) -> String {
         as_read(&self.stored(scope, name))
     }
 
-    /// What `{{getvarkey}}` answers: the value at `key` of the list or the
-    /// object the name holds. A name holding neither reads as itself, which is
-    /// what SillyTavern answers once parsing its value has failed.
-    fn read_at(&self, scope: Scope, name: &str, key: &str) -> String {
+    /// What `{{getvarkey}}` and `/getvar index=` answer: the value at `key` of
+    /// the list or the object the name holds. A name holding neither reads as
+    /// itself, which is what SillyTavern answers once parsing its value has
+    /// failed.
+    #[must_use]
+    pub fn read_at(&self, scope: Store, name: &str, key: &str) -> String {
         let text = self.stored(scope, name);
         let Ok(holder) = serde_json::from_str::<Value>(&text) else {
             return as_read(&text);
@@ -98,7 +101,9 @@ impl Variables {
         }
     }
 
-    fn write(&mut self, scope: Scope, name: &str, value: Value) {
+    /// Stores `value` under `name`. A value past [`MAX_VALUE_BYTES`] is
+    /// dropped and the name keeps what it held.
+    pub fn write(&mut self, scope: Store, name: &str, value: Value) {
         let size = match &value {
             Value::String(text) => text.len(),
             value => value.to_string().len(),
@@ -113,7 +118,9 @@ impl Variables {
     /// one when the name holds nothing: a list when the key is a number, an
     /// object otherwise. A name holding something else keeps it, as it does in
     /// SillyTavern, where parsing its value fails.
-    fn write_at(&mut self, scope: Scope, name: &str, key: &str, value: &str) {
+    /// `value` is the JSON the `as=` argument of `/setvar` asked for, and the
+    /// text itself where nothing asked.
+    pub fn write_at(&mut self, scope: Store, name: &str, key: &str, value: Value) {
         let holder = if self.store(scope).contains_key(name) {
             serde_json::from_str::<Value>(&self.stored(scope, name)).ok()
         } else {
@@ -125,25 +132,54 @@ impl Variables {
         }
     }
 
-    fn has(&self, scope: Scope, name: &str) -> bool {
+    /// What `{{addvar}}` and `/addvar` leave in the store, and the text
+    /// `/addvar` answers: one more item where the name holds a list, the sum
+    /// where both sides read as numbers, and the two of them joined otherwise.
+    /// The item a list takes is `value` as it stands, so `/incvar` on a list
+    /// appends the number 1 and `/addvar list 1` appends the text.
+    pub fn add(&mut self, scope: Store, name: &str, value: &Value) -> String {
+        let current = self.read(scope, name);
+        let given = written(value);
+        if let Some(mut items) = list(&current) {
+            items.push(value.clone());
+            let held = Value::Array(items);
+            let answer = as_string(&held);
+            self.write(scope, name, Value::String(held.to_string()));
+            return answer;
+        }
+        let summed = number(&current)
+            .zip(number(&given))
+            .and_then(|(left, right)| numeric(left + right));
+        let stored = summed.unwrap_or_else(|| Value::String(format!("{current}{given}")));
+        let answer = as_string(&stored);
+        self.write(scope, name, stored);
+        answer
+    }
+
+    /// Whether the store carries `name` at all, which is `{{hasvar}}`.
+    #[must_use]
+    pub fn has(&self, scope: Store, name: &str) -> bool {
         self.store(scope).contains_key(name)
     }
 
-    fn delete(&mut self, scope: Scope, name: &str) {
+    /// Takes `name` out of the store, leaving a name it does not carry alone.
+    pub fn delete(&mut self, scope: Store, name: &str) {
         self.store_mut(scope).shift_remove(name);
     }
 
-    fn store(&self, scope: Scope) -> &Map<String, Value> {
+    /// One whole store, which `/listvar` reads.
+    #[must_use]
+    pub fn store(&self, scope: Store) -> &Map<String, Value> {
         match scope {
-            Scope::Chat => &self.chat,
-            Scope::Global => &self.global,
+            Store::Chat => &self.chat,
+            Store::Global => &self.global,
         }
     }
 
-    fn store_mut(&mut self, scope: Scope) -> &mut Map<String, Value> {
+    fn store_mut(&mut self, scope: Store) -> &mut Map<String, Value> {
         match scope {
-            Scope::Chat => &mut self.chat,
-            Scope::Global => &mut self.global,
+            Store::Chat => &mut self.chat,
+            Store::Global => &mut self.global,
         }
     }
 }
@@ -164,42 +200,42 @@ pub(in crate::prompt::macros) const SETS: &[Def] = &[
         names: &["setvar"],
         min_args: 2,
         args: NAME_AND_VALUE,
-        look_up: |call| set(call, Scope::Chat),
+        look_up: |call| set(call, Store::Chat),
         ..Def::PLAIN
     },
     Def {
         names: &["setglobalvar"],
         min_args: 2,
         args: NAME_AND_VALUE,
-        look_up: |call| set(call, Scope::Global),
+        look_up: |call| set(call, Store::Global),
         ..Def::PLAIN
     },
     Def {
         names: &["setvarkey", "setvarindex"],
         min_args: 3,
         args: NAME_KEY_AND_VALUE,
-        look_up: |call| set_at(call, Scope::Chat),
+        look_up: |call| set_at(call, Store::Chat),
         ..Def::PLAIN
     },
     Def {
         names: &["setglobalvarkey", "setglobalvarindex"],
         min_args: 3,
         args: NAME_KEY_AND_VALUE,
-        look_up: |call| set_at(call, Scope::Global),
+        look_up: |call| set_at(call, Store::Global),
         ..Def::PLAIN
     },
     Def {
         names: &["deletevar", "flushvar"],
         min_args: 1,
         args: NAME,
-        look_up: |call| delete(call, Scope::Chat),
+        look_up: |call| delete(call, Store::Chat),
         ..Def::PLAIN
     },
     Def {
         names: &["deleteglobalvar", "flushglobalvar"],
         min_args: 1,
         args: NAME,
-        look_up: |call| delete(call, Scope::Global),
+        look_up: |call| delete(call, Store::Global),
         ..Def::PLAIN
     },
 ];
@@ -210,14 +246,14 @@ pub(in crate::prompt::macros) const ADDS: &[Def] = &[
         names: &["addvar"],
         min_args: 2,
         args: NAME_AND_VALUE,
-        look_up: |call| add(call, Scope::Chat),
+        look_up: |call| add(call, Store::Chat),
         ..Def::PLAIN
     },
     Def {
         names: &["addglobalvar"],
         min_args: 2,
         args: NAME_AND_VALUE,
-        look_up: |call| add(call, Scope::Global),
+        look_up: |call| add(call, Store::Global),
         ..Def::PLAIN
     },
 ];
@@ -228,14 +264,14 @@ pub(in crate::prompt::macros) const INCREMENTS: &[Def] = &[
         names: &["incvar"],
         min_args: 1,
         args: NAME,
-        look_up: |call| step(call, Scope::Chat, 1.0),
+        look_up: |call| step(call, Store::Chat, 1.0),
         ..Def::PLAIN
     },
     Def {
         names: &["incglobalvar"],
         min_args: 1,
         args: NAME,
-        look_up: |call| step(call, Scope::Global, 1.0),
+        look_up: |call| step(call, Store::Global, 1.0),
         ..Def::PLAIN
     },
 ];
@@ -246,14 +282,14 @@ pub(in crate::prompt::macros) const DECREMENTS: &[Def] = &[
         names: &["decvar"],
         min_args: 1,
         args: NAME,
-        look_up: |call| step(call, Scope::Chat, -1.0),
+        look_up: |call| step(call, Store::Chat, -1.0),
         ..Def::PLAIN
     },
     Def {
         names: &["decglobalvar"],
         min_args: 1,
         args: NAME,
-        look_up: |call| step(call, Scope::Global, -1.0),
+        look_up: |call| step(call, Store::Global, -1.0),
         ..Def::PLAIN
     },
 ];
@@ -264,42 +300,42 @@ pub(in crate::prompt::macros) const READS: &[Def] = &[
         names: &["getvar"],
         min_args: 1,
         args: NAME,
-        look_up: |call| get(call, Scope::Chat),
+        look_up: |call| get(call, Store::Chat),
         ..Def::PLAIN
     },
     Def {
         names: &["getglobalvar"],
         min_args: 1,
         args: NAME,
-        look_up: |call| get(call, Scope::Global),
+        look_up: |call| get(call, Store::Global),
         ..Def::PLAIN
     },
     Def {
         names: &["getvarkey", "getvarindex"],
         min_args: 2,
         args: NAME_AND_KEY,
-        look_up: |call| get_at(call, Scope::Chat),
+        look_up: |call| get_at(call, Store::Chat),
         ..Def::PLAIN
     },
     Def {
         names: &["getglobalvarkey", "getglobalvarindex"],
         min_args: 2,
         args: NAME_AND_KEY,
-        look_up: |call| get_at(call, Scope::Global),
+        look_up: |call| get_at(call, Store::Global),
         ..Def::PLAIN
     },
     Def {
         names: &["hasvar", "varexists"],
         min_args: 1,
         args: NAME,
-        look_up: |call| has(call, Scope::Chat),
+        look_up: |call| has(call, Store::Chat),
         ..Def::PLAIN
     },
     Def {
         names: &["hasglobalvar", "globalvarexists"],
         min_args: 1,
         args: NAME,
-        look_up: |call| has(call, Scope::Global),
+        look_up: |call| has(call, Store::Global),
         ..Def::PLAIN
     },
 ];
@@ -311,7 +347,7 @@ const NAME_KEY_AND_VALUE: Args = Args::Fixed(&[ArgType::Text, ArgType::Text, Arg
 
 /// `{{setvar::name::value}}`, which stores the value as text and writes
 /// nothing where it stands.
-fn set(call: &mut Lookup, scope: Scope) -> Option<String> {
+fn set(call: &mut Lookup, scope: Store) -> Option<String> {
     let (name, value) = (call.arg(0), call.arg(1));
     call.engine
         .variables()
@@ -320,51 +356,51 @@ fn set(call: &mut Lookup, scope: Scope) -> Option<String> {
 }
 
 /// `{{setvarkey::name::key::value}}`, which writes nothing where it stands.
-fn set_at(call: &mut Lookup, scope: Scope) -> Option<String> {
+fn set_at(call: &mut Lookup, scope: Store) -> Option<String> {
     let (name, key, value) = (call.arg(0), call.arg(1), call.arg(2));
+    let value = Value::String(value.to_owned());
     call.engine.variables().write_at(scope, name, key, value);
     Some(String::new())
 }
 
 /// `{{getvar::name}}`.
-fn get(call: &mut Lookup, scope: Scope) -> Option<String> {
+fn get(call: &mut Lookup, scope: Store) -> Option<String> {
     let name = call.arg(0);
     Some(call.engine.variables().read(scope, name))
 }
 
 /// `{{getvarkey::name::key}}`.
-fn get_at(call: &mut Lookup, scope: Scope) -> Option<String> {
+fn get_at(call: &mut Lookup, scope: Store) -> Option<String> {
     let (name, key) = (call.arg(0), call.arg(1));
     Some(call.engine.variables().read_at(scope, name, key))
 }
 
 /// `{{hasvar::name}}`, which answers `true` or `false`.
-fn has(call: &mut Lookup, scope: Scope) -> Option<String> {
+fn has(call: &mut Lookup, scope: Store) -> Option<String> {
     let name = call.arg(0);
     Some(call.engine.variables().has(scope, name).to_string())
 }
 
 /// `{{deletevar::name}}`, which writes nothing where it stands and leaves a
 /// name nobody set alone.
-fn delete(call: &mut Lookup, scope: Scope) -> Option<String> {
+fn delete(call: &mut Lookup, scope: Store) -> Option<String> {
     let name = call.arg(0);
     call.engine.variables().delete(scope, name);
     Some(String::new())
 }
 
 /// `{{addvar::name::value}}`, which writes nothing where it stands.
-fn add(call: &mut Lookup, scope: Scope) -> Option<String> {
+fn add(call: &mut Lookup, scope: Store) -> Option<String> {
     let (name, value) = (call.arg(0), call.arg(1));
-    let variables = call.engine.variables();
-    let current = variables.read(scope, name);
-    variables.write(scope, name, added(&current, value));
+    let value = Value::String(value.to_owned());
+    call.engine.variables().add(scope, name, &value);
     Some(String::new())
 }
 
 /// `{{incvar::name}}` and `{{decvar::name}}`, which store the new value and
 /// write it where they stand. A value that is no number counts as zero, so
 /// that the store never has to hold the `NaN` JSON cannot write.
-fn step(call: &mut Lookup, scope: Scope, by: f64) -> Option<String> {
+fn step(call: &mut Lookup, scope: Store, by: f64) -> Option<String> {
     let name = call.arg(0);
     let variables = call.engine.variables();
     let current = number(&variables.read(scope, name)).unwrap_or_default();
@@ -372,19 +408,21 @@ fn step(call: &mut Lookup, scope: Scope, by: f64) -> Option<String> {
     Some(variables.read(scope, name))
 }
 
-/// What `{{addvar}}` leaves in the store: one more item when the value in it
-/// is a list, the sum when both sides are numbers, and the two of them joined
-/// otherwise. The item a list takes is the text as it was written, so
-/// `{{addvar::list::2}}` appends `"2"`.
-fn added(current: &str, value: &str) -> Value {
-    if let Some(mut items) = list(current) {
-        items.push(Value::String(value.to_owned()));
-        return Value::String(Value::Array(items).to_string());
+/// A value as JavaScript's `String(value)` writes it, which is what
+/// `/addvar` and its kin answer: a list as its items joined by commas, where
+/// `JSON.stringify` would have written the brackets.
+fn as_string(value: &Value) -> String {
+    match value {
+        Value::Array(items) => items
+            .iter()
+            .map(|item| match item {
+                Value::Null => String::new(),
+                item => as_string(item),
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        value => written(value),
     }
-    number(current)
-        .zip(number(value))
-        .and_then(|(left, right)| numeric(left + right))
-        .unwrap_or_else(|| Value::String(format!("{current}{value}")))
 }
 
 /// The list the stored text holds, when it holds one.
@@ -406,8 +444,7 @@ fn at<'a>(holder: &'a Value, key: &str) -> Option<&'a Value> {
 }
 
 /// `holder` with `value` at `key`, or `None` when nothing is to be stored.
-fn put(holder: Value, key: &str, value: &str) -> Option<Value> {
-    let value = Value::String(value.to_owned());
+fn put(holder: Value, key: &str, value: Value) -> Option<Value> {
     match holder {
         Value::Null if number(key).is_none() => Some(Value::Object(field(key, value))),
         Value::Null => filled(Vec::new(), place(key), value),

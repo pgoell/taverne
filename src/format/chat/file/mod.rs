@@ -5,6 +5,8 @@ use crate::format::chat::escape;
 use crate::format::chat::message::{self, Message, NewMessage};
 use crate::format::chat::swipe;
 
+mod speakers;
+
 /// Reads a `.jsonl` chat: the header line, then one message per line. As in
 /// SillyTavern, a line that is not JSON, or is an empty value, is dropped. A
 /// lone surrogate escape is kept, and [`render`] writes it back:
@@ -183,6 +185,44 @@ impl Chat {
         self.messages.len() - 1
     }
 
+    /// Puts a message written out key by key at `at`, moving the messages from
+    /// there on down, or at the end when `at` is `None` or past the last
+    /// message, which is how the commands that take an `at=` insert one
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/slash-commands.js#L6001>).
+    /// Returns its index.
+    pub fn insert(&mut self, at: Option<usize>, fields: Map<String, Value>) -> usize {
+        let index = at
+            .filter(|&at| at <= self.messages.len())
+            .unwrap_or(self.messages.len());
+        self.messages.insert(index, Value::Object(fields));
+        index
+    }
+
+    /// Puts `value` on a message under `key`, or takes the key out when there
+    /// is no value, leaving every other key in its place. Returns `false` when
+    /// there is no such message.
+    #[must_use]
+    pub fn set_field(&mut self, index: usize, key: &str, value: Option<Value>) -> bool {
+        let Some(fields) = self.fields_mut(index) else {
+            return false;
+        };
+        match value {
+            Some(value) => fields.insert(key.to_owned(), value),
+            None => fields.shift_remove(key),
+        };
+        true
+    }
+
+    /// Takes one swipe out of a message and returns the swipe it shows
+    /// afterwards, the text of which becomes the message's own. Without a
+    /// swipe the one on show goes. Returns `None` for a message that holds no
+    /// swipes, holds only one, or has no such swipe, each of which SillyTavern
+    /// refuses as well.
+    pub fn delete_swipe(&mut self, index: usize, swipe: Option<usize>) -> Option<usize> {
+        let fields = self.fields_mut(index)?;
+        swipe::remove(fields, swipe)
+    }
+
     /// Replaces a message's text, keeping the shown swipe in step as
     /// SillyTavern does when a message with swipes is edited.
     #[must_use]
@@ -275,64 +315,6 @@ impl Chat {
         };
         metadata.insert("variables".to_owned(), Value::Object(variables.clone()));
         true
-    }
-
-    /// The chat as SillyTavern's `convertSoloToGroupChat` turns a character's
-    /// chat into a group chat
-    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/bookmarks.js#L331>).
-    /// The header keeps `chat_metadata` without `main_chat`, beside the
-    /// `user_name` and `character_name` of `unused` a group chat carries. Each
-    /// message the character spoke gets `name`, `original_avatar` and the
-    /// `force_avatar` of the card file `avatar`, and an `extra.gen_id` of
-    /// `first_gen_id` plus its place in the chat. A user message, a hidden one,
-    /// the narrator's and one that already names a `force_avatar` stay as they
-    /// are.
-    #[must_use]
-    pub fn to_group(&self, name: &str, avatar: &str, first_gen_id: i64) -> Self {
-        let mut metadata = self
-            .header()
-            .and_then(Header::metadata)
-            .cloned()
-            .unwrap_or_default();
-        metadata.shift_remove("main_chat");
-        let mut header = Map::new();
-        header.insert(METADATA.to_owned(), Value::Object(metadata));
-        header.insert("user_name".to_owned(), Value::String("unused".to_owned()));
-        header.insert(
-            "character_name".to_owned(),
-            Value::String("unused".to_owned()),
-        );
-        let mut messages = self.messages.clone();
-        for (place, line) in (0_i64..).zip(&mut messages) {
-            let Some(fields) = line.as_object_mut() else {
-                continue;
-            };
-            if !spoken_by_character(fields) {
-                continue;
-            }
-            if !matches!(
-                fields.get("extra"),
-                Some(Value::Object(_) | Value::Array(_))
-            ) {
-                fields.insert("extra".to_owned(), Value::Object(Map::new()));
-            }
-            fields.insert("name".to_owned(), Value::String(name.to_owned()));
-            fields.insert(
-                "original_avatar".to_owned(),
-                Value::String(avatar.to_owned()),
-            );
-            fields.insert(
-                "force_avatar".to_owned(),
-                Value::String(message::thumbnail_url(avatar)),
-            );
-            if let Some(Value::Object(extra)) = fields.get_mut("extra") {
-                extra.insert("gen_id".to_owned(), Value::from(first_gen_id + place));
-            }
-        }
-        Self {
-            header: Some(Value::Object(header)),
-            messages,
-        }
     }
 
     /// The chat up to and including message `through`, as SillyTavern's
@@ -441,17 +423,4 @@ impl Chat {
     fn fields_mut(&mut self, index: usize) -> Option<&mut Map<String, Value>> {
         self.messages.get_mut(index)?.as_object_mut()
     }
-}
-
-/// Whether `convertSoloToGroupChat` hands the message to the group's one
-/// member: not the user's, not a hidden one, not the narrator's, and not one
-/// that already shows a picture of its own.
-fn spoken_by_character(fields: &Map<String, Value>) -> bool {
-    let flag = |key: &str| fields.get(key).is_some_and(message::is_truthy);
-    let narrator = fields
-        .get("extra")
-        .and_then(|extra| extra.get("type"))
-        .and_then(Value::as_str)
-        == Some("narrator");
-    !(flag("is_user") || flag("is_system") || narrator || fields.contains_key("force_avatar"))
 }

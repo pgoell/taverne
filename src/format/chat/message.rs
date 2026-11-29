@@ -269,7 +269,14 @@ impl NewMessage {
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/script.js#L7548>).
 #[must_use]
 pub fn thumbnail_url(file: &str) -> String {
-    format!("/thumbnail?type=avatar&file={}", encode_uri_component(file))
+    thumbnail_of("avatar", file)
+}
+
+/// The same URL for a picture of another kind, which is `persona` for the
+/// picture a persona carries.
+#[must_use]
+pub fn thumbnail_of(kind: &str, file: &str) -> String {
+    format!("/thumbnail?type={kind}&file={}", encode_uri_component(file))
 }
 
 /// JavaScript's `encodeURIComponent`: every byte of the UTF-8 form but the

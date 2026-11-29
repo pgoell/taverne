@@ -101,6 +101,45 @@ pub(crate) fn add(fields: &mut Fields, text: &str, sent_at: Timestamp) -> Option
     swipe_count(fields).checked_sub(1)
 }
 
+/// Takes one swipe out, shows the one `deleteSwipe` in `public/script.js`
+/// picks instead, and returns it: the swipe before the one that went when an
+/// earlier one went, the same one when a later one went, and the next one, or
+/// the new last, when the shown swipe itself went
+/// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/script.js#L9339>).
+/// `None` for a message holding one swipe or none, or for no such swipe, which
+/// SillyTavern refuses too.
+pub(crate) fn remove(fields: &mut Fields, swipe: Option<usize>) -> Option<usize> {
+    let count = swipe_count(fields);
+    let last = count.checked_sub(1).filter(|&last| last > 0)?;
+    let shown = shown_index(fields).unwrap_or(0).min(last);
+    let gone = swipe.unwrap_or(shown);
+    if gone > last {
+        return None;
+    }
+    take_out(fields, "swipes", gone);
+    take_out(fields, "swipe_info", gone);
+    let newly = match gone.cmp(&shown) {
+        std::cmp::Ordering::Less => shown - 1,
+        std::cmp::Ordering::Greater => shown,
+        std::cmp::Ordering::Equal => gone.min(last - 1),
+    };
+    if gone == shown {
+        let _shown = sync_to_mes(fields, newly);
+    } else {
+        fields.insert("swipe_id".to_owned(), Value::from(newly));
+    }
+    Some(newly)
+}
+
+/// Takes the item at `index` out of the list `key` holds, where it holds one.
+fn take_out(fields: &mut Fields, key: &str, index: usize) {
+    if let Some(Value::Array(items)) = fields.get_mut(key)
+        && index < items.len()
+    {
+        items.remove(index);
+    }
+}
+
 /// Writes text into the shown swipe, as editing a message does in
 /// `public/script.js`.
 pub(crate) fn set_shown_text(fields: &mut Fields, text: &str) {

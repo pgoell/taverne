@@ -251,7 +251,7 @@ impl Run {
             settings.variables(),
         );
         let registry = registry();
-        let ended = Runtime::new(Setting {
+        let mut runtime = Runtime::new(Setting {
             registry: &registry,
             variables: &mut variables,
             context: &context,
@@ -263,10 +263,11 @@ impl Run {
                 chat: self.chat.clone(),
             },
             flags: settings.parser_flags(),
-        })
-        .script(&self.script)
-        .await;
-        if let Err(error) = self.keep(&held, &settings, &variables) {
+        });
+        let ended = runtime.script(&self.script).await;
+        let site = runtime.site().clone();
+        drop(runtime);
+        if let Err(error) = self.keep(&site, &held, &settings, &variables) {
             return failure(&error.to_string());
         }
         match ended {
@@ -310,16 +311,25 @@ impl Run {
     /// `chat_metadata.variables` as the file holds it when the run ends; and
     /// likewise for the shared ones in `settings.json`. A variable someone
     /// else wrote while the run went on keeps its value.
-    fn keep(&self, held: &Chat, settings: &Settings, variables: &Variables) -> Result<(), Error> {
+    /// The chat is the one `site` names when the run ends, which a rename
+    /// in the run may have moved.
+    fn keep(
+        &self,
+        site: &Site,
+        held: &Chat,
+        settings: &Settings,
+        variables: &Variables,
+    ) -> Result<(), Error> {
         let before = held
             .header()
             .and_then(Header::variables)
             .cloned()
             .unwrap_or_default();
         if &before != variables.chat() {
+            let card = site.card.as_deref().unwrap_or(&self.card);
             self.shared.chats().update_metadata(
-                Folder::Card(&self.card),
-                &self.chat,
+                Folder::Card(card),
+                &site.chat,
                 "variables",
                 |now| {
                     let now = now.and_then(Value::as_object).cloned().unwrap_or_default();
