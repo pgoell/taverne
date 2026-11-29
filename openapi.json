@@ -4056,7 +4056,7 @@
         "tags": [
           "attachments"
         ],
-        "summary": "Deletes a file. A message that names it goes without.",
+        "summary": "Deletes a file, and its chunks from the vector storage. A message or the\nData Bank that names it goes without.",
         "operationId": "delete_file",
         "parameters": [
           {

@@ -16,6 +16,7 @@ mod caching;
 mod fake;
 mod media;
 mod reasoning;
+mod vectors;
 
 use fake::{Answer, Fake, data, reply};
 
