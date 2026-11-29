@@ -2,6 +2,7 @@
 //! server-sent events, stopped on demand, and shown without being sent.
 
 mod group;
+mod preset;
 mod run;
 mod turn;
 
@@ -387,17 +388,19 @@ async fn reply(
         Revision::new(asked.revision),
         &out,
     )?;
-    let line = run::Line {
+    let reply = run::Reply {
         shared,
         home,
         chat,
+        revision,
+        turn,
         key,
         stop,
         slot: slot.key().to_owned(),
         out,
     };
     tokio::spawn(async move {
-        let _done = line.answer(turn, &revision).await;
+        let _done = reply.run().await;
         drop(slot);
     });
     let stream = futures_util::stream::unfold(events, |mut events| async move {

@@ -1,9 +1,14 @@
-use axum::http::StatusCode;
+use std::fs;
+
+use axum::http::{StatusCode, header};
 use serde_json::json;
 use taverne::store::settings::file::Settings;
 use taverne::store::settings::personas;
 
-use crate::{Fixture, delete, get, put};
+use taverne::api::app::document;
+use taverne::store::data_dir::Kind;
+
+use crate::{Fixture, delete, fetch, get, named, picture, put, send, size};
 
 #[tokio::test]
 async fn lists_every_persona_with_the_selected_and_the_default_one() {
@@ -253,4 +258,122 @@ async fn a_persona_written_through_the_api_reads_back_through_the_store() {
     assert_eq!(found.role, personas::Role::Assistant);
     assert_eq!(found.lorebook, "Ada's world");
     assert_eq!(found.title, "Admiral");
+}
+
+#[tokio::test]
+async fn uploads_a_persona_picture_whole_and_cropped() {
+    let fixture = Fixture::new("personas-picture");
+    let path = "/api/personas/user.png/picture";
+    let source = picture(300, 200, [40, 40, 200]);
+
+    let (whole, _, _) = send(fixture.app(), "PUT", path, "image/png", source.clone()).await;
+    let (status, headers, first) = fetch(fixture.app(), path).await;
+    send(
+        fixture.app(),
+        "PUT",
+        &format!("{path}?x=50&y=0&width=120&height=180&resize=true"),
+        "image/png",
+        source.clone(),
+    )
+    .await;
+    let (_, _, cropped) = fetch(fixture.app(), path).await;
+    let (_, listed) = get(fixture.app(), "/api/personas/pictures").await;
+    let (unnamed, _, _) = send(
+        fixture.app(),
+        "PUT",
+        "/api/personas/user/picture",
+        "image/png",
+        source,
+    )
+    .await;
+
+    assert_eq!(whole, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "image/png");
+    assert_eq!(size(&first), (300, 200));
+    assert_eq!(size(&cropped), (512, 768));
+    assert_eq!(listed, json!(["user.png"]));
+    assert_eq!(unnamed, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn keeps_a_persona_thumbnail_until_the_picture_changes() {
+    let fixture = Fixture::new("personas-thumbnail");
+    let path = "/api/personas/user.png/picture";
+    let thumbnail = "/api/personas/user.png/thumbnail";
+    let kept = named(&fixture.data(), Kind::ThumbnailsPersona, "user.png");
+    send(
+        fixture.app(),
+        "PUT",
+        path,
+        "image/png",
+        picture(200, 200, [1, 2, 3]),
+    )
+    .await;
+
+    let (status, headers, first) = fetch(fixture.app(), thumbnail).await;
+    fs::write(&kept, b"kept bytes").expect("the kept thumbnail is replaced");
+    let (_, _, cached) = fetch(fixture.app(), thumbnail).await;
+    send(
+        fixture.app(),
+        "PUT",
+        path,
+        "image/png",
+        picture(200, 200, [250, 2, 3]),
+    )
+    .await;
+    let (_, _, remade) = fetch(fixture.app(), thumbnail).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "image/jpeg");
+    assert_eq!(size(&first), (96, 144));
+    assert_eq!(&cached[..], b"kept bytes");
+    assert_eq!(size(&remade), (96, 144));
+    assert_eq!(
+        fs::read(&kept).expect("a thumbnail is kept"),
+        remade.to_vec()
+    );
+}
+
+#[tokio::test]
+async fn deletes_a_persona_picture_and_its_thumbnail() {
+    let fixture = Fixture::new("personas-picture-delete");
+    let path = "/api/personas/user.png/picture";
+    let kept = named(&fixture.data(), Kind::ThumbnailsPersona, "user.png");
+    send(
+        fixture.app(),
+        "PUT",
+        path,
+        "image/png",
+        picture(50, 50, [0, 0, 0]),
+    )
+    .await;
+    fetch(fixture.app(), "/api/personas/user.png/thumbnail").await;
+
+    let (gone, _) = delete(fixture.app(), path).await;
+    let (again, _) = delete(fixture.app(), path).await;
+    let (missing, _, _) = fetch(fixture.app(), "/api/personas/user.png/thumbnail").await;
+
+    assert_eq!(gone, StatusCode::NO_CONTENT);
+    assert!(!kept.exists());
+    assert_eq!(again, StatusCode::NOT_FOUND);
+    assert_eq!(missing, StatusCode::NOT_FOUND);
+}
+
+#[test]
+fn the_document_describes_the_persona_picture_routes() {
+    let described: serde_json::Value = serde_json::from_str(document()).expect("JSON");
+    let paths = &described["paths"];
+    for (path, method) in [
+        ("/api/personas/pictures", "get"),
+        ("/api/personas/{avatar}/picture", "get"),
+        ("/api/personas/{avatar}/picture", "put"),
+        ("/api/personas/{avatar}/picture", "delete"),
+        ("/api/personas/{avatar}/thumbnail", "get"),
+    ] {
+        assert!(
+            paths[path][method].is_object(),
+            "{method} {path} is undocumented"
+        );
+    }
 }

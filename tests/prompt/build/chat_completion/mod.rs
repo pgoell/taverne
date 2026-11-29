@@ -7,6 +7,9 @@
 //! `tokenHandler` are stubbed there, and the cases name a model taverne has
 //! no tokenizer for so that both sides count alike.
 
+mod caching;
+mod variables;
+
 use std::path::Path;
 
 use serde_json::{Map, Value, json};

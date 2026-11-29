@@ -14,6 +14,7 @@ use crate::{Fixture, ask};
 
 mod fake;
 mod group;
+mod reasoning;
 
 use fake::{Answer, Fake, data, reply};
 

@@ -19,7 +19,7 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use super::run::Line;
+use super::run::Reply;
 use super::turn::{self, Cast, Ensemble, Home};
 use super::{Asked, Ended, Kind, Prompt, Slot, event, opened, save_user};
 use crate::api::error::{Code, Error, Failure, Json};
@@ -29,6 +29,7 @@ use crate::api::state::Shared;
 use crate::format::chat::{Chat, NewMessage};
 use crate::prompt::build::group::speakers::{self, Ask, Dice, Member, Said};
 use crate::provider::error::ProviderError;
+use crate::provider::key::Key;
 use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::{Groups, Revision};
 
@@ -193,6 +194,41 @@ fn last_round(chat: &Chat) -> Vec<usize> {
         found.push(index);
     }
     found
+}
+
+/// Where a group chat's replies go and what they are held to, for the whole
+/// request.
+struct Line {
+    shared: Shared,
+    chat: String,
+    key: Key,
+    stop: Arc<tokio::sync::Notify>,
+    slot: String,
+    out: mpsc::Sender<Event>,
+}
+
+impl Line {
+    /// Asks for `turn`'s reply to the chat at `revision`, and answers how it
+    /// ended.
+    async fn answer(&self, turn: turn::Turn, revision: &Revision) -> super::Done {
+        Reply {
+            shared: self.shared.clone(),
+            home: Home::Group,
+            chat: self.chat.clone(),
+            revision: revision.clone(),
+            turn,
+            key: self.key.clone(),
+            stop: Arc::clone(&self.stop),
+            slot: self.slot.clone(),
+            out: self.out.clone(),
+        }
+        .run()
+        .await
+    }
+
+    fn is_gone(&self) -> bool {
+        self.out.is_closed()
+    }
 }
 
 /// One reply request's rounds.
@@ -407,7 +443,6 @@ async fn reply(
     let rounds = Rounds {
         line: Line {
             shared,
-            home: Home::Group,
             chat: chat.clone(),
             key: api_key,
             stop,

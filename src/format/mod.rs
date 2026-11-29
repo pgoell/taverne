@@ -7,3 +7,6 @@ pub mod chat;
 pub mod import;
 /// The lorebook file made of the lorebook a card embeds.
 pub mod lorebook;
+/// Pictures: cropping one on upload, cutting its thumbnail, and naming its
+/// media type.
+pub mod picture;

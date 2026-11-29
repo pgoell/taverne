@@ -6,6 +6,7 @@ use serde::de::DeserializeOwned;
 use tracing::error;
 use utoipa::ToSchema;
 
+use crate::format::picture::PictureError;
 use crate::provider::error::ProviderError;
 use crate::store::characters::CharacterError;
 use crate::store::characters::sites::SiteError;
@@ -13,6 +14,7 @@ use crate::store::characters::stats::StatsError;
 use crate::store::chats::{ChatError, GroupError};
 use crate::store::data_dir::DataDirError;
 use crate::store::index::IndexError;
+use crate::store::pictures::AlbumError;
 use crate::store::presets::folder::PresetError;
 use crate::store::settings::file::SettingsError;
 use crate::store::worlds::WorldsError;
@@ -30,8 +32,10 @@ pub enum Code {
     BadRequest,
     /// No route answers there, or what the route named is not there.
     NotFound,
-    /// What the request would change has changed since the client read it.
-    /// Reading it again gives what the change should be made against.
+    /// What the request would change has changed since the client read it,
+    /// so reading it again gives what the change should be made against; or
+    /// what it would make is already there, such as a file of the name it
+    /// asked for.
     Conflict,
     /// The server failed at its own job, and nothing the client sent explains
     /// it.
@@ -184,9 +188,29 @@ impl From<CharacterError> for Error {
                 Self::new(Code::BadRequest, error.to_string())
             }
             CharacterError::Data(inside) => inside.into(),
+            CharacterError::Pictures(inside) => inside.into(),
             CharacterError::World(inside) => inside.into(),
             _ => failed(&error),
         }
+    }
+}
+
+impl From<AlbumError> for Error {
+    fn from(error: AlbumError) -> Self {
+        match error {
+            AlbumError::Missing(_) => Self::new(Code::NotFound, error.to_string()),
+            AlbumError::Taken(_) => Self::new(Code::Conflict, error.to_string()),
+            AlbumError::NotPicture(_) => Self::new(Code::BadRequest, error.to_string()),
+            AlbumError::Data(inside) => inside.into(),
+            AlbumError::Io { .. } => failed(&error),
+        }
+    }
+}
+
+impl From<PictureError> for Error {
+    /// A picture is only ever made from one the client sent.
+    fn from(error: PictureError) -> Self {
+        Self::new(Code::BadRequest, error.to_string())
     }
 }
 

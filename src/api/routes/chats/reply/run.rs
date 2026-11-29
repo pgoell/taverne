@@ -2,6 +2,7 @@
 //! chat saved once the reply ends, is stopped, fails, or loses its reader.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use futures_util::StreamExt;
 use serde_json::{Map, Value};
@@ -14,18 +15,24 @@ use crate::api::error::Error;
 use crate::api::routes::chats::now;
 use crate::format::chat::{Chat, NewMessage, Speaker};
 use crate::prompt::build::chat_completion::prefix::broken;
+use crate::prompt::build::reasoning::split::{Piece as Part, Split};
+use crate::prompt::build::reasoning::stored::{Kind, Reasoning};
+use crate::prompt::regex::script::Placement;
 use crate::provider::backend::{Backend, Event, Finish, Usage};
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
 use crate::provider::openrouter::client::Client;
 use crate::store::chats::{ChatError, Revision};
 
-/// Where the replies to one chat go and what they are held to: one line per
-/// request, which a group's round asks several replies over.
-pub(super) struct Line {
+/// Where one reply goes and what it is held to. A group's round asks one of
+/// these per member, over the same stream.
+pub(super) struct Reply {
     pub shared: Shared,
     pub home: Home,
     pub chat: String,
+    /// The chat's revision once the user's message, if any, is saved.
+    pub revision: Revision,
+    pub turn: Turn,
     pub key: Key,
     pub stop: Arc<Notify>,
     /// The chat's key among the replies under way.
@@ -38,46 +45,53 @@ pub(super) struct Line {
 struct Arrived {
     text: String,
     reasoning: String,
+    /// Where the reasoning came from, once some has arrived.
+    kind: Option<Kind>,
+    /// When the first reasoning arrived, and when the first text after it.
+    thought: Option<(Instant, Option<Instant>)>,
     usage: Option<Usage>,
     finish: Option<Finish>,
     stopped: bool,
     failure: Option<ProviderError>,
 }
 
-impl Line {
-    /// Asks for `turn`'s reply to the chat at `revision`, passes its pieces
-    /// on, saves what arrived, and sends and answers [`Done`].
-    pub async fn answer(&self, mut turn: Turn, revision: &Revision) -> Done {
-        let cache_break = self.cache_break(&turn);
-        let mut arrived = self.receive(&turn).await;
-        arrived.text = turn.received(&arrived.text);
-        let done = self.save(&turn, revision, arrived, cache_break);
+impl Reply {
+    /// Asks for the reply, passes its pieces on, saves what arrived, and sends
+    /// and answers [`Done`].
+    pub async fn run(mut self) -> Done {
+        let cache_break = self.cache_break();
+        let split = self.turn.split.take();
+        let mut arrived = self.receive(split).await;
+        arrived.text = self.turn.received(&arrived.text, Placement::AiOutput);
+        if !arrived.reasoning.is_empty() {
+            arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
+        }
+        let done = self.save(arrived, cache_break);
         let _gone = self.out.send(event("done", &done)).await;
         done
-    }
-
-    /// Whether the reader of the replies went away.
-    pub fn is_gone(&self) -> bool {
-        self.out.is_closed()
     }
 
     /// Where this prompt stops starting with the one the chat sent last,
     /// when that is before the deepest cache breakpoint, which is the prefix
     /// the provider could have read back.
-    fn cache_break(&self, turn: &Turn) -> Option<CacheBreak> {
+    fn cache_break(&self) -> Option<CacheBreak> {
         let key = self.slot.clone();
         let previous = self.shared.replies().last_sent(&key)?;
-        let deepest = *turn.breakpoints().last()?;
-        let found = broken(&previous, &turn.prompt).filter(|found| found.at <= deepest)?;
+        let deepest = *self.turn.breakpoints().last()?;
+        let found = broken(&previous, &self.turn.prompt).filter(|found| found.at <= deepest)?;
         warn!(chat = %key, at = found.at, was = ?found.was, now = ?found.now, "the cached prefix broke");
         Some(CacheBreak::of(found))
     }
 
-    async fn receive(&self, turn: &Turn) -> Arrived {
+    /// The reply's events, its text through `split` when there is one. A
+    /// model that sends reasoning of its own before any text has passed ends
+    /// the split, as SillyTavern parses no reply that brought its reasoning
+    /// apart.
+    async fn receive(&self, mut split: Option<Split>) -> Arrived {
         let mut arrived = Arrived::default();
         let client = Client::new(self.key.clone(), self.shared.models());
         let asked = tokio::select! {
-            asked = client.reply(&turn.request) => asked,
+            asked = client.reply(&self.turn.request) => asked,
             () = self.stop.notified() => {
                 arrived.stopped = true;
                 return arrived;
@@ -91,7 +105,7 @@ impl Line {
             Ok(events) => {
                 self.shared
                     .replies()
-                    .keep_sent(&self.slot, turn.prompt.clone());
+                    .keep_sent(&self.slot, self.turn.prompt.clone());
                 events
             }
             Err(failure) => {
@@ -117,19 +131,61 @@ impl Line {
                     arrived.failure = Some(failure);
                     break;
                 }
-                Some(Ok(Event::Text(text))) => {
+                Some(Ok(event)) => self.handle(event, &mut split, &mut arrived).await,
+            }
+        }
+        if let Some(split) = split.as_mut() {
+            self.take(split.finish(), &mut arrived).await;
+        }
+        arrived
+    }
+
+    /// Passes `event` on and keeps it.
+    async fn handle(&self, event: Event, split: &mut Option<Split>, arrived: &mut Arrived) {
+        match event {
+            Event::Text(text) => {
+                let parts = match split.as_mut() {
+                    Some(split) => split.push(&text),
+                    None => vec![Part::Text(text)],
+                };
+                self.take(parts, arrived).await;
+            }
+            Event::Reasoning(text) => {
+                arrived.kind.get_or_insert(Kind::Model);
+                if arrived.text.is_empty()
+                    && let Some(mut dropped) = split.take()
+                {
+                    self.take(dropped.finish(), arrived).await;
+                }
+                self.take(vec![Part::Reasoning(text)], arrived).await;
+            }
+            Event::Finish(finish) => arrived.finish = Some(finish),
+            Event::Usage(usage) => arrived.usage = Some(usage),
+        }
+    }
+
+    /// Passes `parts` on and keeps them.
+    async fn take(&self, parts: Vec<Part>, arrived: &mut Arrived) {
+        for part in parts {
+            match part {
+                Part::Text(text) if !text.is_empty() => {
+                    if let Some((_, ended)) = &mut arrived.thought {
+                        ended.get_or_insert_with(Instant::now);
+                    }
                     self.pass("text", &text).await;
                     arrived.text.push_str(&text);
                 }
-                Some(Ok(Event::Reasoning(text))) => {
+                Part::Reasoning(text) if !text.is_empty() => {
+                    arrived
+                        .thought
+                        .get_or_insert_with(|| (Instant::now(), None));
+                    arrived.kind.get_or_insert(Kind::Parsed);
                     self.pass("reasoning", &text).await;
                     arrived.reasoning.push_str(&text);
                 }
-                Some(Ok(Event::Finish(finish))) => arrived.finish = Some(finish),
-                Some(Ok(Event::Usage(usage))) => arrived.usage = Some(usage),
+                Part::Text(_) | Part::Reasoning(_) => {}
             }
         }
-        arrived
     }
 
     async fn pass(&self, name: &str, text: &str) {
@@ -140,18 +196,13 @@ impl Line {
     }
 
     /// Writes what arrived into the chat, with the variables and the world
-    /// info timers the build left. A reply that brought no text changes
-    /// nothing, so a failed or stopped request loses nothing the chat held.
-    fn save(
-        &self,
-        turn: &Turn,
-        revision: &Revision,
-        mut arrived: Arrived,
-        cache_break: Option<CacheBreak>,
-    ) -> Done {
+    /// info timers the build left. A reply that brought neither text nor
+    /// reasoning changes nothing, so a failed or stopped request loses nothing
+    /// the chat held.
+    fn save(&self, mut arrived: Arrived, cache_break: Option<CacheBreak>) -> Done {
         let ended = ended(&arrived);
         let mut done = Done {
-            revision: revision.to_string(),
+            revision: self.revision.to_string(),
             index: None,
             swipe: None,
             message: None,
@@ -160,25 +211,28 @@ impl Line {
             cache_break,
             error: arrived.failure.take().map(Error::from),
         };
-        if arrived.text.is_empty() {
+        if arrived.text.is_empty() && arrived.reasoning.is_empty() {
             return done;
         }
-        let extra = extra(turn, &arrived);
-        let saved =
-            self.shared
-                .chats()
-                .change(self.home.folder(), &self.chat, revision, now(), |chat| {
-                    let (index, swipe) = apply(turn, chat, &arrived.text, extra)?;
-                    keep_state(turn, chat);
-                    Ok((index, swipe, chat.lines()[index].clone()))
-                });
+        let extra = self.extra(&arrived);
+        let saved = self.shared.chats().change(
+            self.home.folder(),
+            &self.chat,
+            &self.revision,
+            now(),
+            |chat| {
+                let (index, swipe) = self.apply(chat, &arrived.text, extra)?;
+                self.keep_state(chat);
+                Ok((index, swipe, chat.lines()[index].clone()))
+            },
+        );
         match saved {
             Ok(((index, swipe, message), revision)) => {
                 done.revision = revision.to_string();
                 done.index = Some(index);
                 done.swipe = swipe;
                 done.message = Some(message);
-                if let Err(failed) = self.keep_global(turn) {
+                if let Err(failed) = self.keep_global() {
                     done.error.get_or_insert(failed);
                 }
             }
@@ -187,10 +241,74 @@ impl Line {
         done
     }
 
+    /// Puts the reply where the plan says.
+    fn apply(
+        &self,
+        chat: &mut Chat,
+        text: &str,
+        extra: Map<String, Value>,
+    ) -> Result<(usize, Option<usize>), ChatError> {
+        let new = |text: &str| {
+            let mut message = NewMessage::new(
+                Speaker::Character(self.turn.character.clone()),
+                text.trim().to_owned(),
+                now(),
+            );
+            message.extra = extra.clone();
+            message.avatar.clone_from(&self.turn.avatar);
+            message
+        };
+        match self.turn.plan {
+            Plan::Append => Ok((chat.append(new(text)), None)),
+            Plan::Replace(index) => {
+                if !chat.delete(index) {
+                    return Err(ChatError::NoMessage(index));
+                }
+                Ok((chat.append(new(text)), None))
+            }
+            Plan::Swipe(index) => {
+                let swipe = chat
+                    .add_swipe(index, text.trim(), now())
+                    .ok_or(ChatError::NoSwipe(index))?;
+                if !chat.pick_swipe(index, swipe) || !chat.set_extra(index, extra) {
+                    return Err(ChatError::NoSwipe(index));
+                }
+                Ok((index, Some(swipe)))
+            }
+            Plan::Continue(index) => {
+                let before = chat
+                    .message(index)
+                    .ok_or(ChatError::NoMessage(index))?
+                    .text()
+                    .to_owned();
+                if !chat.edit(index, &format!("{before}{text}")) || !chat.set_extra(index, extra) {
+                    return Err(ChatError::NoMessage(index));
+                }
+                Ok((index, None))
+            }
+        }
+    }
+
+    /// The chat's own variables and the world info timers, as the build left
+    /// them. A chat with no header has nowhere to keep them.
+    fn keep_state(&self, chat: &mut Chat) {
+        let held = chat
+            .header()
+            .and_then(|header| header.variables())
+            .cloned()
+            .unwrap_or_default();
+        if &held != self.turn.variables.chat() {
+            let _kept = chat.set_variables(self.turn.variables.chat());
+        }
+        if let Some(timers) = &self.turn.timers {
+            let _kept = chat.set_metadata("timedWorldInfo", Some(timers.clone()));
+        }
+    }
+
     /// The global variables, written back into the settings when the build
     /// changed them.
-    fn keep_global(&self, turn: &Turn) -> Result<(), Error> {
-        let global = turn.variables.global();
+    fn keep_global(&self) -> Result<(), Error> {
+        let global = self.turn.variables.global();
         let held = self
             .shared
             .settings()?
@@ -205,91 +323,37 @@ impl Line {
             Ok(())
         })
     }
-}
 
-/// Puts the reply where the plan says.
-fn apply(
-    turn: &Turn,
-    chat: &mut Chat,
-    text: &str,
-    extra: Map<String, Value>,
-) -> Result<(usize, Option<usize>), ChatError> {
-    let new = |text: &str| {
-        let mut message = NewMessage::new(
-            Speaker::Character(turn.character.clone()),
-            text.trim().to_owned(),
-            now(),
-        );
-        message.extra = extra.clone();
-        message.avatar.clone_from(&turn.avatar);
-        message
-    };
-    match turn.plan {
-        Plan::Append => Ok((chat.append(new(text)), None)),
-        Plan::Replace(index) => {
-            if !chat.delete(index) {
-                return Err(ChatError::NoMessage(index));
+    /// `extra` of the saved message: what SillyTavern writes, `api`, `model`,
+    /// the reasoning keys and `token_count`, and the tokens the reply was
+    /// billed for. A continued message's new reasoning follows what it held.
+    fn extra(&self, arrived: &Arrived) -> Map<String, Value> {
+        let mut extra = Map::new();
+        extra.insert("api".to_owned(), "openrouter".into());
+        extra.insert("model".to_owned(), self.turn.request.model.clone().into());
+        if let Some(round) = self.turn.gen_id {
+            extra.insert("gen_id".to_owned(), round.into());
+        }
+        if !arrived.reasoning.is_empty() {
+            let earlier = self.turn.earlier.as_ref().map(|held| held.text.as_str());
+            let reasoning = Reasoning {
+                text: format!("{}{}", earlier.unwrap_or_default(), arrived.reasoning),
+                duration: arrived.thought.map(|(began, ended)| {
+                    let took = ended.unwrap_or_else(Instant::now) - began;
+                    u64::try_from(took.as_millis()).unwrap_or(u64::MAX)
+                }),
+                kind: arrived.kind,
+            };
+            extra.extend(reasoning.to_extra());
+        }
+        if let Some(usage) = arrived.usage {
+            extra.insert("token_count".to_owned(), usage.completion.into());
+            if let Ok(used) = serde_json::to_value(Used::of(usage)) {
+                extra.insert("usage".to_owned(), used);
             }
-            Ok((chat.append(new(text)), None))
         }
-        Plan::Swipe(index) => {
-            let swipe = chat
-                .add_swipe(index, text.trim(), now())
-                .ok_or(ChatError::NoSwipe(index))?;
-            if !chat.pick_swipe(index, swipe) || !chat.set_extra(index, extra) {
-                return Err(ChatError::NoSwipe(index));
-            }
-            Ok((index, Some(swipe)))
-        }
-        Plan::Continue(index) => {
-            let before = chat
-                .message(index)
-                .ok_or(ChatError::NoMessage(index))?
-                .text()
-                .to_owned();
-            if !chat.edit(index, &format!("{before}{text}")) || !chat.set_extra(index, extra) {
-                return Err(ChatError::NoMessage(index));
-            }
-            Ok((index, None))
-        }
+        extra
     }
-}
-
-/// The chat's own variables and the world info timers, as the build left
-/// them. A chat with no header has nowhere to keep them.
-fn keep_state(turn: &Turn, chat: &mut Chat) {
-    let held = chat
-        .header()
-        .and_then(|header| header.variables())
-        .cloned()
-        .unwrap_or_default();
-    if &held != turn.variables.chat() {
-        let _kept = chat.set_variables(turn.variables.chat());
-    }
-    if let Some(timers) = &turn.timers {
-        let _kept = chat.set_metadata("timedWorldInfo", Some(timers.clone()));
-    }
-}
-
-/// `extra` of the saved message: what SillyTavern writes, `api`, `model`,
-/// `reasoning` and `token_count`, and the tokens the reply was billed for.
-fn extra(turn: &Turn, arrived: &Arrived) -> Map<String, Value> {
-    let mut extra = Map::new();
-    extra.insert("api".to_owned(), "openrouter".into());
-    extra.insert("model".to_owned(), turn.request.model.clone().into());
-    if let Some(round) = turn.gen_id {
-        extra.insert("gen_id".to_owned(), round.into());
-    }
-    if !arrived.reasoning.is_empty() {
-        extra.insert("reasoning".to_owned(), arrived.reasoning.clone().into());
-    }
-    if let Some(usage) = arrived.usage {
-        extra.insert("token_count".to_owned(), usage.completion.into());
-        if let Ok(used) = serde_json::to_value(Used::of(usage)) {
-            extra.insert("usage".to_owned(), used);
-        }
-    }
-    extra
 }
 
 fn ended(arrived: &Arrived) -> Ended {
