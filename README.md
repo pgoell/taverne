@@ -90,6 +90,47 @@ at `/api/openapi.json`, and the frontend is written against it. `mise run
 openapi` writes it from the code, and a test fails when the file and the code
 disagree.
 
+## The container image
+
+A tag `vX.Y.Z` pushed to GitHub builds the image, checks that it answers
+`/api/health`, and pushes it to `ghcr.io/pgoell/taverne` as `X.Y.Z` and
+`latest` (`.github/workflows/image.yml`). A pull request that touches the
+`Dockerfile` builds and checks it without pushing.
+
+The image holds the server alone, on distroless with no shell, as user
+`nonroot` (65532). It sets `TAVERNE_DATA=/data` and `TAVERNE_ADDR=0.0.0.0:8000`;
+the port is for the reverse proxy's network, never for the host's public
+interface. A service in Compose:
+
+```yaml
+services:
+  taverne:
+    image: ghcr.io/pgoell/taverne:0.1.0
+    restart: unless-stopped
+    user: "1000:1000"
+    env_file: /srv/taverne/taverne.env
+    volumes:
+      - /srv/sillytavern/data:/data
+    networks: [web]
+
+networks:
+  web:
+    external: true
+```
+
+`user` is the owner of the data folder, so files taverne writes stay
+readable to SillyTavern; leave it out for a fresh named volume, which the image
+already gives to `nonroot`. `taverne.env` sits outside git and holds
+`OPENROUTER_API_KEY=...`, or nothing when the key lives in `secrets.json`.
+`RUST_LOG` goes there too.
+
+**Rolling back.** Every release stays on ghcr.io under its version. Set
+`image:` back to the version before, say `ghcr.io/pgoell/taverne:0.1.0`, and
+run `docker compose up -d taverne`. The cards and chats are SillyTavern's format in
+every version; should the older image not read the index a newer one left,
+delete `_taverne` and it is rebuilt on start. Pin a version
+rather than `latest` on prod, so a rollback is the one line.
+
 ## Licence and credits
 
 taverne is licensed under the GNU Affero General Public License, version 3 (see `LICENSE`).
