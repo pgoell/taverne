@@ -127,10 +127,10 @@ impl Phase {
 pub(super) trait Engine {
     /// Resolves the macros in a text the macro was handed as it was written,
     /// under the rules of the run: in one pass for the current engine, or
-    /// phase by phase within that text for [`Rules::Legacy`].
+    /// phase by phase within that text for [`Rules::Legacy`]. `at` is the
+    /// place `{{pick}}` seeds on, which is the offset of the call that asks.
     ///
-    /// [`Rules::Legacy`]: super::context::Rules::Legacy `at` is the place
-    /// `{{pick}}` seeds on, which is the offset of the call that asks.
+    /// [`Rules::Legacy`]: super::context::Rules::Legacy
     fn resolve(&mut self, text: &str, at: usize) -> String;
     /// Trims a text the way the engine trims a block's content when it trims
     /// one itself (`trimContent` of `MacroRegistry.js`).

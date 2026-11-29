@@ -1,5 +1,4 @@
 /// The rules the engine before SillyTavern 1.19.0's followed.
-mod legacy;
 /// The markers SillyTavern rewrites before and after the engine runs.
 mod markers;
 
@@ -63,10 +62,7 @@ pub fn evaluate(text: &str, context: &Context, variables: &mut Variables) -> Str
         original_used: Cell::new(false),
         drawn: Cell::new(0),
     };
-    let resolved = match context.rules {
-        Rules::Current => one_pass(&prepared, &run, variables, None),
-        Rules::Legacy => legacy::resolve(&prepared, &run, variables),
-    };
+    let resolved = resolve(&prepared, 0, context.rules, &run, variables);
     markers::finish(&resolved)
 }
 
@@ -80,14 +76,32 @@ struct Run<'a> {
     drawn: Cell<u64>,
 }
 
+/// Resolves `text`, which starts at `base` in the text the engine was handed,
+/// under `rules`: in one pass, or once per [`Phase`] in [`Phase::ORDER`], each
+/// pass reading what the passes before it wrote.
+fn resolve(text: &str, base: usize, rules: Rules, run: &Run, variables: &mut Variables) -> String {
+    match rules {
+        Rules::Current => one_pass(text, base, None, run, variables),
+        Rules::Legacy => Phase::ORDER.iter().fold(text.to_owned(), |text, &phase| {
+            one_pass(&text, base, Some(phase), run, variables)
+        }),
+    }
+}
+
 /// Resolves the macros of one phase over `text`, or every macro at once when
 /// `phase` is `None`.
-fn one_pass(text: &str, run: &Run, variables: &mut Variables, phase: Option<Phase>) -> String {
+fn one_pass(
+    text: &str,
+    base: usize,
+    phase: Option<Phase>,
+    run: &Run,
+    variables: &mut Variables,
+) -> String {
     let nodes = parse::parse(text);
     let mut walker = Walker {
         run,
         text,
-        base: 0,
+        base,
         phase,
         variables,
     };
@@ -108,12 +122,11 @@ struct Walker<'a> {
 
 impl registry::Engine for Walker<'_> {
     fn resolve(&mut self, text: &str, at: usize) -> String {
-        if self.phase.is_none() {
-            return self.nested(text, at, None);
-        }
-        Phase::ORDER.iter().fold(text.to_owned(), |text, &phase| {
-            self.nested(&text, at, Some(phase))
-        })
+        let rules = match self.phase {
+            None => Rules::Current,
+            Some(_) => Rules::Legacy,
+        };
+        resolve(text, at, rules, self.run, self.variables)
     }
 
     fn trim_content(&self, text: &str) -> String {
@@ -126,18 +139,6 @@ impl registry::Engine for Walker<'_> {
 }
 
 impl Walker<'_> {
-    fn nested(&mut self, text: &str, at: usize, phase: Option<Phase>) -> String {
-        let nodes = parse::parse(text);
-        let mut nested = Walker {
-            run: self.run,
-            text,
-            base: at,
-            phase,
-            variables: self.variables,
-        };
-        nested.walk(&nodes)
-    }
-
     fn walk(&mut self, nodes: &[Node]) -> String {
         let mut out = String::new();
         for item in items(nodes) {
