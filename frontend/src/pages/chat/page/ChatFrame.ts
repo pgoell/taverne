@@ -12,14 +12,14 @@ import {
   Square,
   Trash2,
 } from "lucide";
-import type { Chats_Summary } from "../../api/generated.ts";
-import { thumbnailUrl } from "../../api/Taverne.ts";
-import { cn } from "../../components/ui/cn.ts";
-import { Icon } from "../../components/ui/Icon.ts";
-import { ChatPageMessage } from "./actions.ts";
-import { ChatMenuButton } from "./menu/ChatMenu.ts";
-import { FocusAtEnd } from "./messages/Controls.ts";
-import { PersonaPicker } from "./persona/Persona.ts";
+import type { Chats_Summary } from "../../../api/generated.ts";
+import { thumbnailUrl } from "../../../api/Taverne.ts";
+import { cn } from "../../../components/ui/cn.ts";
+import { Icon } from "../../../components/ui/Icon.ts";
+import { ChatPageMessage } from "../actions.ts";
+import { ChatMenuButton } from "../menu/ChatMenu.ts";
+import { FocusAtEnd } from "../messages/Controls.ts";
+import { PersonaPicker } from "../persona/Persona.ts";
 
 /** The look of the one main button on a page. */
 export const primaryButton =

@@ -1,20 +1,15 @@
 import { Command, Component, Head, Router } from "@effect/ui";
-import { Html, HtmlSubscription } from "@effect/ui/html";
-import { Layer, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { HtmlSubscription } from "@effect/ui/html";
+import { Layer } from "effect";
 import { Changes } from "../../api/Changes.ts";
-import type { Chats_Summary, Personas_Listed } from "../../api/generated.ts";
 import { Taverne } from "../../api/Taverne.ts";
-import { cn } from "../../components/ui/cn.ts";
-import { glass } from "../../components/ui/glass.ts";
 import { ListCharacters } from "../../queries/characters/ListCharacters.ts";
-import { type Character, ReadCharacter } from "../../queries/characters/ReadCharacter.ts";
+import { ReadCharacter } from "../../queries/characters/ReadCharacter.ts";
 import { ListChats } from "../../queries/chats/ListChats.ts";
-import { byOwner, Owner } from "../../queries/chats/Owner.ts";
+import { byOwner, type Owner } from "../../queries/chats/Owner.ts";
 import { ReadChat } from "../../queries/chats/ReadChat.ts";
 import { ReadPrompt } from "../../queries/chats/ReadPrompt.ts";
 import { RemoteReply } from "../../queries/chats/RemoteReply.ts";
-import type { Group } from "../../queries/groups/ListGroups.ts";
 import { ReadGroup } from "../../queries/groups/ReadGroup.ts";
 import { ListPersonas } from "../../queries/settings/ListPersonas.ts";
 import { AppRoute, chatRoute } from "../../routes.ts";
@@ -35,173 +30,28 @@ import {
   StreamReply,
   WaitForUndo,
 } from "./actions.ts";
-import { Composer, Header, NoChats } from "./ChatFrame.ts";
-import { ChatBackground } from "./menu/BackgroundPicker.ts";
-import { lockedBackground } from "./menu/background.ts";
-import { ChatMenu } from "./menu/ChatMenu.ts";
-import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
-import type { Message, ChatPage as Page } from "./messages/Message.ts";
-import { MessageList } from "./messages/MessageView.ts";
+import { nextSwipe } from "./messages/Controls.ts";
+import type { Message } from "./messages/Message.ts";
 import {
   ended,
-  Reply,
+  type Reply,
   replying,
-  shownMessages,
   spokenBy,
   started,
   streaming,
   turnEnded,
-  withRemote,
 } from "./messages/Pending.ts";
-import { UndoBar } from "./messages/UndoBar.ts";
-import { castOf, type Member, MemberStrip } from "./panels/MembersPanel.ts";
-import { SidePanel } from "./panels/SidePanel.ts";
-import { lockedPersona, personaFor, personaNameOf } from "./persona/Persona.ts";
-
-const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
-  AsyncResult.getOrElse(result, () => undefined);
-
-/** How far back a chat opened on one message reads, the most a page may hold. */
-const reach = 1000;
-
-const ChatPageModel = Schema.Struct({
-  draft: Schema.String,
-  reply: Schema.NullOr(Reply),
-  notice: Schema.String,
-  editing: Schema.NullOr(Schema.Struct({ index: Schema.Number, text: Schema.String })),
-  deleting: Schema.NullOr(Schema.Struct({ index: Schema.Number, token: Schema.Number })),
-  inspecting: Schema.Boolean,
-  noting: Schema.Boolean,
-  /** Whether a reply is streaming into the draft instead of into the chat. `reply` stays null. */
-  impersonating: Schema.Boolean,
-  about: Schema.Boolean,
-  renaming: Schema.NullOr(Schema.String),
-  confirmingChatDelete: Schema.Boolean,
-  menu: Schema.Boolean,
-  picking: Schema.Boolean,
-});
-type ChatPageModel = typeof ChatPageModel.Type;
-
-const chatName = (chat: string | undefined, chats: ReadonlyArray<Chats_Summary>) =>
-  chat ?? chats[0]?.name;
-
-type Props = {
-  readonly owner: Owner;
-  readonly chat?: string | undefined;
-  readonly at?: number | undefined;
-};
-
-const openArgs = ({
-  props,
-  queries,
-}: {
-  readonly props: Props;
-  readonly queries: {
-    readonly chats: AsyncResult.AsyncResult<ReadonlyArray<Chats_Summary>, unknown>;
-  };
-}) => {
-  const chat = chatName(
-    props.chat,
-    AsyncResult.getOrElse(queries.chats, () => []),
-  );
-  return chat === undefined ? undefined : { owner: props.owner, chat };
-};
-
-const ChatPageDef = Html.component({
-  name: "ChatPage",
-  props: Schema.Struct({
-    owner: Owner,
-    chat: Schema.optional(Schema.String),
-    at: Schema.optional(Schema.Number),
-  }),
-  model: ChatPageModel,
-  message: ChatPageMessage,
-  queries: {
-    chats: { query: ListChats, args: ({ props }) => ({ owner: props.owner }) },
-    character: {
-      query: ReadCharacter,
-      args: ({ props }) => ("card" in props.owner ? { card: props.owner.card } : undefined),
-    },
-    personas: { query: ListPersonas, args: () => ({}) },
-    group: {
-      query: ReadGroup,
-      args: ({ props }) => ("group" in props.owner ? { group: props.owner.group } : undefined),
-    },
-    characters: {
-      query: ListCharacters,
-      args: ({ props }) => ("group" in props.owner ? {} : undefined),
-    },
-    page: {
-      query: ReadChat,
-      args: ({ props, queries }) => {
-        const open = openArgs({ props, queries });
-        return open === undefined
-          ? undefined
-          : { ...open, ...(props.at === undefined ? {} : { limit: reach }) };
-      },
-    },
-    remote: { query: RemoteReply, args: openArgs },
-    prompt: {
-      query: ReadPrompt,
-      debounce: "400 millis",
-      args: ({ props, queries, model }) => {
-        const open = openArgs({ props, queries });
-        const page = AsyncResult.getOrElse(queries.page, () => undefined);
-        return !model.inspecting ||
-          replying(model.reply, page) ||
-          open === undefined ||
-          page === undefined
-          ? undefined
-          : { ...open, revision: page.revision, text: model.draft };
-      },
-    },
-  },
-  restore: (model) => ({
-    ...model,
-    reply: null,
-    editing: null,
-    deleting: null,
-    impersonating: false,
-    renaming: null,
-    confirmingChatDelete: false,
-    menu: false,
-    picking: false,
-  }),
-});
-
-type State = {
-  readonly props: Props;
-  readonly model: ChatPageModel;
-  readonly queries: {
-    readonly chats: AsyncResult.AsyncResult<ReadonlyArray<Chats_Summary>, unknown>;
-    readonly page: AsyncResult.AsyncResult<Page, unknown>;
-    readonly character: AsyncResult.AsyncResult<{ readonly name: string }, unknown>;
-    readonly personas: AsyncResult.AsyncResult<Personas_Listed, unknown>;
-  };
-};
-
-/** The open chat and the page of it on screen, once both are known. */
-const target = ($: State) => {
-  const open = openArgs($);
-  const page = orUndefined($.queries.page);
-  return open === undefined || page === undefined
-    ? undefined
-    : { ...open, page, revision: page.revision };
-};
-
-/**
- * Whether the page takes no new reply now: one is on screen or going into the
- * draft, or a message is being changed.
- */
-const occupied = ($: State, page: Page) =>
-  replying($.model.reply, page) ||
-  $.model.impersonating ||
-  $.model.editing !== null ||
-  $.model.deleting !== null;
-
-/** The persona the user writes this chat as, whose name and face their messages carry. */
-const writerOf = ($: State) =>
-  personaFor(orUndefined($.queries.personas), lockedPersona(orUndefined($.queries.page)?.header));
+import {
+  ChatPageDef,
+  lastOf,
+  occupied,
+  orUndefined,
+  type State,
+  target,
+  writerOf,
+} from "./page/def.ts";
+import { view } from "./page/view.ts";
+import { personaNameOf } from "./persona/Persona.ts";
 
 /** The reply an ask starts and the stream that brings it, or undefined when none can start now. */
 const asked = (
@@ -235,8 +85,6 @@ const asked = (
   return { reply, stream };
 };
 
-const lastOf = (page: Page) => page.messages[page.messages.length - 1];
-
 /**
  * Asks the model to write the user's next turn. The chat keeps none of it, so
  * the text streams into the draft for the user to change and send. A group
@@ -262,178 +110,6 @@ const growStreamed =
   (grow: (message: Message) => Message) =>
   (reply: Reply | null): Reply | null =>
     reply === null ? null : { ...reply, streamed: grow(reply.streamed) };
-
-const controlsOf = (model: ChatPageModel, page: Page | undefined, forks: boolean): Controls => ({
-  busy: replying(model.reply, page) || model.deleting !== null,
-  last: (page?.total ?? 0) - 1,
-  editing: model.editing,
-  forks,
-});
-
-type ViewH = Parameters<Parameters<typeof ChatPageDef.fragment>[0]>[0];
-
-/** Who the chat is with: its name, the portrait its messages fall back on, and a group's cast. */
-interface Who {
-  readonly name: string;
-  readonly portrait: string | undefined;
-  readonly pictures: ReadonlyArray<string>;
-  readonly character: Character | undefined;
-  readonly group: Group | undefined;
-  readonly cast: ReadonlyArray<Member>;
-}
-
-const whoOf = (h: ViewH): Who => {
-  const owner = h.props.owner;
-  const character = orUndefined(h.queries.character);
-  const group = orUndefined(h.queries.group);
-  const cast = castOf(
-    group,
-    AsyncResult.getOrElse(h.queries.characters, () => []),
-  );
-  return byOwner<Who>(owner, {
-    card: (card) => ({
-      name: character?.name ?? card,
-      portrait: card,
-      pictures: [card],
-      character,
-      group: undefined,
-      cast,
-    }),
-    group: (id) => ({
-      name: group?.name ?? id,
-      portrait: undefined,
-      pictures: cast.map((member) => member.card),
-      character: undefined,
-      group,
-      cast,
-    }),
-  });
-};
-
-const Body = (
-  h: ViewH,
-  chat: string | undefined,
-  shown: ReadonlyArray<Shown>,
-  drawn: Parameters<typeof MessageList>[2],
-) => {
-  if (AsyncResult.isFailure(h.queries.page) || AsyncResult.isFailure(h.queries.chats))
-    return h.p
-      .class(cn("m-auto text-destructive"))
-      .attr("role", "alert")
-      .children("This chat could not be read.");
-  if (AsyncResult.isSuccess(h.queries.chats) && chat === undefined) return NoChats(h);
-  return MessageList(h, shown, drawn);
-};
-
-type Writing = Pick<Parameters<typeof Composer>[1], "persona" | "impersonating">;
-
-/**
- * What the composer offers besides the box: the chat to lock a persona to, and
- * whether a turn can be written into the draft. A group's chat offers neither,
- * since no route locks its persona and the server impersonates in no group.
- */
-const writtenIn = (
-  owner: Owner,
-  chat: string | undefined,
-  locked: string | null,
-  impersonating: boolean,
-): Writing =>
-  byOwner<Writing>(owner, {
-    card: (card) => ({
-      persona: chat === undefined ? undefined : { card, chat, locked },
-      impersonating,
-    }),
-    group: () => ({ persona: undefined, impersonating: null }),
-  });
-
-const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
-  const chats = AsyncResult.getOrElse(h.queries.chats, () => []);
-  const chat = chatName(h.props.chat, chats);
-  const page = orUndefined(h.queries.page);
-  const who = whoOf(h);
-  const total = page?.total ?? 0;
-  const busy = replying(model.reply, page);
-  const shown = withRemote(
-    shownMessages(page, model.reply, model.deleting?.index ?? null),
-    page,
-    busy ? null : (orUndefined(h.queries.remote) ?? null),
-  );
-  const ready = page !== undefined && model.deleting === null;
-  const locked = lockedPersona(page?.header);
-  const persona = personaFor(orUndefined(h.queries.personas), locked);
-  const background = lockedBackground(page?.header);
-  const card = byOwner<string | undefined>(h.props.owner, {
-    card: (card) => card,
-    group: () => undefined,
-  });
-  return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
-    ...(card === undefined
-      ? []
-      : ChatBackground(h, { card, chat, locked: background, picking: model.picking })),
-    h.main.class(cn(glass, "relative flex min-w-0 flex-1 flex-col overflow-hidden")).children(
-      Header(h, {
-        pictures: who.pictures,
-        name: who.name,
-        edit: AppRoute.print(
-          byOwner<AppRoute>(h.props.owner, {
-            card: (card) => AppRoute.Character({ params: { card } }),
-            group: (group) => AppRoute.Group({ params: { group } }),
-          }),
-        ),
-        chat,
-        chats,
-        total,
-        inspecting: model.inspecting,
-        noting: model.noting,
-        about: model.about,
-        renaming: model.renaming,
-        confirmingDelete: model.confirmingChatDelete,
-        menu: card === undefined ? null : model.menu,
-        auto:
-          who.portrait === undefined ? streaming(model.reply) && model.reply?.auto === true : null,
-      }),
-      Body(h, chat, shown, {
-        portrait: who.portrait,
-        controls: controlsOf(model, page, card !== undefined),
-        persona,
-        at: h.props.at,
-        draft: model.draft,
-      }),
-      model.deleting !== null && UndoBar(h),
-      model.notice !== "" &&
-        h.p
-          .class(
-            cn("mx-2 mb-2 rounded-md bg-destructive/15 px-3 py-2 text-sm text-destructive sm:mx-5"),
-          )
-          .attr("role", "alert")
-          .children(model.notice),
-      who.group !== undefined && MemberStrip(h, who.cast, ready && !busy),
-      Composer(h, {
-        ...writtenIn(h.props.owner, chat, locked, model.impersonating),
-        name: who.name,
-        draft: model.draft,
-        streaming: streaming(model.reply),
-        ready,
-      }),
-      card !== undefined && ChatMenu(h, { card, chat, open: model.menu }),
-    ),
-    SidePanel(h, {
-      card: who.portrait,
-      owner: h.props.owner,
-      chat,
-      page,
-      character: who.character,
-      group: who.group,
-      cast: who.cast,
-      messages: total,
-      inspecting: model.inspecting,
-      noting: model.noting,
-      about: model.about,
-      ready: ready && !busy,
-      prompt: h.queries.prompt,
-    }),
-  );
-});
 
 const openChat = (owner: Owner, chat: string) =>
   Router.push(AppRoute, chatRoute(owner, chat)).pipe(Command.asNoop);
