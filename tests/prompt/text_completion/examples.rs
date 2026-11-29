@@ -1,7 +1,7 @@
 //! The example dialogue as the prompt writes it, through the builder.
 
+use taverne::prompt::build::context::Kind;
 use taverne::prompt::build::text_completion::build::Source;
-use taverne::prompt::build::text_completion::options::Kind;
 use taverne::prompt::template::instruct::Names;
 
 use super::Fixture;

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -20,6 +21,21 @@ pub enum Role {
 pub struct Message {
     pub role: Role,
     pub content: String,
+    /// Who speaks it, which the chat completion API takes apart from the
+    /// role.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+impl Message {
+    /// A message with no name.
+    pub fn new(role: Role, content: impl Into<String>) -> Self {
+        Self {
+            role,
+            content: content.into(),
+            name: None,
+        }
+    }
 }
 
 /// The sampler settings a preset holds. A setting left `None` is not sent, so
@@ -54,6 +70,26 @@ pub struct Sampling {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Effort {
+    /// No thought at all, for a model that would otherwise think.
+    None,
+    Low,
+    Medium,
+    High,
+}
+
+/// What a request asks of the model's reasoning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reasoning {
+    /// Whether the reasoning comes back with the reply.
+    pub include: bool,
+    /// `None` leaves the effort to the model.
+    pub effort: Option<Effort>,
+}
+
+/// How long a reply the model aims for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Verbosity {
     Low,
     Medium,
     High,
@@ -89,9 +125,20 @@ pub struct Request {
     pub model: String,
     pub messages: Vec<Message>,
     pub sampling: Sampling,
-    /// `None` asks for no reasoning and no reasoning events.
-    pub reasoning: Option<Effort>,
+    /// `None` sends nothing about reasoning, so the model's own default
+    /// stands.
+    pub reasoning: Option<Reasoning>,
     pub routing: Routing,
+    /// Token id to bias, added to the token's logit before sampling.
+    pub logit_bias: BTreeMap<u32, f64>,
+    /// `None` leaves the length to the model.
+    pub verbosity: Option<Verbosity>,
+    /// Whether the provider searches the web and hands the model what it
+    /// found.
+    pub web_search: bool,
+    /// Whether the provider cuts the middle out of a prompt too long for the
+    /// model, rather than refusing it. `None` leaves it to the provider.
+    pub middle_out: Option<bool>,
 }
 
 impl Request {
@@ -102,6 +149,10 @@ impl Request {
             sampling: Sampling::default(),
             reasoning: None,
             routing: Routing::default(),
+            logit_bias: BTreeMap::new(),
+            verbosity: None,
+            web_search: false,
+            middle_out: None,
         }
     }
 }

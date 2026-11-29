@@ -13,8 +13,10 @@ use serde_json::{Map, Value, json};
 use taverne::format::card::Card;
 use taverne::format::chat::Chat;
 use taverne::prompt::build::chat_completion::message::{Message, Source};
-use taverne::prompt::build::chat_completion::{Request, Settings, build};
+use taverne::prompt::build::chat_completion::settings::Settings;
+use taverne::prompt::build::chat_completion::{Request, build};
 use taverne::prompt::build::context::Inputs;
+use taverne::prompt::build::context::Kind;
 use taverne::prompt::injection::prompts::{Place, Prompts};
 use taverne::prompt::macros::context::Clock;
 use taverne::prompt::tokens::TokenCounter;
@@ -119,6 +121,7 @@ fn settings(fields: &Value) -> Settings {
             .unwrap_or_default(),
         collapse_newlines: fields["collapse_newlines"].as_bool().unwrap_or_default(),
         pin_examples: fields["pin_examples"].as_bool().unwrap_or_default(),
+        ..Settings::default()
     }
 }
 
@@ -230,6 +233,8 @@ fn built(label: &str) -> Vec<Message> {
         world_info: Some(&found),
         injections: &raised,
         settings: &settings,
+        kind: Kind::Normal,
+        in_group: false,
         context: &context,
         variables: context_variables(),
         counter: &counter,
@@ -389,5 +394,8 @@ fn label(message: &Message) -> String {
         Source::ChatMessage(index) => format!("chat {index}"),
         Source::AtDepth { depth, parts } => format!("depth {depth} {}", parts.join("+")),
         Source::EmptyUserMessage => "empty user message".to_owned(),
+        Source::ContinueNudge => "continue nudge".to_owned(),
+        Source::ContinuePrefill(index) => format!("continued {index}"),
+        Source::AssistantPrefill => "assistant prefill".to_owned(),
     }
 }

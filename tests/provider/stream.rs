@@ -1,7 +1,9 @@
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 
-use taverne::provider::backend::{Backend, Effort, Event, Finish, Request, Routing, Sampling};
+use taverne::provider::backend::{
+    Backend, Effort, Event, Finish, Reasoning, Request, Routing, Sampling,
+};
 use taverne::provider::error::ProviderError;
 use taverne::provider::key::Key;
 use taverne::provider::openrouter::client::{BASE, Client, KEY_VAR};
@@ -43,7 +45,10 @@ async fn streams_reasoning_apart_from_the_text() {
     let fake = Fake::start(Answer::Stream(pieces)).await;
 
     let mut request = ask("decide");
-    request.reasoning = Some(Effort::High);
+    request.reasoning = Some(Reasoning {
+        include: true,
+        effort: Some(Effort::High),
+    });
     let events = drain(&fake.client(), &request).await.expect("a reply");
 
     assert_eq!(

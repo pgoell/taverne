@@ -3,8 +3,10 @@ use std::collections::VecDeque;
 use futures_util::StreamExt;
 use serde_json::Value;
 
+use std::collections::BTreeMap;
+
 use crate::provider::backend::{
-    Backend, Effort, Event, Events, Message, Model, Request, Routing, Sampling,
+    Backend, Effort, Event, Events, Message, Model, Request, Routing, Sampling, Verbosity,
 };
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
@@ -126,13 +128,33 @@ struct Wire<'a> {
     include_reasoning: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     provider: Option<&'a Routing>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    logit_bias: &'a BTreeMap<u32, f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verbosity: Option<Verbosity>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    plugins: Vec<Plugin>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    transforms: Option<Vec<&'static str>>,
 }
 
-/// Asking for reasoning takes both fields, as SillyTavern sends them.
+/// `exclude` keeps the reasoning out of the reply while the model still
+/// thinks, which is how SillyTavern's `/generate` asks OpenRouter for it.
 #[derive(serde::Serialize)]
 struct Thinking {
-    effort: Effort,
+    exclude: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effort: Option<Effort>,
 }
+
+/// <https://openrouter.ai/docs/guides/features/plugins/web-search>
+#[derive(serde::Serialize)]
+struct Plugin {
+    id: &'static str,
+}
+
+/// <https://openrouter.ai/docs/guides/features/message-transforms>
+const MIDDLE_OUT: &str = "middle-out";
 
 impl<'a> Wire<'a> {
     fn new(request: &'a Request) -> Self {
@@ -141,9 +163,22 @@ impl<'a> Wire<'a> {
             messages: &request.messages,
             stream: true,
             sampling: &request.sampling,
-            reasoning: request.reasoning.map(|effort| Thinking { effort }),
-            include_reasoning: request.reasoning.map(|_| true),
+            reasoning: request.reasoning.map(|reasoning| Thinking {
+                exclude: !reasoning.include,
+                effort: reasoning.effort,
+            }),
+            include_reasoning: request.reasoning.map(|reasoning| reasoning.include),
             provider: (!request.routing.is_default()).then_some(&request.routing),
+            logit_bias: &request.logit_bias,
+            verbosity: request.verbosity,
+            plugins: if request.web_search {
+                vec![Plugin { id: "web" }]
+            } else {
+                Vec::new()
+            },
+            transforms: request
+                .middle_out
+                .map(|on| if on { vec![MIDDLE_OUT] } else { Vec::new() }),
         }
     }
 }

@@ -5,8 +5,8 @@
 //! are left room for, and for a continued message the oldest messages again
 //! until the whole prompt fits.
 
+use crate::prompt::build::context::Kind;
 use crate::prompt::build::text_completion::build::{Builder, Part, Source};
-use crate::prompt::build::text_completion::options::Kind;
 use crate::prompt::macros::engine::evaluate;
 use crate::prompt::template::instruct::{Instruct, Names, replace_name};
 

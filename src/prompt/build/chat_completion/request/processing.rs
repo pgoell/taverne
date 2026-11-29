@@ -1,0 +1,168 @@
+//! `postProcessPrompt` and `mergeMessages` of SillyTavern's
+//! `src/prompt-converters.js`
+//! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/prompt-converters.js>),
+//! for messages that hold text alone.
+//!
+//! The `_tools` modes differ from the others only in what they do to tool
+//! calls and tool results, and a built prompt carries neither, so each reads
+//! as its plain mode.
+
+use super::super::examples::{EXAMPLE_ASSISTANT, EXAMPLE_USER};
+use super::super::settings::Processing;
+use crate::provider::backend::{Message, Role};
+
+/// `promptPlaceholder` of SillyTavern's `config.yaml` at its default: the user
+/// message a strict prompt opens with when it has none, and the whole prompt
+/// when merging leaves nothing.
+const PLACEHOLDER: &str = "Let's get started.";
+
+/// What joins two merged messages.
+const JOIN: &str = "\n\n";
+
+/// The names `mergeMessages` puts in front of a message whose speaker it
+/// would otherwise lose, `getPromptNames`.
+#[derive(Clone, Copy, Debug)]
+pub struct PromptNames<'a> {
+    /// The character's name, `char_name`.
+    pub char: &'a str,
+    /// The persona's name, `user_name`.
+    pub user: &'a str,
+    /// The group's members, `group_names`, which an example of the character
+    /// may already open with.
+    pub group: &'a [String],
+}
+
+impl PromptNames<'_> {
+    fn starts_with_group_name(&self, text: &str) -> bool {
+        self.group
+            .iter()
+            .any(|name| text.starts_with(&format!("{name}: ")))
+    }
+}
+
+/// The messages as `mode` leaves them.
+pub fn process(messages: Vec<Message>, mode: Processing, names: &PromptNames<'_>) -> Vec<Message> {
+    match mode {
+        Processing::None => messages,
+        Processing::Merge | Processing::MergeTools => merge(messages, names, Merge::default()),
+        Processing::Semi | Processing::SemiTools => merge(
+            messages,
+            names,
+            Merge {
+                strict: true,
+                ..Merge::default()
+            },
+        ),
+        Processing::Strict | Processing::StrictTools => merge(
+            messages,
+            names,
+            Merge {
+                strict: true,
+                placeholders: true,
+                ..Merge::default()
+            },
+        ),
+        Processing::Single => merge(
+            messages,
+            names,
+            Merge {
+                strict: true,
+                single: true,
+                ..Merge::default()
+            },
+        ),
+    }
+}
+
+/// The options of `mergeMessages`.
+#[derive(Clone, Copy, Default)]
+struct Merge {
+    /// One system message, at the start.
+    strict: bool,
+    /// The user speaks first after it.
+    placeholders: bool,
+    /// Everything is the user's.
+    single: bool,
+}
+
+fn merge(mut messages: Vec<Message>, names: &PromptNames<'_>, options: Merge) -> Vec<Message> {
+    for message in &mut messages {
+        named(message, names, options.single);
+    }
+    let mut merged: Vec<Message> = Vec::new();
+    for message in messages {
+        match merged.last_mut() {
+            Some(last) if last.role == message.role && !message.content.is_empty() => {
+                last.content.push_str(JOIN);
+                last.content.push_str(&message.content);
+            }
+            _ => merged.push(message),
+        }
+    }
+    if merged.is_empty() {
+        merged.push(Message::new(Role::User, PLACEHOLDER));
+    }
+    if !options.strict {
+        return merged;
+    }
+    for message in merged.iter_mut().skip(1) {
+        if message.role == Role::System {
+            message.role = Role::User;
+        }
+    }
+    if options.placeholders {
+        let first = merged[0].role;
+        if first == Role::System && merged.get(1).is_none_or(|next| next.role != Role::User) {
+            merged.insert(1, Message::new(Role::User, PLACEHOLDER));
+        } else if first != Role::System && first != Role::User {
+            merged.insert(0, Message::new(Role::User, PLACEHOLDER));
+        }
+    }
+    merge(
+        merged,
+        names,
+        Merge {
+            strict: false,
+            single: false,
+            ..options
+        },
+    )
+}
+
+/// The speaker's name in front of a message that loses its `name`, and the
+/// role every message takes when the prompt is a single one.
+fn named(message: &mut Message, names: &PromptNames<'_>, single: bool) {
+    let name = message.name.take();
+    let opens = |text: &str, speaker: &str| text.starts_with(&format!("{speaker}: "));
+    let character = |message: &mut Message| {
+        if !names.char.is_empty()
+            && !opens(&message.content, names.char)
+            && !names.starts_with_group_name(&message.content)
+        {
+            message.content = format!("{}: {}", names.char, message.content);
+        }
+    };
+    let persona = |message: &mut Message| {
+        if !names.user.is_empty() && !opens(&message.content, names.user) {
+            message.content = format!("{}: {}", names.user, message.content);
+        }
+    };
+    match (message.role, name.as_deref()) {
+        (Role::System, Some(EXAMPLE_ASSISTANT)) => character(message),
+        (Role::System, Some(EXAMPLE_USER)) => persona(message),
+        (Role::System, _) | (_, None) => {}
+        (_, Some(speaker)) => {
+            if !opens(&message.content, speaker) {
+                message.content = format!("{speaker}: {}", message.content);
+            }
+        }
+    }
+    if single {
+        match message.role {
+            Role::Assistant => character(message),
+            Role::User => persona(message),
+            Role::System => {}
+        }
+        message.role = Role::User;
+    }
+}
