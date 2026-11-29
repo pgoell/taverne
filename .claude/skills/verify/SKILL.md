@@ -15,7 +15,9 @@ minute. Then delete this comment and "Not filled in yet". -->
 
 ## Not filled in yet
 
-Until the sections below are filled in: run `mise run test`, and write "verify skill not filled in" under "Not checked" in the pull request.
+Until the sections below are filled in: run `mise run test` and the `check:data`
+run under Drive, and write "verify skill not filled in" under "Not checked" in
+the pull request.
 
 ## Launch
 
@@ -32,6 +34,11 @@ driving: the process is up, it is this build, the port is ours. -->
 <!-- How to reach a change the way its user does: a CLI call, an HTTP request,
 a browser flow, a script. Then the flows that must always work, one line each:
 the steps and the result to expect. -->
+
+- `mise run check:data <folder>` reads every card, chat, world and preset of a
+  SillyTavern data folder and writes nothing; it prints a count per kind and
+  per failure reason, and fails when a file fails. Point it at a copy of a real
+  folder, and add `--names` to see which files failed.
 
 ## Evidence
 
