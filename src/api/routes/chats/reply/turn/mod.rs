@@ -21,7 +21,7 @@ use super::preset::{Inlining, builder_settings, model_of, preset_fields};
 use super::{Asked, Kind};
 use crate::api::error::{Code, Error};
 use crate::api::routes::chats::messages::filling::{
-    Filled, clock, fill_greeting, header_of, persona_of, seed, user_name,
+    Filled, Filling, clock, fill_greeting, header_of, persona_of, user_name,
 };
 use crate::api::state::Shared;
 use crate::format::chat::{Chat, Header, NewMessage};
@@ -47,6 +47,7 @@ use crate::prompt::regex::script::Placement;
 use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
 use crate::provider::backend::Request;
+use crate::store::characters::Characters;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::personas::Position;
 
@@ -323,15 +324,18 @@ pub(super) async fn prepare(
     });
     let plan = Plan::of(kind, &chat)?;
     let mut prompted = Plan::prompted(plan.as_ref(), &chat);
-    let greeting = Context {
-        random_seed: seed(chat_id),
-        ..context_of(&prompted, &mut variables)
-    };
-    let greeting = fill_greeting(&mut prompted, |text| {
-        evaluate(text, &greeting, &mut variables)
-    });
+    let home = cast.home();
+    let mut filling = Filling::of_message(
+        &settings,
+        &Characters::new(shared.data().clone()),
+        home.folder(),
+        &prompted,
+        chat_id,
+        0,
+    );
+    let greeting = fill_greeting(&mut prompted, |text| filling.fill(text));
     let books = books(shared, &settings, &character, &prompted)?;
-    let recalled = recall(shared, &settings, &cast.home(), chat_id, &prompted, &books).await;
+    let recalled = recall(shared, &settings, &home, chat_id, &prompted, &books).await;
     recalled.hide(&mut prompted);
     let persona = persona_of(&settings, &prompted);
     let context = context_of(&prompted, &mut variables);
