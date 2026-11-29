@@ -77,7 +77,9 @@ fn chat(turns: usize) -> Chat {
 fn turn(preset: &Preset, settings: &Settings, turn: usize) -> Vec<Message> {
     let card = Card {
         name: "Zoe".to_owned(),
-        mes_example: "<START>\n{{user}}: Hi.\n{{char}}: Hello.\n<START>\n{{user}}: Ships?\n{{char}}: Many.".to_owned(),
+        mes_example:
+            "<START>\n{{user}}: Hi.\n{{char}}: Hello.\n<START>\n{{user}}: Ships?\n{{char}}: Many."
+                .to_owned(),
         ..Card::default()
     };
     let chat = chat(25 + turn);
