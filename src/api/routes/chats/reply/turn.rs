@@ -5,9 +5,10 @@
 
 use std::sync::LazyLock;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use super::Kind;
+use super::preset::{builder_settings, preset_fields, text_of};
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
 use crate::format::card::Card;
@@ -15,10 +16,13 @@ use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::Message;
 use crate::prompt::build::chat_completion::request::processing::PromptNames;
 use crate::prompt::build::chat_completion::request::{Outgoing, request};
-use crate::prompt::build::chat_completion::settings::Bias;
-use crate::prompt::build::chat_completion::{self, Request as Build, build};
+use crate::prompt::build::chat_completion::{Request as Build, build};
 use crate::prompt::build::context::Inputs;
 use crate::prompt::build::context::Kind as Generation;
+use crate::prompt::build::reasoning::history::{self, Turn as Reasoned};
+use crate::prompt::build::reasoning::split::Split;
+use crate::prompt::build::reasoning::stored::Reasoning;
+use crate::prompt::build::reasoning::template::Settings as Thinking;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
 use crate::prompt::macros::context::variables::Variables;
@@ -29,9 +33,7 @@ use crate::prompt::tokens::TokenCounter;
 use crate::prompt::world_info::activation::{self, Activated, Scan, activate};
 use crate::provider::backend::{Caching, Lifetime, Request};
 use crate::store::characters::Characters;
-use crate::store::data_dir::Kind as Folder;
 use crate::store::presets::chat_completion::Preset;
-use crate::store::presets::folder::Folder as Presets;
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona, Position};
 use crate::store::worlds::{self, Worlds};
@@ -124,18 +126,22 @@ pub(super) struct Turn {
     /// The user's new message, through the regex scripts, to save before the
     /// model is asked.
     pub user: Option<NewMessage>,
+    /// What splits marked reasoning out of the reply, when the settings ask.
+    pub split: Option<Split>,
+    /// The reasoning of the message a continuing turn adds to.
+    pub earlier: Option<Reasoning>,
     scripts: Scripts,
     context: Context,
 }
 
 impl Turn {
-    /// `text` the model sent, through the regex scripts that rewrite a
-    /// received message before it is stored.
-    pub fn received(&mut self, text: &str) -> String {
+    /// `text` the model sent at `placement`, through the regex scripts that
+    /// rewrite it before it is stored.
+    pub fn received(&mut self, text: &str, placement: Placement) -> String {
         stored(
             &self.scripts,
             text,
-            Placement::AiOutput,
+            placement,
             &self.context,
             &mut self.variables,
         )
@@ -186,6 +192,7 @@ pub(super) fn prepare(
     model: Option<String>,
 ) -> Result<Turn, Error> {
     let settings = shared.settings()?;
+    let thinking = Thinking::read(&settings);
     let character = Characters::new(shared.data().clone()).read(card)?.card;
     let fields = preset_fields(shared, &settings)?;
     let preset = Preset::from_fields(&fields);
@@ -231,6 +238,9 @@ pub(super) fn prepare(
             max_context: usize::try_from(preset.openai_max_context).unwrap_or_default(),
             max_response: usize::try_from(preset.openai_max_tokens).unwrap_or_default(),
             last_generation_type: kind.trigger().to_owned(),
+            reasoning_prefix: thinking.template.prefix.clone(),
+            reasoning_suffix: thinking.template.suffix.clone(),
+            reasoning_separator: thinking.template.separator.clone(),
             ..inputs.context()
         }
     };
@@ -272,6 +282,24 @@ pub(super) fn prepare(
         scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
     let continuing = matches!(plan, Plan::Continue(_));
     let rewritten = scripts.prompt_chat(&prompted, continuing, &context, &mut variables);
+    let reasoned = Reasoned {
+        settings: &thinking,
+        scripts: &scripts,
+        context: &context,
+        continuing,
+    };
+    let rewritten = history::add(&rewritten, &reasoned, &mut variables);
+    let continued = match plan {
+        Plan::Continue(index) => prompted.message(index),
+        _ => None,
+    };
+    let earlier = continued.as_ref().and_then(Reasoning::of);
+    let open = earlier.is_some() && continued.is_some_and(|message| message.text().is_empty());
+    let split = match (thinking.auto_parse, open) {
+        (false, _) => None,
+        (true, false) => Split::new(&thinking.template),
+        (true, true) => Split::thinking(&thinking.template),
+    };
     let note = Note::read(prompted.header().and_then(Header::metadata), &settings);
     let chara_note = CharaNote::read(&settings, card);
     let depth_prompt = &character.extensions.depth_prompt;
@@ -332,6 +360,8 @@ pub(super) fn prepare(
         variables: built.variables,
         timers,
         user,
+        split,
+        earlier,
         scripts,
         context,
     })
@@ -353,65 +383,6 @@ fn stored(
         character: None,
     };
     scripts.apply(text, &at, context, variables)
-}
-
-/// The fields of the preset the settings select.
-fn preset_fields(shared: &Shared, settings: &Settings) -> Result<Map<String, Value>, Error> {
-    let name = settings.preset().ok_or_else(|| {
-        Error::new(
-            Code::BadRequest,
-            "no chat completion preset is selected: pick one",
-        )
-    })?;
-    Ok(Presets::new(shared.data(), Folder::OpenAiSettings).read(name)?)
-}
-
-fn text_of(fields: &Map<String, Value>, key: &str) -> Option<String> {
-    fields.get(key).and_then(Value::as_str).map(str::to_owned)
-}
-
-/// The builder's settings: the preset's own, the `power_user` switches the
-/// settings hold, and the entries of the logit bias preset the preset
-/// selects, which the settings hold under `oai_settings.bias_presets`.
-fn builder_settings(preset: &Preset, settings: &Settings) -> chat_completion::settings::Settings {
-    let from_preset = chat_completion::settings::Settings::from_preset(preset);
-    let switch = |key: &str, default: bool| {
-        settings
-            .at(&["power_user", key])
-            .and_then(Value::as_bool)
-            .unwrap_or(default)
-    };
-    let logit_bias = settings
-        .at(&[
-            "oai_settings",
-            "bias_presets",
-            &from_preset.bias_preset_selected,
-        ])
-        .and_then(Value::as_array)
-        .map(|entries| {
-            entries
-                .iter()
-                .map(|entry| Bias {
-                    text: entry["text"].as_str().unwrap_or_default().to_owned(),
-                    value: entry["value"].as_f64().unwrap_or_default(),
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    chat_completion::settings::Settings {
-        prefer_character_prompt: switch(
-            "prefer_character_prompt",
-            from_preset.prefer_character_prompt,
-        ),
-        prefer_character_jailbreak: switch(
-            "prefer_character_jailbreak",
-            from_preset.prefer_character_jailbreak,
-        ),
-        collapse_newlines: switch("collapse_newlines", from_preset.collapse_newlines),
-        pin_examples: switch("pin_examples", from_preset.pin_examples),
-        logit_bias,
-        ..from_preset
-    }
 }
 
 /// The lorebooks a turn draws on, and the scan over them.

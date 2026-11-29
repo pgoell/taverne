@@ -1,6 +1,6 @@
 //! The post-processing modes against what SillyTavern 1.19.0's own
 //! `postProcessPrompt` makes of the same messages, which
-//! `golden/processing.mjs` records into `golden/processing.json`.
+//! `chat_completion/golden/processing.mjs` records into `chat_completion/golden/processing.json`.
 
 use std::path::Path;
 
@@ -10,8 +10,8 @@ use taverne::prompt::build::chat_completion::settings::Processing;
 use taverne::provider::backend::{Message, Role};
 
 fn recorded() -> Value {
-    let at =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/prompt/build/golden/processing.json");
+    let at = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/prompt/build/chat_completion/golden/processing.json");
     let text = std::fs::read_to_string(&at).unwrap_or_else(|why| panic!("{}: {why}", at.display()));
     serde_json::from_str(&text).expect("the golden parses")
 }

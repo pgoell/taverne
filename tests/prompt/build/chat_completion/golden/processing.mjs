@@ -10,7 +10,7 @@
  * default it is given, and `names` stands in for `getPromptNames`, which reads
  * the same three keys off the request.
  *
- *   node tests/prompt/build/golden/processing.mjs
+ *   node tests/prompt/build/chat_completion/golden/processing.mjs
  */
 import crypto from 'node:crypto';
 import { writeFileSync } from 'node:fs';

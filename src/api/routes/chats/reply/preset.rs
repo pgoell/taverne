@@ -1,0 +1,74 @@
+//! The selected chat completion preset, as a turn reads it: its fields and
+//! the builder's settings.
+
+use serde_json::{Map, Value};
+
+use crate::api::error::{Code, Error};
+use crate::api::state::Shared;
+use crate::prompt::build::chat_completion::settings::{self as chat_completion, Bias};
+use crate::store::data_dir::Kind as Folder;
+use crate::store::presets::chat_completion::Preset;
+use crate::store::presets::folder::Folder as Presets;
+use crate::store::settings::file::Settings;
+
+/// The fields of the preset the settings select.
+pub(super) fn preset_fields(
+    shared: &Shared,
+    settings: &Settings,
+) -> Result<Map<String, Value>, Error> {
+    let name = settings.preset().ok_or_else(|| {
+        Error::new(
+            Code::BadRequest,
+            "no chat completion preset is selected: pick one",
+        )
+    })?;
+    Ok(Presets::new(shared.data(), Folder::OpenAiSettings).read(name)?)
+}
+
+pub(super) fn text_of(fields: &Map<String, Value>, key: &str) -> Option<String> {
+    fields.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+/// The builder's settings: the preset's own, the `power_user` switches the
+/// settings hold, and the entries of the logit bias preset the preset
+/// selects, which the settings hold under `oai_settings.bias_presets`.
+pub(super) fn builder_settings(preset: &Preset, settings: &Settings) -> chat_completion::Settings {
+    let from_preset = chat_completion::Settings::from_preset(preset);
+    let switch = |key: &str, default: bool| {
+        settings
+            .at(&["power_user", key])
+            .and_then(Value::as_bool)
+            .unwrap_or(default)
+    };
+    let logit_bias = settings
+        .at(&[
+            "oai_settings",
+            "bias_presets",
+            &from_preset.bias_preset_selected,
+        ])
+        .and_then(Value::as_array)
+        .map(|entries| {
+            entries
+                .iter()
+                .map(|entry| Bias {
+                    text: entry["text"].as_str().unwrap_or_default().to_owned(),
+                    value: entry["value"].as_f64().unwrap_or_default(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    chat_completion::Settings {
+        prefer_character_prompt: switch(
+            "prefer_character_prompt",
+            from_preset.prefer_character_prompt,
+        ),
+        prefer_character_jailbreak: switch(
+            "prefer_character_jailbreak",
+            from_preset.prefer_character_jailbreak,
+        ),
+        collapse_newlines: switch("collapse_newlines", from_preset.collapse_newlines),
+        pin_examples: switch("pin_examples", from_preset.pin_examples),
+        logit_bias,
+        ..from_preset
+    }
+}

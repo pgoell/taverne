@@ -26,7 +26,8 @@ use taverne::store::settings::personas::{Persona, Position, Role};
 
 /// The inputs every golden was recorded from.
 fn cases() -> Value {
-    let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/prompt/build/golden/cases.json");
+    let at = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/prompt/build/chat_completion/golden/cases.json");
     let text = std::fs::read_to_string(&at).unwrap_or_else(|why| panic!("{}: {why}", at.display()));
     serde_json::from_str(&text).expect("the cases parse")
 }
@@ -34,7 +35,7 @@ fn cases() -> Value {
 /// A golden, as the recorder wrote it.
 fn golden(label: &str) -> Value {
     let at = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/prompt/build/golden")
+        .join("tests/prompt/build/chat_completion/golden")
         .join(format!("{label}.json"));
     let text = std::fs::read_to_string(&at).unwrap_or_else(|why| panic!("{}: {why}", at.display()));
     serde_json::from_str(&text).expect("the golden parses")
