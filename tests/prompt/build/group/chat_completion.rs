@@ -2,12 +2,11 @@
 //! 1.19.0 by `golden/record.mjs` for a forced speaker. The request to
 //! OpenRouter carries no `name`, so a message is held to its role and text.
 
-use serde_json::{Map, Value};
 use taverne::format::card::Card;
 use taverne::format::chat::Chat;
-use taverne::prompt::build::chat_completion::history::Names;
-use taverne::prompt::build::chat_completion::{Request, Settings, build};
-use taverne::prompt::build::context::Inputs;
+use taverne::prompt::build::chat_completion::settings::Settings;
+use taverne::prompt::build::chat_completion::{Request, build};
+use taverne::prompt::build::context::{Inputs, Kind};
 use taverne::prompt::build::group::party::{Member, Party};
 use taverne::prompt::injection::note::Note;
 use taverne::prompt::injection::sources::Sources;
@@ -20,51 +19,6 @@ use taverne::store::settings::file::Settings as File;
 use taverne::store::settings::personas;
 
 use super::text_completion::{CAST, json, merge, read};
-
-fn text(fields: &Map<String, Value>, key: &str, default: String) -> String {
-    fields
-        .get(key)
-        .and_then(Value::as_str)
-        .map_or(default, str::to_owned)
-}
-
-/// The builder's settings from `oai_settings`, SillyTavern's own defaults for
-/// what it leaves out.
-fn settings(fields: &Map<String, Value>) -> Settings {
-    let defaults = Settings::default();
-    Settings {
-        wi_format: text(fields, "wi_format", defaults.wi_format.clone()),
-        scenario_format: text(fields, "scenario_format", defaults.scenario_format.clone()),
-        personality_format: text(
-            fields,
-            "personality_format",
-            defaults.personality_format.clone(),
-        ),
-        new_chat_prompt: text(fields, "new_chat_prompt", defaults.new_chat_prompt.clone()),
-        new_group_chat_prompt: text(
-            fields,
-            "new_group_chat_prompt",
-            defaults.new_group_chat_prompt.clone(),
-        ),
-        new_example_chat_prompt: text(
-            fields,
-            "new_example_chat_prompt",
-            defaults.new_example_chat_prompt.clone(),
-        ),
-        group_nudge_prompt: text(
-            fields,
-            "group_nudge_prompt",
-            defaults.group_nudge_prompt.clone(),
-        ),
-        send_if_empty: text(fields, "send_if_empty", defaults.send_if_empty.clone()),
-        names: fields
-            .get("names_behavior")
-            .and_then(Value::as_i64)
-            .map_or(Names::Default, Names::of_number),
-        history_step: 1,
-        ..defaults
-    }
-}
 
 fn messages(fixture: &str, case: &str) -> Vec<(String, String)> {
     let at = |file: &str| format!("golden/{fixture}/{file}");
@@ -157,11 +111,15 @@ fn messages(fixture: &str, case: &str) -> Vec<(String, String)> {
             .map_or(personas::Position::Nowhere, |found| found.position),
         world_info: None,
         injections: &injections,
-        settings: &settings(oai),
+        settings: &Settings {
+            history_step: 1,
+            ..Settings::from_preset(&preset)
+        },
+        kind: Kind::Normal,
+        group: Some(&names),
         context: &context,
         variables,
         counter: &TokenCounter::new(),
-        group: Some(&names),
     });
     built
         .messages

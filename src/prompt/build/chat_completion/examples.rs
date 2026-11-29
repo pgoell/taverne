@@ -7,7 +7,8 @@
 //! `public/scripts/openai.js`
 //! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/openai.js>).
 
-use super::message::{Message, Role, Source};
+use super::message::{Budget, Message, Role, Source};
+use crate::prompt::macros::context::Context;
 use crate::prompt::tokens::TokenCounter;
 
 /// The marker a card puts between two blocks of examples.
@@ -30,49 +31,62 @@ struct Line {
     text: String,
 }
 
-/// Who the examples are written by and counted for.
-pub(super) struct Writers<'a> {
-    /// The persona's name the card writes the examples with.
-    pub(super) user: &'a str,
-    /// The character's name the card writes the examples with.
-    pub(super) char: &'a str,
-    /// The members' names in a group chat: a line may open with any of them,
-    /// and each message carries its speaker's name in front.
-    pub(super) group: Option<&'a [String]>,
-    pub(super) counter: &'a TokenCounter,
-    pub(super) model: &'a str,
-}
-
-/// The card's `mes_example` as blocks of system messages, one block per
-/// `<START>`. A line's speaker is told by the name it opens with.
-pub(super) fn blocks(examples: &str, writers: &Writers<'_>) -> Vec<Vec<Message>> {
-    split(examples)
+/// The blocks of examples that fit the budget, each behind its own opening
+/// line. A block the budget cannot hold whole is left out, and so is every
+/// block after it.
+pub(super) fn fitting(
+    fields: &Context,
+    group: Option<&[String]>,
+    opening: &Message,
+    budget: &mut Budget,
+    counter: &TokenCounter,
+    model: &str,
+) -> Vec<Message> {
+    let mut kept = Vec::new();
+    for (block, lines) in blocks(&fields.mes_examples, &fields.user, &fields.char, group)
         .iter()
         .enumerate()
-        .map(|(block, text)| {
-            let headed = text.replacen(START, HEADING, 1);
-            individual(
-                &headed.replace('\r', ""),
-                writers.user,
-                writers.char,
-                writers.group,
-            )
-            .into_iter()
+    {
+        let messages: Vec<Message> = lines
+            .iter()
             .enumerate()
-            .map(|(index, line)| {
+            .map(|(message, line)| {
                 Message::named(
                     Role::System,
-                    line.text,
+                    line.text.clone(),
                     line.name,
-                    Source::Example {
-                        block,
-                        message: index,
-                    },
-                    writers.counter,
-                    writers.model,
+                    Source::Example { block, message },
+                    counter,
+                    model,
                 )
             })
-            .collect()
+            .collect();
+        let wanted = opening.tokens + messages.iter().map(|message| message.tokens).sum::<usize>();
+        if !budget.affords(wanted) {
+            break;
+        }
+        for message in std::iter::once(opening.clone()).chain(messages) {
+            budget.take(message.tokens);
+            if !message.text.is_empty() {
+                kept.push(message);
+            }
+        }
+    }
+    kept
+}
+
+/// The card's `mes_example` as blocks of messages, one block per `<START>`.
+///
+/// `user` and `char` are the two names the card writes the examples with,
+/// which is how a line's speaker is told. In a group chat, `group` holds the
+/// members' names: a line may open with any of them, and each message carries
+/// its speaker's name in front.
+fn blocks(examples: &str, user: &str, char: &str, group: Option<&[String]>) -> Vec<Vec<Line>> {
+    split(examples)
+        .iter()
+        .map(|block| {
+            let headed = block.replacen(START, HEADING, 1);
+            individual(&headed.replace('\r', ""), user, char, group)
         })
         .collect()
 }

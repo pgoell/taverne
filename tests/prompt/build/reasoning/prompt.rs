@@ -1,12 +1,13 @@
 use serde_json::{Map, Value, json};
 use taverne::format::card::Card;
 use taverne::format::chat::Chat;
-use taverne::prompt::build::chat_completion::{Request, Settings as Shape, build};
+use taverne::prompt::build::chat_completion::settings::Settings as Shape;
+use taverne::prompt::build::chat_completion::{Request, build};
 use taverne::prompt::build::context::Inputs;
+use taverne::prompt::build::context::Kind;
 use taverne::prompt::build::reasoning::history::{Turn, add};
 use taverne::prompt::build::reasoning::stored::Reasoning;
 use taverne::prompt::build::reasoning::template::Settings as Thinking;
-use taverne::prompt::build::text_completion::options::Kind;
 use taverne::prompt::injection::prompts::Prompts;
 use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::macros::context::{Clock, Context};
@@ -97,6 +98,7 @@ fn chat_completion(chat: &Chat) -> Vec<String> {
         context: &context(chat),
         variables: Variables::default(),
         counter: &TokenCounter::new(),
+        kind: Kind::Normal,
         group: None,
     });
     built

@@ -9,18 +9,6 @@ use crate::prompt::template::instruct::Instruct;
 use crate::store::presets::sysprompt::Sysprompt;
 use crate::store::settings::file::Settings;
 
-/// Which turn the prompt asks the model for, SillyTavern's generation `type`.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum Kind {
-    /// The character's next reply.
-    #[default]
-    Normal,
-    /// More of the chat's last message, which the prompt ends in unfinished.
-    Continue,
-    /// The persona's next message, written for the person at the keyboard.
-    Impersonate,
-}
-
 /// What happens to the example dialogue.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Examples {

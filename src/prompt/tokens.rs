@@ -145,6 +145,16 @@ impl TokenCounter {
         count
     }
 
+    /// The token ids of `text` under `model`'s tokenizer, or `None` when the
+    /// model has no tokenizer here and its counts are estimates.
+    pub fn token_ids(&self, model: &str, text: &str) -> Option<Vec<u32>> {
+        let bpe = match encoding_of(model)? {
+            Encoding::O200kBase => o200k_base_singleton(),
+            Encoding::Cl100kBase => cl100k_base_singleton(),
+        };
+        Some(bpe.encode_ordinary(text))
+    }
+
     fn cache(&self) -> MutexGuard<'_, HashMap<Counted, usize>> {
         self.counts.lock().unwrap_or_else(PoisonError::into_inner)
     }

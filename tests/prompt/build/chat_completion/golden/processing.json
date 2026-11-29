@@ -1,0 +1,614 @@
+{
+    "names": {
+        "char": "Zoe",
+        "user": "Ada",
+        "group": [
+            "Zoe",
+            "Bram"
+        ]
+    },
+    "placeholder": "Let's get started.",
+    "cases": [
+        {
+            "label": "examples and history",
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "Write Zoe's next reply."
+                },
+                {
+                    "role": "system",
+                    "content": "Zoe surveys the district."
+                },
+                {
+                    "role": "system",
+                    "content": "[Example Chat]"
+                },
+                {
+                    "role": "system",
+                    "content": "Hello?",
+                    "name": "example_user"
+                },
+                {
+                    "role": "system",
+                    "content": "Still dry up here.",
+                    "name": "example_assistant"
+                },
+                {
+                    "role": "system",
+                    "content": "Bram: I brought rope.",
+                    "name": "example_assistant"
+                },
+                {
+                    "role": "system",
+                    "content": "[Start a new Chat]"
+                },
+                {
+                    "role": "assistant",
+                    "content": "The water is rising."
+                },
+                {
+                    "role": "user",
+                    "content": "How fast?"
+                },
+                {
+                    "role": "user",
+                    "content": "Answer me."
+                },
+                {
+                    "role": "system",
+                    "content": "[Ada looks worried.]"
+                },
+                {
+                    "role": "assistant",
+                    "content": "Fast."
+                }
+            ],
+            "processed": {
+                "": [
+                    {
+                        "role": "system",
+                        "content": "Write Zoe's next reply."
+                    },
+                    {
+                        "role": "system",
+                        "content": "Zoe surveys the district."
+                    },
+                    {
+                        "role": "system",
+                        "content": "[Example Chat]"
+                    },
+                    {
+                        "role": "system",
+                        "content": "Hello?",
+                        "name": "example_user"
+                    },
+                    {
+                        "role": "system",
+                        "content": "Still dry up here.",
+                        "name": "example_assistant"
+                    },
+                    {
+                        "role": "system",
+                        "content": "Bram: I brought rope.",
+                        "name": "example_assistant"
+                    },
+                    {
+                        "role": "system",
+                        "content": "[Start a new Chat]"
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "The water is rising."
+                    },
+                    {
+                        "role": "user",
+                        "content": "How fast?"
+                    },
+                    {
+                        "role": "user",
+                        "content": "Answer me."
+                    },
+                    {
+                        "role": "system",
+                        "content": "[Ada looks worried.]"
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Fast."
+                    }
+                ],
+                "merge": [
+                    {
+                        "role": "system",
+                        "content": "Write Zoe's next reply.\n\nZoe surveys the district.\n\n[Example Chat]\n\nAda: Hello?\n\nZoe: Still dry up here.\n\nBram: I brought rope.\n\n[Start a new Chat]"
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "The water is rising."
+                    },
+                    {
+                        "role": "user",
+                        "content": "How fast?\n\nAnswer me."
+                    },
+                    {
+                        "role": "system",
+                        "content": "[Ada looks worried.]"
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Fast."
+                    }
+                ],
+                "merge_tools": [
+                    {
+                        "role": "system",
+                        "content": "Write Zoe's next reply.\n\nZoe surveys the district.\n\n[Example Chat]\n\nAda: Hello?\n\nZoe: Still dry up here.\n\nBram: I brought rope.\n\n[Start a new Chat]"
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "The water is rising."
+                    },
+                    {
+                        "role": "user",
+                        "content": "How fast?\n\nAnswer me."
+                    },
+                    {
+                        "role": "system",
+                        "content": "[Ada looks worried.]"
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Fast."
+                    }
+                ],
+                "semi": [
+                    {
+                        "role": "system",
+                        "content": "Write Zoe's next reply.\n\nZoe surveys the district.\n\n[Example Chat]\n\nAda: Hello?\n\nZoe: Still dry up here.\n\nBram: I brought rope.\n\n[Start a new Chat]"
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "The water is rising."
+                    },
+                    {
+                        "role": "user",
+                        "content": "How fast?\n\nAnswer me.\n\n[Ada looks worried.]"
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Fast."
+                    }
+                ],
+                "semi_tools": [
+                    {
+                        "role": "system",
+                        "content": "Write Zoe's next reply.\n\nZoe surveys the district.\n\n[Example Chat]\n\nAda: Hello?\n\nZoe: Still dry up here.\n\nBram: I brought rope.\n\n[Start a new Chat]"
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "The water is rising."
+                    },
+                    {
+                        "role": "user",
+                        "content": "How fast?\n\nAnswer me.\n\n[Ada looks worried.]"
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Fast."
+                    }
+                ],
+                "strict": [
+                    {
+                        "role": "system",
+                        "content": "Write Zoe's next reply.\n\nZoe surveys the district.\n\n[Example Chat]\n\nAda: Hello?\n\nZoe: Still dry up here.\n\nBram: I brought rope.\n\n[Start a new Chat]"
+                    },
+                    {
+                        "role": "user",
+                        "content": "Let's get started."
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "The water is rising."
+                    },
+                    {
+                        "role": "user",
+                        "content": "How fast?\n\nAnswer me.\n\n[Ada looks worried.]"
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Fast."
+                    }
+                ],
+                "strict_tools": [
+                    {
+                        "role": "system",
+                        "content": "Write Zoe's next reply.\n\nZoe surveys the district.\n\n[Example Chat]\n\nAda: Hello?\n\nZoe: Still dry up here.\n\nBram: I brought rope.\n\n[Start a new Chat]"
+                    },
+                    {
+                        "role": "user",
+                        "content": "Let's get started."
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "The water is rising."
+                    },
+                    {
+                        "role": "user",
+                        "content": "How fast?\n\nAnswer me.\n\n[Ada looks worried.]"
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Fast."
+                    }
+                ],
+                "single": [
+                    {
+                        "role": "user",
+                        "content": "Write Zoe's next reply.\n\nZoe surveys the district.\n\n[Example Chat]\n\nAda: Hello?\n\nZoe: Still dry up here.\n\nBram: I brought rope.\n\n[Start a new Chat]\n\nZoe: The water is rising.\n\nAda: How fast?\n\nAda: Answer me.\n\n[Ada looks worried.]\n\nZoe: Fast."
+                    }
+                ]
+            }
+        },
+        {
+            "label": "names in completion",
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "Main prompt."
+                },
+                {
+                    "role": "user",
+                    "content": "Hi there.",
+                    "name": "Ada"
+                },
+                {
+                    "role": "assistant",
+                    "content": "Zoe: Already named.",
+                    "name": "Zoe"
+                },
+                {
+                    "role": "assistant",
+                    "content": "And again.",
+                    "name": "Zoe"
+                }
+            ],
+            "processed": {
+                "": [
+                    {
+                        "role": "system",
+                        "content": "Main prompt."
+                    },
+                    {
+                        "role": "user",
+                        "content": "Hi there.",
+                        "name": "Ada"
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Zoe: Already named.",
+                        "name": "Zoe"
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "And again.",
+                        "name": "Zoe"
+                    }
+                ],
+                "merge": [
+                    {
+                        "role": "system",
+                        "content": "Main prompt."
+                    },
+                    {
+                        "role": "user",
+                        "content": "Ada: Hi there."
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Zoe: Already named.\n\nZoe: And again."
+                    }
+                ],
+                "merge_tools": [
+                    {
+                        "role": "system",
+                        "content": "Main prompt."
+                    },
+                    {
+                        "role": "user",
+                        "content": "Ada: Hi there."
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Zoe: Already named.\n\nZoe: And again."
+                    }
+                ],
+                "semi": [
+                    {
+                        "role": "system",
+                        "content": "Main prompt."
+                    },
+                    {
+                        "role": "user",
+                        "content": "Ada: Hi there."
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Zoe: Already named.\n\nZoe: And again."
+                    }
+                ],
+                "semi_tools": [
+                    {
+                        "role": "system",
+                        "content": "Main prompt."
+                    },
+                    {
+                        "role": "user",
+                        "content": "Ada: Hi there."
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Zoe: Already named.\n\nZoe: And again."
+                    }
+                ],
+                "strict": [
+                    {
+                        "role": "system",
+                        "content": "Main prompt."
+                    },
+                    {
+                        "role": "user",
+                        "content": "Ada: Hi there."
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Zoe: Already named.\n\nZoe: And again."
+                    }
+                ],
+                "strict_tools": [
+                    {
+                        "role": "system",
+                        "content": "Main prompt."
+                    },
+                    {
+                        "role": "user",
+                        "content": "Ada: Hi there."
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "Zoe: Already named.\n\nZoe: And again."
+                    }
+                ],
+                "single": [
+                    {
+                        "role": "user",
+                        "content": "Main prompt.\n\nAda: Hi there.\n\nZoe: Already named.\n\nZoe: And again."
+                    }
+                ]
+            }
+        },
+        {
+            "label": "assistant first",
+            "messages": [
+                {
+                    "role": "assistant",
+                    "content": "I speak first."
+                },
+                {
+                    "role": "user",
+                    "content": ""
+                },
+                {
+                    "role": "user",
+                    "content": "Then me."
+                }
+            ],
+            "processed": {
+                "": [
+                    {
+                        "role": "assistant",
+                        "content": "I speak first."
+                    },
+                    {
+                        "role": "user",
+                        "content": ""
+                    },
+                    {
+                        "role": "user",
+                        "content": "Then me."
+                    }
+                ],
+                "merge": [
+                    {
+                        "role": "assistant",
+                        "content": "I speak first."
+                    },
+                    {
+                        "role": "user",
+                        "content": "\n\nThen me."
+                    }
+                ],
+                "merge_tools": [
+                    {
+                        "role": "assistant",
+                        "content": "I speak first."
+                    },
+                    {
+                        "role": "user",
+                        "content": "\n\nThen me."
+                    }
+                ],
+                "semi": [
+                    {
+                        "role": "assistant",
+                        "content": "I speak first."
+                    },
+                    {
+                        "role": "user",
+                        "content": "\n\nThen me."
+                    }
+                ],
+                "semi_tools": [
+                    {
+                        "role": "assistant",
+                        "content": "I speak first."
+                    },
+                    {
+                        "role": "user",
+                        "content": "\n\nThen me."
+                    }
+                ],
+                "strict": [
+                    {
+                        "role": "user",
+                        "content": "Let's get started."
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "I speak first."
+                    },
+                    {
+                        "role": "user",
+                        "content": "\n\nThen me."
+                    }
+                ],
+                "strict_tools": [
+                    {
+                        "role": "user",
+                        "content": "Let's get started."
+                    },
+                    {
+                        "role": "assistant",
+                        "content": "I speak first."
+                    },
+                    {
+                        "role": "user",
+                        "content": "\n\nThen me."
+                    }
+                ],
+                "single": [
+                    {
+                        "role": "user",
+                        "content": "Zoe: I speak first.\n\nAda: \n\nAda: Then me."
+                    }
+                ]
+            }
+        },
+        {
+            "label": "system alone",
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "Only a system prompt."
+                }
+            ],
+            "processed": {
+                "": [
+                    {
+                        "role": "system",
+                        "content": "Only a system prompt."
+                    }
+                ],
+                "merge": [
+                    {
+                        "role": "system",
+                        "content": "Only a system prompt."
+                    }
+                ],
+                "merge_tools": [
+                    {
+                        "role": "system",
+                        "content": "Only a system prompt."
+                    }
+                ],
+                "semi": [
+                    {
+                        "role": "system",
+                        "content": "Only a system prompt."
+                    }
+                ],
+                "semi_tools": [
+                    {
+                        "role": "system",
+                        "content": "Only a system prompt."
+                    }
+                ],
+                "strict": [
+                    {
+                        "role": "system",
+                        "content": "Only a system prompt."
+                    },
+                    {
+                        "role": "user",
+                        "content": "Let's get started."
+                    }
+                ],
+                "strict_tools": [
+                    {
+                        "role": "system",
+                        "content": "Only a system prompt."
+                    },
+                    {
+                        "role": "user",
+                        "content": "Let's get started."
+                    }
+                ],
+                "single": [
+                    {
+                        "role": "user",
+                        "content": "Only a system prompt."
+                    }
+                ]
+            }
+        },
+        {
+            "label": "nothing",
+            "messages": [],
+            "processed": {
+                "": [],
+                "merge": [
+                    {
+                        "role": "user",
+                        "content": "Let's get started."
+                    }
+                ],
+                "merge_tools": [
+                    {
+                        "role": "user",
+                        "content": "Let's get started."
+                    }
+                ],
+                "semi": [
+                    {
+                        "role": "user",
+                        "content": "Let's get started."
+                    }
+                ],
+                "semi_tools": [
+                    {
+                        "role": "user",
+                        "content": "Let's get started."
+                    }
+                ],
+                "strict": [
+                    {
+                        "role": "user",
+                        "content": "Let's get started."
+                    }
+                ],
+                "strict_tools": [
+                    {
+                        "role": "user",
+                        "content": "Let's get started."
+                    }
+                ],
+                "single": [
+                    {
+                        "role": "user",
+                        "content": "Let's get started."
+                    }
+                ]
+            }
+        }
+    ]
+}

@@ -14,7 +14,7 @@ use super::{CacheBreak, Done, Ended, Piece, Shared, Used, event};
 use crate::api::error::Error;
 use crate::api::routes::chats::now;
 use crate::format::chat::{Chat, NewMessage, Speaker};
-use crate::prompt::build::chat_completion::prefix::broken;
+use crate::prompt::build::chat_completion::request::prefix::broken;
 use crate::prompt::build::reasoning::split::{Piece as Part, Split};
 use crate::prompt::build::reasoning::stored::{Kind, Reasoning};
 use crate::prompt::regex::script::Placement;
@@ -77,7 +77,7 @@ impl Reply {
     fn cache_break(&self) -> Option<CacheBreak> {
         let key = self.slot.clone();
         let previous = self.shared.replies().last_sent(&key)?;
-        let deepest = *self.turn.breakpoints().last()?;
+        let deepest = self.turn.deepest_breakpoint()?;
         let found = broken(&previous, &self.turn.prompt).filter(|found| found.at <= deepest)?;
         warn!(chat = %key, at = found.at, was = ?found.was, now = ?found.now, "the cached prefix broke");
         Some(CacheBreak::of(found))

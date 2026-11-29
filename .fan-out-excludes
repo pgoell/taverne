@@ -25,7 +25,7 @@ tests/prompt/text_completion/golden/lore
 # One file per recorded case, plus the inputs and the recorder that writes
 # them, which is SillyTavern's own code split over the modules the file size
 # limit allows. The list grows with the recorded cases rather than by concept.
-tests/prompt/build/golden
+tests/prompt/build/chat_completion/golden
 
 # One input file per chat format SillyTavern 1.19.0 imports, beside the chat
 # its own converters make of it and the script that writes those, so the list

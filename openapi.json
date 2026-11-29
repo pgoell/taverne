@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "taverne",
-    "description": "taverne's HTTP API. It serves one user and trusts no header for who is asking, so it listens on localhost or a container network and the reverse proxy in front of it asks for the login. Every failed answer, whatever the route, carries the `Failure` shape with a `code` to branch on.",
+    "description": "taverne's HTTP API. It serves one user and trusts no header for who is asking, so it listens on localhost or a container network and the reverse proxy in front of it asks for the login. A request that changes something and comes from another site's page, by its `Sec-Fetch-Site` or `Origin`, answers `forbidden`, and one whose body is `text/plain`, a form or multipart answers `bad_request`, so a raw upload comes as `application/octet-stream` or its own media type. Every failed answer, whatever the route, carries the `Failure` shape with a `code` to branch on.",
     "license": {
       "name": "AGPL-3.0-only",
       "identifier": "AGPL-3.0-only"
@@ -4738,7 +4738,7 @@
         ],
         "requestBody": {
           "content": {
-            "text/plain": {
+            "application/octet-stream": {
               "schema": {
                 "type": "array",
                 "items": {
@@ -5189,6 +5189,7 @@
         "enum": [
           "bad_request",
           "not_found",
+          "forbidden",
           "conflict",
           "internal",
           "upstream"
@@ -6605,6 +6606,26 @@
           },
           {
             "type": "object",
+            "description": "The message to continue, by its index, sent last.",
+            "required": [
+              "index",
+              "kind"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "continue_prefill"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "required": [
               "kind"
             ],
@@ -6612,7 +6633,7 @@
               "kind": {
                 "type": "string",
                 "enum": [
-                  "group_nudge"
+                  "assistant_prefill"
                 ]
               }
             }

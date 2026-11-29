@@ -22,26 +22,25 @@
 //! then reads the same text, so [`build`] resolves them once as well and
 //! resolves each prompt's own macros where it goes in.
 //!
-//! A group chat changes four things, as `selected_group` does there: the chat
-//! opens with the group's own line, the group nudge closes it, the speakers'
-//! names go into the messages, and an example line may be any member's.
-//!
-//! Out of scope, as issue #24 has it: tool calls, media, text completion,
-//! continuing a message, impersonation, the quiet prompt, the logit bias and
-//! the per-provider changes a request takes on its way out.
+//! Out of scope: tool calls, media, text completion, the quiet prompt and the
+//! per-provider changes a request takes on its way out other than
+//! OpenRouter's, which [`request`] makes.
 
 mod collection;
 mod examples;
-/// The chat's own messages in the prompt, and how their speakers are named.
-pub mod history;
+mod history;
 /// One message of the request, where it came from, and what it costs.
 pub mod message;
-/// Where a prompt stops starting with the one the turn before sent.
-pub mod prefix;
+/// The request OpenRouter receives for a built prompt.
+pub mod request;
+/// What shapes the request outside the preset's own prompts.
+pub mod settings;
 
-use collection::{AUTHORS_NOTE_PROMPT, Beside, Collection, resolved_fields};
-use history::Names;
-use message::{Budget, Message, Role, Source};
+use super::context::Kind;
+use collection::{AUTHORS_NOTE_PROMPT, Beside, Collection, IMPERSONATE, resolved_fields};
+use history::Speakers;
+use message::{Budget, GROUP_NUDGE, Message, Role, Source, squash};
+use settings::Settings;
 
 use crate::format::chat::Chat;
 use crate::prompt::injection::prompts::Prompts;
@@ -53,41 +52,14 @@ use crate::prompt::world_info::activation::Activated;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::personas::Position;
 
-/// `[Start a new Chat]`, SillyTavern's `default_new_chat_prompt`.
-const NEW_CHAT: &str = "[Start a new Chat]";
-
-/// `[Example Chat]`, its `default_new_example_chat_prompt`.
-const NEW_EXAMPLE_CHAT: &str = "[Example Chat]";
-
-/// `[Start a new group chat. Group members: {{group}}]`, its
-/// `default_new_group_chat_prompt`.
-const NEW_GROUP_CHAT: &str = "[Start a new group chat. Group members: {{group}}]";
-
-/// `[Write the next reply only as {{char}}.]`, its
-/// `default_group_nudge_prompt`.
-const GROUP_NUDGE: &str = "[Write the next reply only as {{char}}.]";
-
-/// `{0}`, its `default_wi_format`.
-const WI_FORMAT: &str = "{0}";
-
-/// `{{personality}}`, its `default_personality_format`.
-const PERSONALITY_FORMAT: &str = "{{personality}}";
-
-/// `{{scenario}}`, its `default_scenario_format`.
-const SCENARIO_FORMAT: &str = "{{scenario}}";
-
-/// Ten messages are five turns, the start of the history moving once in that
-/// many.
-const HISTORY_STEP: usize = 10;
-
 /// The tokens `populateChatCompletion` holds back for the `<|start|>assistant`
 /// the reply is primed with.
 const PRIMING: usize = 3;
 
-/// The markers and prompts `populateChatCompletion` adds before the user's
-/// own, in the order it adds them. The order only decides which prompt runs
-/// out of budget first; where each message lands is the preset's to say.
-const FIRST: [&str; 9] = [
+/// The markers and prompts `populateChatCompletion` adds before the control
+/// prompts, in the order it adds them. The order only decides which prompt
+/// runs out of budget first; where each message lands is the preset's to say.
+const FIRST: [&str; 7] = [
     "worldInfoBefore",
     collection::MAIN,
     "worldInfoAfter",
@@ -95,9 +67,13 @@ const FIRST: [&str; 9] = [
     "charPersonality",
     "scenario",
     "personaDescription",
-    "nsfw",
-    collection::JAILBREAK,
 ];
+
+/// The prompts it adds after the control prompts and before the user's own.
+const SYSTEM: [&str; 2] = ["nsfw", collection::JAILBREAK];
+
+/// What a continue nudge reads the message to continue from.
+const LAST_CHAT_MESSAGE: &str = "{{lastChatMessage}}";
 
 /// The marker the chat's own messages go in at.
 const CHAT_HISTORY: &str = "chatHistory";
@@ -108,74 +84,6 @@ const DIALOGUE_EXAMPLES: &str = "dialogueExamples";
 /// The prompt that asks the model for more about the character, which
 /// `populateChatCompletion` adds after the user's own prompts.
 const ENHANCE_DEFINITIONS: &str = "enhanceDefinitions";
-
-/// The settings a chat completion prompt is shaped by, outside the preset's
-/// own prompts: `oai_settings` of `public/scripts/openai.js` and the
-/// `power_user` keys that reach this path. Every default but
-/// [`Settings::history_step`] is SillyTavern's.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Settings {
-    /// `wi_format`: the world info entries in a wrapper, `{0}` standing for
-    /// them.
-    pub wi_format: String,
-    /// `scenario_format`: what the scenario marker holds, which reads the
-    /// scenario through its own macro.
-    pub scenario_format: String,
-    /// `personality_format`, the same for the personality.
-    pub personality_format: String,
-    /// `new_chat_prompt`: the line that opens the chat history.
-    pub new_chat_prompt: String,
-    /// `new_group_chat_prompt`: the line that opens a group chat's history.
-    pub new_group_chat_prompt: String,
-    /// `new_example_chat_prompt`: the line that opens one block of examples.
-    pub new_example_chat_prompt: String,
-    /// `group_nudge_prompt`: the line that closes a group chat's history and
-    /// tells the model who speaks.
-    pub group_nudge_prompt: String,
-    /// `names_behavior`: whether a message carries its speaker's name.
-    pub names: Names,
-    /// `send_if_empty`: a message to send as the user when the character spoke
-    /// last. Empty for none, which is the default.
-    pub send_if_empty: String,
-    /// `power_user.prefer_character_prompt`: whether the card's system prompt
-    /// may replace the preset's main prompt.
-    pub prefer_character_prompt: bool,
-    /// `power_user.prefer_character_jailbreak`: whether the card's
-    /// post-history instructions may replace the preset's.
-    pub prefer_character_jailbreak: bool,
-    /// `power_user.collapse_newlines`: whether a run of newlines in a card
-    /// field becomes one.
-    pub collapse_newlines: bool,
-    /// `power_user.pin_examples`: whether the dialogue examples are weighed
-    /// against the budget before the chat history rather than after it.
-    pub pin_examples: bool,
-    /// How many messages the history is cut by at a time when it does not fit
-    /// whole, so that its start, and the cached prefix up to it, stays put for
-    /// many turns. Taverne's own; 1 cuts as SillyTavern does. Where stepping
-    /// would cut every message, the history is cut as SillyTavern cuts it.
-    pub history_step: usize,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            wi_format: WI_FORMAT.to_owned(),
-            scenario_format: SCENARIO_FORMAT.to_owned(),
-            personality_format: PERSONALITY_FORMAT.to_owned(),
-            new_chat_prompt: NEW_CHAT.to_owned(),
-            new_group_chat_prompt: NEW_GROUP_CHAT.to_owned(),
-            new_example_chat_prompt: NEW_EXAMPLE_CHAT.to_owned(),
-            group_nudge_prompt: GROUP_NUDGE.to_owned(),
-            names: Names::Default,
-            send_if_empty: String::new(),
-            prefer_character_prompt: true,
-            prefer_character_jailbreak: true,
-            collapse_newlines: false,
-            pin_examples: false,
-            history_step: HISTORY_STEP,
-        }
-    }
-}
 
 /// Everything one chat completion prompt is built from.
 pub struct Request<'a> {
@@ -200,6 +108,11 @@ pub struct Request<'a> {
     /// depth.
     pub injections: &'a Prompts,
     pub settings: &'a Settings,
+    /// Which turn the prompt asks for.
+    pub kind: Kind,
+    /// The members' names in a group chat, `None` in a character's chat. An
+    /// example line may open with any of them.
+    pub group: Option<&'a [String]>,
     /// The macro context, with the card's fields as the card holds them.
     pub context: &'a Context,
     /// The variables the macros read and write, which come back out in
@@ -208,9 +121,6 @@ pub struct Request<'a> {
     /// The token counter the budget is measured with. The tokenizer is the one
     /// [`Context::model`] names.
     pub counter: &'a TokenCounter,
-    /// The names of a group's members, in the group's order, or `None` for a
-    /// chat with one character.
-    pub group: Option<&'a [String]>,
 }
 
 /// A built prompt.
@@ -247,25 +157,58 @@ pub fn build(mut request: Request<'_>) -> Built {
         request.preset.openai_max_context,
         request.preset.openai_max_tokens,
     );
+    let mut tail = Vec::new();
     let exceeded = Filling {
         request: &request,
         fields: &fields,
         collection: &collection,
         slots: &mut slots,
+        tail: &mut tail,
         budget: &mut budget,
         variables: &mut variables,
     }
     .run()
     .err();
+    let mut messages: Vec<Message> = slots.into_iter().flatten().chain(tail).collect();
+    let model = &request.context.model;
+    if request.settings.squash_system_messages {
+        messages = squash(messages, request.counter, model);
+    }
+    messages.retain(|message| !message.text.is_empty());
+    if let Some(prefill) = assistant_prefill(&request, &fields, &mut variables) {
+        messages.push(prefill);
+    }
     Built {
-        messages: slots
-            .into_iter()
-            .flatten()
-            .filter(|message| !message.text.is_empty())
-            .collect(),
+        messages,
         variables,
         exceeded,
     }
+}
+
+/// The assistant prefill as the request's last message, which the reply then
+/// starts from. A continue that sends the message to continue last carries
+/// the prefill in that message instead.
+fn assistant_prefill(
+    request: &Request<'_>,
+    fields: &Context,
+    variables: &mut Variables,
+) -> Option<Message> {
+    let settings = request.settings;
+    let prefill = match request.kind {
+        Kind::Impersonate => &settings.assistant_impersonation,
+        Kind::Continue if settings.continue_prefill => return None,
+        Kind::Normal | Kind::Continue => &settings.assistant_prefill,
+    };
+    let text = evaluate(prefill, fields, variables);
+    (!text.is_empty()).then(|| {
+        Message::new(
+            Role::Assistant,
+            text,
+            Source::AssistantPrefill,
+            request.counter,
+            &request.context.model,
+        )
+    })
 }
 
 /// The prompt as it is filled: one list of messages per prompt of the
@@ -276,6 +219,10 @@ struct Filling<'a, 'r> {
     fields: &'a Context,
     collection: &'a Collection,
     slots: &'a mut Vec<Vec<Message>>,
+    /// What goes after every prompt of the collection: the continue nudge,
+    /// then the control prompts, as `ChatCompletion.add` pushes a collection
+    /// with no place of its own.
+    tail: &'a mut Vec<Message>,
     budget: &'a mut Budget,
     variables: &'a mut Variables,
 }
@@ -288,20 +235,83 @@ impl Filling<'_, '_> {
         for identifier in FIRST {
             self.add(identifier)?;
         }
+        let mut control = self.impersonation();
+        self.budget.take(tokens(&control));
+        for identifier in SYSTEM {
+            self.add(identifier)?;
+        }
         for identifier in self.collection.user_pass() {
             self.add(&identifier)?;
         }
         self.add(ENHANCE_DEFINITIONS)?;
         self.beside_main()?;
-        let messages = self.history();
+        let model = self.request.context.model.clone();
+        let speakers = Speakers {
+            names: self.request.settings.names,
+            user: &self.fields.user,
+            in_group: self.request.group.is_some(),
+        };
+        let mut chat = history::of_chat(self.request.chat, &speakers, self.request.counter, &model);
+        let newest = chat.last().and_then(|message| match message.source {
+            Source::ChatMessage(index) => self.request.chat.message(index),
+            _ => None,
+        });
+        let newest = newest.map(|message| message.text().trim().to_owned());
+        if let Some(prefilled) = self.continue_prefill(&mut chat) {
+            self.budget.take(prefilled.tokens);
+            control.push(prefilled);
+        }
+        let messages = self.inject(chat);
         if self.request.settings.pin_examples {
             self.examples();
-            self.chat_history(&messages);
+            self.chat_history(messages, newest);
         } else {
-            self.chat_history(&messages);
+            self.chat_history(messages, newest);
             self.examples();
         }
+        self.budget.give_back(tokens(&control));
+        self.tail.extend(control);
         Ok(())
+    }
+
+    /// The impersonation prompt, which only the persona's turn sends.
+    fn impersonation(&mut self) -> Vec<Message> {
+        if self.request.kind != Kind::Impersonate {
+            return Vec::new();
+        }
+        self.prompt_message(IMPERSONATE).into_iter().collect()
+    }
+
+    /// A prompt of the collection as one message, wherever it then goes.
+    fn prompt_message(&self, identifier: &str) -> Option<Message> {
+        let entry = self.collection.at(self.collection.index(identifier)?);
+        Some(self.message(
+            entry.role,
+            entry.text.clone(),
+            Source::Prompt(identifier.to_owned()),
+        ))
+    }
+
+    /// The message to continue, out of the chat and into the control prompts
+    /// so that it goes last, when the settings prefill it. The character's
+    /// message carries the assistant prefill in front.
+    fn continue_prefill(&mut self, chat: &mut Vec<Message>) -> Option<Message> {
+        let settings = self.request.settings;
+        if self.request.kind != Kind::Continue || !settings.continue_prefill {
+            return None;
+        }
+        let message = chat.pop()?;
+        let prefill = if message.role == Role::Assistant {
+            evaluate(&settings.assistant_prefill, self.fields, self.variables)
+        } else {
+            String::new()
+        };
+        Some(history::prefilled(
+            message,
+            &prefill,
+            self.request.counter,
+            &self.request.context.model,
+        ))
     }
 
     /// `addToChatCompletion`: the prompt as one message at its own place. A
@@ -364,14 +374,8 @@ impl Filling<'_, '_> {
     }
 
     /// The chat with everything that picked a depth spliced in.
-    fn history(&mut self) -> Vec<Message> {
+    fn inject(&mut self, chat: Vec<Message>) -> Vec<Message> {
         let model = self.request.context.model.clone();
-        let speakers = history::Speakers {
-            names: self.request.settings.names,
-            group: self.request.group.is_some(),
-            user: &self.request.context.user,
-        };
-        let chat = history::of_chat(self.request.chat, &speakers, self.request.counter, &model);
         history::inject(
             &self.collection.absolute(),
             self.request.injections,
@@ -384,33 +388,36 @@ impl Filling<'_, '_> {
     }
 
     /// `populateChatHistory`: the new-chat line, then as many of the newest
-    /// messages as the budget still holds. The line's own tokens are held
-    /// back while the messages are weighed, so that a full history cannot
-    /// crowd it out.
-    fn chat_history(&mut self, messages: &[Message]) {
+    /// messages as the budget still holds, then the group nudge. The line's
+    /// and the nudge's own tokens are held back while the messages are
+    /// weighed, so that a full history cannot crowd them out. A continue
+    /// that does not prefill takes the message to continue out of the history
+    /// and sends it after everything else, with the continue nudge.
+    fn chat_history(&mut self, mut messages: Vec<Message>, newest: Option<String>) {
         let Some(at) = self.collection.index(CHAT_HISTORY) else {
             return;
         };
         let settings = self.request.settings;
-        let opening_line = if self.request.group.is_some() {
+        let opening = if self.request.group.is_some() {
             &settings.new_group_chat_prompt
         } else {
             &settings.new_chat_prompt
         };
-        let line = evaluate(opening_line, self.fields, self.variables);
+        let line = evaluate(opening, self.fields, self.variables);
         let opening = self.message(Role::System, line, Source::NewChat);
         self.budget.take(opening.tokens);
-        let nudge = self.request.group.map(|_| {
-            let line = evaluate(&settings.group_nudge_prompt, self.fields, self.variables);
-            self.message(Role::System, line, Source::GroupNudge)
-        });
-        let nudge_tokens = nudge.as_ref().map_or(0, |found| found.tokens);
-        self.budget.take(nudge_tokens);
+        let nudge = (self.request.group.is_some() && self.request.kind != Kind::Impersonate)
+            .then(|| self.prompt_message(GROUP_NUDGE))
+            .flatten();
+        self.budget
+            .take(nudge.as_ref().map_or(0, |nudge| nudge.tokens));
+        let continued = self.continue_nudge(&mut messages, newest);
+        self.budget.take(tokens(&continued));
         let model = self.request.context.model.clone();
         let mut kept = history::fitting(
-            messages,
-            &self.request.settings.send_if_empty,
-            self.request.settings.history_step,
+            &messages,
+            &settings.send_if_empty,
+            settings.history_step,
             self.budget,
             self.request.counter,
             &model,
@@ -420,12 +427,41 @@ impl Filling<'_, '_> {
             self.budget.take(opening.tokens);
             kept.insert(0, opening);
         }
-        self.budget.give_back(nudge_tokens);
-        if let Some(nudge) = nudge.filter(|found| !found.text.is_empty()) {
-            self.budget.take(nudge.tokens);
+        if let Some(nudge) = nudge {
             kept.push(nudge);
         }
         self.slots[at] = kept;
+        self.tail.extend(continued);
+    }
+
+    /// The newest message of the chat itself, out of the history, and the
+    /// continue nudge after it, when a continue does not prefill.
+    fn continue_nudge(
+        &mut self,
+        messages: &mut Vec<Message>,
+        newest: Option<String>,
+    ) -> Vec<Message> {
+        let settings = self.request.settings;
+        let Some(newest) = newest else {
+            return Vec::new();
+        };
+        if self.request.kind != Kind::Continue || settings.continue_prefill {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        if let Some(at) = messages
+            .iter()
+            .rposition(|message| matches!(message.source, Source::ChatMessage(_)))
+        {
+            out.push(messages.remove(at));
+        }
+        let nudge = settings
+            .continue_nudge_prompt
+            .replace(LAST_CHAT_MESSAGE, &newest);
+        let text = evaluate(&nudge, self.fields, self.variables);
+        let text = evaluate(&text, self.fields, self.variables);
+        out.push(self.message(Role::System, text, Source::ContinueNudge));
+        out
     }
 
     /// `populateDialogueExamples`: the card's examples, block by block, each
@@ -441,27 +477,14 @@ impl Filling<'_, '_> {
             self.variables,
         );
         let opening = self.message(Role::System, line, Source::NewExampleChat);
-        let writers = examples::Writers {
-            user: &self.fields.user,
-            char: &self.fields.char,
-            group: self.request.group,
-            counter: self.request.counter,
-            model: self.model(),
-        };
-        let mut kept = Vec::new();
-        for messages in examples::blocks(&self.fields.mes_examples, &writers) {
-            let wanted =
-                opening.tokens + messages.iter().map(|message| message.tokens).sum::<usize>();
-            if !self.budget.affords(wanted) {
-                break;
-            }
-            for message in std::iter::once(opening.clone()).chain(messages) {
-                self.budget.take(message.tokens);
-                if !message.text.is_empty() {
-                    kept.push(message);
-                }
-            }
-        }
+        let kept = examples::fitting(
+            self.fields,
+            self.request.group,
+            &opening,
+            self.budget,
+            self.request.counter,
+            &self.request.context.model,
+        );
         self.slots[at] = kept;
     }
 
@@ -472,4 +495,8 @@ impl Filling<'_, '_> {
     fn model(&self) -> &str {
         &self.request.context.model
     }
+}
+
+fn tokens(messages: &[Message]) -> usize {
+    messages.iter().map(|message| message.tokens).sum()
 }

@@ -5,8 +5,10 @@
 use serde_json::{Map, Value, json};
 use taverne::format::card::Card;
 use taverne::format::chat::Chat;
-use taverne::prompt::build::chat_completion::{Request, Settings as Shape, build};
+use taverne::prompt::build::chat_completion::settings::Settings as Shape;
+use taverne::prompt::build::chat_completion::{Request, build};
 use taverne::prompt::build::context::Inputs;
+use taverne::prompt::build::context::Kind;
 use taverne::prompt::injection::prompts::Prompts;
 use taverne::prompt::macros::context::Clock;
 use taverne::prompt::tokens::TokenCounter;
@@ -82,10 +84,11 @@ fn a_prompt_that_writes_variables_hands_them_back_to_be_saved() {
             world_info: None,
             injections: &Prompts::default(),
             settings: &Shape::default(),
+            kind: Kind::Normal,
+            group: None,
             context: &inputs.context(),
             variables,
             counter: &counter,
-            group: None,
         })
     };
 
@@ -144,10 +147,11 @@ fn a_budget_too_small_for_a_prompt_names_it_and_sends_what_fitted() {
         world_info: None,
         injections: &Prompts::default(),
         settings: &Shape::default(),
+        kind: Kind::Normal,
+        group: None,
         context: &inputs.context(),
         variables: inputs.variables(None),
         counter: &counter,
-        group: None,
     });
 
     assert_eq!(built.exceeded.as_deref(), Some("main"));

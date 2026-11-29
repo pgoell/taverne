@@ -9,8 +9,10 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 use taverne::format::card::Card;
 use taverne::format::chat::Chat;
-use taverne::prompt::build::chat_completion::{Request, Settings as Shape, build};
+use taverne::prompt::build::chat_completion::settings::Settings as Shape;
+use taverne::prompt::build::chat_completion::{Request, build};
 use taverne::prompt::build::context::Inputs;
+use taverne::prompt::build::context::Kind;
 use taverne::prompt::injection::prompts::Prompts;
 use taverne::prompt::macros::context::Clock;
 use taverne::prompt::regex::scripts::{Character, Scripts, Sources};
@@ -112,10 +114,11 @@ fn prompt_only_scripts_change_the_prompt_and_leave_the_chat_file_alone() {
         world_info: Some(&prompt_lore),
         injections: &Prompts::default(),
         settings: &Shape::default(),
+        kind: Kind::Normal,
+        group: None,
         context: &context,
         variables,
         counter: &TokenCounter::new(),
-        group: None,
     });
 
     let found: Vec<Value> = built

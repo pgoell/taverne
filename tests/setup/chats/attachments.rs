@@ -120,6 +120,31 @@ async fn uploads_reads_and_deletes_a_text_file_under_a_safe_name() {
 }
 
 #[tokio::test]
+async fn an_upload_from_another_site_or_as_plain_text_keeps_nothing() {
+    let fixture = Fixture::new("attach-cross-site");
+
+    let cross = Request::builder()
+        .method("POST")
+        .uri("/api/user/files?name=fill.txt")
+        .header(header::CONTENT_TYPE, "application/octet-stream")
+        .header("sec-fetch-site", "cross-site")
+        .body(Body::from("filler"))
+        .unwrap();
+    let answer = fixture.app().oneshot(cross).await.unwrap();
+    assert_eq!(answer.status(), StatusCode::FORBIDDEN);
+    let plain = Request::builder()
+        .method("POST")
+        .uri("/api/user/images/Bea")
+        .header(header::CONTENT_TYPE, "text/plain")
+        .body(Body::from(pixel()))
+        .unwrap();
+    let answer = fixture.app().oneshot(plain).await.unwrap();
+    assert_eq!(answer.status(), StatusCode::BAD_REQUEST);
+
+    assert!(!fixture.data().path(Kind::User).exists());
+}
+
+#[tokio::test]
 async fn uploads_past_the_limits_or_of_the_wrong_kind_are_turned_down() {
     let fixture = Fixture::new("attach-limits");
 

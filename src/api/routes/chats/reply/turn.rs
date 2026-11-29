@@ -10,14 +10,18 @@ use serde_json::Value;
 use super::Kind;
 use super::lore::{self, Lore};
 use super::media::{self, LeftOut, Pending};
-use super::preset::{Inlining, builder_settings, effort, preset_fields, sampling, text_of};
+use super::preset::{Inlining, builder_settings, preset_fields, text_of};
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
 use crate::format::card::Card;
 use crate::format::chat::{Chat, Header, NewMessage};
-use crate::prompt::build::chat_completion::message::{Message, Role, Source};
+use crate::prompt::build::chat_completion::message::Message;
+use crate::prompt::build::chat_completion::request::processing::{Processed, PromptNames, process};
+use crate::prompt::build::chat_completion::request::{Outgoing, request};
+use crate::prompt::build::chat_completion::settings::Processing;
 use crate::prompt::build::chat_completion::{Request as Build, build};
 use crate::prompt::build::context::Inputs;
+use crate::prompt::build::context::Kind as Generation;
 use crate::prompt::build::group::party::{Member, Party};
 use crate::prompt::build::reasoning::history::{self, Turn as Reasoned};
 use crate::prompt::build::reasoning::split::Split;
@@ -30,15 +34,12 @@ use crate::prompt::macros::context::{Clock, Context};
 use crate::prompt::regex::script::Placement;
 use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
-use crate::provider::backend::{self, Caching, Lifetime, Request};
+use crate::provider::backend::{Caching, Lifetime, Request};
 use crate::store::characters::Characters;
 use crate::store::chats::{Folder as ChatFolder, Group};
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona, Position};
-
-/// `continue_nudge_prompt` of SillyTavern 1.19.0's shipped preset.
-const CONTINUE_NUDGE: &str = "[Continue your last message without repeating its original content.]";
 
 /// `OR_Website`, the model SillyTavern names for "the one the OpenRouter
 /// account picks", which the API itself does not take.
@@ -223,10 +224,16 @@ pub(super) struct Turn {
     pub split: Option<Split>,
     /// The reasoning of the message a continuing turn adds to.
     pub earlier: Option<Reasoning>,
+    /// The group members' names, empty outside a group.
+    members: Vec<String>,
     /// The attachments the prompt goes without.
     pub left_out: Vec<LeftOut>,
     pending: Vec<Pending>,
     inlining: Inlining,
+    processing: Processing,
+    /// Where each message of the processed request came from, once it is
+    /// ready.
+    origins: Option<Vec<Option<usize>>>,
     scripts: Scripts,
     context: Context,
 }
@@ -244,9 +251,11 @@ impl Turn {
         )
     }
 
-    /// Sends the media of the prompt's messages with them, where the preset
-    /// and the model allow it.
-    pub async fn attach(&mut self, shared: &Shared) {
+    /// Makes the request ready to send: the media of the prompt's messages go
+    /// with them, where the preset and the model allow it, and then the
+    /// preset's post-processing runs, which may merge messages and so must
+    /// come after the media find their messages.
+    pub async fn ready(&mut self, shared: &Shared) {
         let pending = std::mem::take(&mut self.pending);
         media::attach(
             shared,
@@ -256,11 +265,34 @@ impl Turn {
             &mut self.left_out,
         )
         .await;
+        let names = PromptNames {
+            char: &self.character,
+            user: &self.context.user,
+            group: &self.members,
+        };
+        let messages = std::mem::take(&mut self.request.messages);
+        let Processed { messages, origins } = process(messages, self.processing, &names);
+        self.request.messages = messages;
+        self.origins = Some(origins);
     }
 
-    /// The breakpoints the request carries.
-    pub fn breakpoints(&self) -> std::collections::BTreeSet<usize> {
-        crate::provider::openrouter::cache::breakpoints(&self.request.messages, &CACHING)
+    /// The deepest breakpoint the request carries, as an index into
+    /// [`Turn::prompt`]: the newest built message the cached prefix holds,
+    /// which post-processing may have merged into fewer messages.
+    pub fn deepest_breakpoint(&self) -> Option<usize> {
+        let deepest =
+            *crate::provider::openrouter::cache::breakpoints(&self.request.messages, &CACHING)
+                .last()?;
+        match &self.origins {
+            Some(origins) => origins
+                .get(..=deepest)?
+                .iter()
+                .rev()
+                .flatten()
+                .next()
+                .copied(),
+            None => Some(deepest),
+        }
     }
 }
 
@@ -449,6 +481,7 @@ pub(super) fn prepare(
             .count(),
     }
     .gather();
+    let builder = builder_settings(&preset, &settings);
     let built = build(Build {
         preset: &preset,
         chat: &rewritten,
@@ -457,32 +490,31 @@ pub(super) fn prepare(
             .map_or(Position::Nowhere, |found| found.position),
         world_info: activated.as_ref(),
         injections: &injections,
-        settings: &builder_settings(&fields, &settings),
+        settings: &builder,
+        kind: if continuing {
+            Generation::Continue
+        } else {
+            Generation::Normal
+        },
+        group: names.as_deref(),
         context: &context,
         variables,
         counter: &COUNTER,
-        group: names.as_deref(),
     });
-    let mut prompt = built.messages;
-    if let Plan::Continue(_) = plan {
-        let nudge =
-            text_of(&fields, "continue_nudge_prompt").unwrap_or_else(|| CONTINUE_NUDGE.to_owned());
-        prompt.push(Message::new(
-            Role::System,
-            nudge,
-            Source::ContinueNudge,
-            &COUNTER,
-            &model,
-        ));
-    }
+    let prompt = built.messages;
     let pending = media::pending(&prompt, &prompted);
     let request = Request {
-        sampling: sampling(&preset),
-        reasoning: effort(&fields),
         caching: CACHING,
-        ..Request::new(model, sent(&prompt))
+        ..request(&Outgoing {
+            model: &model,
+            messages: &prompt,
+            preset: &preset,
+            settings: &builder,
+            counter: &COUNTER,
+        })
     };
     Ok(Turn {
+        members: names.unwrap_or_default(),
         plan,
         avatar: cast.ensemble.as_ref().map(|_| avatar.clone()),
         gen_id: None,
@@ -498,6 +530,8 @@ pub(super) fn prepare(
         left_out,
         pending,
         inlining: Inlining::of(&fields),
+        processing: builder.processing,
+        origins: None,
         scripts,
         context,
     })
@@ -519,22 +553,6 @@ fn stored(
         character: None,
     };
     scripts.apply(text, &at, context, variables)
-}
-
-/// The prompt as the provider takes it. A dialogue example's `name` has no
-/// place in the provider's message and is left out.
-fn sent(prompt: &[Message]) -> Vec<backend::Message> {
-    prompt
-        .iter()
-        .map(|message| {
-            let role = match message.role {
-                Role::System => backend::Role::System,
-                Role::User => backend::Role::User,
-                Role::Assistant => backend::Role::Assistant,
-            };
-            backend::Message::text(role, message.text.clone())
-        })
-        .collect()
 }
 
 /// This moment, in the zone the server runs in.

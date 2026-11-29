@@ -258,8 +258,14 @@ struct Line {
 
 impl Line {
     /// Asks for `turn`'s reply to the chat at `revision`, and answers how it
-    /// ended.
+    /// ended. Each member's prompt is held under a slot of its own, so a
+    /// cache break compares it with that member's last prompt.
     async fn answer(&self, turn: turn::Turn, revision: &Revision) -> super::Done {
+        let slot = format!(
+            "{}/{}",
+            self.slot,
+            turn.avatar.as_deref().unwrap_or_default()
+        );
         Reply {
             shared: self.shared.clone(),
             home: Home::Group,
@@ -268,7 +274,7 @@ impl Line {
             turn,
             key: self.key.clone(),
             stop: Arc::clone(&self.stop),
-            slot: self.slot.clone(),
+            slot,
             out: self.out.clone(),
         }
         .run()
@@ -411,7 +417,7 @@ impl Rounds {
             }
         };
         turn.gen_id = Some(round_id);
-        turn.attach(&self.line.shared).await;
+        turn.ready(&self.line.shared).await;
         let speaker = Speaker {
             member: member.to_owned(),
             name: turn.character.clone(),
@@ -571,7 +577,7 @@ async fn prompt(
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
     let (member, mut turn) = first_turn(&shared, &ensemble, &chat, held, sent, &asked)?
         .ok_or_else(|| Error::new(Code::BadRequest, "no member of the group would answer"))?;
-    turn.attach(&shared).await;
+    turn.ready(&shared).await;
     Ok(Rendered(
         StatusCode::OK,
         GroupPrompt {

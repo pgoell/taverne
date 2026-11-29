@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 use taverne::store::data_dir::Kind;
 
+use super::caching::post_process;
 use super::fake::Answer;
 use super::{MODEL, Scene, done, quick};
 use crate::chats::attachments::{pixel, upload};
@@ -139,4 +140,23 @@ async fn a_text_file_goes_into_the_prompt_ahead_of_its_message() {
         "What should I bring?",
         "the chat keeps the message as written"
     );
+}
+
+/// Merging joins the system prompts, so the picture's message moves up in the
+/// request; the picture still reaches it.
+#[tokio::test]
+async fn a_merged_prompt_sends_the_picture_with_its_message() {
+    let (scene, revision) = Scene::new(
+        "reply-vision-merged",
+        vec![catalog(&["text", "image"]), quick(&["A pixel."], 0)],
+    )
+    .await;
+    inline_images(&scene, true);
+    post_process(&scene, "merge");
+
+    let (events, _) = send_picture(&scene, revision).await;
+
+    assert_eq!(done(&events)["left_out"], json!([]));
+    let golden: Value = serde_json::from_str(VISION).unwrap();
+    assert_eq!(last_sent(&scene), golden);
 }

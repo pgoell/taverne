@@ -12,8 +12,9 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::prompt::build::context::Kind;
 use crate::prompt::build::text_completion::build::collapse;
-use crate::prompt::build::text_completion::options::{Kind, Options};
+use crate::prompt::build::text_completion::options::Options;
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine::evaluate;

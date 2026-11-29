@@ -12,6 +12,7 @@ use tower::ServiceExt;
 use super::{BEA, bea, route, start};
 use crate::{Fixture, ask};
 
+mod caching;
 mod fake;
 mod group;
 mod media;

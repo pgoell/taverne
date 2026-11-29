@@ -17,7 +17,7 @@
  * Out of scope here as in the builder: group chats, tool calls, media,
  * continuing a message, impersonation, the quiet prompt and the bias.
  *
- *   node tests/prompt/build/golden/record.mjs
+ *   node tests/prompt/build/chat_completion/golden/record.mjs
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

@@ -22,6 +22,18 @@ use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::context::{Clock, Context, Message};
 use crate::store::settings::personas::Persona;
 
+/// Which turn the prompt asks the model for, SillyTavern's generation `type`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Kind {
+    /// The character's next reply.
+    #[default]
+    Normal,
+    /// More of the chat's last message, which the prompt ends in unfinished.
+    Continue,
+    /// The persona's next message, written for the person at the keyboard.
+    Impersonate,
+}
+
 /// `chat_metadata.pick_reroll_seed`, which `/reroll-pick` raises to move every
 /// `{{pick}}` in the chat to another item.
 const PICK_REROLL_SEED: &str = "pick_reroll_seed";

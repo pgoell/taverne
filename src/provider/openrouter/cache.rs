@@ -76,6 +76,8 @@ fn at_depth(messages: &[Message], depth: usize) -> Vec<usize> {
 pub(crate) struct Sent<'a> {
     role: Role,
     content: Content<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'a str>,
 }
 
 #[derive(serde::Serialize)]
@@ -138,6 +140,7 @@ pub(crate) fn sent<'a>(model: &str, messages: &'a [Message], caching: &Caching) 
             let mark = marked.contains(&index);
             Sent {
                 role: message.role,
+                name: message.name.as_deref(),
                 content: if !mark && message.media.is_empty() {
                     Content::Plain(&message.content)
                 } else {

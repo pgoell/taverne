@@ -8,7 +8,8 @@
 //! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/openai.js>).
 
 use super::Request;
-use super::message::Role;
+use super::message::{GROUP_NUDGE, Role};
+use super::settings::Settings;
 use crate::prompt::injection::prompts::{AUTHORS_NOTE, Place};
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
@@ -22,6 +23,9 @@ pub(super) const MAIN: &str = "main";
 
 /// The prompt the card's post-history instructions replace.
 pub(super) const JAILBREAK: &str = "jailbreak";
+
+/// The prompt that asks for the persona's turn.
+pub(super) const IMPERSONATE: &str = "impersonate";
 
 /// The author's note's own entry, which is not a prompt of the preset.
 pub(super) const AUTHORS_NOTE_PROMPT: &str = "authorsNote";
@@ -343,6 +347,18 @@ fn markers(
             None,
         ),
     ];
+    out.push((
+        IMPERSONATE,
+        Role::System,
+        evaluate(&settings.impersonation_prompt, fields, variables),
+        None,
+    ));
+    out.push((
+        GROUP_NUDGE,
+        Role::System,
+        evaluate(&settings.group_nudge_prompt, fields, variables),
+        None,
+    ));
     if let Some(note) = request.injections.get(AUTHORS_NOTE) {
         out.push((
             AUTHORS_NOTE_PROMPT,
@@ -361,7 +377,7 @@ fn markers(
 /// `formatWorldInfo`: the entries in the settings' `wi_format`, which stands
 /// in for `stringFormat`'s one `{0}`. A format of whitespace alone, and no
 /// entries at all, leave the text as it is.
-fn world_info(text: &str, settings: &super::Settings) -> String {
+fn world_info(text: &str, settings: &Settings) -> String {
     if text.is_empty() || settings.wi_format.trim().is_empty() {
         return text.to_owned();
     }

@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use super::collection::{DEFAULT_ORDER, Entry};
 use super::message::{Budget, Message, Role, Source};
+use super::settings::Names;
 use crate::format::chat::Chat;
 use crate::prompt::injection::prompts::Prompts;
 use crate::prompt::macros::context::Context;
@@ -16,6 +17,12 @@ use crate::prompt::tokens::TokenCounter;
 
 /// `MAX_INJECTION_DEPTH`: as deep as `populationInjectionPrompts` looks.
 const MAX_DEPTH: i64 = 10_000;
+
+/// What joins the assistant prefill to the message it goes before.
+const PREFILL_SEPARATOR: &str = "\n\n";
+
+/// The longest `name` the chat completion API takes.
+const NAME_LIMIT: usize = 64;
 
 /// The separator one depth's texts are joined with.
 const SEPARATOR: &str = "\n";
@@ -29,69 +36,17 @@ const NARRATOR: &str = "narrator";
 /// the system's note ends up closest to the turn the model answers.
 const ROLES: [Role; 3] = [Role::System, Role::User, Role::Assistant];
 
-/// `character_names_behavior` of `public/scripts/openai.js`: where a
-/// message's speaker is named.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum Names {
-    /// `NONE`: nowhere.
-    None,
-    /// `DEFAULT`: in front of the text of a group member's message, and of a
-    /// message that shows a picture of its own.
-    #[default]
-    Default,
-    /// `COMPLETION`: in the message's `name`, which the request to OpenRouter
-    /// leaves out, so nowhere here.
-    Completion,
-    /// `CONTENT`: in front of every message's text but a narrator's.
-    Content,
-}
-
-impl Names {
-    /// The setting the number `names_behavior` holds, `DEFAULT` for one
-    /// SillyTavern does not know.
-    #[must_use]
-    pub fn of_number(number: i64) -> Self {
-        match number {
-            -1 => Self::None,
-            1 => Self::Completion,
-            2 => Self::Content,
-            _ => Self::Default,
-        }
-    }
-}
-
-/// Who the chat's messages are named after, as `setOpenAIMessages` decides.
+/// Who the chat's speakers are, for the names a message carries.
 pub(super) struct Speakers<'a> {
     pub(super) names: Names,
-    /// Whether the chat is a group's.
-    pub(super) group: bool,
-    /// The persona's name, whose messages a group chat leaves unnamed.
+    /// The persona's name, `name1`.
     pub(super) user: &'a str,
-}
-
-impl Speakers<'_> {
-    /// `text` with its speaker's name in front, where the setting puts it.
-    fn named(&self, message: &crate::format::chat::Message<'_>, text: String) -> String {
-        let name = *message.speaker().name();
-        let narrated = narrator(message);
-        let shown = match self.names {
-            Names::None | Names::Completion => false,
-            Names::Default => {
-                name != self.user && (self.group || (message.forces_avatar() && !narrated))
-            }
-            Names::Content => !narrated,
-        };
-        if shown {
-            format!("{name}: {text}")
-        } else {
-            text
-        }
-    }
+    pub(super) in_group: bool,
 }
 
 /// What the chat sends, oldest message first: every message that is not hidden
-/// from the prompt, as `coreChat` filters them, named as `speakers` says, with
-/// each `\r` dropped.
+/// from the prompt, as `coreChat` filters them, with its speaker's name where
+/// `names_behavior` puts it and each `\r` dropped.
 pub(super) fn of_chat(
     chat: &Chat,
     speakers: &Speakers<'_>,
@@ -102,23 +57,53 @@ pub(super) fn of_chat(
         .filter_map(|index| chat.message(index).map(|message| (index, message)))
         .filter(|(_, message)| !message.hidden())
         .map(|(index, message)| {
-            let role = if narrator(&message) {
+            let narrator = narrator(&message);
+            let role = if narrator {
                 Role::System
             } else if message.speaker().is_user() {
                 Role::User
             } else {
                 Role::Assistant
             };
-            let text = speakers.named(&message, message.text().to_owned());
-            Message::new(
-                role,
-                text.replace('\r', ""),
-                Source::ChatMessage(index),
-                counter,
-                model,
-            )
+            let name = *message.speaker().name();
+            let other = name != speakers.user;
+            let prefixed = match speakers.names {
+                Names::Default => {
+                    (speakers.in_group && other) || (message.force_avatar() && other && !narrator)
+                }
+                Names::Content => !narrator,
+                Names::None | Names::Completion => false,
+            };
+            let text = if prefixed {
+                format!("{name}: {}", message.text())
+            } else {
+                message.text().to_owned()
+            }
+            .replace('\r', "");
+            let source = Source::ChatMessage(index);
+            if speakers.names == Names::Completion && !name.is_empty() {
+                Message::named(role, text, &sanitized(name), source, counter, model)
+            } else {
+                Message::new(role, text, source, counter, model)
+            }
         })
         .collect()
+}
+
+/// `sanitizeName` of `public/scripts/PromptManager.js`: the API takes a name of
+/// up to 64 letters, digits and underscores, so every other character becomes
+/// an underscore. Its regular expression runs over UTF-16, so a character
+/// outside the Basic Multilingual Plane becomes two.
+fn sanitized(name: &str) -> String {
+    let mut out = String::new();
+    for letter in name.chars() {
+        if letter.is_ascii_alphanumeric() || letter == '_' {
+            out.push(letter);
+        } else {
+            out.extend(std::iter::repeat_n('_', letter.len_utf16()));
+        }
+    }
+    out.chars().take(NAME_LIMIT).collect()
 }
 
 /// `chat` with every text that picked a depth spliced in at it: the preset's
@@ -269,6 +254,29 @@ fn stepped(start: usize, step: usize, len: usize) -> usize {
     }
     let rounded = start.div_ceil(step).saturating_mul(step);
     if rounded >= len { start } else { rounded }
+}
+
+/// The message to continue as the request's last message, with `prefill`
+/// in front of it when there is one.
+pub(super) fn prefilled(
+    message: Message,
+    prefill: &str,
+    counter: &TokenCounter,
+    model: &str,
+) -> Message {
+    let text = [prefill, message.text.as_str()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(PREFILL_SEPARATOR);
+    let source = match message.source {
+        Source::ChatMessage(index) => Source::ContinuePrefill(index),
+        other => other,
+    };
+    match message.name {
+        Some(name) => Message::named(message.role, text, &name, source, counter, model),
+        None => Message::new(message.role, text, source, counter, model),
+    }
 }
 
 /// How deep the pass has to look: the deepest text that picked a depth. Past
