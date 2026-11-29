@@ -1,0 +1,24 @@
+use utoipa_axum::router::OpenApiRouter;
+
+use crate::api::state::Shared;
+use crate::format::chat::Timestamp;
+
+mod answer;
+mod files;
+mod messages;
+mod metadata;
+
+/// Every route over chats: whole chats, their messages, and what one chat
+/// alone is set up with.
+pub fn routes() -> OpenApiRouter<Shared> {
+    OpenApiRouter::new()
+        .merge(files::routes())
+        .merge(messages::routes())
+        .merge(metadata::routes())
+}
+
+/// The moment a change is made, which dates new messages and swipes and
+/// throttles backups.
+fn now() -> Timestamp {
+    Timestamp::from_unix_millis(jiff::Timestamp::now().as_millisecond())
+}

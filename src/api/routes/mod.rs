@@ -1,5 +1,6 @@
-/// What one chat alone is set up with: the persona it is written with and the
-/// lorebook it draws on.
+/// The chats of each card and their messages: list, search, start, read a page
+/// at a time, change against a revision, export; and what one chat alone is set
+/// up with.
 pub mod chats;
 /// The provider API key, which the frontend sets and never reads back.
 pub mod keys;

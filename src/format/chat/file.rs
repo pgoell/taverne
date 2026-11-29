@@ -43,6 +43,12 @@ const METADATA: &str = "chat_metadata";
 pub struct Header<'a>(&'a Map<String, Value>);
 
 impl<'a> Header<'a> {
+    /// Every key of the line, as the file holds them.
+    #[must_use]
+    pub fn fields(self) -> &'a Map<String, Value> {
+        self.0
+    }
+
     /// `chat_metadata`, the chat's own open bag of data.
     #[must_use]
     pub fn metadata(self) -> Option<&'a Map<String, Value>> {
@@ -73,7 +79,14 @@ impl Chat {
     /// `public/script.js` takes it.
     #[must_use]
     pub fn parse(text: &str) -> Self {
-        let mut lines = parse(text).into_iter();
+        Self::from_lines(parse(text))
+    }
+
+    /// A chat of `lines` as a file holds them: the header first, then the
+    /// messages.
+    #[must_use]
+    pub fn from_lines(lines: Vec<Value>) -> Self {
+        let mut lines = lines.into_iter();
         Self {
             header: lines.next(),
             messages: lines.collect(),
@@ -136,6 +149,13 @@ impl Chat {
         self.messages.get(index)?.as_object().map(Message::new)
     }
 
+    /// The message lines as the file holds them, every key in its place, with
+    /// the indices [`Chat::message`] takes.
+    #[must_use]
+    pub fn lines(&self) -> &[Value] {
+        &self.messages
+    }
+
     /// The messages in order, skipping any line that is not a JSON object,
     /// which SillyTavern would not have written. Indices from this iterator can
     /// differ from the ones [`Chat::message`] takes.
@@ -165,6 +185,17 @@ impl Chat {
             swipe::ensure(fields);
             swipe::set_shown_text(fields, text);
         }
+        true
+    }
+
+    /// Keeps a message out of the prompt, or lets it back in, by its
+    /// `is_system` flag, which is what SillyTavern's hide and unhide set.
+    #[must_use]
+    pub fn set_hidden(&mut self, index: usize, hidden: bool) -> bool {
+        let Some(fields) = self.fields_mut(index) else {
+            return false;
+        };
+        fields.insert("is_system".to_owned(), Value::Bool(hidden));
         true
     }
 

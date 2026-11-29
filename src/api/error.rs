@@ -10,6 +10,7 @@ use crate::provider::error::ProviderError;
 use crate::store::characters::CharacterError;
 use crate::store::chats::ChatError;
 use crate::store::data_dir::DataDirError;
+use crate::store::index::IndexError;
 use crate::store::presets::folder::PresetError;
 use crate::store::settings::file::SettingsError;
 use crate::store::worlds::WorldsError;
@@ -27,6 +28,9 @@ pub enum Code {
     BadRequest,
     /// No route answers there, or what the route named is not there.
     NotFound,
+    /// What the request would change has changed since the client read it.
+    /// Reading it again gives what the change should be made against.
+    Conflict,
     /// The server failed at its own job, and nothing the client sent explains
     /// it.
     Internal,
@@ -40,6 +44,7 @@ impl Code {
         match self {
             Self::BadRequest => StatusCode::BAD_REQUEST,
             Self::NotFound => StatusCode::NOT_FOUND,
+            Self::Conflict => StatusCode::CONFLICT,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Upstream => StatusCode::BAD_GATEWAY,
         }
@@ -116,11 +121,25 @@ impl From<ChatError> for Error {
             ChatError::Missing(_) => {
                 Self::new(Code::NotFound, "no chat of that name for that card")
             }
-            ChatError::NoHeader(_) | ChatError::Taken(_) | ChatError::Integrity(_) => {
-                Self::new(Code::BadRequest, error.to_string())
+            ChatError::NoMessage(_) => Self::new(Code::NotFound, error.to_string()),
+            ChatError::Integrity(_) | ChatError::Stale(_) => {
+                Self::new(Code::Conflict, error.to_string())
             }
+            ChatError::NoHeader(_)
+            | ChatError::Taken(_)
+            | ChatError::NoSwipe(_)
+            | ChatError::NoGreeting(_) => Self::new(Code::BadRequest, error.to_string()),
             ChatError::Data(inside) => inside.into(),
             ChatError::Io { .. } => failed(&error),
+        }
+    }
+}
+
+impl From<IndexError> for Error {
+    fn from(error: IndexError) -> Self {
+        match error {
+            IndexError::Data(inside) => inside.into(),
+            _ => failed(&error),
         }
     }
 }

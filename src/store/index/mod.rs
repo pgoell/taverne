@@ -71,6 +71,14 @@ pub struct CardEntry {
     pub size: u64,
 }
 
+/// A chat of any card, as [`Index::recent`] lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recent {
+    /// The stem of the card the chat belongs to.
+    pub card: String,
+    pub chat: ChatInfo,
+}
+
 /// A message whose text matched a search.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hit {
@@ -167,15 +175,24 @@ impl Index {
                 "SELECT file, file_size, items, mes, last_mes FROM chat
                  WHERE card = ?1 ORDER BY file",
             )?;
-            let rows = query.query_map([&card], |row| {
-                let file: String = row.get(0)?;
-                Ok(ChatInfo {
-                    file_id: stem(&file, ".jsonl"),
-                    file_name: file,
-                    file_size: row.get(1)?,
-                    chat_items: usize::try_from(row.get::<_, i64>(2)?).unwrap_or_default(),
-                    mes: row.get(3)?,
-                    last_mes: json(Some(row.get(4)?)).unwrap_or_default(),
+            let rows = query.query_map([&card], |row| chat_info(row, 0))?;
+            Ok(rows.collect::<Result<_, _>>()?)
+        })
+    }
+
+    /// The chats of every card, the one whose file changed last first, at
+    /// most `limit` of them.
+    pub fn recent(&self, limit: usize) -> Result<Vec<Recent>, IndexError> {
+        self.with(|db, data| {
+            refresh::chats(db, data)?;
+            let mut query = db.prepare_cached(
+                "SELECT card, file, file_size, items, mes, last_mes FROM chat
+                 ORDER BY modified DESC, id DESC LIMIT ?1",
+            )?;
+            let rows = query.query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+                Ok(Recent {
+                    card: row.get(0)?,
+                    chat: chat_info(row, 1)?,
                 })
             })?;
             Ok(rows.collect::<Result<_, _>>()?)
@@ -280,6 +297,20 @@ fn fts_query(words: &str) -> Option<String> {
         .map(|word| format!("\"{}\"", word.replace('"', "\"\"")))
         .collect();
     (!quoted.is_empty()).then(|| quoted.join(" "))
+}
+
+/// The [`ChatInfo`] of a row whose columns, from `first` on, are `file`,
+/// `file_size`, `items`, `mes` and `last_mes`.
+fn chat_info(row: &rusqlite::Row<'_>, first: usize) -> rusqlite::Result<ChatInfo> {
+    let file: String = row.get(first)?;
+    Ok(ChatInfo {
+        file_id: stem(&file, ".jsonl"),
+        file_name: file,
+        file_size: row.get(first + 1)?,
+        chat_items: usize::try_from(row.get::<_, i64>(first + 2)?).unwrap_or_default(),
+        mes: row.get(first + 3)?,
+        last_mes: json(Some(row.get(first + 4)?)).unwrap_or_default(),
+    })
 }
 
 fn stem(file: &str, extension: &str) -> String {

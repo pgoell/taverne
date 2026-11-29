@@ -1,0 +1,478 @@
+use axum::extract::{Path, State};
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use utoipa::{IntoParams, ToSchema};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+
+use super::answer::{Asked, Rendered};
+use super::now;
+use crate::api::error::{Error, Failure, Json};
+use crate::api::state::Shared;
+use crate::store::characters::Characters;
+use crate::store::chats::{ChatInfo, Revision, Start, humanized};
+use crate::store::index::{Hit, Recent};
+use crate::store::settings::personas;
+
+/// How many messages a page holds when the client names no number.
+const PAGE: usize = 100;
+/// The most messages one page holds.
+const MOST: usize = 1000;
+/// How many chats or hits a list holds when the client names no number.
+const LISTED: usize = 50;
+
+/// One chat, as a list shows it.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = chats::Summary)]
+pub struct Summary {
+    /// The file name without `.jsonl`, which every other route names the
+    /// chat by.
+    pub name: String,
+    /// The file's length, as SillyTavern formats it: `1.21KB`.
+    pub size: String,
+    /// How many messages it holds.
+    pub messages: usize,
+    /// The text of the last message.
+    pub last_message: String,
+    /// When the last message was sent, in whichever form the file holds it.
+    pub last_date: Value,
+}
+
+impl From<ChatInfo> for Summary {
+    fn from(info: ChatInfo) -> Self {
+        Self {
+            name: info.file_id,
+            size: info.file_size,
+            messages: info.chat_items,
+            last_message: info.mes,
+            last_date: info.last_mes,
+        }
+    }
+}
+
+/// One chat of any card.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = chats::RecentChat)]
+pub struct RecentChat {
+    /// The card's file name without `.png`.
+    pub card: String,
+    #[serde(flatten)]
+    pub chat: Summary,
+}
+
+/// A message that matched a search.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = chats::Found)]
+pub struct Found {
+    pub card: String,
+    pub chat: String,
+    /// The message's index in the chat, as the message routes take it.
+    pub message: usize,
+    pub text: String,
+}
+
+/// How many to list.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct Many {
+    /// At most this many; 50 when left out.
+    pub limit: Option<usize>,
+}
+
+/// What to search for.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct Search {
+    /// Words every hit holds, whole, without regard to case or accents.
+    pub q: String,
+    /// At most this many; 50 when left out.
+    pub limit: Option<usize>,
+}
+
+/// How to start a chat.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+#[schema(as = chats::Started)]
+pub struct Started {
+    /// Which greeting opens the chat: 0 for the card's first message, then
+    /// the alternate greetings in order. An empty first message is not one.
+    #[serde(default)]
+    pub greeting: usize,
+    /// The chat's file name without `.jsonl`; SillyTavern's
+    /// `<character> - <date>` when left out.
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+/// A chat and the revision a change to it names.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = chats::Named)]
+pub struct Named {
+    pub name: String,
+    pub revision: String,
+}
+
+/// Which page of a chat to read.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct Paging {
+    /// The page ends before this message index; the chat's end when left out.
+    pub before: Option<usize>,
+    /// At most this many messages, up to 1000; 100 when left out.
+    pub limit: Option<usize>,
+}
+
+/// One page of a chat.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = chats::Page)]
+pub struct Page {
+    /// What every change to the chat sends back, so that a change made
+    /// against an older read is refused.
+    pub revision: String,
+    /// The chat's first line, `chat_metadata` and all, or nothing for a file
+    /// that has none.
+    pub header: Option<Value>,
+    /// How many messages the whole chat holds.
+    pub total: usize,
+    /// The index of the page's first message.
+    pub start: usize,
+    /// The messages, every key as the file holds it.
+    pub messages: Vec<Value>,
+}
+
+/// A new name for a chat.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = chats::Renamed)]
+pub struct Renamed {
+    pub name: String,
+    pub revision: String,
+}
+
+/// Which revision a deletion is made against.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct Seen {
+    /// The revision the chat was last read at.
+    pub revision: String,
+}
+
+/// The form an export takes.
+#[derive(Clone, Copy, Debug, Default, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+#[schema(as = chats::Form)]
+pub enum Form {
+    /// `<name>: <text>` per message, leaving out hidden ones.
+    #[default]
+    Txt,
+    /// The file as it is.
+    Jsonl,
+}
+
+/// What to export as.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct Exported {
+    /// `txt` when left out.
+    #[serde(default)]
+    pub format: Form,
+}
+
+const CARD: &str = "The card's file name without `.png`.";
+const CHAT: &str = "The chat's file name without `.jsonl`.";
+
+/// Every chat of one card, sorted by name.
+#[utoipa::path(
+    get,
+    path = "/characters/{card}/chats",
+    tag = "chats",
+    params(("card" = String, Path, description = CARD)),
+    responses((status = OK, description = "The chats.", body = [Summary])),
+)]
+async fn list(
+    State(shared): State<Shared>,
+    Path(card): Path<String>,
+) -> Result<Rendered<Vec<Summary>>, Error> {
+    let found = shared.index()?.chats(&card)?;
+    Ok(Rendered(
+        StatusCode::OK,
+        found.into_iter().map(Summary::from).collect(),
+    ))
+}
+
+/// The chats of every card, the one changed last first.
+#[utoipa::path(
+    get,
+    path = "/chats/recent",
+    tag = "chats",
+    params(Many),
+    responses((status = OK, description = "The chats.", body = [RecentChat])),
+)]
+async fn recent(
+    State(shared): State<Shared>,
+    Asked(many): Asked<Many>,
+) -> Result<Rendered<Vec<RecentChat>>, Error> {
+    let found = shared.index()?.recent(many.limit.unwrap_or(LISTED))?;
+    Ok(Rendered(
+        StatusCode::OK,
+        found
+            .into_iter()
+            .map(|Recent { card, chat }| RecentChat {
+                card,
+                chat: chat.into(),
+            })
+            .collect(),
+    ))
+}
+
+/// The messages of every chat that hold every word searched for.
+///
+/// The chat changed last comes first, and its last message first.
+#[utoipa::path(
+    get,
+    path = "/chats/search",
+    tag = "chats",
+    params(Search),
+    responses((status = OK, description = "The messages found.", body = [Found])),
+)]
+async fn search(
+    State(shared): State<Shared>,
+    Asked(asked): Asked<Search>,
+) -> Result<Rendered<Vec<Found>>, Error> {
+    let hits = shared
+        .index()?
+        .search(&asked.q, asked.limit.unwrap_or(LISTED))?;
+    Ok(Rendered(
+        StatusCode::OK,
+        hits.into_iter()
+            .map(
+                |Hit {
+                     card,
+                     chat,
+                     message,
+                     text,
+                 }| Found {
+                    card,
+                    chat,
+                    message,
+                    text,
+                },
+            )
+            .collect(),
+    ))
+}
+
+/// Starts a chat with a card, on its first message or on one of its
+/// alternate greetings.
+///
+/// The chat is written as SillyTavern starts one, with the user's default
+/// persona's name, and the greeting keeps its macros, which resolve when it is
+/// shown.
+#[utoipa::path(
+    post,
+    path = "/characters/{card}/chats",
+    tag = "chats",
+    params(("card" = String, Path, description = CARD)),
+    request_body = Started,
+    responses(
+        (status = CREATED, description = "The chat is started.", body = Named),
+        (status = BAD_REQUEST, description = "No such greeting, or the name is taken.", body = Failure),
+        (status = NOT_FOUND, description = "No such card.", body = Failure),
+    ),
+)]
+async fn create(
+    State(shared): State<Shared>,
+    Path(card): Path<String>,
+    Json(started): Json<Started>,
+) -> Result<Rendered<Named>, Error> {
+    let found = Characters::new(shared.data().clone()).read(&card)?;
+    let settings = shared.settings()?;
+    let user = personas::default(&settings)
+        .or_else(|| personas::active(&settings))
+        .map(|persona| persona.name)
+        .or_else(|| {
+            settings
+                .at(&["username"])
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "User".to_owned());
+    let now = now();
+    let name = started
+        .name
+        .unwrap_or_else(|| format!("{} - {}", found.card.name, humanized(now)));
+    let revision = shared.chats().create(
+        &card,
+        &name,
+        Start {
+            card: &found.card,
+            user: &user,
+            greeting: started.greeting,
+            now,
+        },
+    )?;
+    Ok(Rendered(
+        StatusCode::CREATED,
+        Named {
+            name,
+            revision: revision.to_string(),
+        },
+    ))
+}
+
+/// One page of a chat, the newest messages when no page is named.
+///
+/// A long chat opens on its last page, and the client asks for the pages
+/// before it as the user scrolls up.
+#[utoipa::path(
+    get,
+    path = "/characters/{card}/chats/{chat}",
+    tag = "chats",
+    params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT), Paging),
+    responses(
+        (status = OK, description = "The page.", body = Page),
+        (status = NOT_FOUND, description = "No such chat.", body = Failure),
+    ),
+)]
+async fn read(
+    State(shared): State<Shared>,
+    Path((card, chat)): Path<(String, String)>,
+    Asked(paging): Asked<Paging>,
+) -> Result<Rendered<Page>, Error> {
+    let opened = shared.chats().open(&card, &chat)?;
+    let lines = opened.chat.lines();
+    let end = paging.before.unwrap_or(lines.len()).min(lines.len());
+    let start = end.saturating_sub(paging.limit.unwrap_or(PAGE).min(MOST));
+    let header = opened
+        .chat
+        .header()
+        .map(|found| Value::Object(found.fields().clone()));
+    Ok(Rendered(
+        StatusCode::OK,
+        Page {
+            revision: opened.revision.to_string(),
+            header,
+            total: lines.len(),
+            start,
+            messages: lines[start..end].to_vec(),
+        },
+    ))
+}
+
+/// Renames a chat.
+#[utoipa::path(
+    put,
+    path = "/characters/{card}/chats/{chat}/name",
+    tag = "chats",
+    params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT)),
+    request_body = Renamed,
+    responses(
+        (status = OK, description = "The chat's new name, and its revision.", body = Named),
+        (status = BAD_REQUEST, description = "The name is taken.", body = Failure),
+        (status = NOT_FOUND, description = "No such chat.", body = Failure),
+        (status = CONFLICT, description = "The chat changed since that revision.", body = Failure),
+    ),
+)]
+async fn rename(
+    State(shared): State<Shared>,
+    Path((card, chat)): Path<(String, String)>,
+    Json(renamed): Json<Renamed>,
+) -> Result<Rendered<Named>, Error> {
+    let name = shared.chats().rename_seen(
+        &card,
+        &chat,
+        &renamed.name,
+        &Revision::new(renamed.revision.clone()),
+    )?;
+    Ok(Rendered(
+        StatusCode::OK,
+        Named {
+            name,
+            revision: renamed.revision,
+        },
+    ))
+}
+
+/// Deletes a chat.
+#[utoipa::path(
+    delete,
+    path = "/characters/{card}/chats/{chat}",
+    tag = "chats",
+    params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT), Seen),
+    responses(
+        (status = NO_CONTENT, description = "The chat is gone."),
+        (status = NOT_FOUND, description = "No such chat.", body = Failure),
+        (status = CONFLICT, description = "The chat changed since that revision.", body = Failure),
+    ),
+)]
+async fn delete(
+    State(shared): State<Shared>,
+    Path((card, chat)): Path<(String, String)>,
+    Asked(seen): Asked<Seen>,
+) -> Result<StatusCode, Error> {
+    shared
+        .chats()
+        .delete_seen(&card, &chat, &Revision::new(seen.revision))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A chat as a file to download: plain text, or the `.jsonl` file itself.
+#[utoipa::path(
+    get,
+    path = "/characters/{card}/chats/{chat}/export",
+    tag = "chats",
+    params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT), Exported),
+    responses(
+        (status = OK, description = "The chat as a file.", content((String = "text/plain"), (String = "application/jsonl"))),
+        (status = NOT_FOUND, description = "No such chat.", body = Failure),
+    ),
+)]
+async fn export(
+    State(shared): State<Shared>,
+    Path((card, chat)): Path<(String, String)>,
+    Asked(exported): Asked<Exported>,
+) -> Result<Response, Error> {
+    let (kind, extension, body) = match exported.format {
+        Form::Txt => (
+            "text/plain; charset=utf-8",
+            "txt",
+            shared.chats().export(&card, &chat)?,
+        ),
+        Form::Jsonl => (
+            "application/jsonl",
+            "jsonl",
+            shared.chats().read(&card, &chat)?.render(),
+        ),
+    };
+    let disposition = format!(
+        "attachment; filename=\"{}.{extension}\"",
+        chat.chars()
+            .map(
+                |c| if c.is_ascii_graphic() && c != '"' && c != '\\' || c == ' ' {
+                    c
+                } else {
+                    '_'
+                }
+            )
+            .collect::<String>()
+    );
+    Ok((
+        [
+            (header::CONTENT_TYPE, kind.to_owned()),
+            (header::CONTENT_DISPOSITION, disposition),
+        ],
+        body,
+    )
+        .into_response())
+}
+
+/// The routes over whole chats.
+pub fn routes() -> OpenApiRouter<Shared> {
+    OpenApiRouter::new()
+        .routes(routes!(list, create))
+        .routes(routes!(recent))
+        .routes(routes!(search))
+        .routes(routes!(read, delete))
+        .routes(routes!(rename))
+        .routes(routes!(export))
+}
