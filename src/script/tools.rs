@@ -69,21 +69,22 @@ impl Registered {
 
 /// What runs a registered tool when the model calls it, in the chat the reply
 /// is being written for.
+///
+/// A script runs in a character's chat alone, so a group turn builds none of
+/// these and is offered no registered tool.
 #[derive(Clone, Debug)]
 pub struct Actions {
     state: Shared,
-    /// The character whose chat the reply belongs to. A group chat has none,
-    /// and a script runs in a character's chat alone.
-    card: Option<String>,
+    card: String,
     chat: String,
 }
 
 impl Actions {
     #[must_use]
-    pub fn new(state: &Shared, card: Option<String>, chat: &str) -> Self {
+    pub fn new(state: &Shared, card: &str, chat: &str) -> Self {
         Self {
             state: state.clone(),
-            card,
+            card: card.to_owned(),
             chat: chat.to_owned(),
         }
     }
@@ -111,13 +112,8 @@ impl Action for Actions {
             let Some(action) = self.state.tools().action(name) else {
                 return Err(format!("no tool is named {name}"));
             };
-            let Some(card) = self.card.clone() else {
-                return Err(
-                    "a tool a script registered runs in a character's chat alone".to_owned(),
-                );
-            };
-            let mut session =
-                Session::open(&self.state, &card, &self.chat).map_err(|error| error.to_string())?;
+            let mut session = Session::open(&self.state, &self.card, &self.chat)
+                .map_err(|error| error.to_string())?;
             let (out, mut events) = mpsc::channel(256);
             let draining = tokio::spawn(async move { while events.recv().await.is_some() {} });
             let ran = {

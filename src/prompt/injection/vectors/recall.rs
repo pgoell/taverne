@@ -275,15 +275,13 @@ impl Memory<'_> {
         Ok(())
     }
 
-    /// `ingestDataBankAttachments`: embeds each file the store holds nothing
-    /// of yet, and answers the collections of every file. A file that cannot
-    /// be read is left out.
-    /// Embeds the chunks of the Data Bank's files that the store does not
-    /// hold yet, and answers the collection each file's chunks lie in.
+    /// `ingestDataBankAttachments`: embeds the chunks of each file the store
+    /// holds nothing of yet, and answers the collection each file's chunks
+    /// lie in. A file that cannot be read is left out.
     ///
-    /// SillyTavern's `ingestDataBankAttachments` embeds whether or not file
-    /// retrieval is switched on for a prompt, which is why this takes the
-    /// chunking settings rather than reading them off [`Settings::files`].
+    /// SillyTavern embeds whether or not file retrieval is switched on for a
+    /// prompt, which is why this takes the chunking settings rather than
+    /// reading them off [`Settings::files`].
     pub async fn ingest(
         &self,
         bank: &[BankFile],

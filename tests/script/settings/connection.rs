@@ -12,6 +12,27 @@ fn preset_selects_the_chat_completion_preset_the_next_prompt_is_built_with() {
     assert_eq!(fixture.run("/getpromptentry identifier=main"), "true");
 }
 
+/// `Rich` holds a main prompt and `Spare` holds none, so the built messages
+/// show which of the two the next prompt is built with.
+#[test]
+fn preset_changes_the_prompt_the_next_chat_completion_build_makes() {
+    let fixture = Fixture::new("preset-builds");
+
+    fixture.run("/preset Rich");
+    assert!(
+        fixture.messages().iter().any(|text| text == "be brief"),
+        "{:?}",
+        fixture.messages()
+    );
+
+    fixture.run("/preset Spare");
+    assert!(
+        !fixture.messages().iter().any(|text| text == "be brief"),
+        "{:?}",
+        fixture.messages()
+    );
+}
+
 #[test]
 fn preset_matches_a_name_that_differs_in_case() {
     let fixture = Fixture::new("preset-case");

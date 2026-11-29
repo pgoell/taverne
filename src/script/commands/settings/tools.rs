@@ -44,8 +44,11 @@ pub const COMMANDS: &[Command] = &[
 /// SillyTavern's `return=` says whether to answer the list, show it in a
 /// popup or write it into the chat. taverne's runtime has no popup, so the
 /// list is the answer either way.
+///
+/// A group chat can offer the model no tool a script registered, so the list
+/// holds none there: it is what this chat offers, not what is registered.
 fn list(call: &mut Call<'_, '_>) -> Result<Value, Error> {
-    let offered = Tools::read(&settings(call)?, Some(actions(call))).listed();
+    let offered = Tools::read(&settings(call)?, actions(call)).listed();
     Ok(Value::Text(Json::Array(offered).to_string()))
 }
 
@@ -143,14 +146,12 @@ async fn invoke(call: &mut Call<'_, '_>) -> Result<Value, Error> {
     }
 }
 
-/// What runs a registered tool, in the chat this run belongs to.
-fn actions(call: &Call<'_, '_>) -> Arc<dyn Action> {
+/// What runs a registered tool, in the chat this run belongs to, and `None`
+/// in a group chat, which can offer the model none.
+fn actions(call: &Call<'_, '_>) -> Option<Arc<dyn Action>> {
     let site = call.run.site();
-    Arc::new(Actions::new(
-        call.run.state(),
-        site.card.clone(),
-        &site.chat,
-    ))
+    let card = site.card.as_deref()?;
+    Some(Arc::new(Actions::new(call.run.state(), card, &site.chat)))
 }
 
 /// The argument SillyTavern's `/tools-register` demands, refused when it is

@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use taverne::format::chat::Header;
 use taverne::store::data_dir::Kind;
 use taverne::store::settings::file::Settings;
 
@@ -404,4 +405,30 @@ async fn a_tool_a_script_unregistered_is_no_longer_offered() {
     let offered = scene.fake.bodies()[0]["tools"].clone();
     assert_eq!(offered.as_array().expect("tools").len(), 1);
     assert_eq!(offered[0]["function"]["name"], "roll_dice");
+}
+
+#[tokio::test]
+async fn a_closure_that_writes_the_chat_keeps_its_write_and_the_round() {
+    let answers = vec![calling(&[("call_1", "note", "{}")]), quick(&["Noted."], 0)];
+    let (scene, revision) = Scene::new("reply-tools-writes", answers).await;
+    offer_tools(&scene);
+    scene
+        .script(concat!(
+            r#"/tools-register name=note description="Keeps a note.""#,
+            r#" parameters={"type":"object"} {: /setvar key=n 1 | /pass ok :}"#,
+        ))
+        .await;
+
+    let events = scene
+        .reply(json!({"revision": revision, "text": "Make a note.", "model": MODEL}))
+        .await;
+
+    assert_eq!(named(&events, "tools")[0]["failed"], json!([]));
+    assert_eq!(
+        kept_calls(&scene)["extra"]["tool_invocations"][0]["result"],
+        "ok"
+    );
+    assert_eq!(scene.texts().last().expect("a reply"), "Noted.");
+    let kept = scene.file().header().and_then(Header::variables).cloned();
+    assert_eq!(kept.map(Value::Object), Some(json!({"n": "1"})));
 }

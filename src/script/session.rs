@@ -19,7 +19,7 @@ use crate::api::error::Error;
 use crate::api::state::Shared;
 use crate::format::chat::{Chat, Header};
 use crate::prompt::build::context::Inputs;
-use crate::prompt::macros::context::variables::Variables;
+use crate::prompt::macros::context::variables::{Store, Variables};
 use crate::prompt::macros::context::{Clock, Context};
 use crate::store::characters::Characters;
 use crate::store::chats::Folder;
@@ -140,7 +140,11 @@ impl<'a> Session<'a> {
                 "variables",
                 |now| {
                     let now = now.and_then(Json::as_object).cloned().unwrap_or_default();
-                    Some(Json::Object(applied(&before, self.variables.chat(), now)))
+                    Some(Json::Object(self.variables.applied(
+                        Store::Chat,
+                        &before,
+                        now,
+                    )))
                 },
             )?;
         }
@@ -148,32 +152,12 @@ impl<'a> Session<'a> {
         if &shared != self.variables.global() {
             Settings::change(self.state.data(), |settings| {
                 let now = settings.variables().cloned().unwrap_or_default();
-                settings.set_variables(&applied(&shared, self.variables.global(), now));
+                settings.set_variables(&self.variables.applied(Store::Global, &shared, now));
                 Ok::<(), Error>(())
             })?;
         }
         Ok(())
     }
-}
-
-/// `now` with the keys `after` changed against `before`: those it set, and
-/// those it removed.
-fn applied(
-    before: &Map<String, Json>,
-    after: &Map<String, Json>,
-    mut now: Map<String, Json>,
-) -> Map<String, Json> {
-    for (key, value) in after {
-        if before.get(key) != Some(value) {
-            now.insert(key.clone(), value.clone());
-        }
-    }
-    for key in before.keys() {
-        if !after.contains_key(key) {
-            now.remove(key);
-        }
-    }
-    now
 }
 
 /// The macro context the run's arguments resolve against: the same values a

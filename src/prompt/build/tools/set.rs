@@ -94,8 +94,13 @@ pub struct Ran {
 impl Tools {
     /// The dice tool, the endpoints `settings` lists and the tools `action`
     /// says a script registered. An endpoint without a name or a URL is
-    /// passed over, and a name another tool holds already is left to the one
-    /// that holds it, as SillyTavern's registry keeps the first.
+    /// passed over.
+    ///
+    /// A later tool of a name an earlier one holds takes its place, as
+    /// SillyTavern's `registerFunctionTool` overwrites the entry of that name
+    /// and warns. So a script's tool stands in for an endpoint's or for the
+    /// dice tool, which is the order [`Self::run`] and `/tools-invoke` look a
+    /// name up in.
     pub fn read(settings: &Settings, action: Option<Arc<dyn Action>>) -> Self {
         let dice = Defined {
             tool: Tool {
@@ -137,9 +142,8 @@ impl Tools {
             });
         let mut defined = vec![dice];
         for found in endpoints.chain(scripted) {
-            if defined.iter().all(|held| held.tool.name != found.tool.name) {
-                defined.push(found);
-            }
+            defined.retain(|held| held.tool.name != found.tool.name);
+            defined.push(found);
         }
         Self { defined, action }
     }

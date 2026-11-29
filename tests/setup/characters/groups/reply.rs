@@ -16,6 +16,7 @@ use tower::ServiceExt;
 use crate::chats::reply::fake::{Answer, Fake};
 use crate::chats::reply::vectors::{Embedder, MODEL as EMBED, SPACE};
 use crate::chats::reply::{MODEL, events, posted, quick, slow, streamed};
+use crate::chats::{route, start};
 use crate::{Fixture, ask};
 
 pub(super) const CHAT: &str = "Tea time";
@@ -118,6 +119,26 @@ impl Party {
                 )
             })
             .collect()
+    }
+
+    /// Runs `script` in a chat of its own with `card`, on the same server the
+    /// group's replies go to, so that what the run kept in memory, such as a
+    /// tool it registered, the next reply sees. A script runs in a
+    /// character's chat alone, which is why it cannot run in the group's.
+    pub(super) async fn script(&self, card: &str, script: &str) -> Vec<(String, Value)> {
+        let (chat, _revision) = start(&self.fixture, card, json!({})).await;
+        let answer = self
+            .app
+            .clone()
+            .oneshot(posted(
+                &route(card, &chat, "/script"),
+                &json!({"script": script}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(answer.status(), StatusCode::OK);
+        let bytes = answer.into_body().collect().await.unwrap().to_bytes();
+        events(std::str::from_utf8(&bytes).unwrap())
     }
 
     pub(super) async fn reply(&self, sent: Value) -> Vec<(String, Value)> {

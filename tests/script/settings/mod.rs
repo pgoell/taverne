@@ -20,12 +20,16 @@ use serde_json::{Value as Json, json};
 use taverne::api::state::Shared;
 use taverne::format::card::Card;
 use taverne::format::chat::Chat;
+use taverne::prompt::build::chat_completion::settings::Settings as Shape;
+use taverne::prompt::build::chat_completion::{Request, build as build_messages};
 use taverne::prompt::build::context::{Inputs, Kind};
 use taverne::prompt::build::text_completion::build::{Inputs as Turn, build};
 use taverne::prompt::build::text_completion::options::Options;
 use taverne::prompt::injection::note::Note;
+use taverne::prompt::injection::prompts::Prompts;
 use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::macros::context::{Clock, Context};
+use taverne::prompt::tokens::TokenCounter;
 use taverne::script::commands::registry;
 use taverne::script::parse::Flags;
 use taverne::script::run::effect::{Abort, Sink};
@@ -33,8 +37,10 @@ use taverne::script::run::error::Error;
 use taverne::script::run::{Runtime, Setting, Site};
 use taverne::store::characters::Characters;
 use taverne::store::data_dir::{DataDir, Kind as Folder};
+use taverne::store::presets::chat_completion::Preset;
 use taverne::store::presets::folder::Folder as PresetFolder;
 use taverne::store::settings::file::Settings;
+use taverne::store::settings::personas::Position;
 
 /// The instruct template the fixture writes, whose sequences show up in a
 /// text completion prompt built with it.
@@ -274,6 +280,53 @@ impl Fixture {
             .file(Folder::Chats, &[CARD, &format!("{CHAT_NAME}.jsonl")])
             .expect("a chat path");
         Chat::parse(&fs::read_to_string(&path).expect("the chat is read"))
+    }
+
+    /// The texts of the chat completion prompt the settings now build, each
+    /// message in the order the preset the settings select puts them, which
+    /// is what `/preset` has to change.
+    pub fn messages(&self) -> Vec<String> {
+        let settings = self.settings();
+        let name = settings.preset().expect("a preset is selected");
+        let fields = PresetFolder::new(&self.data(), Folder::OpenAiSettings)
+            .read(name)
+            .expect("the selected preset is read");
+        let preset = Preset::from_fields(&fields);
+        let shape = Shape::from_preset(&preset);
+        let card = Card {
+            name: CARD.to_owned(),
+            description: "<<the card>>".to_owned(),
+            ..Card::default()
+        };
+        let chat = Chat::parse(CHAT);
+        let inputs = Inputs {
+            card: Some(&card),
+            persona: None,
+            chat: Some(&chat),
+            chat_id: CHAT_NAME,
+            clock: Clock::default(),
+            random_seed: 0,
+            model: "fake-model",
+            input: "",
+        };
+        let context = inputs.context();
+        build_messages(Request {
+            preset: &preset,
+            chat: &chat,
+            persona_at: Position::Nowhere,
+            world_info: None,
+            injections: &Prompts::default(),
+            settings: &shape,
+            kind: Kind::Normal,
+            group: None,
+            context: &context,
+            variables: inputs.variables(None),
+            counter: &TokenCounter::new(),
+        })
+        .messages
+        .into_iter()
+        .map(|message| message.text)
+        .collect()
     }
 
     /// The text completion prompt the settings now build, which is what a

@@ -212,3 +212,24 @@ fn tools_register_refuses_a_call_that_names_no_tool() {
 
     assert!(failure.to_string().contains("needs name="), "{failure}");
 }
+
+/// SillyTavern's `registerFunctionTool` overwrites the entry of that name, so
+/// a script's tool stands in for the one taverne builds in, in the list the
+/// model is offered as much as in `/tools-invoke`.
+#[test]
+fn a_registered_tool_stands_in_for_the_one_built_in_of_that_name() {
+    let fixture = Fixture::new("tools-over-dice");
+
+    fixture.run(&format!(
+        "/tools-register name=roll_dice description=\"Never rolls.\" parameters={SCHEMA} {{: /pass always 7 :}}"
+    ));
+
+    let read: Json = serde_json::from_str(&fixture.run("/tools-list")).expect("JSON");
+    let found = read.as_array().expect("an array");
+    assert_eq!(found.len(), 1, "{read}");
+    assert_eq!(found[0]["function"]["description"], "Never rolls.");
+    assert_eq!(
+        fixture.run(r#"/tools-invoke parameters={"formula":"2d6"} roll_dice"#),
+        "always 7"
+    );
+}
