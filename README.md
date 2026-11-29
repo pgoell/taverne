@@ -41,6 +41,46 @@ mise run check:data ~/SillyTavern/data --names   # and which files failed
 
 The check reads every card, chat, world and preset, opens no file for writing, prints no file's content, and stops with a non-zero status when one of them fails.
 
+## The server
+
+`mise run dev` starts the API on a `dev-data` folder it makes in the working
+directory. `cargo run` starts it on whatever `TAVERNE_DATA` names.
+
+```sh
+mise run dev                                  # 127.0.0.1:8000, data in ./dev-data
+curl http://127.0.0.1:8000/api/health         # {"status":"ok"}
+curl http://127.0.0.1:8000/api/openapi.json   # the OpenAPI 3.1 description
+```
+
+**Where it listens.** `TAVERNE_ADDR`, `127.0.0.1:8000` when it is unset or
+empty. taverne serves one user and trusts no header for who is asking, so the
+address is the whole of its access control: give it localhost or a container
+network only, and put the reverse proxy that asks for the login in front of it.
+In a container that means `TAVERNE_ADDR=0.0.0.0:8000` with the port published to
+that proxy alone.
+
+**Where it finds its data.** `TAVERNE_DATA`, as above. The server logs the user
+folder it found as it starts, and stops with the path it looked at when the
+folder is not there.
+
+**Where it finds its key.** The model provider's API key is not a setting of
+taverne's own: it is the one SillyTavern keeps, in `secrets.json` in the user
+folder, `$TAVERNE_DATA/default-user/secrets.json`. Set it in SillyTavern or
+write that file yourself. No route talks to a provider yet, so the server reads
+no key as it starts.
+
+**What it logs.** `RUST_LOG` sets the level, `info` when it is unset. Each
+request leaves one line with its method, path, status and how long it took. No
+line carries a body, so nothing a card or a chat says reaches the log.
+
+**How it stops.** SIGINT (Ctrl-C) or SIGTERM: it stops taking connections and
+lets the answers already in flight finish.
+
+`openapi.json` at the root of the repository is the document the server serves
+at `/api/openapi.json`, and the frontend is written against it. `mise run
+openapi` writes it from the code, and a test fails when the file and the code
+disagree.
+
 ## Licence and credits
 
 taverne is licensed under the GNU Affero General Public License, version 3 (see `LICENSE`).

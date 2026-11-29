@@ -1,0 +1,262 @@
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::process::{Child, ChildStderr, Command, Stdio};
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use axum::routing::{get, post};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use taverne::api::app::{document, router, wrap};
+use taverne::api::error::{Code, Error, Json};
+use taverne::api::state::Shared;
+use taverne::store::data_dir::DataDir;
+use tower::ServiceExt;
+
+/// Sends `request` to `app` in process, with no socket in between, and reads
+/// the whole answer.
+async fn ask(app: Router, request: Request<Body>) -> (StatusCode, Value) {
+    let answer = app.oneshot(request).await.unwrap();
+    let status = answer.status();
+    let body = answer.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
+/// The whole app. The routes these tests reach read no file, so the data
+/// folder is the temp folder, which is there and which nothing writes to.
+fn app() -> Router {
+    let data = DataDir::open(&std::env::temp_dir()).expect("the data folder opens");
+    router(Shared::new(data, "http://127.0.0.1:1/api/v1"))
+}
+
+fn asking(path: &str) -> Request<Body> {
+    Request::builder().uri(path).body(Body::empty()).unwrap()
+}
+
+#[tokio::test]
+async fn the_health_route_answers_while_the_server_is_up() {
+    let (status, body) = ask(app(), asking("/api/health")).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({"status": "ok"}));
+}
+
+#[tokio::test]
+async fn a_route_that_is_not_there_answers_not_found_in_the_one_shape() {
+    let (status, body) = ask(app(), asking("/api/nothing-is-here")).await;
+
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"]["code"], "not_found");
+    assert!(body["error"]["message"].is_string());
+}
+
+async fn takes_a_body(Json(_body): Json<Value>) -> StatusCode {
+    StatusCode::NO_CONTENT
+}
+
+#[tokio::test]
+async fn a_body_the_server_cannot_read_answers_bad_request_in_the_one_shape() {
+    let app = wrap(Router::new().route("/api/takes-a-body", post(takes_a_body)));
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/takes-a-body")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from("{this is not json"))
+        .unwrap();
+
+    let (status, body) = ask(app, request).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "bad_request");
+    assert!(body["error"]["message"].is_string());
+}
+
+async fn fails() -> Error {
+    Error::new(Code::Internal, "the test asked it to")
+}
+
+#[tokio::test]
+async fn a_route_that_fails_at_the_servers_own_job_answers_internal_in_the_one_shape() {
+    let app = wrap(Router::new().route("/api/fails", get(fails)));
+
+    let (status, body) = ask(app, asking("/api/fails")).await;
+
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(body["error"]["code"], "internal");
+    assert_eq!(body["error"]["message"], "the test asked it to");
+}
+
+async fn panics() -> StatusCode {
+    panic!("the secret the answer must not carry")
+}
+
+#[tokio::test]
+async fn a_route_that_panics_answers_internal_without_the_panics_words() {
+    let app = wrap(Router::new().route("/api/panics", get(panics)));
+
+    let (status, body) = ask(app, asking("/api/panics")).await;
+
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(body["error"]["code"], "internal");
+    assert!(!body.to_string().contains("secret"));
+}
+
+#[tokio::test]
+async fn the_server_serves_the_document_it_was_generated_from() {
+    let answer = app().oneshot(asking("/api/openapi.json")).await.unwrap();
+
+    assert_eq!(answer.status(), StatusCode::OK);
+    assert_eq!(
+        answer.headers()[header::CONTENT_TYPE]
+            .to_str()
+            .expect("a printable content type"),
+        "application/json"
+    );
+    let body = answer.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(std::str::from_utf8(&body).unwrap(), document());
+}
+
+#[test]
+fn the_checked_in_document_is_the_one_the_code_generates() {
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/openapi.json");
+    let found = std::fs::read_to_string(file).unwrap();
+
+    assert!(
+        found == document(),
+        "openapi.json is not what the code generates. Run `mise run openapi`."
+    );
+}
+
+#[test]
+fn the_binary_names_the_address_it_cannot_read_and_fails() {
+    let run = Command::new(env!("CARGO_BIN_EXE_taverne"))
+        .env("TAVERNE_ADDR", "8000")
+        .output()
+        .expect("the binary runs");
+
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert!(!run.status.success(), "{run:?}");
+    assert!(said.contains("TAVERNE_ADDR"), "{said}");
+    assert!(said.contains("127.0.0.1:8000"), "{said}");
+}
+
+/// The binary, started in a folder of its own, with the line it logged as it
+/// came up. Its logs stay open, so writing more of them cannot break its pipe.
+#[cfg(unix)]
+struct Server {
+    child: Child,
+    logs: BufReader<ChildStderr>,
+    listening: String,
+    root: PathBuf,
+}
+
+#[cfg(unix)]
+impl Server {
+    /// Starts the binary in a scratch folder that holds a `data` folder,
+    /// without `TAVERNE_DATA`, on a port the system picks.
+    fn started() -> Self {
+        let root = std::env::temp_dir().join(format!("taverne-api-{}", std::process::id()));
+        drop(fs::remove_dir_all(&root));
+        fs::create_dir_all(root.join("data")).expect("a scratch data folder");
+        let mut child = Command::new(env!("CARGO_BIN_EXE_taverne"))
+            .current_dir(&root)
+            .env_remove("TAVERNE_DATA")
+            .env("TAVERNE_ADDR", "127.0.0.1:0")
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the binary runs");
+        let mut logs = BufReader::new(child.stderr.take().expect("the logs"));
+        let listening = loop {
+            let mut line = String::new();
+            let read = logs.read_line(&mut line).expect("a line of the logs");
+            assert!(read > 0, "the server stopped before it listened");
+            if line.contains("is listening") {
+                break line;
+            }
+        };
+        Self {
+            child,
+            logs,
+            listening,
+            root,
+        }
+    }
+
+    /// What the server logged as `name=` on the line it came up with.
+    fn said(&self, name: &str) -> &str {
+        let after = self
+            .listening
+            .split_once(&format!("{name}="))
+            .expect("the field")
+            .1;
+        after.split_whitespace().next().expect("a value")
+    }
+
+    /// `GET path` over a socket, answer and all, as a client sees it.
+    fn asked(&self, path: &str) -> String {
+        let addr = self.said("addr");
+        let mut socket = TcpStream::connect(addr).expect("the server takes the connection");
+        write!(
+            socket,
+            "GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
+        )
+        .expect("the request goes out");
+        let mut answer = String::new();
+        socket
+            .read_to_string(&mut answer)
+            .expect("the answer comes back");
+        answer
+    }
+
+    /// SIGTERM, then what the server left behind as it went.
+    fn stopped(mut self) -> (bool, String) {
+        let killed = Command::new("kill")
+            .args(["-TERM", &self.child.id().to_string()])
+            .status()
+            .expect("kill runs");
+        assert!(killed.success(), "the signal went nowhere");
+        let ended = self.child.wait().expect("the server ends");
+        let mut rest = String::new();
+        drop(self.logs.read_to_string(&mut rest));
+        drop(fs::remove_dir_all(&self.root));
+        (ended.success(), rest)
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_server_answers_on_its_socket_and_stops_on_a_signal() {
+    let server = Server::started();
+
+    assert!(
+        server.said("data").ends_with("data/default-user"),
+        "the server read {:?} without TAVERNE_DATA set",
+        server.said("data")
+    );
+    let answer = server.asked("/api/health");
+    assert!(answer.starts_with("HTTP/1.1 200 OK"), "{answer}");
+    assert!(answer.ends_with("{\"status\":\"ok\"}"), "{answer}");
+
+    let (ended_well, rest) = server.stopped();
+
+    assert!(ended_well, "a signal left the server with a failing exit");
+    assert!(rest.contains("taverne stopped"), "{rest}");
+}
+
+#[test]
+fn the_document_describes_the_health_route_and_the_one_error_shape() {
+    let api: Value = serde_json::from_str(document()).unwrap();
+
+    assert!(api["paths"]["/api/health"]["get"].is_object());
+    assert_eq!(
+        api["components"]["schemas"]["Failure"]["properties"]["error"]["$ref"],
+        "#/components/schemas/Error"
+    );
+    assert_eq!(
+        api["components"]["schemas"]["Code"]["enum"],
+        json!(["bad_request", "not_found", "internal", "upstream"])
+    );
+}

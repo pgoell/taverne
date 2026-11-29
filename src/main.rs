@@ -1,16 +1,25 @@
 use std::ffi::OsString;
+use std::io::{IsTerminal, stderr};
 use std::path::Path;
 use std::process::ExitCode;
 
+use taverne::api::app;
+use taverne::api::serve::{Config, StartError, serve};
 use taverne::store::data_dir::check;
 use taverne::store::data_dir::{DataDir, DataDirError};
+use tracing_subscriber::EnvFilter;
 
-const USAGE: &str = "usage: taverne | taverne check <folder> [--names]";
+const USAGE: &str = "usage: taverne | taverne openapi | taverne check <folder> [--names]";
 
-fn main() -> ExitCode {
+#[tokio::main]
+async fn main() -> ExitCode {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     match args.as_slice() {
-        [] => show_data_dir(),
+        [] => served().await,
+        [word] if word == "openapi" => {
+            print!("{}", app::document());
+            ExitCode::SUCCESS
+        }
         [word, folder, rest @ ..] if word == "check" => check_data_dir(Path::new(folder), rest),
         _ => {
             eprintln!("{USAGE}");
@@ -19,14 +28,31 @@ fn main() -> ExitCode {
     }
 }
 
-fn show_data_dir() -> ExitCode {
-    match DataDir::from_env() {
-        Ok(data) => {
-            println!("{} reads {}", taverne::NAME, data.user().display());
-            ExitCode::SUCCESS
+async fn served() -> ExitCode {
+    logs();
+    match started().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{}: {error}", taverne::NAME);
+            ExitCode::FAILURE
         }
-        Err(error) => failed(&error),
     }
+}
+
+async fn started() -> Result<(), StartError> {
+    serve(Config::from_env()?).await
+}
+
+/// Sends the logs to stderr, at `RUST_LOG`'s level or `info`. Colour only
+/// where a person is watching, so a log a container or a file collects stays
+/// plain text to read and to grep.
+fn logs() {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(stderr)
+        .with_ansi(stderr().is_terminal())
+        .init();
 }
 
 fn check_data_dir(root: &Path, rest: &[OsString]) -> ExitCode {

@@ -1,0 +1,177 @@
+use axum::extract::{FromRequest, Request};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use tracing::error;
+use utoipa::ToSchema;
+
+use crate::provider::error::ProviderError;
+use crate::store::characters::CharacterError;
+use crate::store::data_dir::DataDirError;
+use crate::store::presets::folder::PresetError;
+use crate::store::settings::file::SettingsError;
+use crate::store::worlds::WorldsError;
+
+/// What a failure of the server's own tells the client. The reason goes to the
+/// log instead, as it names paths inside the server.
+const FAILED: &str = "the server could not read or write its data folder";
+
+/// What kind of failure an answer reports. A client branches on the code, and
+/// the status of the answer follows from it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Code {
+    /// The request itself was not something the server could act on.
+    BadRequest,
+    /// No route answers there, or what the route named is not there.
+    NotFound,
+    /// The server failed at its own job, and nothing the client sent explains
+    /// it.
+    Internal,
+    /// A service the server asked, such as the model provider, failed or
+    /// turned it down. Sending the same request again may work.
+    Upstream,
+}
+
+impl Code {
+    fn status(self) -> StatusCode {
+        match self {
+            Self::BadRequest => StatusCode::BAD_REQUEST,
+            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::Upstream => StatusCode::BAD_GATEWAY,
+        }
+    }
+}
+
+/// Why a request failed. The code says what kind of failure it is, the message
+/// is for a person to read.
+#[derive(Debug, Serialize, ToSchema, thiserror::Error)]
+#[error("{message}")]
+pub struct Error {
+    code: Code,
+    message: String,
+}
+
+impl Error {
+    /// A failure of kind `code`, to tell the client about as `message`. The
+    /// message reaches whoever sent the request, so it says what they can act
+    /// on and nothing about the server's insides.
+    pub fn new(code: Code, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+/// The answer to a failure of the server's own: the reason goes to the log,
+/// and the client is told only that the server could not do its job.
+fn failed(reason: &dyn std::error::Error) -> Error {
+    error!(%reason, "a route failed at the server's own job");
+    Error::new(Code::Internal, FAILED)
+}
+
+impl From<DataDirError> for Error {
+    /// A name the client chose that no file can be named is the client's to
+    /// fix; everything else the data folder reports is the server's own.
+    fn from(error: DataDirError) -> Self {
+        match error {
+            DataDirError::Name(_) => Self::new(Code::BadRequest, error.to_string()),
+            _ => failed(&error),
+        }
+    }
+}
+
+impl From<SettingsError> for Error {
+    fn from(error: SettingsError) -> Self {
+        match error {
+            SettingsError::Dir(inside) => inside.into(),
+            _ => failed(&error),
+        }
+    }
+}
+
+impl From<PresetError> for Error {
+    /// The name the client sent explains [`PresetError::Missing`],
+    /// [`PresetError::Taken`] and [`PresetError::Same`], so their messages go
+    /// out as they are.
+    fn from(error: PresetError) -> Self {
+        match error {
+            PresetError::Missing(_) => Self::new(Code::NotFound, error.to_string()),
+            PresetError::Taken(_) | PresetError::Same(_, _) => {
+                Self::new(Code::BadRequest, error.to_string())
+            }
+            PresetError::Data(inside) => inside.into(),
+            _ => failed(&error),
+        }
+    }
+}
+
+impl From<WorldsError> for Error {
+    fn from(error: WorldsError) -> Self {
+        match error {
+            WorldsError::Io { ref source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
+                Self::new(Code::NotFound, "no lorebook of that name")
+            }
+            WorldsError::DataDir(inside) => inside.into(),
+            _ => failed(&error),
+        }
+    }
+}
+
+impl From<CharacterError> for Error {
+    fn from(error: CharacterError) -> Self {
+        match error {
+            CharacterError::Missing(_) => Self::new(Code::NotFound, error.to_string()),
+            CharacterError::Data(inside) => inside.into(),
+            _ => failed(&error),
+        }
+    }
+}
+
+impl From<ProviderError> for Error {
+    /// A missing key is the server's own setup, and the message names the
+    /// variable to put it in. Everything else came from the provider, which
+    /// has the key taken out of it already.
+    fn from(error: ProviderError) -> Self {
+        match error {
+            ProviderError::NoKey { .. } => Self::new(Code::Internal, error.to_string()),
+            _ => Self::new(Code::Upstream, error.to_string()),
+        }
+    }
+}
+
+/// The body of every failed answer, whatever the route and whatever went
+/// wrong: `{"error":{"code":"not_found","message":"..."}}`.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Failure {
+    error: Error,
+}
+
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        (self.code.status(), axum::Json(Failure { error: self })).into_response()
+    }
+}
+
+/// [`axum::Json`], with [`Error`] for a body the server cannot read. A route
+/// takes its body through this, so a bad body answers in the one shape every
+/// other failure answers in.
+pub struct Json<T>(pub T);
+
+impl<T, S> FromRequest<S> for Json<T>
+where
+    T: DeserializeOwned,
+    S: Send + Sync,
+{
+    type Rejection = Error;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        axum::Json::from_request(request, state)
+            .await
+            .map(|axum::Json(value)| Self(value))
+            .map_err(|refused| Error::new(Code::BadRequest, refused.body_text()))
+    }
+}

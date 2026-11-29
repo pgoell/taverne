@@ -34,7 +34,8 @@ pub enum Position {
 }
 
 impl Position {
-    fn of(number: i64) -> Self {
+    /// The place the settings' `position` number names.
+    pub fn of(number: i64) -> Self {
         match number {
             0 => Self::InPrompt,
             1 => Self::AfterChar,
@@ -43,6 +44,19 @@ impl Position {
             4 => Self::AtDepth,
             9 => Self::Nowhere,
             other => Self::Other(other),
+        }
+    }
+
+    /// The number the settings hold the place as.
+    pub fn number(self) -> i64 {
+        match self {
+            Self::InPrompt => 0,
+            Self::AfterChar => 1,
+            Self::TopAuthorsNote => 2,
+            Self::BottomAuthorsNote => 3,
+            Self::AtDepth => 4,
+            Self::Nowhere => 9,
+            Self::Other(other) => other,
         }
     }
 }
@@ -60,7 +74,7 @@ pub enum Role {
 }
 
 impl Role {
-    /// Reads the number the settings or a chat's metadata hold.
+    /// The role the settings' `role` number names.
     pub fn of(number: i64) -> Self {
         match number {
             0 => Self::System,
@@ -70,8 +84,7 @@ impl Role {
         }
     }
 
-    /// The number this role is stored as. A role taverne knows no name for
-    /// answers the number it was read from, so a round trip leaves it alone.
+    /// The number the settings hold the role as.
     pub fn number(self) -> i64 {
         match self {
             Self::System => 0,
@@ -100,6 +113,24 @@ pub struct Persona {
     pub lorebook: String,
     /// What the user calls the persona in the UI, empty for none.
     pub title: String,
+}
+
+impl Default for Persona {
+    /// What SillyTavern's persona editor starts a persona off with: no text
+    /// anywhere, the description in the prompt, and the depth and role a
+    /// description that goes in at a depth takes.
+    fn default() -> Self {
+        Self {
+            avatar: String::new(),
+            name: String::new(),
+            description: String::new(),
+            position: Position::InPrompt,
+            depth: DEPTH,
+            role: Role::System,
+            lorebook: String::new(),
+            title: String::new(),
+        }
+    }
 }
 
 impl Persona {
@@ -160,7 +191,70 @@ pub fn set_active(settings: &mut Settings, avatar: &str) -> Option<Persona> {
     Some(found)
 }
 
-fn by_avatar(settings: &Settings, avatar: &str) -> Option<Persona> {
+/// Writes `persona` into the settings, under its own [`Persona::avatar`], over
+/// a persona of that avatar if there is one. The name goes in `personas` and
+/// the rest in `persona_descriptions`, the two keys SillyTavern's persona
+/// editor writes. Only the keys taverne knows are written, so a key
+/// SillyTavern keeps there, such as `connections`, stays as it was.
+///
+/// The persona's picture is not written: the settings hold the name of a file
+/// in the `User Avatars` folder ([`Persona::picture`]), and a persona whose
+/// file is missing shows SillyTavern's default picture.
+pub fn save(settings: &mut Settings, persona: &Persona) {
+    let avatar = persona.avatar.as_str();
+    settings.set(
+        &[POWER_USER, NAMES, avatar],
+        Value::from(persona.name.as_str()),
+    );
+    let described = [
+        ("description", Value::from(persona.description.as_str())),
+        ("position", Value::from(persona.position.number())),
+        ("depth", Value::from(persona.depth)),
+        ("role", Value::from(persona.role.number())),
+        ("lorebook", Value::from(persona.lorebook.as_str())),
+        ("title", Value::from(persona.title.as_str())),
+    ];
+    for (key, value) in described {
+        settings.set(&[POWER_USER, DESCRIPTIONS, avatar, key], value);
+    }
+}
+
+/// Takes the persona `avatar` out of the settings, name and description both,
+/// and clears `default_persona` when it named that persona. Answers the
+/// persona that was there, or `None` when the settings list none, and then
+/// writes nothing.
+///
+/// `user_avatar` is left alone: SillyTavern picks another selected persona
+/// when it loads, and until then [`active`] answers `None`.
+pub fn remove(settings: &mut Settings, avatar: &str) -> Option<Persona> {
+    let found = by_avatar(settings, avatar)?;
+    let was_default = default(settings).is_some_and(|had| had.avatar == found.avatar);
+    settings.remove(&[POWER_USER, NAMES, avatar]);
+    settings.remove(&[POWER_USER, DESCRIPTIONS, avatar]);
+    if was_default {
+        clear_default(settings);
+    }
+    Some(found)
+}
+
+/// Makes the persona whose picture file is `avatar` the one SillyTavern writes
+/// a new chat with, `default_persona`, and answers it. Answers `None` and
+/// writes nothing when the settings list no such persona.
+pub fn set_default(settings: &mut Settings, avatar: &str) -> Option<Persona> {
+    let found = by_avatar(settings, avatar)?;
+    settings.set(&[POWER_USER, DEFAULT], Value::from(found.avatar.as_str()));
+    Some(found)
+}
+
+/// Leaves a new chat without a persona of its own to start from, so that it
+/// takes the selected one. The key stays where the file had it, holding null.
+pub fn clear_default(settings: &mut Settings) {
+    settings.set(&[POWER_USER, DEFAULT], Value::Null);
+}
+
+/// The persona whose picture file is `avatar`, or `None` when the settings
+/// list none.
+pub fn by_avatar(settings: &Settings, avatar: &str) -> Option<Persona> {
     let name = settings
         .at(&[POWER_USER, NAMES, avatar])?
         .as_str()
