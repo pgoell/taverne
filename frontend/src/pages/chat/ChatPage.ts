@@ -8,13 +8,12 @@ import { Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { ListCharacters } from "../../queries/characters/ListCharacters.ts";
-import { type Character, ReadCharacter } from "../../queries/characters/ReadCharacter.ts";
+import { ReadCharacter } from "../../queries/characters/ReadCharacter.ts";
 import { ListChats } from "../../queries/chats/ListChats.ts";
 import { byOwner, Owner } from "../../queries/chats/Owner.ts";
 import { ReadChat } from "../../queries/chats/ReadChat.ts";
 import { ReadPrompt } from "../../queries/chats/ReadPrompt.ts";
 import { RemoteReply } from "../../queries/chats/RemoteReply.ts";
-import type { Group } from "../../queries/groups/ListGroups.ts";
 import { ReadGroup } from "../../queries/groups/ReadGroup.ts";
 import { AppRoute, chatRoute } from "../../routes.ts";
 import {
@@ -49,9 +48,8 @@ import {
   withRemote,
 } from "./messages/Pending.ts";
 import { UndoBar } from "./messages/UndoBar.ts";
-import { CharacterPanel } from "./panels/CharacterPanel.ts";
-import { castOf, type Member, MemberStrip, MembersPanel } from "./panels/MembersPanel.ts";
-import { PromptPanel } from "./panels/PromptPanel.ts";
+import { castOf, MemberStrip, Side, type Who } from "./panels/Side.ts";
+import { QuickReplyBar } from "./quickReplies/QuickReplyBar.ts";
 
 const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
   AsyncResult.getOrElse(result, () => undefined);
@@ -207,16 +205,6 @@ const controlsOf = (model: ChatPageModel, page: Page | undefined, branches: bool
 
 type ViewH = Parameters<Parameters<typeof ChatPageDef.fragment>[0]>[0];
 
-/** Who the chat is with: its name, the portrait its messages fall back on, and a group's cast. */
-interface Who {
-  readonly name: string;
-  readonly portrait: string | undefined;
-  readonly pictures: ReadonlyArray<string>;
-  readonly character: Character | undefined;
-  readonly group: Group | undefined;
-  readonly cast: ReadonlyArray<Member>;
-}
-
 const whoOf = (h: ViewH): Who => {
   const owner = h.props.owner;
   const character = orUndefined(h.queries.character);
@@ -259,27 +247,6 @@ const Body = (
       .children("This chat could not be read.");
   if (AsyncResult.isSuccess(h.queries.chats) && chat === undefined) return NoChats(h);
   return MessageList(h, shown, portrait, controls);
-};
-
-const Side = (h: ViewH, model: ChatPageModel, who: Who, total: number, ready: boolean) => {
-  if (model.inspecting) return PromptPanel(h, h.queries.prompt, total);
-  if (who.portrait !== undefined)
-    return CharacterPanel(h, {
-      card: who.portrait,
-      character: who.character,
-      messages: total,
-      open: model.about,
-    });
-  return (
-    who.group !== undefined &&
-    MembersPanel(h, {
-      group: who.group,
-      cast: who.cast,
-      messages: total,
-      ready,
-      open: model.about,
-    })
-  );
 };
 
 const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
@@ -326,9 +293,24 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
           .attr("role", "alert")
           .children(model.notice),
       who.group !== undefined && MemberStrip(h, who.cast, ready && !busy),
+      chat !== undefined &&
+        QuickReplyBar(h, {
+          props: { card: who.portrait, chat, draft: model.draft },
+          onEmit: {
+            Pressed: ({ text }) => ChatPageMessage.UpdatedDraft({ text }),
+            RequestedSend: () => ChatPageMessage.SubmittedDraft(),
+          },
+        }),
       Composer(h, { name: who.name, draft: model.draft, reply: model.reply, ready }),
     ),
-    Side(h, model, who, total, ready && !busy),
+    Side(h, who, {
+      chat,
+      prompt: h.queries.prompt,
+      messages: total,
+      ready: ready && !busy,
+      inspecting: model.inspecting,
+      open: model.about,
+    }),
   );
 });
 
