@@ -2,6 +2,8 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::api::state::Shared;
 
+/// Captioning: what an uploaded picture holds, for a model that cannot see it.
+pub mod caption;
 /// Speech: which voice reads a message aloud and how the text is shaped
 /// first, kept where SillyTavern's `tts` extension keeps it.
 pub mod speech;
@@ -12,6 +14,7 @@ pub mod translate;
 /// Every route of SillyTavern's built-in extensions.
 pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
+        .merge(caption::routes())
         .merge(speech::routes())
         .merge(translate::routes())
 }

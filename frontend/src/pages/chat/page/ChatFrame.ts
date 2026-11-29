@@ -304,7 +304,7 @@ export const Composer = (
           h.textarea
             .class(
               cn(
-                "max-h-56 min-h-10 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none placeholder:text-muted-foreground",
+                "max-h-56 min-h-10 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none field-sizing-content placeholder:text-muted-foreground",
               ),
             )
             .attrs({
