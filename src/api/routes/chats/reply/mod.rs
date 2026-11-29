@@ -270,8 +270,6 @@ fn key_of(card: &str, chat: &str) -> String {
     format!("{card}/{chat}")
 }
 
-/// The chat at the client's revision, and the user's new message when `asked`
-/// sends one.
 /// The chat, when the file still is at `revision`.
 fn current(shared: &Shared, home: &Home, chat: &str, revision: &Revision) -> Result<Chat, Error> {
     let opened = shared.chats().open(home.folder(), chat)?;
@@ -284,6 +282,7 @@ fn current(shared: &Shared, home: &Home, chat: &str, revision: &Revision) -> Res
     Ok(opened.chat)
 }
 
+/// The chat at `revision`, and the user's new message when `asked` sends one.
 fn opened(
     shared: &Shared,
     home: &Home,

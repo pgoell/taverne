@@ -25,7 +25,7 @@ use streamed::{GroupEvent, GroupStreamed};
 use super::run::Reply;
 use super::turn;
 use super::turn::cast::{Cast, Ensemble, Home};
-use super::{Asked, Ended, Kind, Prompt, Slot, opened, save_user};
+use super::{Asked, Ended, Kind, Prompt, Slot, current, opened, save_user};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::routes::characters::groups::{GROUP, holding};
 use crate::api::routes::chats::answer::Rendered;
@@ -256,10 +256,18 @@ impl Rounds {
         round_id: i64,
         ready: Option<turn::Turn>,
     ) -> bool {
-        triggers::before_generation(&self.line.shared, None, &self.chat, &mut self.revision).await;
         let prepared = match ready {
             Some(turn) => Ok(turn),
-            None => self.prepare(stem, kind).await,
+            None => {
+                triggers::before_generation(
+                    &self.line.shared,
+                    None,
+                    &self.chat,
+                    &mut self.revision,
+                )
+                .await;
+                self.prepare(stem, kind).await
+            }
         };
         let mut turn = match prepared {
             Ok(mut turn) => match self.save_pending(turn.user.take()).await {
@@ -389,16 +397,12 @@ async fn reply(
             var: KEY_VAR.to_owned(),
         })?;
     let ensemble = ensemble(&shared, &group, &chat)?;
-    let (held, sent) = opened(
-        &shared,
-        &Home::Group,
-        &chat,
-        &asked.asked,
-        &Revision::new(asked.asked.revision.clone()),
-    )?;
+    let mut revision = Revision::new(asked.asked.revision.clone());
+    current(&shared, &Home::Group, &chat, &revision)?;
+    triggers::before_generation(&shared, None, &chat, &mut revision).await;
+    let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked, &revision)?;
     let first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
     let (out, events) = mpsc::channel(64);
-    let mut revision = Revision::new(asked.asked.revision.clone());
     let mut kind = asked.asked.kind;
     if matches!(kind, Kind::Regenerate) {
         revision = drop_last_round(&shared, &chat, revision)?;

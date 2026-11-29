@@ -1,5 +1,6 @@
 mod greeting;
 mod messages;
+mod quick_replies;
 mod reply;
 mod tools;
 
