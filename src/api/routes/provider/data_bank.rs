@@ -15,6 +15,7 @@ use crate::prompt::injection::vectors::recall::file_collection;
 use crate::store::characters::Characters;
 use crate::store::data_dir::attachments::Attachments;
 use crate::store::index::vectors::Vectors;
+use crate::store::settings::file::Settings;
 
 const CARD: &str = "The card's file name without `.png`.";
 const CHAT: &str = "The chat's file name without `.jsonl`.";
@@ -120,7 +121,7 @@ fn shelve(
     given: Shelved,
 ) -> Result<axum::Json<Vec<Listed>>, Error> {
     let entry = checked(shared, given)?;
-    shared.change_settings(|settings| {
+    Settings::change::<_, Error>(shared.data(), |settings| {
         shelf.add(settings, entry);
         Ok(())
     })?;
@@ -128,7 +129,8 @@ fn shelve(
 }
 
 fn unshelve(shared: &Shared, shelf: Shelf<'_>, url: &str) -> Result<StatusCode, Error> {
-    let found = shared.change_settings(|settings| Ok(shelf.remove(settings, url)))?;
+    let found =
+        Settings::change::<_, Error>(shared.data(), |settings| Ok(shelf.remove(settings, url)))?;
     if !found {
         return Err(missing(url));
     }
@@ -206,7 +208,7 @@ async fn switch(
     State(shared): State<Shared>,
     Json(switched): Json<Switched>,
 ) -> Result<StatusCode, Error> {
-    shared.change_settings(|settings| {
+    Settings::change::<_, Error>(shared.data(), |settings| {
         set_disabled(settings, &switched.url, switched.disabled);
         Ok(())
     })?;
@@ -358,7 +360,7 @@ async fn remove_chat(
         return Err(missing(&named.url));
     }
     write_chat(&shared, &card, &chat, list)?;
-    shared.change_settings(|settings| {
+    Settings::change::<_, Error>(shared.data(), |settings| {
         bank::set_disabled(settings, &named.url, false);
         Ok(())
     })?;
