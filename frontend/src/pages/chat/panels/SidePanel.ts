@@ -14,6 +14,8 @@ export const SidePanel = (
     readonly character: Character | undefined;
     readonly messages: number;
     readonly inspecting: boolean;
+    /** Whether the character shows over the chat, which only a narrow screen needs. */
+    readonly about: boolean;
     readonly prompt: AsyncResult.AsyncResult<Reply_Prompt, string>;
   },
 ) =>
@@ -23,4 +25,5 @@ export const SidePanel = (
         card: options.card,
         character: options.character,
         messages: options.messages,
+        open: options.about,
       });
