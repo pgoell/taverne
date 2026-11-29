@@ -106,7 +106,7 @@ impl Filling {
             .members()
             .into_iter()
             .filter_map(|member| {
-                let stem = member.strip_suffix(".png").unwrap_or(member);
+                let stem = member.strip_suffix(".png")?;
                 Some((member, characters.read(stem).ok()?.card))
             })
             .collect();
