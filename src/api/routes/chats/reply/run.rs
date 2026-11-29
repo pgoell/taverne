@@ -2,6 +2,7 @@
 //! chat saved once the reply ends, is stopped, fails, or loses its reader.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use futures_util::StreamExt;
 use serde_json::{Map, Value};
@@ -14,6 +15,9 @@ use crate::api::error::Error;
 use crate::api::routes::chats::now;
 use crate::format::chat::{Chat, NewMessage, Speaker};
 use crate::prompt::build::chat_completion::prefix::broken;
+use crate::prompt::build::reasoning::split::{Piece as Part, Split};
+use crate::prompt::build::reasoning::stored::{Kind, Reasoning};
+use crate::prompt::regex::script::Placement;
 use crate::provider::backend::{Backend, Event, Finish, Usage};
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
@@ -39,6 +43,10 @@ pub(super) struct Reply {
 struct Arrived {
     text: String,
     reasoning: String,
+    /// Where the reasoning came from, once some has arrived.
+    kind: Option<Kind>,
+    /// When the first reasoning arrived, and when the first text after it.
+    thought: Option<(Instant, Option<Instant>)>,
     usage: Option<Usage>,
     finish: Option<Finish>,
     stopped: bool,
@@ -50,8 +58,12 @@ impl Reply {
     /// the stream with [`Done`].
     pub async fn run(mut self) {
         let cache_break = self.cache_break();
-        let mut arrived = self.receive().await;
-        arrived.text = self.turn.received(&arrived.text);
+        let split = self.turn.split.take();
+        let mut arrived = self.receive(split).await;
+        arrived.text = self.turn.received(&arrived.text, Placement::AiOutput);
+        if !arrived.reasoning.is_empty() {
+            arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
+        }
         let done = self.save(arrived, cache_break);
         let _gone = self.out.send(event("done", &done)).await;
         drop(self.slot);
@@ -69,7 +81,11 @@ impl Reply {
         Some(CacheBreak::of(found))
     }
 
-    async fn receive(&self) -> Arrived {
+    /// The reply's events, its text through `split` when there is one. A
+    /// model that sends reasoning of its own before any text has passed ends
+    /// the split, as SillyTavern parses no reply that brought its reasoning
+    /// apart.
+    async fn receive(&self, mut split: Option<Split>) -> Arrived {
         let mut arrived = Arrived::default();
         let client = Client::new(self.key.clone(), self.shared.models());
         let asked = tokio::select! {
@@ -113,19 +129,61 @@ impl Reply {
                     arrived.failure = Some(failure);
                     break;
                 }
-                Some(Ok(Event::Text(text))) => {
+                Some(Ok(event)) => self.handle(event, &mut split, &mut arrived).await,
+            }
+        }
+        if let Some(split) = split.as_mut() {
+            self.take(split.finish(), &mut arrived).await;
+        }
+        arrived
+    }
+
+    /// Passes `event` on and keeps it.
+    async fn handle(&self, event: Event, split: &mut Option<Split>, arrived: &mut Arrived) {
+        match event {
+            Event::Text(text) => {
+                let parts = match split.as_mut() {
+                    Some(split) => split.push(&text),
+                    None => vec![Part::Text(text)],
+                };
+                self.take(parts, arrived).await;
+            }
+            Event::Reasoning(text) => {
+                arrived.kind.get_or_insert(Kind::Model);
+                if arrived.text.is_empty()
+                    && let Some(mut dropped) = split.take()
+                {
+                    self.take(dropped.finish(), arrived).await;
+                }
+                self.take(vec![Part::Reasoning(text)], arrived).await;
+            }
+            Event::Finish(finish) => arrived.finish = Some(finish),
+            Event::Usage(usage) => arrived.usage = Some(usage),
+        }
+    }
+
+    /// Passes `parts` on and keeps them.
+    async fn take(&self, parts: Vec<Part>, arrived: &mut Arrived) {
+        for part in parts {
+            match part {
+                Part::Text(text) if !text.is_empty() => {
+                    if let Some((_, ended)) = &mut arrived.thought {
+                        ended.get_or_insert_with(Instant::now);
+                    }
                     self.pass("text", &text).await;
                     arrived.text.push_str(&text);
                 }
-                Some(Ok(Event::Reasoning(text))) => {
+                Part::Reasoning(text) if !text.is_empty() => {
+                    arrived
+                        .thought
+                        .get_or_insert_with(|| (Instant::now(), None));
+                    arrived.kind.get_or_insert(Kind::Parsed);
                     self.pass("reasoning", &text).await;
                     arrived.reasoning.push_str(&text);
                 }
-                Some(Ok(Event::Finish(finish))) => arrived.finish = Some(finish),
-                Some(Ok(Event::Usage(usage))) => arrived.usage = Some(usage),
+                Part::Text(_) | Part::Reasoning(_) => {}
             }
         }
-        arrived
     }
 
     async fn pass(&self, name: &str, text: &str) {
@@ -136,8 +194,9 @@ impl Reply {
     }
 
     /// Writes what arrived into the chat, with the variables and the world
-    /// info timers the build left. A reply that brought no text changes
-    /// nothing, so a failed or stopped request loses nothing the chat held.
+    /// info timers the build left. A reply that brought neither text nor
+    /// reasoning changes nothing, so a failed or stopped request loses nothing
+    /// the chat held.
     fn save(&self, mut arrived: Arrived, cache_break: Option<CacheBreak>) -> Done {
         let ended = ended(&arrived);
         let mut done = Done {
@@ -151,7 +210,7 @@ impl Reply {
             error: arrived.failure.take().map(Error::from),
             left_out: self.turn.left_out.clone(),
         };
-        if arrived.text.is_empty() {
+        if arrived.text.is_empty() && arrived.reasoning.is_empty() {
             return done;
         }
         let extra = self.extra(&arrived);
@@ -264,13 +323,23 @@ impl Reply {
     }
 
     /// `extra` of the saved message: what SillyTavern writes, `api`, `model`,
-    /// `reasoning` and `token_count`, and the tokens the reply was billed for.
+    /// the reasoning keys and `token_count`, and the tokens the reply was
+    /// billed for. A continued message's new reasoning follows what it held.
     fn extra(&self, arrived: &Arrived) -> Map<String, Value> {
         let mut extra = Map::new();
         extra.insert("api".to_owned(), "openrouter".into());
         extra.insert("model".to_owned(), self.turn.request.model.clone().into());
         if !arrived.reasoning.is_empty() {
-            extra.insert("reasoning".to_owned(), arrived.reasoning.clone().into());
+            let earlier = self.turn.earlier.as_ref().map(|held| held.text.as_str());
+            let reasoning = Reasoning {
+                text: format!("{}{}", earlier.unwrap_or_default(), arrived.reasoning),
+                duration: arrived.thought.map(|(began, ended)| {
+                    let took = ended.unwrap_or_else(Instant::now) - began;
+                    u64::try_from(took.as_millis()).unwrap_or(u64::MAX)
+                }),
+                kind: arrived.kind,
+            };
+            extra.extend(reasoning.to_extra());
         }
         if let Some(usage) = arrived.usage {
             extra.insert("token_count".to_owned(), usage.completion.into());

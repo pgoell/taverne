@@ -1,12 +1,16 @@
-//! What a turn reads from the selected chat completion preset besides its
-//! prompts: the builder's formats, the samplers, the reasoning effort, and
+//! The selected chat completion preset, as a turn reads it: its fields, the
+//! builder's settings, the samplers, the reasoning effort it asks for, and
 //! which media go to the model.
 
 use serde_json::{Map, Value};
 
+use crate::api::error::{Code, Error};
+use crate::api::state::Shared;
 use crate::prompt::build::chat_completion;
 use crate::provider::backend::{Detail, Effort, Sampling};
+use crate::store::data_dir::Kind as Folder;
 use crate::store::presets::chat_completion::Preset;
+use crate::store::presets::folder::Folder as Presets;
 use crate::store::settings::file::Settings;
 
 /// Which media the preset sends to a model that takes them:
@@ -35,6 +39,20 @@ impl Inlining {
             },
         }
     }
+}
+
+/// The fields of the preset the settings select.
+pub(super) fn preset_fields(
+    shared: &Shared,
+    settings: &Settings,
+) -> Result<Map<String, Value>, Error> {
+    let name = settings.preset().ok_or_else(|| {
+        Error::new(
+            Code::BadRequest,
+            "no chat completion preset is selected: pick one",
+        )
+    })?;
+    Ok(Presets::new(shared.data(), Folder::OpenAiSettings).read(name)?)
 }
 
 pub(super) fn text_of(fields: &Map<String, Value>, key: &str) -> Option<String> {

@@ -5,11 +5,11 @@
 
 use std::sync::LazyLock;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use super::Kind;
 use super::media::{self, LeftOut, Pending};
-use super::preset::{Inlining, builder_settings, effort, sampling, text_of};
+use super::preset::{Inlining, builder_settings, effort, preset_fields, sampling, text_of};
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
 use crate::format::card::Card;
@@ -17,6 +17,10 @@ use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::{Message, Role, Source};
 use crate::prompt::build::chat_completion::{Request as Build, build};
 use crate::prompt::build::context::Inputs;
+use crate::prompt::build::reasoning::history::{self, Turn as Reasoned};
+use crate::prompt::build::reasoning::split::Split;
+use crate::prompt::build::reasoning::stored::Reasoning;
+use crate::prompt::build::reasoning::template::Settings as Thinking;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
 use crate::prompt::macros::context::variables::Variables;
@@ -27,9 +31,7 @@ use crate::prompt::tokens::TokenCounter;
 use crate::prompt::world_info::activation::{self, Activated, Scan, activate};
 use crate::provider::backend::{self, Caching, Lifetime, Request};
 use crate::store::characters::Characters;
-use crate::store::data_dir::Kind as Folder;
 use crate::store::presets::chat_completion::Preset;
-use crate::store::presets::folder::Folder as Presets;
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona, Position};
 use crate::store::worlds::{self, Worlds};
@@ -125,6 +127,10 @@ pub(super) struct Turn {
     /// The user's new message, through the regex scripts, to save before the
     /// model is asked.
     pub user: Option<NewMessage>,
+    /// What splits marked reasoning out of the reply, when the settings ask.
+    pub split: Option<Split>,
+    /// The reasoning of the message a continuing turn adds to.
+    pub earlier: Option<Reasoning>,
     /// The attachments the prompt goes without.
     pub left_out: Vec<LeftOut>,
     pending: Vec<Pending>,
@@ -134,13 +140,13 @@ pub(super) struct Turn {
 }
 
 impl Turn {
-    /// `text` the model sent, through the regex scripts that rewrite a
-    /// received message before it is stored.
-    pub fn received(&mut self, text: &str) -> String {
+    /// `text` the model sent at `placement`, through the regex scripts that
+    /// rewrite it before it is stored.
+    pub fn received(&mut self, text: &str, placement: Placement) -> String {
         stored(
             &self.scripts,
             text,
-            Placement::AiOutput,
+            placement,
             &self.context,
             &mut self.variables,
         )
@@ -205,6 +211,7 @@ pub(super) fn prepare(
     model: Option<String>,
 ) -> Result<Turn, Error> {
     let settings = shared.settings()?;
+    let thinking = Thinking::read(&settings);
     let character = Characters::new(shared.data().clone()).read(card)?.card;
     let fields = preset_fields(shared, &settings)?;
     let preset = Preset::from_fields(&fields);
@@ -250,6 +257,9 @@ pub(super) fn prepare(
             max_context: usize::try_from(preset.openai_max_context).unwrap_or_default(),
             max_response: usize::try_from(preset.openai_max_tokens).unwrap_or_default(),
             last_generation_type: kind.trigger().to_owned(),
+            reasoning_prefix: thinking.template.prefix.clone(),
+            reasoning_suffix: thinking.template.suffix.clone(),
+            reasoning_separator: thinking.template.separator.clone(),
             ..inputs.context()
         }
     };
@@ -293,6 +303,24 @@ pub(super) fn prepare(
     let rewritten = scripts.prompt_chat(&prompted, continuing, &context, &mut variables);
     let mut left_out = Vec::new();
     let rewritten = media::with_files(shared, &rewritten, &mut left_out);
+    let reasoned = Reasoned {
+        settings: &thinking,
+        scripts: &scripts,
+        context: &context,
+        continuing,
+    };
+    let rewritten = history::add(&rewritten, &reasoned, &mut variables);
+    let continued = match plan {
+        Plan::Continue(index) => prompted.message(index),
+        _ => None,
+    };
+    let earlier = continued.as_ref().and_then(Reasoning::of);
+    let open = earlier.is_some() && continued.is_some_and(|message| message.text().is_empty());
+    let split = match (thinking.auto_parse, open) {
+        (false, _) => None,
+        (true, false) => Split::new(&thinking.template),
+        (true, true) => Split::thinking(&thinking.template),
+    };
     let note = Note::read(prompted.header().and_then(Header::metadata), &settings);
     let chara_note = CharaNote::read(&settings, card);
     let depth_prompt = &character.extensions.depth_prompt;
@@ -349,6 +377,8 @@ pub(super) fn prepare(
         variables: built.variables,
         timers,
         user,
+        split,
+        earlier,
         left_out,
         pending,
         inlining: Inlining::of(&fields),
@@ -373,17 +403,6 @@ fn stored(
         character: None,
     };
     scripts.apply(text, &at, context, variables)
-}
-
-/// The fields of the preset the settings select.
-fn preset_fields(shared: &Shared, settings: &Settings) -> Result<Map<String, Value>, Error> {
-    let name = settings.preset().ok_or_else(|| {
-        Error::new(
-            Code::BadRequest,
-            "no chat completion preset is selected: pick one",
-        )
-    })?;
-    Ok(Presets::new(shared.data(), Folder::OpenAiSettings).read(name)?)
 }
 
 /// The lorebooks a turn draws on, and the scan over them.
