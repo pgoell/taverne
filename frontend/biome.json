@@ -12,5 +12,10 @@
         "noExcessiveCognitiveComplexity": "error"
       }
     }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
   }
 }

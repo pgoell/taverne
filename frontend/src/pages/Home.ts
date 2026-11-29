@@ -1,0 +1,197 @@
+import { Component, Head, UiSchema } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { Layer, Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
+import { Star } from "lucide";
+import type { Characters_Entry, Chats_RecentChat } from "../api/generated.ts";
+import { pictureUrl, Taverne } from "../api/Taverne.ts";
+import { ago } from "../components/ago.ts";
+import { Snippet } from "../components/Snippet.ts";
+import { cn } from "../components/ui/cn.ts";
+import { glass } from "../components/ui/glass.ts";
+import { Icon } from "../components/ui/Icon.ts";
+import { ListCharacters } from "../queries/ListCharacters.ts";
+import { RecentChats } from "../queries/RecentChats.ts";
+import { chatUrl } from "../routes.ts";
+
+const Filter = Schema.Union([
+  Schema.TaggedStruct("All", {}),
+  Schema.TaggedStruct("Favourites", {}),
+  Schema.TaggedStruct("Tag", { tag: Schema.String }),
+]);
+type Filter = typeof Filter.Type;
+
+export const HomeMessage = UiSchema.TaggedEnum({
+  ClickedFilter: { filter: Filter },
+});
+
+const HomeModel = Schema.Struct({ filter: Filter });
+type HomeModel = typeof HomeModel.Type;
+
+const picture = (card: string) => ({ "--picture": `url("${pictureUrl(card)}")` });
+
+const button = cn(
+  "inline-flex h-9 items-center gap-2 rounded-md px-4 text-sm font-semibold transition-colors",
+);
+
+const Hero = <M>(h: Html.H<M>, chat: Chats_RecentChat) =>
+  h.section
+    .class(
+      cn(
+        "relative flex h-64 shrink-0 items-end gap-6 overflow-hidden rounded-xl bg-cover bg-[center_30%] bg-(image:--picture) p-6",
+      ),
+    )
+    .style(picture(chat.card))
+    .children(
+      h.div.class(cn("absolute inset-0 bg-linear-to-r from-background from-30% to-background/30")),
+      h.div
+        .class(
+          cn(
+            "relative aspect-[2/3] w-36 shrink-0 rounded-lg bg-cover bg-center bg-(image:--picture) shadow-2xl shadow-black/60",
+          ),
+        )
+        .style(picture(chat.card)),
+      h.div
+        .class(cn("relative min-w-0"))
+        .children(
+          h.p
+            .class(cn("text-xs text-muted-foreground"))
+            .children(
+              `Continue · ${ago(chat.last_date)} ago · ${chat.messages} ${chat.messages === 1 ? "message" : "messages"}`,
+            ),
+          h.h1.class(cn("mt-1 mb-2 font-serif text-4xl")).children(chat.card),
+          h.p
+            .class(cn("mb-4 line-clamp-2 max-w-xl leading-relaxed text-foreground/85"))
+            .children(...Snippet(h, chat.last_message)),
+          h.a
+            .class(cn(button, "bg-primary text-primary-foreground hover:bg-primary/90"))
+            .attr("href", chatUrl(chat.card))
+            .children("Continue chat"),
+        ),
+    );
+
+const CharacterCard = <M>(h: Html.H<M>, character: Characters_Entry, recent: string) =>
+  h.a
+    .class(
+      cn(
+        "group relative block aspect-[2/3] overflow-hidden rounded-xl border border-border bg-muted bg-cover bg-center bg-(image:--picture) transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-xl hover:shadow-black/40",
+      ),
+    )
+    .style(picture(character.stem))
+    .attr("href", chatUrl(character.stem))
+    .children(
+      character.fav &&
+        h.span
+          .class(
+            cn(
+              "absolute top-2.5 right-2.5 flex size-7 items-center justify-center rounded-full bg-black/45 text-dialogue",
+            ),
+          )
+          .attr("aria-label", "Favourite")
+          .children(Icon(h, Star, "size-3.5 fill-current")),
+      h.div
+        .class(
+          cn(
+            "absolute inset-x-0 bottom-0 bg-linear-to-b from-transparent to-background/95 px-3 pt-12 pb-3",
+          ),
+        )
+        .children(
+          h.span.class(cn("block truncate font-serif text-lg")).children(character.name),
+          h.span
+            .class(cn("block truncate text-xs text-muted-foreground"))
+            .children(recent === "" ? character.tags.join(" · ") : `Chatted ${recent} ago`),
+        ),
+    );
+
+const filters = (characters: ReadonlyArray<Characters_Entry>): ReadonlyArray<Filter> => [
+  { _tag: "All" },
+  { _tag: "Favourites" },
+  ...[...new Set(characters.flatMap((character) => character.tags))]
+    .sort()
+    .slice(0, 8)
+    .map((tag): Filter => ({ _tag: "Tag", tag })),
+];
+
+const label = (filter: Filter) =>
+  filter._tag === "Tag" ? filter.tag : filter._tag === "All" ? "All" : "Favourites";
+
+const sameFilter = (a: Filter, b: Filter) => label(a) === label(b) && a._tag === b._tag;
+
+const keep = (filter: Filter) => (character: Characters_Entry) =>
+  filter._tag === "All" ||
+  (filter._tag === "Favourites" ? character.fav : character.tags.includes(filter.tag));
+
+const lastChats = (chats: ReadonlyArray<Chats_RecentChat>): ReadonlyMap<string, string> => {
+  const last = new Map<string, string>();
+  for (const chat of chats) if (!last.has(chat.card)) last.set(chat.card, ago(chat.last_date));
+  return last;
+};
+
+const HomeDef = Html.component({
+  name: "Home",
+  model: HomeModel,
+  message: HomeMessage,
+  queries: {
+    characters: { query: ListCharacters, args: () => ({}) },
+    recent: { query: RecentChats, args: () => ({}) },
+  },
+});
+
+const view = HomeDef.fragment((h, model: HomeModel) => {
+  const recent = AsyncResult.getOrElse(h.queries.recent, () => []);
+  const latest = recent[0];
+  const last = lastChats(recent);
+  return h.main.class(cn(glass, "flex min-w-0 flex-1 flex-col gap-7 overflow-y-auto p-7")).children(
+    latest !== undefined && Hero(h, latest),
+    AsyncResult.match(h.queries.characters, {
+      onInitial: () => h.p.class(cn("text-muted-foreground")).children("Loading characters…"),
+      onFailure: ({ cause }) =>
+        h.p.class(cn("text-destructive")).attr("role", "alert").children(String(cause)),
+      onSuccess: ({ value: characters }) =>
+        h.section.children(
+          h.div.class(cn("mb-3 flex items-center gap-2")).children(
+            h.h2.class(cn("text-base font-semibold")).children("Characters"),
+            h.span.class(cn("text-sm text-muted-foreground")).children(String(characters.length)),
+            h.div.class(cn("ml-auto flex flex-wrap gap-1.5")).children(
+              ...filters(characters).map((filter) =>
+                h.button
+                  .class(
+                    cn(
+                      "rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground",
+                      sameFilter(filter, model.filter) && "bg-primary/20 text-foreground",
+                    ),
+                  )
+                  .attrs({
+                    type: "button",
+                    "aria-pressed": String(sameFilter(filter, model.filter)),
+                  })
+                  .on("click", HomeMessage.ClickedFilter({ filter }))
+                  .children(label(filter)),
+              ),
+            ),
+          ),
+          h.div
+            .class(cn("grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4"))
+            .children(
+              ...characters
+                .filter(keep(model.filter))
+                .map((character) => CharacterCard(h, character, last.get(character.stem) ?? "")),
+            ),
+        ),
+    }),
+  );
+});
+
+/** The landing page: the last chat to continue, then every character as a portrait card. */
+export const HomeNoDeps = HomeDef.make({
+  init: () => ({ filter: { _tag: "All" } }),
+  update: { ClickedFilter: ($, { filter }) => $.evolve({ filter }) },
+  head: () => [Head.title("Home")],
+  view,
+});
+
+export const Home = HomeNoDeps.pipe(
+  Component.provide(
+    Layer.mergeAll(ListCharacters.layer, RecentChats.layer).pipe(Layer.provide(Taverne.layer())),
+  ),
+);
