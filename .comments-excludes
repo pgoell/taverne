@@ -1,0 +1,2 @@
+# written by mise run fe:client from openapi.json, checked by its drift test
+frontend/src/api/generated.ts
