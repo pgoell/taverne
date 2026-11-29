@@ -207,6 +207,11 @@ async fn stops_at_a_redirect_to_plain_http_or_another_host() {
         let (status, answer) = import_url(&fixture, served, &url).await;
 
         assert_eq!(status, StatusCode::BAD_GATEWAY, "{file}: {answer}");
+        let message = answer["error"]["message"].as_str().expect("a reason");
+        assert!(
+            message.contains("answered 302"),
+            "{file}: the redirect was followed: {message}"
+        );
         assert_eq!(
             *asked.lock().expect("the log"),
             [format!("/user/repo/main/{file}.png")]
