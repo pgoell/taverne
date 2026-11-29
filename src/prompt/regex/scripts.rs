@@ -340,7 +340,7 @@ fn replace_matches(
                     kept.replace(&evaluate(trim, trim_context, variables), "")
                 })
             };
-            let budget = MAX_OUTPUT_BYTES - out.len();
+            let budget = MAX_OUTPUT_BYTES.saturating_sub(out.len());
             replace::expand(&script.replace, one, text, pattern, budget, &mut trim)?
         };
         out.push_str(&evaluate(&replaced, context, variables));
