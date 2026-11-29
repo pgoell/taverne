@@ -303,6 +303,64 @@ impl Chat {
         true
     }
 
+    /// Writes `name` as the character of this chat, as SillyTavern's
+    /// `renamePastChats` writes it after a rename
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/script.js#L7305>):
+    /// the header's `character_name`, and the `name` of every message the
+    /// character spoke. The user's messages, the hidden ones and the
+    /// narrator's keep theirs. Returns `false` for a chat with no header line.
+    #[must_use]
+    pub fn rename_character(&mut self, name: &str) -> bool {
+        let Some(header) = self.header.as_mut().and_then(Value::as_object_mut) else {
+            return false;
+        };
+        header.insert("character_name".to_owned(), Value::String(name.to_owned()));
+        for line in &mut self.messages {
+            let Some(fields) = line.as_object_mut() else {
+                continue;
+            };
+            if spoken_by_speaker(fields) && fields.contains_key("name") {
+                fields.insert("name".to_owned(), Value::String(name.to_owned()));
+            }
+        }
+        true
+    }
+
+    /// Writes `name` as the sender of the user's messages from `first` to
+    /// `last`, and `avatar` as the picture they show, as SillyTavern's
+    /// `syncUserNameToPersona` writes them
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/personas.js#L1842>).
+    /// A message whose sender is not `only`, when one is given, keeps its own.
+    /// Returns how many messages were written.
+    pub fn rename_sender(
+        &mut self,
+        range: impl Iterator<Item = usize>,
+        name: &str,
+        avatar: &str,
+        only: Option<&str>,
+    ) -> usize {
+        let mut written = 0;
+        for index in range {
+            let Some(fields) = self.messages.get_mut(index).and_then(Value::as_object_mut) else {
+                continue;
+            };
+            if !fields.get("is_user").is_some_and(message::is_truthy) {
+                continue;
+            }
+            let sender = fields
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            if only.is_some_and(|wanted| !sender.eq_ignore_ascii_case(wanted)) {
+                continue;
+            }
+            fields.insert("name".to_owned(), Value::String(name.to_owned()));
+            fields.insert("force_avatar".to_owned(), Value::String(avatar.to_owned()));
+            written += 1;
+        }
+        written
+    }
+
     /// Puts `variables` in `chat_metadata.variables`, where SillyTavern saves
     /// the chat's own variables. Returns `false` for a chat with no header
     /// line, which has nowhere to keep them.
@@ -485,11 +543,17 @@ impl Chat {
 /// member: not the user's, not a hidden one, not the narrator's, and not one
 /// that already shows a picture of its own.
 fn spoken_by_character(fields: &Map<String, Value>) -> bool {
+    spoken_by_speaker(fields) && !fields.contains_key("force_avatar")
+}
+
+/// Whether the message is one a character spoke rather than the user, the
+/// system or the narrator, which is what `renamePastChats` renames.
+fn spoken_by_speaker(fields: &Map<String, Value>) -> bool {
     let flag = |key: &str| fields.get(key).is_some_and(message::is_truthy);
     let narrator = fields
         .get("extra")
         .and_then(|extra| extra.get("type"))
         .and_then(Value::as_str)
         == Some("narrator");
-    !(flag("is_user") || flag("is_system") || narrator || fields.contains_key("force_avatar"))
+    !(flag("is_user") || flag("is_system") || narrator)
 }

@@ -8,6 +8,11 @@ mod pass;
 mod scan;
 mod timed;
 
+/// Reading and writing one entry's timer in a chat header, which the
+/// `/wi-get-timed-effect` and `/wi-set-timed-effect` commands do without an
+/// activation pass around them.
+pub(crate) use timed::{kept as kept_timer, set_kept as set_kept_timer};
+
 use serde_json::Value;
 
 use super::book::{Book, Place, Role};

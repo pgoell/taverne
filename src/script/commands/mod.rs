@@ -6,6 +6,8 @@ pub mod generate;
 /// The 43 commands the runtime answers by itself: grammar, flow, scope
 /// variables, arithmetic, strings and lists.
 pub mod language;
+/// The 39 commands over the characters, tags, groups, personas and world info.
+pub mod stores;
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -251,5 +253,6 @@ pub fn registry() -> Registry {
     registry.add(language::GROUPS);
     registry.add(chat::GROUPS);
     registry.add(generate::GROUPS);
+    registry.add(stores::GROUPS);
     registry
 }
