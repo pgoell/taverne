@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 
 use super::archive::{Archive, normalize};
 use super::{Card, CardError};
+use crate::format::truthy;
 
 /// A BYAF archive as SillyTavern's `ByafParser` reads it
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/byaf.js>): the
@@ -13,9 +14,6 @@ use super::{Card, CardError};
 #[derive(Debug)]
 pub struct Byaf {
     pub card: Card,
-    /// The character's `displayName`, which SillyTavern names the file after
-    /// when it has one.
-    pub display_name: Option<String>,
     /// The character's pictures, the first of them the card's own; empty when
     /// the archive holds none.
     pub images: Vec<Image>,
@@ -60,10 +58,8 @@ pub fn read(bytes: &[u8]) -> Result<Byaf, CardError> {
     let scenarios = scenarios(&mut archive, &manifest)?;
     let images = images(&mut archive, &character, &character_path)?;
     let backgrounds = backgrounds(&mut archive, &scenarios)?;
-    let display_name = text(&character, "displayName");
     Ok(Byaf {
         card: card(&manifest, &character, &scenarios),
-        display_name: (!display_name.is_empty()).then_some(display_name),
         images,
         scenarios,
         backgrounds,
@@ -299,17 +295,6 @@ fn js_string(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
         other => other.to_string(),
-    }
-}
-
-/// Whether JavaScript takes `value` for true.
-pub(crate) fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(flag) => *flag,
-        Value::Number(number) => number.as_f64().is_some_and(|found| found != 0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
     }
 }
 

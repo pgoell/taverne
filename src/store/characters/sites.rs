@@ -1,4 +1,5 @@
 use std::sync::LazyLock;
+use std::time::Duration;
 
 use futures_util::StreamExt;
 use regex::Regex;
@@ -36,6 +37,7 @@ const GENERIC: [&str; 3] = [
 /// The most a download may carry, the most a card upload may.
 const LARGEST_DOWNLOAD: usize = 64 * 1024 * 1024;
 const REDIRECTS: usize = 5;
+const TIMEOUT: Duration = Duration::from_secs(60);
 const USER_AGENT: &str = "SillyTavern";
 
 static UUID: LazyLock<Regex> = LazyLock::new(|| {
@@ -98,6 +100,7 @@ impl Sites {
         let http = reqwest::Client::builder()
             .redirect(policy)
             .user_agent(USER_AGENT)
+            .timeout(TIMEOUT)
             .build()
             .unwrap_or_default();
         Self { http, origin }
