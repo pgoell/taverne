@@ -213,6 +213,10 @@ export type Data_bank_Switched = { readonly "disabled": boolean, readonly "url":
 
 export const Data_bank_Switched = Schema.StructWithRest(Schema.Struct({ "disabled": Schema.Boolean, "url": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A file switched off or back on.", "identifier": "data_bank.Switched" })
 
+export type Change = { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "chat", readonly "revision"?: string | null } & { readonly [x: string]: Schema.Json } | { readonly "card": string, readonly "kind": "character" } & { readonly [x: string]: Schema.Json } | { readonly "group": string, readonly "kind": "group" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "world", readonly "world": string } & { readonly [x: string]: Schema.Json } | { readonly "kind": "preset", readonly "preset": string } & { readonly [x: string]: Schema.Json } | { readonly "kind": "persona" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "background" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "settings" } & { readonly [x: string]: Schema.Json } | { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "replying", readonly "reasoning": string, readonly "speaker": string, readonly "text": string } & { readonly [x: string]: Schema.Json } | { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "replied" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "resync" } & { readonly [x: string]: Schema.Json }
+
+export const Change = Schema.Union([Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("chat"), "revision": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The chat's revision now, or none once it is gone." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A chat was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.String.annotate({ "description": "The card's file name without `.png`." }), "kind": Schema.Literal("character") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A card, or the folder of its chats, was written, made, renamed or\ndeleted." }), Schema.StructWithRest(Schema.Struct({ "group": Schema.String.annotate({ "description": "The group's id." }), "kind": Schema.Literal("group") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A group was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("world"), "world": Schema.String.annotate({ "description": "The lorebook's name." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A lorebook was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("preset"), "preset": Schema.String.annotate({ "description": "The preset's name." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A chat completion preset was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("persona") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A persona's picture was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("background") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A background was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("settings") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The settings or the keys changed." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("replying"), "reasoning": Schema.String, "speaker": Schema.String.annotate({ "description": "The name of the character who replies." }), "text": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A reply to a chat is arriving: all of it that arrived so far. These\ncome at most a few times a second, and are never sent again to a\nreader that reconnects." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("replied") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The reply to a chat ended. A `chat` change follows when it went into\nthe chat." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("resync") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Changes were missed, so whatever the reader holds may be stale: read\nit all again." })], { mode: "oneOf" }).annotate({ "description": "Something in the data folder changed, by taverne or by any other writer,\nSillyTavern and hand edits included; or a reply is arriving.", "identifier": "Change" })
+
 export type Groups_Strategy = "natural" | "list" | "manual" | "pooled"
 
 export const Groups_Strategy = Schema.Literals(["natural", "list", "manual", "pooled"]).annotate({ "description": "How a group picks who speaks next, `group_activation_strategy` in\nSillyTavern's `public/scripts/group-chats.js`.", "identifier": "groups.Strategy" })
@@ -1180,6 +1184,14 @@ export const RemoveGlobalDataBank404 = Failure
 export type SwitchDataBankRequestJson = Data_bank_Switched
 
 export const SwitchDataBankRequestJson = Data_bank_Switched
+
+export type EventsParams = { readonly "Last-Event-ID"?: string | null }
+
+export const EventsParams = Schema.Struct({ "Last-Event-ID": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])) })
+
+export type Events200Sse = Change
+
+export const Events200Sse = Change
 
 export type ListGroups200 = globalThis.ReadonlyArray<Groups_Group>
 
@@ -2746,6 +2758,16 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "events": (options: Parameters<TaverneApi["events"]>[0]) => HttpClientRequest.get("/api/events").pipe(
+      HttpClientRequest.setHeaders({ "Last-Event-ID": options?.params?.["Last-Event-ID"] ?? undefined }),
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      orElse: unexpectedStatus
+    }))
+    ),
+    "eventsSse": (options) => HttpClientRequest.get("/api/events").pipe(
+      HttpClientRequest.setHeaders({ "Last-Event-ID": options?.params?.["Last-Event-ID"] ?? undefined }),
+      sseRequest(Events200Sse)
+    ),
     "listGroups": (options: Parameters<TaverneApi["listGroups"]>[0]) => HttpClientRequest.get("/api/groups").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListGroups200),
@@ -3974,6 +3996,31 @@ readonly "switchDataBank": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SwitchDataBankRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SwitchDataBankRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
+  /**
+* Sends every change to the data folder as it happens, whoever made it:
+* another device, another tab, SillyTavern on the same folder, or a hand
+* edit; and each reply as it arrives.
+* 
+* The stream is `text/event-stream`, one unnamed event per `Change`. Every
+* change but `replying` and `resync` carries an `id`; a client that
+* reconnects names the last one in `Last-Event-ID`, as `EventSource` does,
+* and is sent what it missed, or `resync` when that is no longer kept.
+*/
+readonly "events": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly params?: typeof EventsParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly params?: typeof EventsParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Sends every change to the data folder as it happens, whoever made it:
+* another device, another tab, SillyTavern on the same folder, or a hand
+* edit; and each reply as it arrives.
+* 
+* The stream is `text/event-stream`, one unnamed event per `Change`. Every
+* change but `replying` and `resync` carries an `id`; a client that
+* reconnects names the last one in `Last-Event-ID`, as `EventSource` does,
+* and is sent what it missed, or `resync` when that is no longer kept.
+*/
+readonly "eventsSse": (options: { readonly params?: typeof EventsParams.Encoded | undefined } | undefined) => Stream.Stream<{ readonly event: string; readonly id: string | undefined; readonly data: Events200Sse }, E | HttpClientError.HttpClientError | SchemaError | Sse.Retry | Sse.SseError, R | typeof Events200Sse.DecodingServices>
   /**
 * Every group, sorted by file name, with when it was made and what its chats
 * add up to.

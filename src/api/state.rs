@@ -12,6 +12,7 @@ use crate::provider::openrouter::client::{Client, KEY_VAR};
 use crate::store::characters::sites::Sites;
 use crate::store::chats::Chats;
 use crate::store::data_dir::DataDir;
+use crate::store::data_dir::changes::Changes;
 use crate::store::index::Index;
 use crate::store::settings::file::Settings;
 use crate::store::settings::secrets::{Secrets, Service};
@@ -27,6 +28,7 @@ pub struct Shared {
     replies: Arc<Replies>,
     sites: Arc<Sites>,
     inputs: Arc<Mutex<HashMap<String, Inputs>>>,
+    changes: Changes,
 }
 
 impl Shared {
@@ -35,6 +37,7 @@ impl Shared {
     pub fn new(data: DataDir, models: impl Into<String>) -> Self {
         Self {
             chats: Arc::new(Chats::new(data.clone())),
+            changes: Changes::new(data.clone()),
             index: Arc::default(),
             replies: Arc::default(),
             data,
@@ -55,6 +58,11 @@ impl Shared {
     /// The card sites a character is imported from by its URL.
     pub fn sites(&self) -> &Sites {
         &self.sites
+    }
+
+    /// What changes in the data folder, one feed for every reader.
+    pub fn changes(&self) -> &Changes {
+        &self.changes
     }
 
     pub fn data(&self) -> &DataDir {

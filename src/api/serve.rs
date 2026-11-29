@@ -68,16 +68,20 @@ impl Config {
     }
 }
 
-/// Serves taverne's API until SIGINT or SIGTERM, then lets the answers already
-/// in flight finish before it returns. On the first run it sets the data
+/// Serves taverne's API until SIGINT or SIGTERM, then ends the change feeds
+/// and lets the answers already in flight finish before it returns. On the first run it sets the data
 /// folder up first (see [`default::seed`]).
 pub async fn serve(config: Config) -> Result<(), StartError> {
     first_run(&config.data)?;
     let listener = TcpListener::bind(config.addr).await?;
     announce(listener.local_addr()?, &config.data);
     let shared = Shared::new(config.data, BASE);
+    let changes = shared.changes().clone();
     axum::serve(listener, app::router(shared, config.hosts))
-        .with_graceful_shutdown(signalled())
+        .with_graceful_shutdown(async move {
+            signalled().await;
+            changes.close();
+        })
         .await?;
     info!("taverne stopped");
     Ok(())

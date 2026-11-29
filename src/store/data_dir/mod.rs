@@ -1,5 +1,8 @@
 /// The pictures, videos, sounds and files messages carry.
 pub mod attachments;
+/// What changes in the data folder, by any writer, sent to every reader as
+/// it happens.
+pub mod changes;
 /// Reading every file of a data folder, to see what the code makes of a real
 /// SillyTavern folder.
 pub mod check;
