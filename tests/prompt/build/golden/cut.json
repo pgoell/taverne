@@ -1,0 +1,65 @@
+{
+    "chat": [
+        {
+            "role": "system",
+            "content": "Write Zoe's next reply in a fictional chat between Zoe and Ada.",
+            "identifier": "main"
+        },
+        {
+            "role": "system",
+            "content": "Ada keeps the ledgers.",
+            "identifier": "personaDescription"
+        },
+        {
+            "role": "system",
+            "content": "Zoe surveys Ada's district.",
+            "identifier": "charDescription"
+        },
+        {
+            "role": "system",
+            "content": "[Zoe is: Dry and exact.]",
+            "identifier": "charPersonality"
+        },
+        {
+            "role": "system",
+            "content": "[Circumstances: A flooded hall.]",
+            "identifier": "scenario"
+        },
+        {
+            "role": "system",
+            "content": "[Start a new Chat]",
+            "identifier": "newMainChat"
+        },
+        {
+            "role": "assistant",
+            "content": "Message eight, an answer.",
+            "identifier": "chatHistory-8"
+        },
+        {
+            "role": "user",
+            "content": "Message nine, a question.",
+            "identifier": "chatHistory-9"
+        },
+        {
+            "role": "assistant",
+            "content": "Message ten, an answer.",
+            "identifier": "chatHistory-10"
+        },
+        {
+            "role": "user",
+            "content": "Message eleven, a question.",
+            "identifier": "chatHistory-11"
+        },
+        {
+            "role": "assistant",
+            "content": "Message twelve, the newest of all.",
+            "identifier": "chatHistory-12"
+        },
+        {
+            "role": "user",
+            "content": "Answer as Zoe in one paragraph.",
+            "identifier": "style"
+        }
+    ],
+    "exceeded": null
+}
