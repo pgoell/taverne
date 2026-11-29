@@ -297,7 +297,7 @@ const RESERVED: [&str; 24] = [
 
 const NAME_BYTES: usize = 255;
 
-fn safe_name(name: &str) -> Option<String> {
+pub(crate) fn safe_name(name: &str) -> Option<String> {
     let kept: String = name
         .chars()
         .filter(|letter| !ILLEGAL.contains(letter))

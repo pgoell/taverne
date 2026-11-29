@@ -888,6 +888,190 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/messages/{index}/branches": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Copies a chat up to a message into a new chat, as SillyTavern branches.",
+        "description": "The branch is named `<chat> - Branch #<n>`, and its `chat_metadata`\nnames the chat it came from as `main_chat`. The message gets the\nbranch's name last in its `extra.branches`.",
+        "operationId": "branch",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The index of the message the copy ends on.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Branched"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The branch is made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Copied"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such swipe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/messages/{index}/checkpoint": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Copies a chat up to a message into a named checkpoint.",
+        "description": "The checkpoint's `chat_metadata` names the chat it came from as\n`main_chat`, and the message names the checkpoint in its\n`extra.bookmark_link`, in place of an older one.",
+        "operationId": "checkpoint",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The index of the message the copy ends on.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Checkpointed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The checkpoint is made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Copied"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is taken.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/messages/{index}/hidden": {
       "put": {
         "tags": [
@@ -1374,6 +1558,74 @@
                     "format": "int32",
                     "minimum": 0
                   }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/imports": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Imports a chat file as new chats of a card.",
+        "description": "An `application/jsonl` body is a SillyTavern chat, or a Chub one; an\n`application/json` body is a chat from text-generation-webui, Agnai,\nCAI Tools, KoboldAI Lite or RisuAI. Each chat is named\n`<character> - <date> imported`, and a message the file names no\nspeaker for goes under the card's name or the user's.",
+        "operationId": "import",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "application/jsonl": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The chats are imported.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Imported"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file is no chat SillyTavern imports.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2969,6 +3221,27 @@
           }
         }
       },
+      "chats.Branched": {
+        "type": "object",
+        "description": "Where to branch a chat.",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string",
+            "description": "The revision the chat was last read at."
+          },
+          "swipe": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The swipe the branch's last message shows; the one it shows now when\nleft out.",
+            "minimum": 0
+          }
+        }
+      },
       "chats.Changed": {
         "type": "object",
         "description": "The chat's revision after a change, which the next change sends.",
@@ -2978,6 +3251,49 @@
         "properties": {
           "revision": {
             "type": "string"
+          }
+        }
+      },
+      "chats.Checkpointed": {
+        "type": "object",
+        "description": "What to call a checkpoint.",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The checkpoint's name; `<chat> - Checkpoint #<n>` when left out or\nempty."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The revision the chat was last read at."
+          }
+        }
+      },
+      "chats.Copied": {
+        "type": "object",
+        "description": "The new chat, and the chat it was made from, which now links to it.",
+        "required": [
+          "name",
+          "revision",
+          "parent_revision"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The new chat's name."
+          },
+          "parent_revision": {
+            "type": "string",
+            "description": "The revision of the chat it was made from, which its next change\nsends."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The new chat's revision."
           }
         }
       },
@@ -3046,6 +3362,22 @@
           },
           "revision": {
             "type": "string"
+          }
+        }
+      },
+      "chats.Imported": {
+        "type": "object",
+        "description": "The chats an import made.",
+        "required": [
+          "names"
+        ],
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Their names, in the order the file holds them."
           }
         }
       },
