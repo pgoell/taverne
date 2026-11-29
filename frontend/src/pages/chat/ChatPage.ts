@@ -32,8 +32,8 @@ import { Composer, Header, NoChats } from "./ChatFrame.ts";
 import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
 import { Message, type ChatPage as Page } from "./messages/Message.ts";
 import { MessageView } from "./messages/MessageView.ts";
+import { UndoBar } from "./messages/UndoBar.ts";
 import { PromptPanel } from "./PromptPanel.ts";
-import { UndoBar } from "./UndoBar.ts";
 
 const Reply = Schema.Struct({
   at: Schema.NullOr(Schema.Number),
