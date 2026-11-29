@@ -1,10 +1,15 @@
-use axum::http::StatusCode;
+use std::fs;
+
+use axum::http::{StatusCode, header};
 use serde_json::json;
 use taverne::format::chat::{Chat, Header};
 use taverne::store::settings::file::Settings;
 use taverne::store::settings::personas;
 
-use crate::{CARD, CHAT_NAME, Fixture, put};
+use taverne::api::app::document;
+use taverne::store::data_dir::Kind;
+
+use crate::{CARD, CHAT_NAME, Fixture, ask, delete, fetch, get, named, picture, put, send, size};
 
 fn locked(fixture: &Fixture, key: &str) -> Option<String> {
     let text = fixture.text(&fixture.chat());
@@ -122,4 +127,148 @@ async fn a_lock_on_a_chat_that_is_not_there_answers_not_found() {
 
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"]["code"], "not_found");
+}
+
+#[tokio::test]
+async fn locks_a_background_to_one_chat_as_sillytavern_writes_it() {
+    let fixture = Fixture::new("chats-background");
+
+    let (status, _) = put(
+        fixture.app(),
+        &path("background"),
+        json!({"name": "rainy night.jpg"}),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        locked(&fixture, "custom_background"),
+        Some(r#"url("backgrounds/rainy%20night.jpg")"#.to_owned())
+    );
+
+    put(fixture.app(), &path("background"), json!({"name": null})).await;
+
+    assert_eq!(locked(&fixture, "custom_background"), None);
+}
+
+#[tokio::test]
+async fn uploads_lists_renames_and_deletes_backgrounds() {
+    let fixture = Fixture::new("backgrounds");
+    let app = || fixture.app();
+    let bytes = picture(64, 36, [10, 10, 10]);
+
+    let (stored, answer, _) = send(
+        app(),
+        "PUT",
+        "/api/backgrounds/hall.png",
+        "image/png",
+        bytes.clone(),
+    )
+    .await;
+    send(
+        app(),
+        "PUT",
+        "/api/backgrounds/attic.png",
+        "image/png",
+        bytes.clone(),
+    )
+    .await;
+    let (refused, _, _) = send(
+        app(),
+        "PUT",
+        "/api/backgrounds/notes.txt",
+        "text/plain",
+        bytes.clone(),
+    )
+    .await;
+    let (_, listed) = get(app(), "/api/backgrounds").await;
+    let (status, headers, served) = fetch(app(), "/api/backgrounds/hall.png").await;
+
+    assert_eq!(stored, StatusCode::OK);
+    assert_eq!(answer[header::CONTENT_TYPE], "application/json");
+    assert_eq!(refused, StatusCode::BAD_REQUEST);
+    assert_eq!(listed, json!(["attic.png", "hall.png"]));
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "image/png");
+    assert_eq!(served.to_vec(), bytes);
+
+    let rename = |to: &str| {
+        ask(
+            app(),
+            "POST",
+            "/api/backgrounds/hall.png/rename",
+            Some(json!({"name": to})),
+        )
+    };
+    let (taken, _) = rename("attic.png").await;
+    let (renamed, named_now) = rename("great hall.png").await;
+    let (gone, _) = rename("cellar.png").await;
+
+    assert_eq!(taken, StatusCode::CONFLICT);
+    assert_eq!(renamed, StatusCode::OK);
+    assert_eq!(named_now, json!({"name": "great hall.png"}));
+    assert_eq!(gone, StatusCode::NOT_FOUND);
+
+    let (deleted, _) = delete(app(), "/api/backgrounds/attic.png").await;
+    let (missing, _) = delete(app(), "/api/backgrounds/attic.png").await;
+    let (_, listed) = get(app(), "/api/backgrounds").await;
+
+    assert_eq!(deleted, StatusCode::NO_CONTENT);
+    assert_eq!(missing, StatusCode::NOT_FOUND);
+    assert_eq!(listed, json!(["great hall.png"]));
+}
+
+#[tokio::test]
+async fn keeps_a_background_thumbnail_in_its_proportions_until_it_changes() {
+    let fixture = Fixture::new("backgrounds-thumbnail");
+    let path = "/api/backgrounds/wide.png";
+    let thumbnail = "/api/backgrounds/wide.png/thumbnail";
+    let kept = named(&fixture.data(), Kind::ThumbnailsBg, "wide.png");
+    send(
+        fixture.app(),
+        "PUT",
+        path,
+        "image/png",
+        picture(320, 90, [5, 5, 5]),
+    )
+    .await;
+
+    let (status, headers, first) = fetch(fixture.app(), thumbnail).await;
+    fs::write(&kept, b"kept bytes").expect("the kept thumbnail is replaced");
+    let (_, _, cached) = fetch(fixture.app(), thumbnail).await;
+    send(
+        fixture.app(),
+        "PUT",
+        path,
+        "image/png",
+        picture(90, 160, [5, 5, 5]),
+    )
+    .await;
+    let (_, _, remade) = fetch(fixture.app(), thumbnail).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "image/jpeg");
+    assert_eq!(size(&first), (226, 64));
+    assert_eq!(&cached[..], b"kept bytes");
+    assert_eq!(size(&remade), (90, 160));
+}
+
+#[test]
+fn the_document_describes_the_background_routes() {
+    let described: serde_json::Value = serde_json::from_str(document()).expect("JSON");
+    let paths = &described["paths"];
+    for (path, method) in [
+        ("/api/backgrounds", "get"),
+        ("/api/backgrounds/{name}", "get"),
+        ("/api/backgrounds/{name}", "put"),
+        ("/api/backgrounds/{name}", "delete"),
+        ("/api/backgrounds/{name}/rename", "post"),
+        ("/api/backgrounds/{name}/thumbnail", "get"),
+        ("/api/characters/{card}/chats/{chat}/background", "put"),
+    ] {
+        assert!(
+            paths[path][method].is_object(),
+            "{method} {path} is undocumented"
+        );
+    }
 }

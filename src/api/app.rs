@@ -70,6 +70,7 @@ async fn health() -> axum::Json<Health> {
         (name = "attachments", description = "The pictures, videos, sounds and files messages carry, \
             at the URL a message's `extra` names each by."),
         (name = "personas", description = "The personas the user writes as."),
+        (name = "backgrounds", description = "The pictures a chat is shown on."),
         (name = "presets", description = "The chat completion presets."),
         (name = "worlds", description = "The lorebooks, and what each is linked to."),
         (name = "models", description = "The models a chat can be sent to."),
@@ -96,6 +97,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::presets::routes())
         .merge(routes::worlds::routes())
         .merge(routes::chats::routes())
+        .merge(routes::backgrounds::routes())
         .merge(routes::provider::models::routes())
         .merge(routes::provider::keys::routes())
 }
