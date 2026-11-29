@@ -1,11 +1,13 @@
 use std::future::pending;
 use std::io;
 use std::net::SocketAddr;
+use std::path::Path;
 
 use tokio::net::TcpListener;
 use tracing::info;
 
 use crate::api::app;
+use crate::api::app::pages::{Pages, PagesError};
 use crate::api::guard::Hosts;
 use crate::api::state::Shared;
 use crate::provider::openrouter::client::BASE;
@@ -15,6 +17,7 @@ use crate::store::presets::default::{self, SeedError};
 const ADDR_ENV: &str = "TAVERNE_ADDR";
 const DEFAULT_ADDR: &str = "127.0.0.1:8000";
 const HOSTS_ENV: &str = "TAVERNE_HOSTS";
+const WEB_ENV: &str = "TAVERNE_WEB";
 
 /// Why the server could not start, or could not go on.
 #[derive(Debug, thiserror::Error)]
@@ -25,6 +28,8 @@ pub enum StartError {
     Data(#[from] DataDirError),
     #[error(transparent)]
     Io(#[from] io::Error),
+    #[error("{WEB_ENV}: {0}")]
+    Pages(#[from] PagesError),
     #[error(transparent)]
     Seed(#[from] SeedError),
 }
@@ -35,6 +40,7 @@ pub struct Config {
     addr: SocketAddr,
     data: DataDir,
     hosts: Hosts,
+    pages: Option<Pages>,
 }
 
 impl Config {
@@ -42,7 +48,9 @@ impl Config {
     /// data folder `TAVERNE_DATA` names (see [`DataDir::from_env`]), and
     /// `TAVERNE_HOSTS`, the comma-separated host names taverne answers to on
     /// top of the loopback names and the address it listens on (see
-    /// [`Hosts`]), such as the name the reverse proxy serves it under.
+    /// [`Hosts`]), such as the name the reverse proxy serves it under, and
+    /// `TAVERNE_WEB`, the folder of the built frontend to serve beside the
+    /// API (see [`Pages`]); unset or empty, taverne serves the API alone.
     ///
     /// taverne serves one user and trusts no header for who is asking, so the
     /// address it listens on is the whole of its access control: keep it on
@@ -60,15 +68,20 @@ impl Config {
             .parse()
             .map_err(|_| StartError::Addr(text.to_owned()))?;
         let hosts = std::env::var(HOSTS_ENV).unwrap_or_default();
+        let pages = std::env::var_os(WEB_ENV)
+            .filter(|folder| !folder.is_empty())
+            .map(|folder| Pages::open(Path::new(&folder)))
+            .transpose()?;
         Ok(Self {
             addr,
             data: DataDir::from_env()?,
             hosts: Hosts::new(hosts.split(',')).with_address(addr.ip()),
+            pages,
         })
     }
 }
 
-/// Serves taverne's API until SIGINT or SIGTERM, then ends the change feeds
+/// Serves taverne's API, and the frontend when the config names its folder, until SIGINT or SIGTERM, then ends the change feeds
 /// and lets the answers already in flight finish before it returns. On the first run it sets the data
 /// folder up first (see [`default::seed`]).
 pub async fn serve(config: Config) -> Result<(), StartError> {
@@ -77,7 +90,11 @@ pub async fn serve(config: Config) -> Result<(), StartError> {
     announce(listener.local_addr()?, &config.data);
     let shared = Shared::new(config.data, BASE);
     let changes = shared.changes().clone();
-    axum::serve(listener, app::router(shared, config.hosts))
+    let app = match config.pages {
+        Some(pages) => app::site(shared, config.hosts, pages),
+        None => app::router(shared, config.hosts),
+    };
+    axum::serve(listener, app)
         .with_graceful_shutdown(async move {
             signalled().await;
             changes.close();

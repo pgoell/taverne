@@ -12,6 +12,7 @@ on:
       - Cargo.lock
       - src/**
       - benches/**
+      - frontend/**
 
 concurrency:
   group: image-${{ github.ref }}
@@ -50,11 +51,14 @@ jobs:
             --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
             --tag "$IMAGE:$version" \
             .
-      - name: Answers the health route
+      - name: Answers the health route and serves the frontend
         run: |
           docker run -d --name taverne -p 127.0.0.1:8000:8000 "$IMAGE:$VERSION"
           for _ in $(seq 30); do
-            if curl -fsS http://127.0.0.1:8000/api/health; then exit 0; fi
+            if curl -fsS http://127.0.0.1:8000/api/health; then
+              curl -fsS http://127.0.0.1:8000/ | grep -q '<div id="app">'
+              exit
+            fi
             sleep 1
           done
           docker logs taverne

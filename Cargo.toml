@@ -1,6 +1,6 @@
 [package]
 name = "taverne"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Character chat server in Rust with an Effect UI frontend, reading and writing SillyTavern's cards, chats and macros."
 publish = false
@@ -29,7 +29,7 @@ sha2 = { version = "0.11.2", default-features = false }
 thiserror = "2.0.21"
 tiktoken-rs = { version = "0.12.1", default-features = false }
 tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal", "sync"] }
-tower-http = { version = "0.7.1", features = ["trace", "catch-panic"] }
+tower-http = { version = "0.7.1", features = ["trace", "catch-panic", "fs"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 utoipa = "6.0.0"
