@@ -24,6 +24,11 @@ use crate::api::routes;
 use crate::api::state::Shared;
 use crate::store::data_dir::changes::{Change, Note};
 
+/// The built frontend, served beside the API when a folder holds it.
+pub mod pages;
+
+use pages::Pages;
+
 /// How the server is doing. There is one answer: a server that is not up
 /// answers nothing at all.
 #[derive(Debug, Serialize, ToSchema)]
@@ -212,8 +217,11 @@ fn panicked(panic: Box<dyn Any + Send + 'static>) -> Response {
 /// request leaves one log line with its method, path, status and how long it
 /// took, and nothing it carried.
 pub fn wrap(routes: Router) -> Router {
+    layered(routes.fallback(unknown))
+}
+
+fn layered(routes: Router) -> Router {
     routes
-        .fallback(unknown)
         .layer(middleware::from_fn(guard::same_origin))
         .layer(CatchPanicLayer::custom(panicked))
         .layer(
@@ -235,13 +243,32 @@ pub fn wrap(routes: Router) -> Router {
 /// around the lot, and outside it the refusal of a host name not in `hosts`,
 /// which logs a warning of its own.
 pub fn router(shared: Shared, hosts: Hosts) -> Router {
+    known(wrap(api(shared)), hosts)
+}
+
+/// [`router`], and `pages` at every path that is not under `/api`. A path
+/// under `/api` that no route answers stays [`Code::NotFound`].
+pub fn site(shared: Shared, hosts: Hosts, pages: Pages) -> Router {
+    let page = move |request: Request| async move {
+        let path = request.uri().path();
+        if path == "/api" || path.starts_with("/api/") {
+            unknown().await.into_response()
+        } else {
+            pages.answer(request).await
+        }
+    };
+    known(layered(api(shared).fallback(page)), hosts)
+}
+
+fn api(shared: Shared) -> Router {
     let (routes, _) = parts();
-    wrap(
-        routes
-            .with_state(shared)
-            .route("/api/openapi.json", get(describe)),
-    )
-    .layer(middleware::from_fn_with_state(
+    routes
+        .with_state(shared)
+        .route("/api/openapi.json", get(describe))
+}
+
+fn known(app: Router, hosts: Hosts) -> Router {
+    app.layer(middleware::from_fn_with_state(
         Arc::new(hosts),
         guard::known_host,
     ))

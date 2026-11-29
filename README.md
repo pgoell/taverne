@@ -74,6 +74,17 @@ localhost. Behind a reverse proxy, put the name it serves taverne under in
 another site's page sends answers 403 too, whatever the name, and an upload
 names its media type, such as `application/octet-stream`.
 
+**Whether it serves the frontend.** `TAVERNE_WEB` names the folder of the built
+frontend, the `frontend/dist` that `mise run fe:build` writes, and taverne then
+serves it at every path that is not under `/api`. Unset or empty, taverne
+serves the API alone. A folder with no `index.html` stops the start, with the
+path it looked at.
+
+```sh
+mise run fe:build
+TAVERNE_WEB=frontend/dist mise run dev        # the app at http://127.0.0.1:8000/
+```
+
 **Where it finds its data.** `TAVERNE_DATA`, as above. The server logs the user
 folder it found as it starts, and stops with the path it looked at when the
 folder is not there.
@@ -116,24 +127,25 @@ disagree.
 ## The container image
 
 A tag `vX.Y.Z` pushed to GitHub builds the image, checks that it answers
-`/api/health`, and pushes it to `ghcr.io/pgoell/taverne` as `X.Y.Z`
+`/api/health` and serves the frontend, and pushes it to `ghcr.io/pgoell/taverne` as `X.Y.Z`
 (`.github/workflows/image.yml`). There is no `latest`, so every host names the
-version it runs. A pull request that touches the `Dockerfile` or the Rust build
+version it runs. A pull request that touches the `Dockerfile`, the Rust build or the frontend
 builds and checks the image without pushing.
 
 GHCR makes a package private on its first push. Either set it public under the
 package's settings, or log the server in once with a token that has
 `read:packages`: `docker login ghcr.io -u pgoell`.
 
-The image holds the server alone, on distroless with no shell, as user
-`nonroot` (65532). It sets `TAVERNE_DATA=/data` and `TAVERNE_ADDR=0.0.0.0:8000`;
+The image holds the server and the built frontend, on distroless with no shell,
+as user `nonroot` (65532). It sets `TAVERNE_DATA=/data`, `TAVERNE_WEB=/web` and
+`TAVERNE_ADDR=0.0.0.0:8000`;
 the port is for the reverse proxy's network, never for the host's public
 interface. A service in Compose:
 
 ```yaml
 services:
   taverne:
-    image: ghcr.io/pgoell/taverne:0.1.0
+    image: ghcr.io/pgoell/taverne:0.2.0
     restart: unless-stopped
     user: "1000:1000"
     environment:

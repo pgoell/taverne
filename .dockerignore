@@ -3,3 +3,6 @@
 !Cargo.lock
 !src
 !benches
+!frontend
+frontend/node_modules
+frontend/dist
