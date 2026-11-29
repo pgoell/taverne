@@ -35,7 +35,7 @@ use crate::provider::error::ProviderError;
 use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Revision;
 use media::LeftOut;
-use turn::{Cast, Home};
+use turn::cast::{Cast, Home};
 
 /// What the reply does.
 #[derive(Clone, Copy, Debug, Default, Deserialize, ToSchema)]
