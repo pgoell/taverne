@@ -84,6 +84,26 @@ pub struct Files {
     pub only_forced: bool,
 }
 
+impl Files {
+    /// How the Data Bank's files are chunked and queried, whether or not
+    /// `enabled_files` is on, because SillyTavern's own `/db-ingest` and
+    /// `/db-search` work with the switch off.
+    pub fn read(settings: &File) -> Self {
+        let read = Read(held(settings));
+        Self {
+            size_threshold: read.count("size_threshold_db"),
+            chunk_size: read.count("chunk_size_db"),
+            chunk_count: read.count("chunk_count_db"),
+            overlap_percent: read.count("overlap_percent_db"),
+            template: read.text("file_template_db"),
+            place: Place::of(read.whole("file_position_db")),
+            depth: read.whole("file_depth_db"),
+            role: Role::of(read.whole("file_depth_role_db")),
+            only_forced: read.switch("only_custom_boundary"),
+        }
+    }
+}
+
 /// Vectorized world info: entries activated by meaning rather than by a key.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Lore {
@@ -172,17 +192,7 @@ impl Settings {
                 insert: read.count("insert"),
                 chunk_size: read.count("message_chunk_size"),
             }),
-            files: read.switch("enabled_files").then(|| Files {
-                size_threshold: read.count("size_threshold_db"),
-                chunk_size: read.count("chunk_size_db"),
-                chunk_count: read.count("chunk_count_db"),
-                overlap_percent: read.count("overlap_percent_db"),
-                template: read.text("file_template_db"),
-                place: Place::of(read.whole("file_position_db")),
-                depth: read.whole("file_depth_db"),
-                role: Role::of(read.whole("file_depth_role_db")),
-                only_forced: read.switch("only_custom_boundary"),
-            }),
+            files: read.switch("enabled_files").then(|| Files::read(settings)),
             lore: read.switch("enabled_world_info").then(|| Lore {
                 every_entry: read.switch("enabled_for_all"),
                 max_entries: read.count("max_entries"),

@@ -11,7 +11,15 @@
 //! A call of an endpoint posts the arguments as JSON to its URL, and the body
 //! of the answer is the result. A tool that fails answers the model with the
 //! failure as its result, so the model can still answer.
+//!
+//! A script's `/tools-register` adds a third kind, whose action is a closure.
+//! Those live in the script runtime, which this module reaches through
+//! [`Action`] so that building a prompt needs to know nothing about running a
+//! script.
 
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -21,6 +29,26 @@ use super::dice;
 use super::stored::Invocation;
 use crate::provider::backend::{Tool, ToolCall};
 use crate::store::settings::file::Settings;
+
+/// A tool something outside the settings offers, with the name the chat shows
+/// for it.
+#[derive(Clone, Debug)]
+pub struct Offered {
+    pub tool: Tool,
+    pub display_name: String,
+}
+
+/// What a tool call answers, once it has an answer.
+pub type Answer<'a> = Pin<Box<dyn Future<Output = Result<String, String>> + Send + 'a>>;
+
+/// The tools a script registered, and running one.
+pub trait Action: std::fmt::Debug + Send + Sync {
+    /// The tools registered now, which the model is told of alongside the
+    /// ones the settings list.
+    fn offered(&self) -> Vec<Offered>;
+    /// Runs the tool of that name over `arguments`, and answers what it wrote.
+    fn run<'a>(&'a self, name: &'a str, arguments: &'a Value) -> Answer<'a>;
+}
 
 /// Where the settings list the endpoints.
 const PATH: [&str; 3] = ["extension_settings", "taverne", "tools"];
@@ -37,6 +65,7 @@ const MAX_RESULT: usize = 64 * 1024;
 enum Runner {
     Dice,
     Endpoint(String),
+    Script,
 }
 
 #[derive(Clone, Debug)]
@@ -50,6 +79,7 @@ struct Defined {
 #[derive(Clone, Debug, Default)]
 pub struct Tools {
     defined: Vec<Defined>,
+    action: Option<Arc<dyn Action>>,
 }
 
 /// One call run.
@@ -62,9 +92,16 @@ pub struct Ran {
 }
 
 impl Tools {
-    /// The dice tool and the endpoints `settings` lists. An entry without a
-    /// name or a URL is passed over.
-    pub fn read(settings: &Settings) -> Self {
+    /// The dice tool, the endpoints `settings` lists and the tools `action`
+    /// says a script registered. An endpoint without a name or a URL is
+    /// passed over.
+    ///
+    /// A later tool of a name an earlier one holds takes its place, as
+    /// SillyTavern's `registerFunctionTool` overwrites the entry of that name
+    /// and warns. So a script's tool stands in for an endpoint's or for the
+    /// dice tool, which is the order [`Self::run`] and `/tools-invoke` look a
+    /// name up in.
+    pub fn read(settings: &Settings, action: Option<Arc<dyn Action>>) -> Self {
         let dice = Defined {
             tool: Tool {
                 name: dice::NAME.to_owned(),
@@ -95,16 +132,38 @@ impl Tools {
                     runner: Runner::Endpoint(url.to_owned()),
                 })
             });
+        let scripted = action
+            .iter()
+            .flat_map(|action| action.offered())
+            .map(|offered| Defined {
+                tool: offered.tool,
+                display_name: offered.display_name,
+                runner: Runner::Script,
+            });
         let mut defined = vec![dice];
-        for endpoint in endpoints {
-            if defined
-                .iter()
-                .all(|held| held.tool.name != endpoint.tool.name)
-            {
-                defined.push(endpoint);
-            }
+        for found in endpoints.chain(scripted) {
+            defined.retain(|held| held.tool.name != found.tool.name);
+            defined.push(found);
         }
-        Self { defined }
+        Self { defined, action }
+    }
+
+    /// The tools as SillyTavern's `toFunctionOpenAI` writes them, which is
+    /// what `/tools-list` answers.
+    pub fn listed(&self) -> Vec<Value> {
+        self.defined
+            .iter()
+            .map(|defined| {
+                serde_json::json!({
+                    "type": "function",
+                    "function": {
+                        "name": defined.tool.name,
+                        "description": defined.tool.description,
+                        "parameters": defined.tool.parameters,
+                    },
+                })
+            })
+            .collect()
     }
 
     /// What the request tells the model of the tools.
@@ -123,7 +182,10 @@ impl Tools {
             .find(|defined| defined.tool.name == call.name);
         let outcome = match found {
             None => Err(format!("no tool is named {}", call.name)),
-            Some(defined) => run(&defined.runner, &call.arguments, seed).await,
+            Some(defined) => {
+                self.ran(&defined.runner, &call.name, &call.arguments, seed)
+                    .await
+            }
         };
         let invocation = |result: String| Invocation {
             id: call.id.clone(),
@@ -144,18 +206,28 @@ impl Tools {
             },
         }
     }
-}
 
-async fn run(runner: &Runner, arguments: &str, seed: u64) -> Result<String, String> {
-    let arguments: Value = if arguments.trim().is_empty() {
-        Value::Object(serde_json::Map::new())
-    } else {
-        serde_json::from_str(arguments)
-            .map_err(|error| format!("the arguments are not JSON: {error}"))?
-    };
-    match runner {
-        Runner::Dice => dice::run(&arguments, seed),
-        Runner::Endpoint(url) => post(url, &arguments).await,
+    async fn ran(
+        &self,
+        runner: &Runner,
+        name: &str,
+        arguments: &str,
+        seed: u64,
+    ) -> Result<String, String> {
+        let arguments: Value = if arguments.trim().is_empty() {
+            Value::Object(serde_json::Map::new())
+        } else {
+            serde_json::from_str(arguments)
+                .map_err(|error| format!("the arguments are not JSON: {error}"))?
+        };
+        match runner {
+            Runner::Dice => dice::run(&arguments, seed),
+            Runner::Endpoint(url) => post(url, &arguments).await,
+            Runner::Script => match &self.action {
+                Some(action) => action.run(name, &arguments).await,
+                None => Err(format!("no tool is named {name}")),
+            },
+        }
     }
 }
 

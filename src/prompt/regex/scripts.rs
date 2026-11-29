@@ -267,7 +267,12 @@ impl Scripts {
         copy
     }
 
-    fn run(
+    /// `text` after `script` runs on it, whatever the script's placement,
+    /// stage and depth say, which is what SillyTavern's `runRegexScript`
+    /// does and what `/regex` runs one script by name with. `character`
+    /// names whose message it is, for the scripts that run on one character
+    /// alone.
+    pub fn run(
         &self,
         script: &Script,
         text: &str,
