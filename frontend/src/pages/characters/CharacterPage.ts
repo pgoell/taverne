@@ -30,6 +30,7 @@ import {
   WorldPicker,
   worldOf,
 } from "./Fields.ts";
+import { TagPicker } from "./TagPicker.ts";
 
 const CharacterModel = Schema.Struct({
   draft: Schema.Record(Schema.String, Schema.Json),
@@ -136,6 +137,7 @@ const Side = (h: H, card: string | null, data: CardData, model: CharacterModel) 
             model.confirmingDelete ? "Click again to delete" : "Delete character",
           ),
       ),
+    card !== null && TagPicker(h, { key: card, props: { card } }),
   );
 };
 

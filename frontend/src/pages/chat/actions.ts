@@ -1,7 +1,8 @@
 import { Command, UiSchema } from "@effect/ui";
 import { Duration, Effect, Predicate, Schema, Stream } from "effect";
-import type { Reply_Streamed } from "../../api/generated.ts";
+import type { Reply_GroupStreamed } from "../../api/generated.ts";
 import { explain, Taverne, withReason } from "../../api/Taverne.ts";
+import { byOwner, Owner } from "../../queries/chats/Owner.ts";
 import { ChatsTag } from "../../queries/tags.ts";
 
 /** The replies a person asks for after the chat's last message, besides sending one. */
@@ -28,7 +29,12 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ReceivedText: { text: Schema.String },
   ReceivedReasoning: { text: Schema.String },
   FinishedReply: { revision: Schema.String, error: Schema.NullOr(Schema.String) },
+  ReceivedSpeaker: { member: Schema.String, name: Schema.String },
+  FinishedTurn: { revision: Schema.String, error: Schema.NullOr(Schema.String) },
+  EndedReply: { error: Schema.NullOr(Schema.String) },
   FailedReply: { reason: Schema.String },
+  ClickedMember: { member: Schema.String },
+  ClickedAuto: {},
   ClickedEdit: { index: Schema.Number, text: Schema.String },
   UpdatedEdit: { text: Schema.String },
   SubmittedEdit: {},
@@ -47,25 +53,34 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 });
 export type ChatPageMessage = typeof ChatPageMessage.Type;
 
-const toMessage = (data: Reply_Streamed): ChatPageMessage | undefined => {
-  switch (data.type) {
-    case "saved":
-      return ChatPageMessage.SavedMessage({ revision: data.revision });
-    case "text":
-      return ChatPageMessage.ReceivedText({ text: data.text });
-    case "reasoning":
-      return ChatPageMessage.ReceivedReasoning({ text: data.text });
-    case "done":
-      return ChatPageMessage.FinishedReply({
-        revision: data.revision,
-        error: data.error?.message ?? null,
-      });
-    default:
-      return undefined;
-  }
-};
+const toMessage =
+  (group: boolean, auto: boolean) =>
+  (data: Reply_GroupStreamed): ChatPageMessage | undefined => {
+    switch (data.type) {
+      case "saved":
+        return ChatPageMessage.SavedMessage({ revision: data.revision });
+      case "text":
+        return ChatPageMessage.ReceivedText({ text: data.text });
+      case "reasoning":
+        return ChatPageMessage.ReceivedReasoning({ text: data.text });
+      case "done": {
+        const ended = { revision: data.revision, error: data.error?.message ?? null };
+        return group ? ChatPageMessage.FinishedTurn(ended) : ChatPageMessage.FinishedReply(ended);
+      }
+      case "speaker":
+        return ChatPageMessage.ReceivedSpeaker({ member: data.member, name: data.name });
+      case "round":
+        return auto
+          ? undefined
+          : ChatPageMessage.FinishedReply({ revision: data.revision, error: null });
+      case "failed":
+        return ChatPageMessage.EndedReply({ error: data.message });
+      default:
+        return undefined;
+    }
+  };
 
-const Chat = { card: Schema.String, chat: Schema.String };
+const Chat = { owner: Owner, chat: Schema.String };
 const Change = { ...Chat, revision: Schema.String, index: Schema.Number };
 
 const changed = <A, E, R>(call: Effect.Effect<A, E, R>) =>
@@ -76,12 +91,22 @@ const changed = <A, E, R>(call: Effect.Effect<A, E, R>) =>
     }),
   );
 
+const opened = <E, R>(call: Effect.Effect<{ readonly name: string }, E, R>) =>
+  withReason(call).pipe(
+    Effect.match({
+      onSuccess: ({ name }) => ChatPageMessage.OpenedChat({ chat: name }),
+      onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
+    }),
+  );
+
 export class StreamReply extends Command.Service<StreamReply>()("chat/StreamReply", {
   args: {
     ...Chat,
     revision: Schema.String,
     kind: Schema.Literals(["send", "regenerate", "swipe", "continue"]),
     text: Schema.String,
+    member: Schema.NullOr(Schema.String),
+    auto: Schema.Boolean,
   },
   success: ChatPageMessage,
   stream: true,
@@ -90,10 +115,17 @@ export class StreamReply extends Command.Service<StreamReply>()("chat/StreamRepl
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card, chat, revision, kind, text }) =>
-        taverne.replySse(card, chat, { payload: { revision, kind, text } }).pipe(
-          Stream.map(({ data }) => toMessage(data)),
+      return ({ owner, chat, revision, kind, text, member, auto }) =>
+        byOwner<Stream.Stream<{ readonly data: Reply_GroupStreamed }, unknown>>(owner, {
+          card: (card) => taverne.replySse(card, chat, { payload: { revision, kind, text } }),
+          group: (group) =>
+            taverne.groupReplySse(group, chat, {
+              payload: { revision, kind, text, auto, ...(member === null ? {} : { member }) },
+            }),
+        }).pipe(
+          Stream.map(({ data }) => toMessage("group" in owner, auto)(data)),
           Stream.filter(Predicate.isNotUndefined),
+          Stream.concat(Stream.make(ChatPageMessage.EndedReply({ error: null }))),
           Stream.catch((failure) =>
             Stream.fromEffect(
               Effect.map(explain(failure), (reason) => ChatPageMessage.FailedReply({ reason })),
@@ -108,24 +140,28 @@ export class StopReply extends Command.Service<StopReply>()("chat/StopReply", { 
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card, chat }) => taverne.stopReply(card, chat, undefined).pipe(Effect.ignore);
+      return ({ owner, chat }) =>
+        byOwner<Effect.Effect<void, unknown>>(owner, {
+          card: (card) => taverne.stopReply(card, chat, undefined),
+          group: (group) => taverne.stopGroupReply(group, chat, undefined),
+        }).pipe(Effect.ignore);
     }),
   );
 }
 
 export class CreateChat extends Command.Service<CreateChat>()("chat/CreateChat", {
-  args: { card: Schema.String },
+  args: { owner: Owner },
   success: ChatPageMessage,
   invalidates: () => [ChatsTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card }) =>
-        withReason(taverne.createChat(card, { payload: {} })).pipe(
-          Effect.match({
-            onSuccess: ({ name }) => ChatPageMessage.OpenedChat({ chat: name }),
-            onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
+      return ({ owner }) =>
+        opened(
+          byOwner<Effect.Effect<{ readonly name: string }, unknown>>(owner, {
+            card: (card) => taverne.createChat(card, { payload: {} }),
+            group: (group) => taverne.startGroupChat(group, undefined),
           }),
         );
     }),
@@ -133,20 +169,15 @@ export class CreateChat extends Command.Service<CreateChat>()("chat/CreateChat",
 }
 
 export class BranchChat extends Command.Service<BranchChat>()("chat/BranchChat", {
-  args: Change,
+  args: { ...Change, owner: Schema.Struct({ card: Schema.String }) },
   success: ChatPageMessage,
   invalidates: () => [ChatsTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card, chat, revision, index }) =>
-        withReason(taverne.branchChat(card, chat, index, { payload: { revision } })).pipe(
-          Effect.match({
-            onSuccess: ({ name }) => ChatPageMessage.OpenedChat({ chat: name }),
-            onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
-          }),
-        );
+      return ({ owner, chat, revision, index }) =>
+        opened(taverne.branchChat(owner.card, chat, index, { payload: { revision } }));
     }),
   );
 }
@@ -159,8 +190,15 @@ export class EditMessage extends Command.Service<EditMessage>()("chat/EditMessag
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card, chat, revision, index, text }) =>
-        changed(taverne.editMessage(card, chat, index, { payload: { revision, text } }));
+      return ({ owner, chat, revision, index, text }) => {
+        const options = { payload: { revision, text } };
+        return changed(
+          byOwner<Effect.Effect<unknown, unknown>>(owner, {
+            card: (card) => taverne.editMessage(card, chat, index, options),
+            group: (group) => taverne.editGroupMessage(group, chat, index, options),
+          }),
+        );
+      };
     }),
   );
 }
@@ -173,8 +211,15 @@ export class HideMessage extends Command.Service<HideMessage>()("chat/HideMessag
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card, chat, revision, index, hidden }) =>
-        changed(taverne.hideMessage(card, chat, index, { payload: { revision, hidden } }));
+      return ({ owner, chat, revision, index, hidden }) => {
+        const options = { payload: { revision, hidden } };
+        return changed(
+          byOwner<Effect.Effect<unknown, unknown>>(owner, {
+            card: (card) => taverne.hideMessage(card, chat, index, options),
+            group: (group) => taverne.hideGroupMessage(group, chat, index, options),
+          }),
+        );
+      };
     }),
   );
 }
@@ -187,8 +232,15 @@ export class DeleteMessage extends Command.Service<DeleteMessage>()("chat/Delete
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card, chat, revision, index }) =>
-        changed(taverne.deleteMessage(card, chat, index, { params: { revision } }));
+      return ({ owner, chat, revision, index }) => {
+        const options = { params: { revision } };
+        return changed(
+          byOwner<Effect.Effect<unknown, unknown>>(owner, {
+            card: (card) => taverne.deleteMessage(card, chat, index, options),
+            group: (group) => taverne.deleteGroupMessage(group, chat, index, options),
+          }),
+        );
+      };
     }),
   );
 }
@@ -201,8 +253,15 @@ export class PickSwipe extends Command.Service<PickSwipe>()("chat/PickSwipe", {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card, chat, revision, index, swipe }) =>
-        changed(taverne.pickSwipe(card, chat, index, { payload: { revision, swipe } }));
+      return ({ owner, chat, revision, index, swipe }) => {
+        const options = { payload: { revision, swipe } };
+        return changed(
+          byOwner<Effect.Effect<unknown, unknown>>(owner, {
+            card: (card) => taverne.pickSwipe(card, chat, index, options),
+            group: (group) => taverne.pickGroupSwipe(group, chat, index, options),
+          }),
+        );
+      };
     }),
   );
 }
@@ -215,11 +274,11 @@ export class RenameChat extends Command.Service<RenameChat>()("chat/RenameChat",
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card, chat, revision, name }) =>
-        withReason(taverne.renameChat(card, chat, { payload: { name, revision } })).pipe(
-          Effect.match({
-            onSuccess: (renamed) => ChatPageMessage.OpenedChat({ chat: renamed.name }),
-            onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
+      return ({ owner, chat, revision, name }) =>
+        opened(
+          byOwner<Effect.Effect<{ readonly name: string }, unknown>>(owner, {
+            card: (card) => taverne.renameChat(card, chat, { payload: { name, revision } }),
+            group: (group) => taverne.renameGroupChat(group, chat, { payload: { name } }),
           }),
         );
     }),
@@ -234,8 +293,13 @@ export class DeleteChat extends Command.Service<DeleteChat>()("chat/DeleteChat",
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card, chat, revision }) =>
-        withReason(taverne.deleteChat(card, chat, { params: { revision } })).pipe(
+      return ({ owner, chat, revision }) =>
+        withReason(
+          byOwner<Effect.Effect<unknown, unknown>>(owner, {
+            card: (card) => taverne.deleteChat(card, chat, { params: { revision } }),
+            group: (group) => taverne.deleteGroupChat(group, chat, undefined),
+          }),
+        ).pipe(
           Effect.match({
             onSuccess: () => ChatPageMessage.DeletedChat(),
             onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),

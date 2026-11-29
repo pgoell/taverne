@@ -4,9 +4,9 @@ import { Keys_Provider } from "../../api/generated.ts";
 import { Taverne, withReason } from "../../api/Taverne.ts";
 import { SettingsTag } from "../tags.ts";
 
-/** The OpenRouter keys taverne keeps, masked, or nothing when it keeps none. */
+/** Every provider taverne knows, with the keys it keeps for each, masked. */
 export class ListKeys extends Query.Service<ListKeys>()("queries/ListKeys", {
-  success: Schema.NullOr(Keys_Provider),
+  success: Schema.Array(Keys_Provider),
   error: Schema.String,
   staleTime: "1 minute",
   tags: [SettingsTag],
@@ -14,13 +14,15 @@ export class ListKeys extends Query.Service<ListKeys>()("queries/ListKeys", {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return () =>
-        taverne.listKeys(undefined).pipe(
-          Effect.map(
-            (providers) => providers.find(({ provider }) => provider === "openrouter") ?? null,
-          ),
-          withReason,
-        );
+      return () => withReason(taverne.listKeys(undefined));
     }),
   );
 }
+
+/** The OpenRouter entry of a key list, the provider every reply goes to. */
+export const openRouterOf = (
+  providers: ReadonlyArray<Keys_Provider> | undefined,
+): Keys_Provider | null | undefined =>
+  providers === undefined
+    ? undefined
+    : (providers.find(({ provider }) => provider === "openrouter") ?? null);

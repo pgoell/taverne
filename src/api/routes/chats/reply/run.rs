@@ -275,6 +275,9 @@ impl Reply {
     /// the chat held.
     fn save(&self, mut arrived: Arrived, cache_break: Option<CacheBreak>) -> Done {
         let ended = ended(&arrived);
+        if self.turn.plan.is_some() {
+            arrived.text = self.turn.kept(&arrived.text);
+        }
         let mut done = Done {
             revision: self.revision.to_string(),
             index: None,

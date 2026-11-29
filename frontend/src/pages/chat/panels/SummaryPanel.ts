@@ -8,8 +8,8 @@ import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { glass } from "../../../components/ui/glass.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
-import { ReadSummary } from "../../../queries/chats/ReadSummary.ts";
-import { ReadSummarySettings } from "../../../queries/settings/ReadSummarySettings.ts";
+import { ReadSummary } from "../../../queries/summary/ReadSummary.ts";
+import { ReadSummarySettings } from "../../../queries/summary/ReadSummarySettings.ts";
 import { ChatsTag, SettingsTag } from "../../../queries/tags.ts";
 
 const Setting = Schema.Union([Schema.String, Schema.Number, Schema.Boolean]);
