@@ -3,8 +3,9 @@
 pub mod app;
 /// The one shape every failed answer takes.
 pub mod error;
-/// The check that keeps other sites' pages from changing anything.
-pub(crate) mod guard;
+/// The checks that keep other sites' pages from reaching taverne: the host
+/// names it answers to, and that a write comes from its own pages.
+pub mod guard;
 /// The routes themselves, a module per thing a chat is set up with.
 pub mod routes;
 /// The server's settings, read from the environment, and serving until a

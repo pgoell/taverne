@@ -12,6 +12,7 @@ use utoipa_axum::routes;
 
 use crate::api::error::{Code, Error, Failure};
 use crate::api::routes::chats::answer::Asked;
+use crate::api::routes::provider::data_bank::forget_chunks;
 use crate::api::state::Shared;
 use crate::format::chat::{Attachments, File, Media, MediaKind};
 use crate::store::data_dir::attachments::{AttachmentError, Attachments as Store, LARGEST_MEDIA};
@@ -275,7 +276,8 @@ async fn file(
     served(&shared, &format!("user/files/{name}"))
 }
 
-/// Deletes a file. A message that names it goes without.
+/// Deletes a file, and its chunks from the vector storage. A message or the
+/// Data Bank that names it goes without.
 #[utoipa::path(
     delete,
     path = "/user/files/{name}",
@@ -293,6 +295,7 @@ async fn delete_file(
     Path(name): Path<String>,
 ) -> Result<StatusCode, Error> {
     store(&shared).delete(&format!("user/files/{name}"))?;
+    forget_chunks(&shared, &format!("/user/files/{name}"));
     Ok(StatusCode::NO_CONTENT)
 }
 

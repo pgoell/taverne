@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "taverne",
-    "description": "taverne's HTTP API. It serves one user and trusts no header for who is asking, so it listens on localhost or a container network and the reverse proxy in front of it asks for the login. A request that changes something and comes from another site's page, by its `Sec-Fetch-Site` or `Origin`, answers `forbidden`, and one whose body is `text/plain`, a form or multipart answers `bad_request`, so a raw upload comes as `application/octet-stream` or its own media type. Every failed answer, whatever the route, carries the `Failure` shape with a `code` to branch on.",
+    "description": "taverne's HTTP API. It serves one user and trusts no header for who is asking, so it listens on localhost or a container network and the reverse proxy in front of it asks for the login. A request that changes something and comes from another site's page, by its `Sec-Fetch-Site` or `Origin`, answers `forbidden`, and one whose body is `text/plain`, a form or multipart answers `bad_request`, so a raw upload comes as `application/octet-stream` or its own media type. A request for a host name taverne does not answer to, which are the loopback names and those `TAVERNE_HOSTS` lists, answers `forbidden` too. Every failed answer, whatever the route, carries the `Failure` shape with a `code` to branch on.",
     "license": {
       "name": "AGPL-3.0-only",
       "identifier": "AGPL-3.0-only"
@@ -1028,6 +1028,183 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/data-bank": {
+      "get": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "The files of the Data Bank one chat alone draws on.",
+        "operationId": "listChatDataBank",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/data_bank.Listed"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Adds a stored file to one chat's files of the Data Bank.",
+        "operationId": "addChatDataBank",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/data_bank.File"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The files, as they now stand.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/data_bank.Listed"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file is stored at that URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Takes a file out of one chat's files of the Data Bank, and deletes it and\nits chunks.",
+        "operationId": "removeChatDataBank",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "url",
+            "in": "path",
+            "description": "The file's URL, `/user/files/<name>`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone."
+          },
+          "404": {
+            "description": "No such chat, or its files hold no such file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/export": {
       "get": {
         "tags": [
@@ -1098,6 +1275,58 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/group": {
+      "post": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Turns a character's chat into a group chat.",
+        "description": "A new group named `Group: <character>` holds that character alone and a\ncopy of the chat, as SillyTavern's `convertSoloToGroupChat` makes one. The\ncharacter's own chat stays as it is.",
+        "operationId": "convertChatToGroup",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The new group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/groups.Group"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card, or no such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/messages": {
       "post": {
         "tags": [
@@ -1142,6 +1371,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/chats.Added"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "It names a group member, or an attachment that is not there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1918,7 +2157,7 @@
           "chats"
         ],
         "summary": "Asks for the character's reply and streams it.",
-        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, then one `done` event (`Done`) once\nthe reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped, fails, or loses its reader, so\nwhat arrived is kept whichever way it ends.",
+        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, a `tools` event (`Called`) each\ntime the model's tool calls have run and gone into the chat, then one\n`done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped, fails, or loses its reader, so\nwhat arrived is kept whichever way it ends.",
         "operationId": "reply",
         "parameters": [
           {
@@ -1962,7 +2201,7 @@
             }
           },
           "400": {
-            "description": "No model or preset is chosen, or the chat has no message to swipe or continue.",
+            "description": "No model or preset is chosen, the chat has no message to swipe or continue, or a quiet reply has no instruction.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2085,7 +2324,7 @@
             }
           },
           "400": {
-            "description": "No model or preset is chosen, or the chat has no message to swipe or continue.",
+            "description": "No model or preset is chosen, the chat has no message to swipe or continue, or a quiet reply has no instruction.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2161,6 +2400,156 @@
           },
           "404": {
             "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/data-bank": {
+      "get": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "The files of the Data Bank every chat with one character draws on.",
+        "operationId": "listCharacterDataBank",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/data_bank.Listed"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Adds a stored file to one character's files of the Data Bank.",
+        "operationId": "addCharacterDataBank",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/data_bank.File"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The files, as they now stand.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/data_bank.Listed"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file is stored at that URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Takes a file out of one character's files of the Data Bank, and deletes\nit and its chunks.",
+        "operationId": "removeCharacterDataBank",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "url",
+            "in": "path",
+            "description": "The file's URL, `/user/files/<name>`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone."
+          },
+          "404": {
+            "description": "No such card, or its files hold no such file.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2808,6 +3197,1354 @@
         }
       }
     },
+    "/api/data-bank": {
+      "get": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "The global files of the Data Bank, which every chat draws on.",
+        "operationId": "listGlobalDataBank",
+        "responses": {
+          "200": {
+            "description": "The files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/data_bank.Listed"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Adds a stored file to the global files of the Data Bank.",
+        "description": "Upload the file with `POST /api/user/files` first and send what that\nanswers. A file of the same URL is replaced.",
+        "operationId": "addGlobalDataBank",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/data_bank.File"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The files, as they now stand.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/data_bank.Listed"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file is stored at that URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Takes a file out of the global files of the Data Bank, and deletes it and\nits chunks, as SillyTavern's `deleteAttachment` does.",
+        "operationId": "removeGlobalDataBank",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "path",
+            "description": "The file's URL, `/user/files/<name>`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone."
+          },
+          "404": {
+            "description": "The global files hold no such file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-bank/disabled": {
+      "put": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Switches a file of the Data Bank off, so no chat draws on it, or back on.",
+        "operationId": "switchDataBank",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/data_bank.Switched"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Switched."
+          }
+        }
+      }
+    },
+    "/api/groups": {
+      "get": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Every group, sorted by file name, with when it was made and what its chats\nadd up to.",
+        "operationId": "listGroups",
+        "responses": {
+          "200": {
+            "description": "The groups.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/groups.Group"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Makes a group.",
+        "description": "Its id is the moment it was made, as SillyTavern names one, and it opens\non a chat of that name whose file the first save writes.",
+        "operationId": "createGroup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/groups.Created"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/groups.Group"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a group to make.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}": {
+      "get": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "One group, as its file holds it.",
+        "operationId": "getGroup",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/groups.Group"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Writes a whole group over the one that is there.",
+        "description": "The body is the object SillyTavern's `/api/groups/edit` takes, and its `id`\nis the one in the path, so a group cannot be written over another's file.",
+        "operationId": "saveGroup",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/groups.Edited"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The group as it was written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/groups.Group"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body names no id, or another group's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Deletes a group, every chat it names, and its tags.",
+        "operationId": "deleteGroup",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The group is gone."
+          },
+          "404": {
+            "description": "No such group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats": {
+      "get": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "The group's chats, in the order the group names them.",
+        "operationId": "listGroupChats",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chats.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/groups.Chat"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Starts a chat in the group, on one greeting per member.",
+        "description": "The chat is named for the moment it was started, becomes the one the group\nis on, and is written at once, so that it has a revision to change it\nagainst. Each member's greeting keeps its macros, which resolve when it is\nshown.",
+        "operationId": "startGroupChat",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The chat is started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Named"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}": {
+      "get": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "One page of a group's chat, the newest messages when no page is named.",
+        "operationId": "readGroupChat",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "The page ends before this message index; the chat's end when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many messages, up to 1000; 100 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Page"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Deletes a group's chat.",
+        "description": "A group that was on it moves to its last remaining chat, or to a fresh one\nwhen none is left.",
+        "operationId": "deleteGroupChat",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The chat is gone."
+          },
+          "404": {
+            "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/current": {
+      "put": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Puts the group on one of its chats.",
+        "operationId": "openGroupChat",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The group is on that chat."
+          },
+          "404": {
+            "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/messages": {
+      "post": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Adds a message at the end of a group's chat. A member's message names the\nmember's card file as its `avatar`.",
+        "operationId": "appendGroupMessage",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Posted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The message is added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Added"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Its `avatar` is not a member's, or the user's message names one, or an attachment is not there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/messages/{index}": {
+      "put": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Replaces the text of a message in a group's chat, and the text of the\nswipe it shows.",
+        "operationId": "editGroupMessage",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The message's index, counted from 0 after the header.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Edited"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The message is changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Changed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group, chat of it, or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Deletes a message from a group's chat. The messages after it move up by\none.",
+        "operationId": "deleteGroupMessage",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The message's index, counted from 0 after the header.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "The revision the chat was last read at.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The message is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Changed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group, chat of it, or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/messages/{index}/hidden": {
+      "put": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Keeps a message of a group's chat out of the prompt, or lets it back in.",
+        "operationId": "hideGroupMessage",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The message's index, counted from 0 after the header.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Hidden"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The message is hidden or shown.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Changed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group, chat of it, or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/messages/{index}/swipe": {
+      "put": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Shows one of the swipes of a message in a group's chat.",
+        "operationId": "pickGroupSwipe",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The message's index, counted from 0 after the header.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Picked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The message shows that swipe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Changed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such swipe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group, chat of it, or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/messages/{index}/swipes": {
+      "post": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Adds a swipe to a member's message in a group's chat. The message still\nshows the swipe it showed; picking the new one shows it.",
+        "operationId": "addGroupSwipe",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The message's index, counted from 0 after the header.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Swiped"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The swipe is added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Added"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The message is not one SillyTavern swipes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group, chat of it, or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/name": {
+      "put": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Renames a group's chat.",
+        "description": "The new name goes last in the group's chats, and a group that was on that\nchat follows it.",
+        "operationId": "renameGroupChat",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/groups.NewName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The chat's new name, and its revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Named"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is taken.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/reply": {
+      "post": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Asks the group's members for their replies and streams them.",
+        "description": "The stream is `text/event-stream`. A `saved` event comes first when the\nuser's message went into the chat. Then, for each member the group's\nstrategy picks, a `speaker` event (`Speaker`) names the member, and\n`text`, `reasoning` and `done` events follow as for a character's reply.\nA `round` event (`Round`) ends each round. With `auto`, the next round\nstarts the group's `auto_mode_delay` seconds later, until the reply is\nstopped or its reader goes away. A stop ends the round, and auto mode,\nwhere it is; what arrived is saved.",
+        "operationId": "groupReply",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/reply.GroupAsked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The replies, as server-sent events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No model or preset is chosen, or the chat has no message to swipe or continue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group or chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision, or a reply to it is under way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Stops the group's reply under way, the rest of its round, and auto mode.",
+        "operationId": "stopGroupReply",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The reply is stopping."
+          },
+          "404": {
+            "description": "No reply to this chat is under way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/reply/prompt": {
+      "post": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "The prompt the first member the group would pick, or the member named,\nwould be asked with, without asking the model or changing the chat.",
+        "operationId": "groupReplyPrompt",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/reply.GroupAsked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/reply.GroupPrompt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No model or preset is chosen, no member would answer, or the chat has no message to swipe or continue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group or chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -2830,20 +4567,65 @@
         }
       }
     },
-    "/api/keys/openrouter": {
+    "/api/keys": {
       "get": {
         "tags": [
           "keys"
         ],
-        "summary": "Whether there is an OpenRouter key, and where it comes from.",
-        "operationId": "showKey",
+        "summary": "Every provider taverne keeps keys for, with the keys of each, masked.",
+        "operationId": "listKeys",
         "responses": {
           "200": {
-            "description": "The key in use, masked.",
+            "description": "Each provider's keys, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/keys.Provider"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/keys/{provider}": {
+      "get": {
+        "tags": [
+          "keys"
+        ],
+        "summary": "Whether there is a key for the provider, where it comes from, and the keys\nkept for it.",
+        "operationId": "showKeys",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider as SillyTavern names it: `openrouter`, `openai`, `claude`, `makersuite`, `mistralai`, `cohere`, `perplexity`, `groq`, `deepseek`, `xai`, `custom`, `vllm`, `novel` or `horde`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The keys, masked.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/keys.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such provider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -2854,9 +4636,20 @@
         "tags": [
           "keys"
         ],
-        "summary": "Sets the OpenRouter key.",
-        "description": "The key goes into SillyTavern's `secrets.json` as its active OpenRouter\nkey, so SillyTavern uses it too, and no answer carries it back. An\n`OPENROUTER_API_KEY` in the server's environment still overrides it.",
-        "operationId": "setKey",
+        "summary": "Adds a key for the provider and makes it the one in use.",
+        "description": "The key goes into SillyTavern's `secrets.json` as the provider's active\nkey, beside the ones kept before, so SillyTavern uses it too, and no answer\ncarries it back. The provider's environment variable still overrides it.",
+        "operationId": "addKey",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider as SillyTavern names it.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2869,7 +4662,7 @@
         },
         "responses": {
           "200": {
-            "description": "The key in use, masked.",
+            "description": "The keys, masked.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2887,6 +4680,16 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "No such provider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
           }
         }
       },
@@ -2894,16 +4697,139 @@
         "tags": [
           "keys"
         ],
-        "summary": "Takes the active OpenRouter key out of `secrets.json`.",
-        "description": "As in SillyTavern, the next key it keeps for OpenRouter becomes active, so\nthe answer says which key is in use now, if any.",
+        "summary": "Takes the provider's active key out of `secrets.json`.",
+        "description": "As in SillyTavern, the next key it keeps for the provider becomes active,\nso the answer says which key is in use now, if any.",
         "operationId": "clearKey",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider as SillyTavern names it.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "The key in use now, masked.",
+            "description": "The keys left, masked.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/keys.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such provider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/keys/{provider}/{id}": {
+      "delete": {
+        "tags": [
+          "keys"
+        ],
+        "summary": "Takes one key kept for the provider out of `secrets.json`. When it was the\none in use, the first key left takes its place.",
+        "operationId": "removeKey",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider as SillyTavern names it.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The key's id, from the list.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The keys left, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/keys.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such provider or key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/keys/{provider}/{id}/active": {
+      "put": {
+        "tags": [
+          "keys"
+        ],
+        "summary": "Makes a key kept for the provider the one in use.",
+        "operationId": "pickKey",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider as SillyTavern names it.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The key's id, from the list.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The keys, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/keys.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such provider or key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -3624,6 +5550,244 @@
         }
       }
     },
+    "/api/profiles": {
+      "get": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "The connection profiles, as SillyTavern's connection manager keeps them in\nthe settings.",
+        "operationId": "listProfiles",
+        "responses": {
+          "200": {
+            "description": "The profiles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/profiles.Listed"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Adds a profile with the settings the request names. The server gives it\nits id.",
+        "operationId": "addProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/profiles.Profile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The profile as kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/profiles.Profile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The profile has no name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles/capture": {
+      "post": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Adds a profile of the connection the settings hold now: its provider,\nmodel, preset, key and, for text completion, templates.",
+        "operationId": "captureProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/profiles.Captured"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The profile as kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/profiles.Profile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The profile has no name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles/{id}": {
+      "put": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Replaces the settings of the profile `id`.",
+        "operationId": "replaceProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The profile's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/profiles.Profile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The profile as kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/profiles.Profile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The profile has no name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Takes the profile `id` out.",
+        "operationId": "deleteProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The profile's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The profile is gone."
+          },
+          "404": {
+            "description": "No such profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles/{id}/apply": {
+      "post": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Switches to the profile `id`: its provider, model, preset, templates and\nkey become the ones in use, in the settings and `secrets.json` both, so\nSillyTavern opens on the same connection.",
+        "operationId": "applyProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The profile's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The profile is applied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/profiles.Applied"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/stats": {
       "get": {
         "tags": [
@@ -4061,7 +6225,7 @@
         "tags": [
           "attachments"
         ],
-        "summary": "Deletes a file. A message that names it goes without.",
+        "summary": "Deletes a file, and its chunks from the vector storage. A message or the\nData Bank that names it goes without.",
         "operationId": "deleteFile",
         "parameters": [
           {
@@ -4261,6 +6425,67 @@
           },
           "404": {
             "description": "No such file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vectors/settings": {
+      "get": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "The vector storage settings, each at SillyTavern's default where\n`settings.json` holds none.",
+        "operationId": "showVectorSettings",
+        "responses": {
+          "200": {
+            "description": "Every setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/vectors.Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Changes the vector storage settings named, and leaves the rest.",
+        "description": "They are kept in `settings.json` where SillyTavern keeps them, so both\nread the same.",
+        "operationId": "changeVectorSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/vectors.Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every setting, as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/vectors.Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting taverne does not know, or of the wrong type.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4995,6 +7220,13 @@
             "$ref": "#/components/schemas/attachments.Attached",
             "description": "What it carries besides its text."
           },
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The card file of the group member who sent it. Only a message a\nmember sends in a group chat names one."
+          },
           "hidden": {
             "type": "boolean",
             "description": "Whether to keep it out of the prompt."
@@ -5119,6 +7351,216 @@
           }
         }
       },
+      "data_bank.File": {
+        "type": "object",
+        "description": "A file of the Data Bank, as SillyTavern lists it and as\n`POST /api/user/files` answers it.",
+        "required": [
+          "url",
+          "name"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was uploaded, in milliseconds since the epoch."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name it was uploaded under."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its length in bytes.",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "description": "Where the file is stored, `/user/files/<name>`."
+          }
+        }
+      },
+      "data_bank.Listed": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/data_bank.File"
+          },
+          {
+            "type": "object",
+            "required": [
+              "disabled"
+            ],
+            "properties": {
+              "disabled": {
+                "type": "boolean",
+                "description": "Whether chats leave it out."
+              }
+            }
+          }
+        ],
+        "description": "A file of the Data Bank, and whether it is switched off."
+      },
+      "data_bank.Switched": {
+        "type": "object",
+        "description": "A file switched off or back on.",
+        "required": [
+          "url",
+          "disabled"
+        ],
+        "properties": {
+          "disabled": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "groups.Chat": {
+        "type": "object",
+        "description": "One chat of a group.",
+        "required": [
+          "name",
+          "current"
+        ],
+        "properties": {
+          "current": {
+            "type": "boolean",
+            "description": "Whether the group is on this chat."
+          },
+          "name": {
+            "type": "string",
+            "description": "The file name without `.jsonl`, which every other route names the chat\nby."
+          },
+          "summary": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/chats.Summary",
+                "description": "What the file holds, or nothing for a chat the group names whose file\nno save has written yet."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "groups.Created": {
+        "type": "object",
+        "description": "What a new group is made with. Every field left out takes the default\nSillyTavern's `/api/groups/create` gives it, and the new group opens on a\nchat named after its id.",
+        "properties": {
+          "activation_strategy": {
+            "$ref": "#/components/schemas/groups.Strategy",
+            "default": "natural"
+          },
+          "allow_self_responses": {
+            "type": "boolean",
+            "description": "Whether a member may answer their own message.",
+            "default": false
+          },
+          "auto_mode_delay": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds between turns in auto mode; 5 when left out.",
+            "default": null,
+            "minimum": 0
+          },
+          "avatar_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The group's own picture, left out of the file when there is none.",
+            "default": null
+          },
+          "disabled_members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The muted members, by card file.",
+            "default": []
+          },
+          "fav": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Left out of the file when there is none.",
+            "default": null
+          },
+          "generation_mode": {
+            "$ref": "#/components/schemas/groups.Mode",
+            "default": "swap"
+          },
+          "generation_mode_join_prefix": {
+            "type": "string",
+            "default": ""
+          },
+          "generation_mode_join_suffix": {
+            "type": "string",
+            "default": ""
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The card files of the members, `Ada.png` and so on.",
+            "default": []
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`New Group` when left out.",
+            "default": null
+          }
+        }
+      },
+      "groups.Edited": {
+        "type": "object",
+        "description": "A whole group to write, as SillyTavern's `/api/groups/edit` takes it: the\nobject replaces the file, so a key left out is a key dropped."
+      },
+      "groups.Group": {
+        "type": "object",
+        "description": "A group as its file holds it: every key of `groups/<id>.json`, which\nSillyTavern's own keys and another tool's alike reach the client\nunchanged. A list adds the `date_added`, `create_date`, `date_last_chat`\nand `chat_size` that `/api/groups/all` works out from the files\n(<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/groups.js>)."
+      },
+      "groups.Mode": {
+        "type": "string",
+        "description": "How a group builds the prompt from its members' cards,\n`group_generation_mode` in SillyTavern's `public/scripts/group-chats.js`.",
+        "enum": [
+          "swap",
+          "append",
+          "append_disabled"
+        ]
+      },
+      "groups.NewName": {
+        "type": "object",
+        "description": "A new name for a group's chat.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "groups.Strategy": {
+        "type": "string",
+        "description": "How a group picks who speaks next, `group_activation_strategy` in\nSillyTavern's `public/scripts/group-chats.js`.",
+        "enum": [
+          "natural",
+          "list",
+          "manual",
+          "pooled"
+        ]
+      },
       "keys.Given": {
         "type": "object",
         "description": "A key to use from now on.",
@@ -5127,6 +7569,40 @@
         ],
         "properties": {
           "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name SillyTavern's key list shows it by, `taverne` when left out."
+          }
+        }
+      },
+      "keys.Listed": {
+        "type": "object",
+        "description": "One key `secrets.json` keeps for the provider, masked.",
+        "required": [
+          "id",
+          "label",
+          "hint",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "Whether this is the stored key in use."
+          },
+          "hint": {
+            "type": "string",
+            "description": "The key masked as SillyTavern shows it, `*******abc`."
+          },
+          "id": {
+            "type": "string",
+            "description": "The id to pick or remove the key by."
+          },
+          "label": {
             "type": "string"
           }
         }
@@ -5139,9 +7615,32 @@
           "stored"
         ]
       },
+      "keys.Provider": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/keys.Shown"
+          },
+          {
+            "type": "object",
+            "required": [
+              "provider"
+            ],
+            "properties": {
+              "provider": {
+                "type": "string",
+                "description": "The provider, as SillyTavern names it: `openrouter`, `claude` ..."
+              }
+            }
+          }
+        ],
+        "description": "The keys of one provider."
+      },
       "keys.Shown": {
         "type": "object",
-        "description": "Whether a key is in use, never the key itself.",
+        "description": "Which key is in use and which keys are kept, never a key itself.",
+        "required": [
+          "keys"
+        ],
         "properties": {
           "hint": {
             "type": [
@@ -5149,6 +7648,13 @@
               "null"
             ],
             "description": "The key in use masked as SillyTavern shows it, `*******abc`, or nothing\nwhen there is none."
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/keys.Listed"
+            },
+            "description": "Every key `secrets.json` keeps for the provider, in its order."
           },
           "origin": {
             "oneOf": [
@@ -5431,6 +7937,211 @@
           }
         }
       },
+      "profiles.Applied": {
+        "type": "object",
+        "description": "A profile as applied.",
+        "required": [
+          "profile",
+          "skipped"
+        ],
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/profiles.Profile"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The settings the profile names that were left as they were, and why:\na preset, template or key the data folder lacks, or a setting taverne\ndoes not switch yet."
+          }
+        }
+      },
+      "profiles.Captured": {
+        "type": "object",
+        "description": "A profile to make from the connection the settings hold now.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/profiles.Mode"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "profiles.Listed": {
+        "type": "object",
+        "description": "The connection profiles and which one was applied last.",
+        "required": [
+          "profiles"
+        ],
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/profiles.Profile"
+            }
+          },
+          "selected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the profile applied last, if it is still there."
+          }
+        }
+      },
+      "profiles.Mode": {
+        "type": "string",
+        "description": "Which kind of API a profile connects to.",
+        "enum": [
+          "cc",
+          "tc"
+        ]
+      },
+      "profiles.Profile": {
+        "type": "object",
+        "description": "A connection profile, as the connection manager writes it: a provider,\nmodel, preset and templates under one name. Each setting is the value of\nthe slash command it is named after, and one left out is not touched when\nthe profile is applied. A key this version of taverne does not know is kept\nas it was.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "api": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider: the `chat_completion_source` of a chat completion\nprofile, such as `openrouter` or `claude`; the server type of a text\ncompletion one, such as `vllm` or `koboldcpp`."
+          },
+          "api-url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The server's address, for a provider the user runs or picks."
+          },
+          "context": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The context template, by name."
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The settings the profile leaves out, by key."
+          },
+          "id": {
+            "type": "string",
+            "description": "Given by the server when the profile is made."
+          },
+          "instruct": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The instruct template, by name."
+          },
+          "instruct-state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whether instruct mode is on, `true` or `false`."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/profiles.Mode"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "preset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chat completion or text completion preset, by name."
+          },
+          "prompt-post-processing": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proxy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reverse proxy preset, by name."
+          },
+          "reasoning-template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reasoning template, by name."
+          },
+          "regex-preset": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret-id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the provider's key in `secrets.json`, never the key."
+          },
+          "start-reply-with": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stop-strings": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The custom stopping strings, as the JSON list SillyTavern keeps them in."
+          },
+          "sysprompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The system prompt, by name."
+          },
+          "sysprompt-state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whether the system prompt is used, `true` or `false`."
+          },
+          "tokenizer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "reply.Asked": {
         "type": "object",
         "description": "A reply to ask for.",
@@ -5458,7 +8169,7 @@
           },
           "text": {
             "type": "string",
-            "description": "The user's new message, for `send`. Empty sends none."
+            "description": "The user's new message, for `send`, where empty sends none; the\ninstruction, for `quiet`."
           }
         }
       },
@@ -5489,6 +8200,38 @@
           "was": {
             "$ref": "#/components/schemas/reply.Origin",
             "description": "What put the message there in the earlier prompt."
+          }
+        }
+      },
+      "reply.Called": {
+        "type": "object",
+        "description": "The `tools` event: the calls of one round ran and went into the chat.",
+        "required": [
+          "revision",
+          "index",
+          "message",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/reply.Failed"
+            },
+            "description": "The calls that failed. The model was sent each failure as the call's\nresult."
+          },
+          "index": {
+            "type": "integer",
+            "description": "The index of the message that keeps the calls.",
+            "minimum": 0
+          },
+          "message": {
+            "type": "object",
+            "description": "That message as the chat file holds it."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The chat's revision now."
           }
         }
       },
@@ -5559,10 +8302,18 @@
             "description": "The swipe the reply became, for `swipe`.",
             "minimum": 0
           },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The finished text of an `impersonate` or `quiet` reply, which the chat\ndoes not keep."
+          },
           "usage": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/reply.Used"
+                "$ref": "#/components/schemas/reply.Used",
+                "description": "The tokens of every request the reply made, its tool rounds summed."
               },
               {
                 "type": "null"
@@ -5582,6 +8333,67 @@
           "failed"
         ]
       },
+      "reply.Failed": {
+        "type": "object",
+        "description": "A call that failed.",
+        "required": [
+          "id",
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "The call's id."
+          }
+        }
+      },
+      "reply.GroupAsked": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/reply.Asked"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "auto": {
+                "type": "boolean",
+                "description": "Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,\nuntil the reply is stopped or its reader goes away."
+              },
+              "member": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The member who answers, by card file, over the group's own choice."
+              }
+            }
+          }
+        ],
+        "description": "A round of replies to ask a group for."
+      },
+      "reply.GroupPrompt": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/reply.Prompt"
+          },
+          {
+            "type": "object",
+            "required": [
+              "member"
+            ],
+            "properties": {
+              "member": {
+                "type": "string",
+                "description": "The member, by card file."
+              }
+            }
+          }
+        ],
+        "description": "The prompt one member of a group would be asked with."
+      },
       "reply.Kind": {
         "type": "string",
         "description": "What the reply does.",
@@ -5589,7 +8401,9 @@
           "send",
           "regenerate",
           "swipe",
-          "continue"
+          "continue",
+          "impersonate",
+          "quiet"
         ]
       },
       "reply.LeftOut": {
@@ -5796,6 +8610,61 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The instruction of a `quiet` reply.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "quiet_prompt"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The tool calls the chat's message keeps, by its index.",
+            "required": [
+              "index",
+              "kind"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "tool_calls"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The result of one of them.",
+            "required": [
+              "index",
+              "kind"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "tool_result"
+                ]
+              }
+            }
           }
         ],
         "description": "What put a message in the prompt."
@@ -5970,6 +8839,27 @@
           {
             "allOf": [
               {
+                "$ref": "#/components/schemas/reply.Called"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "tools"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
                 "$ref": "#/components/schemas/reply.Done"
               },
               {
@@ -5989,7 +8879,7 @@
             ]
           }
         ],
-        "description": "One event of the reply's stream, as the event's data. Its `type` is the\nevent's name, so a client that reads only the data can tell `saved` from\n`done` and `text` from `reasoning`."
+        "description": "One event of a character's reply stream, as the event's data. Its `type` is\nthe event's name, so a client that reads only the data can tell `saved`\nfrom `done` and `text` from `reasoning`."
       },
       "reply.Used": {
         "type": "object",
@@ -6285,6 +9175,237 @@
           }
         }
       },
+      "vectors.Settings": {
+        "type": "object",
+        "description": "The vector storage settings, under the names SillyTavern's\n`extension_settings.vectors` gives them. An answer carries every one; a\nchange carries only the ones it changes.",
+        "properties": {
+          "alt_endpoint_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The vLLM server's root, and OpenAI's when `use_alt_endpoint` is on."
+          },
+          "chunk_count_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many chunks a turn brings in at most, over every file.",
+            "minimum": 0
+          },
+          "chunk_size_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "depth": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "enabled_chats": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Chat memory: old messages brought back by meaning."
+          },
+          "enabled_files": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The Data Bank: its files' chunks brought in by meaning."
+          },
+          "enabled_for_all": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether every entry is weighed, not only the marked ones."
+          },
+          "enabled_world_info": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Lorebook entries marked vectorized, activated by meaning."
+          },
+          "file_depth_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "file_depth_role_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "0 system, 1 user, 2 assistant."
+          },
+          "file_position_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "file_template_db": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "force_chunk_delimiter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A delimiter chunks are cut at before any other."
+          },
+          "insert": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many messages a turn brings back at most.",
+            "minimum": 0
+          },
+          "keep_hidden": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether hidden messages may be brought back too."
+          },
+          "max_entries": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many entries a turn activates at most.",
+            "minimum": 0
+          },
+          "message_chunk_size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long a chunk of a message is, in characters, or 0 for whole.",
+            "minimum": 0
+          },
+          "only_custom_boundary": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether chunks are cut at `force_chunk_delimiter` and nowhere else."
+          },
+          "openai_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "openrouter_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overlap_percent_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "0 below the main prompt, 2 above it, 1 in the chat at `depth`."
+          },
+          "protect": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many of the newest messages are never brought back.",
+            "minimum": 0
+          },
+          "query": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many of the newest messages a query is made of.",
+            "minimum": 0
+          },
+          "score_threshold": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "How close, from 0 to 1, a file chunk or an entry has to come."
+          },
+          "size_threshold_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A file this many kilobytes or smaller is one chunk.",
+            "minimum": 0
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who embeds: `openrouter`, `openai` or `vllm`. SillyTavern's default,\n`transformers`, runs inside its own server, so taverne embeds nothing\nwith it."
+          },
+          "template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The text the messages go into, at `{{text}}`."
+          },
+          "use_alt_endpoint": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "vllm_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "worlds.Global": {
         "type": "object",
         "description": "Which lorebooks every chat draws on.",
@@ -6356,6 +9477,10 @@
       "description": "The chats of each card, and their messages. Every change names the revision the chat was read at, and a chat that changed since answers `conflict`."
     },
     {
+      "name": "groups",
+      "description": "The groups of characters and their chats. A group's chats lie in one folder with every other group's, and each is named in the `chats` of the group it belongs to."
+    },
+    {
       "name": "attachments",
       "description": "The pictures, videos, sounds and files messages carry, at the URL a message's `extra` names each by."
     },
@@ -6382,6 +9507,10 @@
     {
       "name": "keys",
       "description": "The provider API key, set and never read back."
+    },
+    {
+      "name": "vectors",
+      "description": "Vector storage: its settings, and the Data Bank files whose chunks chats draw on."
     }
   ]
 }

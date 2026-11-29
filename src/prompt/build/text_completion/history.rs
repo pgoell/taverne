@@ -8,7 +8,11 @@
 use crate::prompt::build::context::Kind;
 use crate::prompt::build::text_completion::build::{Builder, Part, Source};
 use crate::prompt::macros::engine::evaluate;
-use crate::prompt::template::instruct::{Instruct, Names, replace_name};
+use crate::prompt::template::instruct::{self, Instruct, Line, Names, Turn, replace_name};
+
+/// The name a quiet turn's reply sequence is written for, `quietName`'s
+/// default.
+const QUIET_NAME: &str = "System";
 
 /// One message of the history, already written as the prompt writes it.
 #[derive(Clone, Debug)]
@@ -313,6 +317,12 @@ impl Builder<'_, '_> {
     pub(crate) fn ending(&mut self, bias: &str, force_name: bool) -> Ending {
         let kind = self.inputs.kind;
         let impersonate = kind == Kind::Impersonate;
+        if let Kind::Quiet(instruction) = kind {
+            return Ending {
+                text: self.quiet(instruction, bias),
+                ..Ending::default()
+            };
+        }
         if kind == Kind::Continue {
             let continuing_on_first = self.inputs.chat.len() == 1;
             if self.options.instruct.is_some() || !force_name || continuing_on_first {
@@ -359,13 +369,41 @@ impl Builder<'_, '_> {
         })
     }
 
-    /// `formatInstructModePrompt` for a one-on-one chat: the sequence that
-    /// opens the reply, with the bias after it.
+    /// A quiet turn's instruction after the chat: on a line of its own, or in
+    /// instruct mode as a narrator's message followed by the system reply
+    /// sequence. Neither opens with a speaker's name.
+    fn quiet(&mut self, instruction: &str, bias: &str) -> String {
+        let instruction = evaluate(instruction, self.context, self.variables);
+        let Some(template) = self.options.instruct.clone() else {
+            return format!("\n{instruction}");
+        };
+        let line = Line {
+            name: &self.context.user,
+            text: &instruction,
+            role: instruct::Role::System,
+            turn: Turn::Middle,
+            many_authors: false,
+        };
+        let narrated = template.format(&line, self.context, self.variables);
+        format!(
+            "{narrated}{}",
+            self.reply_sequence(&template, QUIET_NAME, bias)
+        )
+    }
+
+    /// `formatInstructModePrompt`: the sequence that opens the reply, with the
+    /// bias after it. A group names the speaker under [`Names::Force`] too.
     pub(crate) fn reply_sequence(&mut self, instruct: &Instruct, name: &str, bias: &str) -> String {
         let impersonate = self.inputs.kind == Kind::Impersonate;
-        let names = !name.is_empty() && instruct.names_behavior == Names::Always;
+        let quiet = matches!(self.inputs.kind, Kind::Quiet(_));
+        let names = !quiet
+            && !name.is_empty()
+            && (instruct.names_behavior == Names::Always
+                || (self.inputs.group.is_some() && instruct.names_behavior == Names::Force));
         let sequence = if impersonate {
             first_set(&instruct.last_input_sequence, &instruct.input_sequence)
+        } else if quiet {
+            first_set(&instruct.last_system_sequence, &instruct.output_sequence)
         } else {
             first_set(&instruct.last_output_sequence, &instruct.output_sequence)
         };
@@ -391,6 +429,8 @@ impl Builder<'_, '_> {
         let separator = if instruct.wrap { "\n" } else { "" };
         let mut text = if names {
             format!("{separator}{sequence}{separator}{filler}{name}:")
+        } else if quiet {
+            sequence
         } else {
             format!("{separator}{sequence}")
         };

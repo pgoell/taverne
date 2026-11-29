@@ -358,4 +358,11 @@ fn converts_a_character_chat_as_sillytavern() {
         .expect("converted");
     assert_eq!(again.name(), "Group: Ada Lovelace (1)");
     assert_eq!(again.id(), "1767603787043");
+    let second = again.chats()[0];
+    assert_ne!(second, chat);
+    assert_eq!(
+        fs::read_to_string(folder.chat_file(&chat)).expect("the first chat"),
+        CONVERTED
+    );
+    assert!(folder.chat_file(second).exists());
 }

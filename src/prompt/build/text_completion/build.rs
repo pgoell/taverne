@@ -1,15 +1,15 @@
 //! The text completion prompt, as SillyTavern 1.19.0's `Generate` and its
 //! `getCombinedPrompt` build it in `public/script.js`
-//! (<https://github.com/SillyTavern/SillyTavern/blob/release/public/script.js>)
-//! for a one-on-one chat.
+//! (<https://github.com/SillyTavern/SillyTavern/blob/release/public/script.js>).
 //!
 //! The builder reads no files and calls no network: the caller hands it the
 //! card, the chat, the world info the chat activated and a way to count
-//! tokens.
+//! tokens. For a group chat it also hands over the members' names and depth
+//! prompts, which is what SillyTavern's `selected_group` stands in for.
 
 use serde_json::Value;
 
-use crate::format::card::Card;
+use crate::format::card::{Card, DepthPrompt};
 use crate::format::chat::Chat;
 use crate::prompt::build::context::Kind;
 use crate::prompt::build::text_completion::examples;
@@ -45,7 +45,14 @@ pub struct Inputs<'a> {
     pub note: &'a Note,
     /// The character's own note, when the settings keep one.
     pub chara_note: Option<&'a CharaNote>,
-    pub kind: Kind,
+    /// Every member's name in the group's order, SillyTavern's
+    /// `getGroupNames`, when the chat is a group's. `None` for a one-on-one
+    /// chat, which is what `selected_group` being unset stands for.
+    pub group: Option<&'a [String]>,
+    /// The depth prompts of the group's members, which replace the speaker's
+    /// own. Empty when the group swaps cards or the chat is not a group's.
+    pub member_depth_prompts: &'a [DepthPrompt],
+    pub kind: Kind<'a>,
 }
 
 /// Where a part of the prompt came from.
@@ -60,8 +67,8 @@ pub enum Source {
     /// The chat's message at this index.
     Chat(usize),
     /// A message the injection step put between the chat's: the author's
-    /// note, the card's depth prompt, the persona, world info at a depth, or a
-    /// story string that goes into the chat.
+    /// note, the card's or a group member's depth prompt, the persona, world
+    /// info at a depth, or a story string that goes into the chat.
     Injected,
     /// The system prompt's post-history instructions.
     PostHistory,
@@ -138,8 +145,9 @@ impl Builder<'_, '_> {
         let instruct = self.options.instruct.as_ref();
         let kind = self.inputs.kind;
         let (bias, own_bias) = self.bias();
-        let force_name = kind != Kind::Impersonate
-            && ((!bias.is_empty() && !own_bias) || self.options.always_force_name2);
+        let force_name = matches!(kind, Kind::Quiet(_))
+            || (kind != Kind::Impersonate
+                && ((!bias.is_empty() && !own_bias) || self.options.always_force_name2));
 
         let separator = self.heading();
         let block_heading = if instruct.is_some() {
@@ -163,7 +171,14 @@ impl Builder<'_, '_> {
         }
         let raw = blocks.clone();
         if let Some(template) = instruct {
-            blocks = examples::wrapped(&blocks, template, &separator, self.context, self.variables);
+            blocks = examples::wrapped(
+                &blocks,
+                template,
+                &separator,
+                self.inputs.group,
+                self.context,
+                self.variables,
+            );
         }
 
         let mut prompts = self.prompts();
@@ -230,7 +245,8 @@ impl Builder<'_, '_> {
             bias: (instruct.is_none() && kind != Kind::Impersonate && !bias.trim().is_empty())
                 .then(|| bias.clone()),
             continuing: kind == Kind::Continue,
-            strip_last_newline: instruct.is_none_or(|found| found.wrap),
+            strip_last_newline: instruct
+                .is_none_or(|found| found.wrap && !matches!(kind, Kind::Quiet(_))),
             padding: self.options.token_padding,
             budget: self.options.budget(),
         };
@@ -257,6 +273,7 @@ impl Builder<'_, '_> {
                 self.variables,
                 kind,
                 last_is_user,
+                self.inputs.group,
             ),
             parts,
         }
@@ -266,7 +283,7 @@ impl Builder<'_, '_> {
     /// persona or a narrator sent, else "Start reply with". The flag says
     /// whether it is the latter.
     fn bias(&mut self) -> (String, bool) {
-        if self.inputs.kind != Kind::Normal {
+        if matches!(self.inputs.kind, Kind::Continue | Kind::Impersonate) {
             return (String::new(), false);
         }
         let mut found = String::new();
@@ -342,6 +359,7 @@ impl Builder<'_, '_> {
             note: inputs.note,
             chara_note: inputs.chara_note,
             depth_prompt: Some(&depth_prompt),
+            member_depth_prompts: inputs.member_depth_prompts,
             persona: inputs.persona,
             world_info: inputs.world_info,
             user_messages: inputs

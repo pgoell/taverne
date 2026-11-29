@@ -10,6 +10,7 @@ use super::collection::{DEFAULT_ORDER, Entry};
 use super::message::{Budget, Message, Role, Source};
 use super::settings::Names;
 use crate::format::chat::Chat;
+use crate::prompt::build::tools::stored::Invocation;
 use crate::prompt::injection::prompts::Prompts;
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
@@ -47,16 +48,30 @@ pub(super) struct Speakers<'a> {
 /// What the chat sends, oldest message first: every message that is not hidden
 /// from the prompt, as `coreChat` filters them, with its speaker's name where
 /// `names_behavior` puts it and each `\r` dropped.
+///
+/// With `tools` on, a message that keeps tool calls goes in as those calls,
+/// hidden or not, as `coreChat` lets it through when tool calling is on.
 pub(super) fn of_chat(
     chat: &Chat,
     speakers: &Speakers<'_>,
+    tools: bool,
     counter: &TokenCounter,
     model: &str,
 ) -> Vec<Message> {
     (0..chat.len())
         .filter_map(|index| chat.message(index).map(|message| (index, message)))
-        .filter(|(_, message)| !message.hidden())
-        .map(|(index, message)| {
+        .filter_map(|(index, message)| {
+            let calls = if tools {
+                message.extra().map(Invocation::read).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            if !calls.is_empty() {
+                return Some(Message::invoked(calls, index, counter, model));
+            }
+            if message.hidden() {
+                return None;
+            }
             let narrator = narrator(&message);
             let role = if narrator {
                 Role::System
@@ -81,11 +96,11 @@ pub(super) fn of_chat(
             }
             .replace('\r', "");
             let source = Source::ChatMessage(index);
-            if speakers.names == Names::Completion && !name.is_empty() {
+            Some(if speakers.names == Names::Completion && !name.is_empty() {
                 Message::named(role, text, &sanitized(name), source, counter, model)
             } else {
                 Message::new(role, text, source, counter, model)
-            }
+            })
         })
         .collect()
 }
@@ -243,7 +258,12 @@ pub(super) fn fitting(
         start = older;
     }
     let stepped = stepped(start, step, messages.len());
-    messages[stepped..].iter().cloned().chain(empty).collect()
+    messages[stepped..]
+        .iter()
+        .cloned()
+        .flat_map(|message| message.expanded(counter, model))
+        .chain(empty)
+        .collect()
 }
 
 /// `start` moved up to the next multiple of `step`, unless nothing was cut or

@@ -12,7 +12,8 @@ pub mod personas;
 /// The chat completion presets: the files, which one is selected, and the
 /// prompts and order inside one.
 pub mod presets;
-/// What the model provider is reached with: the key and the model list.
+/// What the model provider is reached with: the key, the model list, and the
+/// vector storage with its Data Bank.
 pub mod provider;
 /// The lorebooks, and what each one is linked to.
 pub mod worlds;

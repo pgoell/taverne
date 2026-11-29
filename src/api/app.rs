@@ -1,5 +1,5 @@
 use std::any::Any;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use axum::Router;
 use axum::extract::Request;
@@ -16,7 +16,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::error::{Code, Error, Failure};
-use crate::api::guard;
+use crate::api::guard::{self, Hosts};
 use crate::api::routes;
 use crate::api::state::Shared;
 
@@ -63,7 +63,10 @@ async fn health() -> axum::Json<Health> {
             page, by its `Sec-Fetch-Site` or `Origin`, answers `forbidden`, \
             and one whose body is `text/plain`, a form or multipart answers \
             `bad_request`, so a raw upload comes as \
-            `application/octet-stream` or its own media type. \
+            `application/octet-stream` or its own media type. A request \
+            for a host name taverne does not answer to, which are the \
+            loopback names and those `TAVERNE_HOSTS` lists, answers \
+            `forbidden` too. \
             Every failed answer, whatever the route, carries the `Failure` \
             shape with a `code` to branch on.",
     ),
@@ -75,6 +78,9 @@ async fn health() -> axum::Json<Health> {
         (name = "chats", description = "The chats of each card, and their messages. \
             Every change names the revision the chat was read at, and a chat \
             that changed since answers `conflict`."),
+        (name = "groups", description = "The groups of characters and their chats. \
+            A group's chats lie in one folder with every other group's, and each \
+            is named in the `chats` of the group it belongs to."),
         (name = "attachments", description = "The pictures, videos, sounds and files messages carry, \
             at the URL a message's `extra` names each by."),
         (name = "personas", description = "The personas the user writes as."),
@@ -83,6 +89,8 @@ async fn health() -> axum::Json<Health> {
         (name = "worlds", description = "The lorebooks, and what each is linked to."),
         (name = "models", description = "The models a chat can be sent to."),
         (name = "keys", description = "The provider API key, set and never read back."),
+        (name = "vectors", description = "Vector storage: its settings, and the Data Bank files \
+            whose chunks chats draw on."),
     ),
 )]
 struct Description;
@@ -101,6 +109,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::characters::imports::routes())
         .merge(routes::characters::tags::routes())
         .merge(routes::characters::stats::routes())
+        .merge(routes::characters::groups::routes())
         .merge(routes::personas::routes())
         .merge(routes::presets::routes())
         .merge(routes::worlds::routes())
@@ -108,6 +117,9 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::backgrounds::routes())
         .merge(routes::provider::models::routes())
         .merge(routes::provider::keys::routes())
+        .merge(routes::provider::vectors::routes())
+        .merge(routes::provider::data_bank::routes())
+        .merge(routes::provider::profiles::routes())
 }
 
 static DOCUMENT: LazyLock<String> = LazyLock::new(|| {
@@ -172,13 +184,18 @@ pub fn wrap(routes: Router) -> Router {
 }
 
 /// taverne's HTTP app: every route under `/api`, each working on `shared`, the
-/// OpenAPI document that describes them at `/api/openapi.json`, and [`wrap`]
-/// around the lot.
-pub fn router(shared: Shared) -> Router {
+/// OpenAPI document that describes them at `/api/openapi.json`, [`wrap`]
+/// around the lot, and outside it the refusal of a host name not in `hosts`,
+/// which logs a warning of its own.
+pub fn router(shared: Shared, hosts: Hosts) -> Router {
     let (routes, _) = parts();
     wrap(
         routes
             .with_state(shared)
             .route("/api/openapi.json", get(describe)),
     )
+    .layer(middleware::from_fn_with_state(
+        Arc::new(hosts),
+        guard::known_host,
+    ))
 }

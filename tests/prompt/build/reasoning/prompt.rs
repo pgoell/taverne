@@ -99,7 +99,7 @@ fn chat_completion(chat: &Chat) -> Vec<String> {
         variables: Variables::default(),
         counter: &TokenCounter::new(),
         kind: Kind::Normal,
-        in_group: false,
+        group: None,
     });
     built
         .messages

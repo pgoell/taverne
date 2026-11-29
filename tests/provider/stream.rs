@@ -2,7 +2,7 @@ use futures_util::StreamExt;
 use serde_json::{Value, json};
 
 use taverne::provider::backend::{
-    Backend, Effort, Event, Finish, Reasoning, Request, Routing, Sampling,
+    Backend, Effort, Event, Finish, Reasoning, Request, Routing, Sampling, ToolCall,
 };
 use taverne::provider::error::ProviderError;
 use taverne::provider::key::Key;
@@ -212,4 +212,43 @@ async fn reaches_the_real_api() {
         })
         .collect();
     assert!(!text.is_empty(), "the reply held no text");
+}
+
+#[tokio::test]
+async fn puts_tool_calls_together_from_their_deltas_and_hands_them_over_at_the_end() {
+    let delta =
+        |calls: Value| data(json!({"choices": [{"index": 0, "delta": {"tool_calls": calls}}]}));
+    let pieces = vec![
+        delta(json!([{"index": 0, "id": "call_a", "type": "function",
+            "function": {"name": "roll_dice", "arguments": ""}}])),
+        delta(json!([{"index": 1, "id": "call_b", "type": "function",
+            "function": {"name": "weather", "arguments": "{\"ci"}}])),
+        delta(json!([{"index": 0, "function": {"arguments": "{\"formula\":"}}])),
+        delta(json!([{"index": 0, "function": {"arguments": "\"2d6\"}"}},
+            {"index": 1, "function": {"arguments": "ty\":\"Bonn\"}"}}])),
+        data(json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]})),
+        DONE.to_owned(),
+    ];
+    let fake = Fake::start(Answer::Stream(pieces)).await;
+
+    let events = drain(&fake.client(), &ask("hi")).await.expect("a reply");
+
+    assert_eq!(
+        events,
+        vec![
+            Event::Finish(Finish::Other("tool_calls".to_owned())),
+            Event::ToolCalls(vec![
+                ToolCall {
+                    id: "call_a".to_owned(),
+                    name: "roll_dice".to_owned(),
+                    arguments: "{\"formula\":\"2d6\"}".to_owned(),
+                },
+                ToolCall {
+                    id: "call_b".to_owned(),
+                    name: "weather".to_owned(),
+                    arguments: "{\"city\":\"Bonn\"}".to_owned(),
+                },
+            ]),
+        ]
+    );
 }

@@ -22,7 +22,7 @@
 //! then reads the same text, so [`build`] resolves them once as well and
 //! resolves each prompt's own macros where it goes in.
 //!
-//! Out of scope: tool calls, media, text completion, the quiet prompt and the
+//! Out of scope: tool calls, media, text completion and the
 //! per-provider changes a request takes on its way out other than
 //! OpenRouter's, which [`request`] makes.
 
@@ -37,7 +37,7 @@ pub mod request;
 pub mod settings;
 
 use super::context::Kind;
-use collection::{AUTHORS_NOTE_PROMPT, Beside, Collection, IMPERSONATE, resolved_fields};
+use collection::{BESIDE_MAIN, Beside, Collection, IMPERSONATE, resolved_fields};
 use history::Speakers;
 use message::{Budget, GROUP_NUDGE, Message, Role, Source, squash};
 use settings::Settings;
@@ -109,10 +109,10 @@ pub struct Request<'a> {
     pub injections: &'a Prompts,
     pub settings: &'a Settings,
     /// Which turn the prompt asks for.
-    pub kind: Kind,
-    /// Whether the chat is a group chat. Its members are the macro context's
-    /// [`Context::group`].
-    pub in_group: bool,
+    pub kind: Kind<'a>,
+    /// The members' names in a group chat, `None` in a character's chat. An
+    /// example line may open with any of them.
+    pub group: Option<&'a [String]>,
     /// The macro context, with the card's fields as the card holds them.
     pub context: &'a Context,
     /// The variables the macros read and write, which come back out in
@@ -174,7 +174,7 @@ pub fn build(mut request: Request<'_>) -> Built {
     if request.settings.squash_system_messages {
         messages = squash(messages, request.counter, model);
     }
-    messages.retain(|message| !message.text.is_empty());
+    messages.retain(|message| !message.text.is_empty() || !message.calls.is_empty());
     if let Some(prefill) = assistant_prefill(&request, &fields, &mut variables) {
         messages.push(prefill);
     }
@@ -186,20 +186,13 @@ pub fn build(mut request: Request<'_>) -> Built {
 }
 
 /// The assistant prefill as the request's last message, which the reply then
-/// starts from. A continue that sends the message to continue last carries
-/// the prefill in that message instead.
+/// starts from.
 fn assistant_prefill(
     request: &Request<'_>,
     fields: &Context,
     variables: &mut Variables,
 ) -> Option<Message> {
-    let settings = request.settings;
-    let prefill = match request.kind {
-        Kind::Impersonate => &settings.assistant_impersonation,
-        Kind::Continue if settings.continue_prefill => return None,
-        Kind::Normal | Kind::Continue => &settings.assistant_prefill,
-    };
-    let text = evaluate(prefill, fields, variables);
+    let text = evaluate(request.settings.prefill(request.kind)?, fields, variables);
     (!text.is_empty()).then(|| {
         Message::new(
             Role::Assistant,
@@ -235,7 +228,7 @@ impl Filling<'_, '_> {
         for identifier in FIRST {
             self.add(identifier)?;
         }
-        let mut control = self.impersonation();
+        let mut control = self.control();
         self.budget.take(tokens(&control));
         for identifier in SYSTEM {
             self.add(identifier)?;
@@ -244,14 +237,23 @@ impl Filling<'_, '_> {
             self.add(&identifier)?;
         }
         self.add(ENHANCE_DEFINITIONS)?;
-        self.beside_main()?;
+        for identifier in BESIDE_MAIN {
+            self.beside_main(identifier)?;
+        }
         let model = self.request.context.model.clone();
         let speakers = Speakers {
             names: self.request.settings.names,
             user: &self.fields.user,
-            in_group: self.request.in_group,
+            in_group: self.request.group.is_some(),
         };
-        let mut chat = history::of_chat(self.request.chat, &speakers, self.request.counter, &model);
+        let tools = self.request.settings.function_calling;
+        let mut chat = history::of_chat(
+            self.request.chat,
+            &speakers,
+            tools,
+            self.request.counter,
+            &model,
+        );
         let newest = chat.last().and_then(|message| match message.source {
             Source::ChatMessage(index) => self.request.chat.message(index),
             _ => None,
@@ -274,12 +276,19 @@ impl Filling<'_, '_> {
         Ok(())
     }
 
-    /// The impersonation prompt, which only the persona's turn sends.
-    fn impersonation(&mut self) -> Vec<Message> {
-        if self.request.kind != Kind::Impersonate {
-            return Vec::new();
+    /// The control prompts, which go after everything else.
+    fn control(&mut self) -> Vec<Message> {
+        match self.request.kind {
+            Kind::Impersonate => self.prompt_message(IMPERSONATE).into_iter().collect(),
+            Kind::Quiet(instruction) => {
+                let text = evaluate(instruction, self.fields, self.variables);
+                if text.is_empty() {
+                    return Vec::new();
+                }
+                vec![self.message(Role::System, text, Source::QuietPrompt)]
+            }
+            Kind::Normal | Kind::Continue => Vec::new(),
         }
-        self.prompt_message(IMPERSONATE).into_iter().collect()
     }
 
     /// A prompt of the collection as one message, wherever it then goes.
@@ -337,11 +346,12 @@ impl Filling<'_, '_> {
         Ok(())
     }
 
-    /// `injectToMain`: the author's note above or below the main prompt, where
-    /// its own place says. Nothing goes in when the request sends no main
-    /// prompt, because the note has nothing to sit against.
-    fn beside_main(&mut self) -> Result<(), String> {
-        let Some(note) = self.collection.index(AUTHORS_NOTE_PROMPT) else {
+    /// `injectToMain`: an extension prompt of [`BESIDE_MAIN`] above or below
+    /// the main prompt, where its own place says. Nothing goes in when the
+    /// request sends no main prompt, because the prompt has nothing to sit
+    /// against.
+    fn beside_main(&mut self, identifier: &str) -> Result<(), String> {
+        let Some(note) = self.collection.index(identifier) else {
             return Ok(());
         };
         let entry = self.collection.at(note);
@@ -357,10 +367,10 @@ impl Filling<'_, '_> {
         let message = self.message(
             entry.role,
             entry.text.clone(),
-            Source::Prompt(AUTHORS_NOTE_PROMPT.to_owned()),
+            Source::Prompt(identifier.to_owned()),
         );
         if !self.budget.affords(message.tokens) {
-            return Err(AUTHORS_NOTE_PROMPT.to_owned());
+            return Err(identifier.to_owned());
         }
         if message.text.is_empty() {
             return Ok(());
@@ -398,7 +408,7 @@ impl Filling<'_, '_> {
             return;
         };
         let settings = self.request.settings;
-        let opening = if self.request.in_group {
+        let opening = if self.request.group.is_some() {
             &settings.new_group_chat_prompt
         } else {
             &settings.new_chat_prompt
@@ -406,7 +416,7 @@ impl Filling<'_, '_> {
         let line = evaluate(opening, self.fields, self.variables);
         let opening = self.message(Role::System, line, Source::NewChat);
         self.budget.take(opening.tokens);
-        let nudge = (self.request.in_group && self.request.kind != Kind::Impersonate)
+        let nudge = (self.request.group.is_some() && self.request.kind != Kind::Impersonate)
             .then(|| self.prompt_message(GROUP_NUDGE))
             .flatten();
         self.budget
@@ -479,6 +489,7 @@ impl Filling<'_, '_> {
         let opening = self.message(Role::System, line, Source::NewExampleChat);
         let kept = examples::fitting(
             self.fields,
+            self.request.group,
             &opening,
             self.budget,
             self.request.counter,

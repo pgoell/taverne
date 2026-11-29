@@ -6,6 +6,7 @@
 
 use serde_json::{Map, Value};
 
+use crate::prompt::build::context::Kind;
 use crate::store::presets::chat_completion::Preset;
 
 const NEW_CHAT: &str = "[Start a new Chat]";
@@ -137,6 +138,9 @@ pub struct Settings {
     pub assistant_prefill: String,
     /// `assistant_impersonation`: the same, for the persona's turn.
     pub assistant_impersonation: String,
+    /// `continue_postfix`: what goes between a continued message and its new
+    /// text, unless the message already ends in a space.
+    pub continue_postfix: String,
     /// `bias_preset_selected`: the logit bias preset to apply. The presets
     /// themselves sit in the settings file, so the caller looks it up there.
     pub bias_preset_selected: String,
@@ -170,6 +174,9 @@ pub struct Settings {
     /// many turns. Taverne's own; 1 cuts as SillyTavern does. Where stepping
     /// would cut every message, the history is cut as SillyTavern cuts it.
     pub history_step: usize,
+    /// `function_calling`: whether the model is offered tools, and the chat's
+    /// tool calls go back to it.
+    pub function_calling: bool,
 }
 
 impl Default for Settings {
@@ -190,6 +197,7 @@ impl Default for Settings {
             continue_prefill: false,
             assistant_prefill: String::new(),
             assistant_impersonation: String::new(),
+            continue_postfix: " ".to_owned(),
             bias_preset_selected: String::new(),
             logit_bias: Vec::new(),
             seed: -1,
@@ -204,6 +212,7 @@ impl Default for Settings {
             collapse_newlines: false,
             pin_examples: false,
             history_step: HISTORY_STEP,
+            function_calling: false,
         }
     }
 }
@@ -241,6 +250,7 @@ impl Settings {
             continue_prefill: flag(keys, "continue_prefill"),
             assistant_prefill: text("assistant_prefill", ""),
             assistant_impersonation: text("assistant_impersonation", ""),
+            continue_postfix: text("continue_postfix", &fallback.continue_postfix),
             bias_preset_selected: text("bias_preset_selected", ""),
             seed: keys.get("seed").and_then(Value::as_i64).unwrap_or(-1),
             show_thoughts: keys
@@ -252,7 +262,22 @@ impl Settings {
             enable_web_search: flag(keys, "enable_web_search"),
             middle_out: middle_out(&text("openrouter_middleout", "on")),
             processing: processing(&text("custom_prompt_post_processing", "")),
+            function_calling: flag(keys, "function_calling"),
             ..fallback
+        }
+    }
+}
+
+impl Settings {
+    /// The prefill a turn of `kind` makes the reply start with, its macros
+    /// unresolved. A quiet turn takes none, and neither does a continue that
+    /// sends the message to continue last, which carries the prefill itself.
+    pub fn prefill(&self, kind: Kind<'_>) -> Option<&str> {
+        match kind {
+            Kind::Impersonate => Some(&self.assistant_impersonation),
+            Kind::Continue if self.continue_prefill => None,
+            Kind::Quiet(_) => None,
+            Kind::Normal | Kind::Continue => Some(&self.assistant_prefill),
         }
     }
 }

@@ -112,17 +112,6 @@ pub struct CharacterFilter {
     pub is_exclude: bool,
 }
 
-/// A world info feature the activation pass leaves out of scope, named on
-/// every entry that asks for it. The feature decides activation on its own, so
-/// taking the entry as plain would put text in the prompt that SillyTavern
-/// leaves out; such an entry stays out of the prompt and is reported instead
-/// (<https://github.com/pgoell/taverne/issues/42>).
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-pub enum Feature {
-    /// `vectorized`: a vector search activates the entry, not a keyword.
-    Vectorized,
-}
-
 /// One lorebook entry.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Entry {
@@ -196,8 +185,9 @@ pub struct Entry {
     /// `triggers`: the generation types that may activate the entry, or empty
     /// for all of them.
     pub triggers: Vec<String>,
-    /// The out-of-scope features the entry asks for.
-    pub unsupported: Vec<Feature>,
+    /// `vectorized`: whether a vector search may activate the entry, besides
+    /// its keys.
+    pub vectorized: bool,
 }
 
 impl Default for Entry {
@@ -235,7 +225,7 @@ impl Default for Entry {
             delay: 0,
             character_filter: None,
             triggers: Vec::new(),
-            unsupported: Vec::new(),
+            vectorized: false,
         }
     }
 }

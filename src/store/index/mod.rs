@@ -1,4 +1,7 @@
 mod refresh;
+/// The embeddings of the vector storage, in a file of their own beside the
+/// index.
+pub mod vectors;
 
 use std::collections::HashMap;
 use std::fs;

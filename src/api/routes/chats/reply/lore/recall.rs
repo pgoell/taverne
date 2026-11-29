@@ -1,0 +1,102 @@
+//! A turn's retrieval from the vector storage, set up from the settings and
+//! the keys: who embeds, where the store and the files are, and what the chat
+//! draws on.
+
+use crate::api::routes::chats::reply::turn::cast::Home;
+use crate::api::state::Shared;
+use crate::format::chat::{Chat, Header};
+use crate::prompt::injection::vectors::bank;
+use crate::prompt::injection::vectors::recall::{Asked, Memory, Recalled, chat_collection};
+use crate::prompt::injection::vectors::settings::{self as vectors, Source};
+use crate::prompt::world_info::book::Book;
+use crate::provider::openrouter::embeddings::Embeddings;
+use crate::store::data_dir::attachments::Attachments;
+use crate::store::index::vectors::Vectors;
+use crate::store::settings::file::Settings;
+use crate::store::settings::secrets::Service;
+
+/// OpenAI's API root, where the `openai` source embeds unless the settings
+/// name another endpoint.
+const OPENAI: &str = "https://api.openai.com/v1";
+
+/// What the turn over `chat`, which lies at `home`, recalls. Retrieval adds to a
+/// prompt that is whole without it, so when it fails, for want of a key or
+/// because the provider or the store did, the turn goes on without it and the
+/// reason is logged, as SillyTavern goes on after its toast.
+pub(in crate::api::routes::chats::reply) async fn recall(
+    shared: &Shared,
+    settings: &Settings,
+    home: &Home,
+    chat_id: &str,
+    chat: &Chat,
+    books: &[Book],
+) -> Recalled {
+    let read = vectors::Settings::read(settings);
+    if !read.enabled() {
+        return Recalled::default();
+    }
+    let embeddings = match embeddings(shared, &read.source) {
+        Ok(embeddings) => embeddings,
+        Err(reason) => {
+            tracing::warn!(%reason, "the turn goes without vector storage");
+            return Recalled::default();
+        }
+    };
+    let metadata = chat.header().and_then(Header::metadata);
+    let card = match home {
+        Home::Card(card) => Some(card.as_str()),
+        Home::Group => None,
+    };
+    let avatar = card.map(|card| format!("{card}.png"));
+    let bank = bank::data_bank(settings, avatar.as_deref(), metadata);
+    let collection = chat_collection(card, chat_id);
+    let memory = Memory {
+        settings: &read,
+        embeddings: &embeddings,
+        store: &Vectors::new(shared.data()),
+        files: &Attachments::new(shared.data().clone()),
+    };
+    let asked = Asked {
+        collection: &collection,
+        chat,
+        bank: &bank,
+        books,
+    };
+    memory.recall(&asked).await.unwrap_or_else(|error| {
+        tracing::warn!(%error, "the turn goes without vector storage");
+        Recalled::default()
+    })
+}
+
+/// The client of the source the settings name, with its key.
+fn embeddings(shared: &Shared, source: &Source) -> Result<Embeddings, String> {
+    let key = |service| shared.key(service).map_err(|error| error.to_string());
+    match source {
+        Source::OpenRouter { model } => {
+            let (key, _) = key(Service::OpenRouter)?.ok_or("no OpenRouter key is set")?;
+            Ok(Embeddings::new(shared.models(), Some(key), model).on_openrouter())
+        }
+        Source::OpenAi { model, url } => {
+            let (key, _) = key(Service::OpenAi)?.ok_or("no OpenAI key is set")?;
+            let base = url.as_deref().map_or_else(|| OPENAI.to_owned(), versioned);
+            Ok(Embeddings::new(base, Some(key), model))
+        }
+        Source::Vllm { model, url } if !url.is_empty() => {
+            let key = key(Service::Vllm)?.map(|(key, _)| key);
+            Ok(Embeddings::new(versioned(url), key, model))
+        }
+        Source::Vllm { .. } => Err("the vLLM source names no endpoint".to_owned()),
+        Source::Other(name) => Err(format!("taverne cannot embed with the {name:?} source")),
+    }
+}
+
+/// An endpoint's root as the settings hold it, `http://host:port`, with the
+/// `/v1` OpenAI's API sits under.
+fn versioned(url: &str) -> String {
+    let trimmed = url.trim_end_matches('/');
+    if trimmed.ends_with("/v1") {
+        trimmed.to_owned()
+    } else {
+        format!("{trimmed}/v1")
+    }
+}

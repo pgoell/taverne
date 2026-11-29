@@ -12,15 +12,16 @@ use tower::ServiceExt;
 use super::{BEA, bea, route, start};
 use crate::{Fixture, ask};
 
-mod caching;
-mod fake;
-mod fresh;
+pub(crate) mod fake;
+mod kinds;
 mod media;
-mod reasoning;
+mod options;
+pub(crate) mod vectors;
 
+pub(crate) use fake::events;
 use fake::{Answer, Fake, data, reply};
 
-const MODEL: &str = "openai/gpt-4o-mini";
+pub(crate) const MODEL: &str = "openai/gpt-4o-mini";
 
 const QUICK: Duration = Duration::from_millis(2);
 
@@ -94,7 +95,7 @@ impl Scene {
     }
 }
 
-fn posted(path: &str, sent: &Value) -> Request<Body> {
+pub(crate) fn posted(path: &str, sent: &Value) -> Request<Body> {
     Request::builder()
         .method("POST")
         .uri(path)
@@ -103,32 +104,13 @@ fn posted(path: &str, sent: &Value) -> Request<Body> {
         .unwrap()
 }
 
-/// The events of a `text/event-stream` body, each its name and its data.
-fn events(body: &str) -> Vec<(String, Value)> {
-    body.split("\n\n")
-        .filter_map(|block| {
-            let mut name = None;
-            let mut data = None;
-            for line in block.lines() {
-                if let Some(found) = line.strip_prefix("event: ") {
-                    name = Some(found.to_owned());
-                }
-                if let Some(found) = line.strip_prefix("data: ") {
-                    data = Some(serde_json::from_str(found).unwrap());
-                }
-            }
-            Some((name?, data?))
-        })
-        .collect()
-}
-
 fn done(events: &[(String, Value)]) -> &Value {
     let (name, data) = events.last().expect("an event");
     assert_eq!(name, "done", "{events:?}");
     data
 }
 
-fn streamed(events: &[(String, Value)]) -> String {
+pub(crate) fn streamed(events: &[(String, Value)]) -> String {
     events
         .iter()
         .filter(|(name, _)| name == "text")
@@ -136,7 +118,7 @@ fn streamed(events: &[(String, Value)]) -> String {
         .collect()
 }
 
-fn quick(texts: &[&str], cached: u64) -> Answer {
+pub(crate) fn quick(texts: &[&str], cached: u64) -> Answer {
     Answer::Stream {
         pieces: reply(texts, cached),
         pause: QUICK,
@@ -154,9 +136,6 @@ async fn sends_a_message_and_saves_the_streamed_reply_with_its_tokens() {
     assert_eq!(events[0].0, "saved");
     assert_eq!(events[0].1["index"], 1);
     assert_eq!(streamed(&events), "Hello again.");
-    for (name, data) in &events {
-        assert_eq!(data["type"], name.as_str(), "{events:?}");
-    }
     let done = done(&events);
     assert_eq!(done["finish"], "stop");
     assert_eq!(done["index"], 2);
@@ -188,7 +167,7 @@ async fn regenerates_swipes_and_continues_the_last_reply() {
         quick(&["First."], 0),
         quick(&["Second."], 0),
         quick(&["Third."], 0),
-        quick(&[" And more."], 0),
+        quick(&["And more."], 0),
     ];
     let (scene, revision) = Scene::new("reply-again", answers).await;
     let sent = scene
@@ -245,7 +224,7 @@ async fn regenerates_swipes_and_continues_the_last_reply() {
 }
 
 /// A stream that goes on long enough for a test to act in the middle of it.
-fn slow() -> Answer {
+pub(crate) fn slow() -> Answer {
     let texts: Vec<String> = (0..200).map(|index| format!("w{index} ")).collect();
     let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
     Answer::Stream {

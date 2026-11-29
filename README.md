@@ -65,18 +65,41 @@ network only, and put the reverse proxy that asks for the login in front of it.
 In a container that means `TAVERNE_ADDR=0.0.0.0:8000` with the port published to
 that proxy alone.
 
+**Which names it answers to.** `localhost`, `127.0.0.1`, `[::1]`, the address
+in `TAVERNE_ADDR` unless it is `0.0.0.0`, and the comma-separated host names in
+`TAVERNE_HOSTS`. A request for any other name in `Host` answers 403 and leaves
+a warning in the log, which keeps a DNS-rebinding page off a taverne on
+localhost. Behind a reverse proxy, put the name it serves taverne under in
+`TAVERNE_HOSTS`, such as `TAVERNE_HOSTS=taverne.example.com`. A write that
+another site's page sends answers 403 too, whatever the name, and an upload
+names its media type, such as `application/octet-stream`.
+
 **Where it finds its data.** `TAVERNE_DATA`, as above. The server logs the user
 folder it found as it starts, and stops with the path it looked at when the
 folder is not there.
 
-**Where it finds its key.** The OpenRouter API key is the one SillyTavern
-keeps, in `secrets.json` in the user folder,
-`$TAVERNE_DATA/default-user/secrets.json`, so a key set in either app is used
-by both. The frontend sets it with `PUT /api/keys/openrouter` and clears it
-with `DELETE`; no answer carries the key back, only a hint such as
-`*******abc`. `OPENROUTER_API_KEY`, when it is set, overrides the stored key.
-The server reads the key on each request to the provider, so a new key takes
-effect without a restart.
+**Where it finds its keys.** The API keys are the ones SillyTavern keeps, in
+`secrets.json` in the user folder, `$TAVERNE_DATA/default-user/secrets.json`,
+so a key set in either app is used by both. Each provider keeps several keys,
+one of them in use: `PUT /api/keys/{provider}` adds one and makes it the one in
+use, `PUT /api/keys/{provider}/{id}/active` switches back to another,
+`DELETE /api/keys/{provider}/{id}` removes one, and `GET /api/keys` lists them
+all. No answer carries a key back, only a hint such as `*******abc`.
+`OPENROUTER_API_KEY` and `OPENAI_API_KEY`, when set, override the stored key of
+their provider. The server reads the key on each request to the provider, so a
+new key takes effect without a restart.
+
+**Connection profiles.** `/api/profiles` reads and writes SillyTavern's
+connection manager profiles, each a provider, model, preset, templates and key
+under one name. `POST /api/profiles/{id}/apply` switches to one, in the
+settings both apps share, and `POST /api/profiles/capture` saves the
+connection in use as a new profile.
+
+Vector storage embeds through the source its settings name
+(`GET /api/vectors/settings`): OpenRouter with the key above, OpenAI with
+`OPENAI_API_KEY` or the stored `api_key_openai`, vLLM with the stored
+`api_key_vllm`. The embeddings live in `_taverne/vectors.sqlite`, which, like
+the index, can be deleted at any time and is rebuilt on the next turn.
 
 **What it logs.** `RUST_LOG` sets the level, `info` when it is unset. Each
 request leaves one line with its method, path, status and how long it took. No
@@ -113,6 +136,8 @@ services:
     image: ghcr.io/pgoell/taverne:0.1.0
     restart: unless-stopped
     user: "1000:1000"
+    environment:
+      TAVERNE_HOSTS: taverne.example.com
     env_file: /srv/taverne/taverne.env
     volumes:
       - /srv/sillytavern/data:/data
@@ -127,7 +152,10 @@ networks:
 readable to SillyTavern; leave it out for a fresh named volume, which the image
 already gives to `nonroot`. `taverne.env` sits outside git and holds
 `OPENROUTER_API_KEY=...`, or nothing when the key lives in `secrets.json`.
-`RUST_LOG` goes there too.
+`RUST_LOG` goes there too. `TAVERNE_HOSTS` is the name the proxy serves
+taverne under; without it every request through the proxy answers 403, and the
+log says `TAVERNE_HOSTS`. A probe on the container itself, such as
+`curl http://127.0.0.1:8000/api/health`, needs no entry.
 
 **Rolling back.** Every release stays on ghcr.io under its version. Set
 `image:` back to the version before, say `ghcr.io/pgoell/taverne:0.1.0`, and

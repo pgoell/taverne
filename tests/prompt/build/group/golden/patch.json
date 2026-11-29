@@ -1,0 +1,56 @@
+{
+    "presets": {
+        "instruct": "ChatML",
+        "context": "ChatML",
+        "openai": "Default"
+    },
+    "settings": {
+        "firstRun": false,
+        "username": "Ada",
+        "main_api": "textgenerationwebui",
+        "active_character": null,
+        "active_group": null,
+        "max_context": 4096,
+        "amount_gen": 300,
+        "user_avatar": "ada.png",
+        "textgenerationwebui_settings": {
+            "type": "ooba",
+            "server_urls": {
+                "ooba": "http://127.0.0.1:5123"
+            },
+            "streaming": false
+        },
+        "oai_settings": {
+            "chat_completion_source": "custom",
+            "custom_url": "http://127.0.0.1:5123/v1",
+            "custom_model": "fake-model",
+            "stream_openai": false,
+            "openai_max_context": 4096,
+            "openai_max_tokens": 300,
+            "names_behavior": 0
+        },
+        "power_user": {
+            "tokenizer": 0,
+            "token_padding": 64,
+            "disable_group_trimming": false,
+            "personas": {
+                "ada.png": "Ada"
+            },
+            "persona_descriptions": {
+                "ada.png": {
+                    "description": "{{user}} is a courier who hates boats.",
+                    "position": 0,
+                    "depth": 2,
+                    "role": 0,
+                    "lorebook": "",
+                    "title": ""
+                }
+            },
+            "persona_description": "{{user}} is a courier who hates boats.",
+            "persona_description_position": 0,
+            "persona_description_depth": 2,
+            "persona_description_role": 0,
+            "user_prompt_bias": ""
+        }
+    }
+}

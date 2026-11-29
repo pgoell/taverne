@@ -172,3 +172,24 @@ fn length(head: &str) -> usize {
         .and_then(|(_, value)| value.trim().parse().ok())
         .unwrap_or_default()
 }
+
+/// The events of a `text/event-stream` body, each its name and its data.
+pub(crate) fn events(body: &str) -> Vec<(String, Value)> {
+    body.split("\n\n")
+        .filter_map(|block| {
+            let mut name = None;
+            let mut data = None;
+            for line in block.lines() {
+                if let Some(found) = line.strip_prefix("event: ") {
+                    name = Some(found.to_owned());
+                }
+                if let Some(found) = line.strip_prefix("data: ") {
+                    data = Some(serde_json::from_str(found).unwrap());
+                }
+            }
+            let (name, data): (String, Value) = (name?, data?);
+            assert_eq!(data["type"], name.as_str());
+            Some((name, data))
+        })
+        .collect()
+}

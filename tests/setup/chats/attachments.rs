@@ -134,9 +134,9 @@ async fn an_upload_from_another_site_or_as_plain_text_keeps_nothing() {
     assert_eq!(answer.status(), StatusCode::FORBIDDEN);
     let plain = Request::builder()
         .method("POST")
-        .uri("/api/user/images/Bea")
+        .uri("/api/user/files?name=fill.txt")
         .header(header::CONTENT_TYPE, "text/plain")
-        .body(Body::from(pixel()))
+        .body(Body::from("filler"))
         .unwrap();
     let answer = fixture.app().oneshot(plain).await.unwrap();
     assert_eq!(answer.status(), StatusCode::BAD_REQUEST);

@@ -161,21 +161,20 @@ pub(super) fn settings(shared: &Shared) -> Result<Option<Settings>, Error> {
 /// Moves the tags of the character `<old>.png` to `<new>.png`, or drops them
 /// when `new` is `None`, writing the settings only when they held any.
 pub(super) fn move_tags(shared: &Shared, old: &str, new: Option<&str>) -> Result<(), Error> {
-    let Some(mut settings) = settings(shared)? else {
+    if settings(shared)?.is_none() {
         return Ok(());
-    };
-    let moved = match new {
-        Some(new) => tags::rename_key(
-            &mut settings,
-            &tags::character_key(old),
-            &tags::character_key(new),
-        ),
-        None => tags::forget_key(&mut settings, &tags::character_key(old)),
-    };
-    if moved {
-        settings.save(shared.data())?;
     }
-    Ok(())
+    Settings::change(shared.data(), |settings| {
+        match new {
+            Some(new) => tags::rename_key(
+                settings,
+                &tags::character_key(old),
+                &tags::character_key(new),
+            ),
+            None => tags::forget_key(settings, &tags::character_key(old)),
+        };
+        Ok(())
+    })
 }
 
 fn missing() -> Error {
@@ -226,7 +225,7 @@ async fn create(
     if name.is_empty() {
         return Err(Error::new(Code::BadRequest, "a tag needs a name"));
     }
-    shared.change_settings(|settings| {
+    Settings::change(shared.data(), |settings| {
         let before = tags::all(settings).len();
         let tag = tags::create(settings, name, Timestamp::now().as_millisecond());
         let status = if tags::all(settings).len() > before {
@@ -265,7 +264,7 @@ async fn change(
         color2: changed.color2,
         hidden_on_card: changed.hidden_on_card,
     };
-    shared.change_settings(|settings| {
+    Settings::change(shared.data(), |settings| {
         let tag = tags::change(settings, &id, change).ok_or_else(missing)?;
         Ok(axum::Json(Shown::of(tag, &tags::map(settings))))
     })
@@ -292,7 +291,7 @@ async fn delete(
 ) -> Result<StatusCode, Error> {
     let Query(removal) =
         removal.map_err(|refused| Error::new(Code::BadRequest, refused.body_text()))?;
-    shared.change_settings(|settings| {
+    Settings::change(shared.data(), |settings| {
         if let Some(merge) = removal.merge_into.as_deref() {
             let known = tags::all(settings).iter().any(|tag| tag.id == merge);
             if merge == id || !known {
@@ -328,7 +327,7 @@ async fn assign(
     Path(id): Path<String>,
     Json(members): Json<Members>,
 ) -> Result<axum::Json<Shown>, Error> {
-    shared.change_settings(|settings| {
+    Settings::change(shared.data(), |settings| {
         Shown::found(settings, &id)?;
         tags::assign(settings, &id, &members.keys());
         Ok(axum::Json(Shown::found(settings, &id)?))
@@ -353,7 +352,7 @@ async fn unassign(
     Path(id): Path<String>,
     Json(members): Json<Members>,
 ) -> Result<axum::Json<Shown>, Error> {
-    shared.change_settings(|settings| {
+    Settings::change(shared.data(), |settings| {
         Shown::found(settings, &id)?;
         tags::unassign(settings, &id, &members.keys());
         Ok(axum::Json(Shown::found(settings, &id)?))

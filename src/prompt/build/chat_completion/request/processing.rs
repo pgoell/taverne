@@ -5,9 +5,8 @@
 //! the messages it is made of and then their media, where SillyTavern keeps
 //! each medium in its place between the texts.
 //!
-//! The `_tools` modes differ from the others only in what they do to tool
-//! calls and tool results, and a built prompt carries neither, so each reads
-//! as its plain mode.
+//! The `_tools` modes keep tool calls and their results. The others drop the
+//! calls and send each result as the user's.
 
 use super::super::examples::{EXAMPLE_ASSISTANT, EXAMPLE_USER};
 use super::super::settings::Processing;
@@ -60,14 +59,20 @@ pub fn process(messages: Vec<Message>, mode: Processing, names: &PromptNames<'_>
         .collect();
     let options = match mode {
         Processing::None => None,
-        Processing::Merge | Processing::MergeTools => Some(Merge::default()),
+        Processing::Merge => Some(Merge::default()),
+        Processing::MergeTools => Some(Merge {
+            tools: true,
+            ..Merge::default()
+        }),
         Processing::Semi | Processing::SemiTools => Some(Merge {
             strict: true,
+            tools: mode == Processing::SemiTools,
             ..Merge::default()
         }),
         Processing::Strict | Processing::StrictTools => Some(Merge {
             strict: true,
             placeholders: true,
+            tools: mode == Processing::StrictTools,
             ..Merge::default()
         }),
         Processing::Single => Some(Merge {
@@ -93,6 +98,8 @@ struct Merge {
     placeholders: bool,
     /// Everything is the user's.
     single: bool,
+    /// Tool calls and results stay as they are.
+    tools: bool,
 }
 
 type Traced = Vec<(Message, Option<usize>)>;
@@ -103,6 +110,9 @@ fn placeholder() -> (Message, Option<usize>) {
 
 fn merge(mut messages: Traced, names: &PromptNames<'_>, options: Merge) -> Traced {
     for (message, _) in &mut messages {
+        if !options.tools {
+            untooled(message);
+        }
         named(message, names, options.single);
     }
     let mut merged: Traced = Vec::new();
@@ -110,6 +120,7 @@ fn merge(mut messages: Traced, names: &PromptNames<'_>, options: Merge) -> Trace
         match merged.last_mut() {
             Some((last, last_origin))
                 if last.role == message.role
+                    && message.role != Role::Tool
                     && (!message.content.is_empty() || !message.media.is_empty()) =>
             {
                 last.content.push_str(JOIN);
@@ -150,6 +161,15 @@ fn merge(mut messages: Traced, names: &PromptNames<'_>, options: Merge) -> Trace
     )
 }
 
+/// A message without its tool calls, and a tool result as the user's.
+fn untooled(message: &mut Message) {
+    message.tool_calls.clear();
+    message.tool_call_id = None;
+    if message.role == Role::Tool {
+        message.role = Role::User;
+    }
+}
+
 /// The speaker's name in front of a message that loses its `name`, and the
 /// role every message takes when the prompt is a single one.
 fn named(message: &mut Message, names: &PromptNames<'_>, single: bool) {
@@ -182,7 +202,7 @@ fn named(message: &mut Message, names: &PromptNames<'_>, single: bool) {
         match message.role {
             Role::Assistant => character(message),
             Role::User => persona(message),
-            Role::System => {}
+            Role::System | Role::Tool => {}
         }
         message.role = Role::User;
     }

@@ -1,5 +1,7 @@
 /// The pictures, videos, sounds and files a message carries.
 pub(super) mod attachments;
+/// The same changes to the messages of a group's chat.
+mod group;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -11,10 +13,10 @@ use utoipa_axum::routes;
 use super::answer::{Asked, Rendered};
 use super::files::Seen;
 use super::{CARD, CHAT, now};
-use crate::api::error::{Error, Failure, Json};
+use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::format::chat::{Chat, NewMessage, Speaker};
-use crate::store::chats::{ChatError, Revision};
+use crate::store::chats::{ChatError, Folder, Revision};
 
 /// A message to add at the end of a chat.
 #[derive(Debug, Deserialize, ToSchema)]
@@ -34,6 +36,10 @@ pub struct Posted {
     /// What it carries besides its text.
     #[serde(default)]
     pub attachments: attachments::Attached,
+    /// The card file of the group member who sent it. Only a message a
+    /// member sends in a group chat names one.
+    #[serde(default)]
+    pub avatar: Option<String>,
 }
 
 /// A message's new text.
@@ -86,10 +92,10 @@ pub struct Added {
 
 const INDEX: &str = "The message's index, counted from 0 after the header.";
 
-/// Makes `edit` to the chat, against revision `seen`.
+/// Makes `edit` to the chat in `folder`, against revision `seen`.
 fn changed<T>(
     shared: &Shared,
-    card: &str,
+    folder: Folder<'_>,
     chat: &str,
     seen: String,
     edit: impl FnOnce(&mut Chat) -> Result<T, ChatError>,
@@ -97,7 +103,7 @@ fn changed<T>(
     let (answer, revision) =
         shared
             .chats()
-            .change(card, chat, &Revision::new(seen), now(), edit)?;
+            .change(folder, chat, &Revision::new(seen), now(), edit)?;
     Ok((answer, revision.to_string()))
 }
 
@@ -115,6 +121,7 @@ fn found(done: bool, index: usize) -> Result<(), ChatError> {
     request_body = Posted,
     responses(
         (status = CREATED, description = "The message is added.", body = Added),
+        (status = BAD_REQUEST, description = "It names a group member, or an attachment that is not there.", body = Failure),
         (status = NOT_FOUND, description = "No such chat.", body = Failure),
         (status = CONFLICT, description = "The chat changed since that revision.", body = Failure),
     ),
@@ -124,6 +131,21 @@ async fn append(
     Path((card, chat)): Path<(String, String)>,
     Json(posted): Json<Posted>,
 ) -> Result<Rendered<Added>, Error> {
+    if posted.avatar.is_some() {
+        return Err(Error::new(
+            Code::BadRequest,
+            "only a message in a group chat names the member who sent it",
+        ));
+    }
+    append_to(&shared, Folder::Card(&card), &chat, posted)
+}
+
+fn append_to(
+    shared: &Shared,
+    folder: Folder<'_>,
+    chat: &str,
+    posted: Posted,
+) -> Result<Rendered<Added>, Error> {
     let speaker = if posted.is_user {
         Speaker::User(posted.name)
     } else {
@@ -131,11 +153,12 @@ async fn append(
     };
     let mut message = NewMessage::new(speaker, posted.text, now());
     message.hidden = posted.hidden;
+    message.avatar = posted.avatar;
     posted
         .attachments
-        .checked(&shared)?
+        .checked(shared)?
         .write(&mut message.extra);
-    let (index, revision) = changed(&shared, &card, &chat, posted.revision, |held| {
+    let (index, revision) = changed(shared, folder, chat, posted.revision, |held| {
         Ok(held.append(message))
     })?;
     Ok(Rendered(StatusCode::CREATED, Added { revision, index }))
@@ -160,7 +183,17 @@ async fn edit(
     Path((card, chat, index)): Path<(String, String, usize)>,
     Json(edited): Json<Edited>,
 ) -> Result<Rendered<Changed>, Error> {
-    let ((), revision) = changed(&shared, &card, &chat, edited.revision, |held| {
+    edit_in(&shared, Folder::Card(&card), &chat, index, edited)
+}
+
+fn edit_in(
+    shared: &Shared,
+    folder: Folder<'_>,
+    chat: &str,
+    index: usize,
+    edited: Edited,
+) -> Result<Rendered<Changed>, Error> {
+    let ((), revision) = changed(shared, folder, chat, edited.revision, |held| {
         found(held.edit(index, &edited.text), index)
     })?;
     Ok(Rendered(StatusCode::OK, Changed { revision }))
@@ -184,7 +217,17 @@ async fn delete(
     Path((card, chat, index)): Path<(String, String, usize)>,
     Asked(seen): Asked<Seen>,
 ) -> Result<Rendered<Changed>, Error> {
-    let ((), revision) = changed(&shared, &card, &chat, seen.revision, |held| {
+    delete_in(&shared, Folder::Card(&card), &chat, index, seen)
+}
+
+fn delete_in(
+    shared: &Shared,
+    folder: Folder<'_>,
+    chat: &str,
+    index: usize,
+    seen: Seen,
+) -> Result<Rendered<Changed>, Error> {
+    let ((), revision) = changed(shared, folder, chat, seen.revision, |held| {
         found(held.delete(index), index)
     })?;
     Ok(Rendered(StatusCode::OK, Changed { revision }))
@@ -212,7 +255,17 @@ async fn hide(
     Path((card, chat, index)): Path<(String, String, usize)>,
     Json(hidden): Json<Hidden>,
 ) -> Result<Rendered<Changed>, Error> {
-    let ((), revision) = changed(&shared, &card, &chat, hidden.revision, |held| {
+    hide_in(&shared, Folder::Card(&card), &chat, index, hidden)
+}
+
+fn hide_in(
+    shared: &Shared,
+    folder: Folder<'_>,
+    chat: &str,
+    index: usize,
+    hidden: Hidden,
+) -> Result<Rendered<Changed>, Error> {
+    let ((), revision) = changed(shared, folder, chat, hidden.revision, |held| {
         found(held.set_hidden(index, hidden.hidden), index)
     })?;
     Ok(Rendered(StatusCode::OK, Changed { revision }))
@@ -239,7 +292,17 @@ async fn add_swipe(
     Path((card, chat, index)): Path<(String, String, usize)>,
     Json(swiped): Json<Swiped>,
 ) -> Result<Rendered<Added>, Error> {
-    let (swipe, revision) = changed(&shared, &card, &chat, swiped.revision, |held| {
+    add_swipe_in(&shared, Folder::Card(&card), &chat, index, swiped)
+}
+
+fn add_swipe_in(
+    shared: &Shared,
+    folder: Folder<'_>,
+    chat: &str,
+    index: usize,
+    swiped: Swiped,
+) -> Result<Rendered<Added>, Error> {
+    let (swipe, revision) = changed(shared, folder, chat, swiped.revision, |held| {
         found(held.message(index).is_some(), index)?;
         held.add_swipe(index, &swiped.text, now())
             .ok_or(ChatError::NoSwipe(index))
@@ -273,7 +336,17 @@ async fn pick_swipe(
     Path((card, chat, index)): Path<(String, String, usize)>,
     Json(picked): Json<Picked>,
 ) -> Result<Rendered<Changed>, Error> {
-    let ((), revision) = changed(&shared, &card, &chat, picked.revision, |held| {
+    pick_swipe_in(&shared, Folder::Card(&card), &chat, index, picked)
+}
+
+fn pick_swipe_in(
+    shared: &Shared,
+    folder: Folder<'_>,
+    chat: &str,
+    index: usize,
+    picked: Picked,
+) -> Result<Rendered<Changed>, Error> {
+    let ((), revision) = changed(shared, folder, chat, picked.revision, |held| {
         found(held.message(index).is_some(), index)?;
         held.pick_swipe(index, picked.swipe)
             .then_some(())
@@ -290,4 +363,5 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .routes(routes!(hide))
         .routes(routes!(add_swipe))
         .routes(routes!(pick_swipe))
+        .merge(group::routes())
 }

@@ -54,7 +54,46 @@ pub(super) fn preset_fields(
     Ok(Presets::new(shared.data(), Folder::OpenAiSettings).read(name)?)
 }
 
-pub(super) fn text_of(fields: &Map<String, Value>, key: &str) -> Option<String> {
+/// `OR_Website`, the model SillyTavern names for "the one the OpenRouter
+/// account picks", which the API itself does not take.
+const ACCOUNT_MODEL: &str = "OR_Website";
+
+/// The model to ask: `asked`, else the OpenRouter model the settings'
+/// connection names, which a connection profile sets, else the preset's.
+pub(super) fn model_of(
+    asked: Option<String>,
+    settings: &Settings,
+    fields: &Map<String, Value>,
+) -> Result<String, Error> {
+    let chosen = |model: &String| !model.is_empty() && model != ACCOUNT_MODEL;
+    asked
+        .filter(chosen)
+        .or_else(|| connected_model(settings).filter(chosen))
+        .or_else(|| text_of(fields, "openrouter_model").filter(chosen))
+        .ok_or_else(|| {
+            Error::new(
+                Code::BadRequest,
+                "no model is chosen: pick one from the model list",
+            )
+        })
+}
+
+/// SillyTavern's `oai_settings.openrouter_model`, while the chat completion
+/// source is OpenRouter or unset.
+fn connected_model(settings: &Settings) -> Option<String> {
+    let source = settings
+        .at(&["oai_settings", "chat_completion_source"])
+        .and_then(Value::as_str);
+    if source.is_some_and(|source| source != "openrouter") {
+        return None;
+    }
+    settings
+        .at(&["oai_settings", "openrouter_model"])
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+fn text_of(fields: &Map<String, Value>, key: &str) -> Option<String> {
     fields.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 

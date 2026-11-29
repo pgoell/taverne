@@ -7,6 +7,9 @@
 //! `tokenHandler` are stubbed there, and the cases name a model taverne has
 //! no tokenizer for so that both sides count alike.
 
+mod caching;
+mod variables;
+
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
@@ -114,6 +117,7 @@ fn settings(fields: &Value) -> Settings {
         new_chat_prompt: text(fields, "new_chat_prompt"),
         new_example_chat_prompt: text(fields, "new_example_chat_prompt"),
         send_if_empty: text(fields, "send_if_empty"),
+        impersonation_prompt: text(fields, "impersonation_prompt"),
         prefer_character_prompt: fields["prefer_character_prompt"]
             .as_bool()
             .unwrap_or_default(),
@@ -235,8 +239,12 @@ fn built(label: &str) -> Vec<Message> {
         world_info: Some(&found),
         injections: &raised,
         settings: &settings,
-        kind: Kind::Normal,
-        in_group: false,
+        kind: match case["type"].as_str() {
+            Some("impersonate") => Kind::Impersonate,
+            Some("quiet") => Kind::Quiet(case["quiet_prompt"].as_str().expect("an instruction")),
+            _ => Kind::Normal,
+        },
+        group: None,
         context: &context,
         variables: context_variables(),
         counter: &counter,
@@ -289,6 +297,18 @@ fn check(label: &str) {
 #[test]
 fn a_plain_chat_matches_the_messages_recorded_from_sillytavern() {
     check("plain");
+}
+
+/// The persona's turn: the impersonation prompt goes after everything else.
+#[test]
+fn an_impersonation_matches_the_messages_recorded_from_sillytavern() {
+    check("impersonate");
+}
+
+/// A quiet turn: its instruction is the last message of all.
+#[test]
+fn a_quiet_prompt_matches_the_messages_recorded_from_sillytavern() {
+    check("quiet");
 }
 
 /// A chat the budget cannot hold: the oldest messages go and the examples with
@@ -399,5 +419,8 @@ fn label(message: &Message) -> String {
         Source::ContinueNudge => "continue nudge".to_owned(),
         Source::ContinuePrefill(index) => format!("continued {index}"),
         Source::AssistantPrefill => "assistant prefill".to_owned(),
+        Source::QuietPrompt => "quiet prompt".to_owned(),
+        Source::ToolCalls(index) => format!("tool calls {index}"),
+        Source::ToolResult(index) => format!("tool result {index}"),
     }
 }
