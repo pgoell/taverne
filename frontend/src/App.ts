@@ -94,10 +94,11 @@ export const AppNoDeps = Html.component({
           Chat: (route) =>
             ChatPage(h, {
               key: `${AppRoute.printPath(route)}?${route.search.chat ?? ""}`,
-              props:
-                route.search.chat === undefined
-                  ? { card: route.params.card }
-                  : { card: route.params.card, chat: route.search.chat },
+              props: {
+                card: route.params.card,
+                ...(route.search.chat === undefined ? {} : { chat: route.search.chat }),
+                ...(route.search.at === undefined ? {} : { at: route.search.at }),
+              },
             }),
           Search: (route) => SearchPage(h, { key: "search", props: { q: route.search.q ?? "" } }),
           NewCharacter: () => CharacterPage(h, { key: "new", props: { card: null } }),

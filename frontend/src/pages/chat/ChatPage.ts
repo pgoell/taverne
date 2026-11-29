@@ -30,6 +30,7 @@ import {
 import { CharacterPanel } from "./CharacterPanel.ts";
 import { Composer, Header, NoChats } from "./ChatFrame.ts";
 import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
+import { ScrollToMessage } from "./messages/jump.ts";
 import { Message, type ChatPage as Page } from "./messages/Message.ts";
 import { MessageView } from "./messages/MessageView.ts";
 import { PromptPanel } from "./PromptPanel.ts";
@@ -46,6 +47,9 @@ type Reply = typeof Reply.Type;
 
 const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
   AsyncResult.getOrElse(result, () => undefined);
+
+/** How far back a chat opened on one message reads, the most a page may hold. */
+const reach = 1000;
 
 const ScrollToEnd = Mount.make(
   "ScrollToEnd",
@@ -68,6 +72,10 @@ const ScrollToEnd = Mount.make(
     ),
 );
 
+/** The scroller opens on message `at`, or at the chat's end when it has none. */
+const scrollerFor = (at: number | undefined, size: number) =>
+  at === undefined ? ScrollToEnd({ size }) : ScrollToMessage({ at, size });
+
 const ChatPageModel = Schema.Struct({
   draft: Schema.String,
   reply: Schema.NullOr(Reply),
@@ -84,7 +92,11 @@ const chatName = (chat: string | undefined, chats: ReadonlyArray<Chats_Summary>)
 
 const ChatPageDef = Html.component({
   name: "ChatPage",
-  props: Schema.Struct({ card: Schema.String, chat: Schema.optional(Schema.String) }),
+  props: Schema.Struct({
+    card: Schema.String,
+    chat: Schema.optional(Schema.String),
+    at: Schema.optional(Schema.Number),
+  }),
   model: ChatPageModel,
   message: ChatPageMessage,
   queries: {
@@ -97,7 +109,9 @@ const ChatPageDef = Html.component({
           props.chat,
           AsyncResult.getOrElse(queries.chats, () => []),
         );
-        return chat === undefined ? undefined : { card: props.card, chat };
+        return chat === undefined
+          ? undefined
+          : { card: props.card, chat, ...(props.at === undefined ? {} : { limit: reach }) };
       },
     },
     remote: {
@@ -357,7 +371,7 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
           ? NoChats(h)
           : h.div
               .class(cn("flex-1 overflow-y-auto"))
-              .onMount(ScrollToEnd({ size: sizeOf(shown) }))
+              .onMount(scrollerFor(h.props.at, sizeOf(shown)))
               .children(
                 h.div
                   .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))
