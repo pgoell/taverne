@@ -1,6 +1,7 @@
 use std::cell::Cell;
 
 use super::context::Context;
+use super::context::variables::Variables;
 use super::{chance, clock};
 use crate::prompt::template::instruct::Instruct;
 
@@ -55,6 +56,9 @@ impl Args {
 pub(super) struct Lookup<'a> {
     pub(super) args: &'a [String],
     pub(super) context: &'a Context,
+    /// The variables the call may read and write, which the caller keeps
+    /// across the texts of one prompt.
+    pub(super) variables: &'a mut Variables,
     /// Whether the call came from a `{{name}}...{{/name}}` pair.
     pub(super) scoped: bool,
     /// Whether `{{original}}` has already been used in this run.
@@ -70,8 +74,8 @@ pub(super) struct Lookup<'a> {
     pub(super) drawn: &'a Cell<u64>,
 }
 
-impl Lookup<'_> {
-    fn arg(&self, index: usize) -> &str {
+impl<'a> Lookup<'a> {
+    pub(super) fn arg(&self, index: usize) -> &'a str {
         self.args.get(index).map_or("", String::as_str)
     }
 
@@ -94,7 +98,7 @@ pub(super) struct Def {
     pub(super) names: &'static [&'static str],
     pub(super) min_args: usize,
     pub(super) args: Args,
-    pub(super) look_up: fn(&Lookup) -> Option<String>,
+    pub(super) look_up: fn(&mut Lookup) -> Option<String>,
 }
 
 impl Def {
@@ -112,12 +116,17 @@ impl Def {
 }
 
 /// The macro whose name matches, ignoring case, or `None` for an unknown name.
+///
+/// The variable family keeps its table beside the stores it writes, in
+/// [`super::context::variables`], so both tables are looked through here.
 pub(super) fn find(name: &str) -> Option<&'static Def> {
-    DEFS.iter().find(|def| {
-        def.names
-            .iter()
-            .any(|known| known.eq_ignore_ascii_case(name))
-    })
+    DEFS.iter()
+        .chain(super::context::variables::DEFS)
+        .find(|def| {
+            def.names
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(name))
+        })
 }
 
 /// How many newlines `{{newline::n}}` will write at most. SillyTavern stops at
@@ -515,7 +524,7 @@ fn or_else<'a>(value: &'a str, fallback: &'a str) -> &'a str {
     if value.is_empty() { fallback } else { value }
 }
 
-fn original(call: &Lookup) -> Option<String> {
+fn original(call: &mut Lookup) -> Option<String> {
     let value = call.context.original.as_ref()?;
     if call.original_used.replace(true) {
         return Some(String::new());
@@ -523,7 +532,7 @@ fn original(call: &Lookup) -> Option<String> {
     Some(value.clone())
 }
 
-fn newline(call: &Lookup) -> Option<String> {
+fn newline(call: &mut Lookup) -> Option<String> {
     let count = match call.args.first() {
         None => 1,
         Some(arg) => arg.trim().parse::<usize>().ok()?,
@@ -537,7 +546,7 @@ fn newline(call: &Lookup) -> Option<String> {
 /// Outside a block this writes its own call back, for the post-processing step
 /// that eats it together with the newlines around it. Inside one it returns the
 /// content, which the engine has already trimmed.
-fn trim(call: &Lookup) -> Option<String> {
+fn trim(call: &mut Lookup) -> Option<String> {
     if call.scoped {
         return Some(call.arg(0).to_owned());
     }
@@ -545,14 +554,14 @@ fn trim(call: &Lookup) -> Option<String> {
 }
 
 /// `{{random::a::b}}`, which draws again on every run.
-fn random(call: &Lookup) -> Option<String> {
+fn random(call: &mut Lookup) -> Option<String> {
     let list = chance::list(call.args);
     Some(chance::random(&list, &call.stream()).to_owned())
 }
 
 /// `{{pick::a::b}}`, which holds its answer for one chat, one text and one
 /// place in that text.
-fn pick(call: &Lookup) -> Option<String> {
+fn pick(call: &mut Lookup) -> Option<String> {
     let list = chance::list(call.args);
     let seed = chance::pick_seed(
         &call.context.chat_id,
@@ -565,7 +574,7 @@ fn pick(call: &Lookup) -> Option<String> {
 
 /// `{{roll::3d6+4}}`. A formula droll would refuse leaves the call empty, which
 /// is what SillyTavern writes after logging the warning.
-fn roll(call: &Lookup) -> Option<String> {
+fn roll(call: &mut Lookup) -> Option<String> {
     let Some(dice) = chance::Dice::parse(call.arg(0)) else {
         return Some(String::new());
     };
@@ -574,7 +583,7 @@ fn roll(call: &Lookup) -> Option<String> {
 
 /// `{{time}}` and `{{time::UTC+2}}`. An offset the macro cannot read leaves the
 /// clock where it is, as SillyTavern's own pattern does.
-fn time(call: &Lookup) -> Option<String> {
+fn time(call: &mut Lookup) -> Option<String> {
     let clock = clock::utc_offset(call.arg(0)).map_or(call.context.clock, |offset| {
         clock::at(call.context.clock, offset)
     });
@@ -583,7 +592,7 @@ fn time(call: &Lookup) -> Option<String> {
 
 /// `{{timeDiff::left::right}}`, in either order, which is why the words carry
 /// `in` or `ago` rather than a sign.
-fn time_diff(call: &Lookup) -> Option<String> {
+fn time_diff(call: &mut Lookup) -> Option<String> {
     let clock = call.context.clock;
     let left = clock::instant(call.arg(0), clock);
     let right = clock::instant(call.arg(1), clock);
@@ -594,7 +603,7 @@ fn time_diff(call: &Lookup) -> Option<String> {
 }
 
 /// `{{idle_duration}}`: how long the persona had been quiet when it last wrote.
-fn idle_duration(call: &Lookup) -> Option<String> {
+fn idle_duration(call: &mut Lookup) -> Option<String> {
     let Some(sent) = call.context.idle_since() else {
         return Some("just now".to_owned());
     };
