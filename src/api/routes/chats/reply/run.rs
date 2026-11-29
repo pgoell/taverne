@@ -23,6 +23,7 @@ use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
 use crate::provider::openrouter::client::Client;
 use crate::store::chats::{ChatError, Revision};
+use crate::store::settings::file::Settings;
 
 /// Where one reply goes and what it is held to.
 pub(super) struct Reply {
@@ -316,7 +317,7 @@ impl Reply {
         if &held == global {
             return Ok(());
         }
-        self.shared.change_settings(|settings| {
+        Settings::change(self.shared.data(), |settings| {
             settings.set_variables(global);
             Ok(())
         })
