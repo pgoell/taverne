@@ -25,12 +25,27 @@ export const Message = Schema.Struct({
 });
 export type Message = typeof Message.Type;
 
+/**
+ * The author's note a chat is read with: its own five `chat_metadata` keys
+ * where it has them, and the defaults the settings keep where it does not. The
+ * numbers are SillyTavern's own, which the author's note panel names.
+ */
+export const Note = Schema.Struct({
+  prompt: Schema.String,
+  interval: Schema.Number,
+  position: Schema.Number,
+  depth: Schema.Number,
+  role: Schema.Number,
+});
+export type Note = typeof Note.Type;
+
 /** One page of a chat: its messages and the revision a change must name. */
 export const ChatPage = Schema.Struct({
   revision: Schema.String,
   total: Schema.Number,
   start: Schema.Number,
   messages: Schema.Array(Message),
+  note: Note,
 });
 export type ChatPage = typeof ChatPage.Type;
 

@@ -27,12 +27,11 @@ import {
   StreamReply,
   WaitForUndo,
 } from "./actions.ts";
-import { CharacterPanel } from "./CharacterPanel.ts";
 import { Composer, Header, NoChats } from "./ChatFrame.ts";
 import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
 import { Message, type ChatPage as Page } from "./messages/Message.ts";
 import { MessageView } from "./messages/MessageView.ts";
-import { PromptPanel } from "./PromptPanel.ts";
+import { Side } from "./panels/Side.ts";
 import { UndoBar } from "./UndoBar.ts";
 
 const Reply = Schema.Struct({
@@ -75,6 +74,7 @@ const ChatPageModel = Schema.Struct({
   editing: Schema.NullOr(Schema.Struct({ index: Schema.Number, text: Schema.String })),
   deleting: Schema.NullOr(Schema.Struct({ index: Schema.Number, token: Schema.Number })),
   inspecting: Schema.Boolean,
+  noting: Schema.Boolean,
 });
 type ChatPageModel = typeof ChatPageModel.Type;
 
@@ -345,6 +345,7 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         chats,
         total,
         inspecting: model.inspecting,
+        noting: model.noting,
       }),
       failed
         ? h.p
@@ -376,9 +377,16 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         ready: page !== undefined && model.deleting === null,
       }),
     ),
-    model.inspecting
-      ? PromptPanel(h, h.queries.prompt, total)
-      : CharacterPanel(h, { card, character, messages: total }),
+    Side(h, {
+      card,
+      chat,
+      character,
+      page,
+      prompt: h.queries.prompt,
+      total,
+      inspecting: model.inspecting,
+      noting: model.noting,
+    }),
   );
 });
 
@@ -394,6 +402,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     editing: null,
     deleting: null,
     inspecting: false,
+    noting: false,
   }),
   update: {
     UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
@@ -404,7 +413,9 @@ export const ChatPageNoDeps = ChatPageDef.make({
       return open === undefined ? $.model : $.run(StopReply.make(open));
     },
     ClickedNewChat: ($) => $.run(CreateChat.make({ card: $.props.card })),
-    ClickedInspect: ($) => $.evolve({ inspecting: (on) => !on }),
+    ClickedInspect: ($) => $.evolve({ inspecting: (on) => !on, noting: false }),
+    ClickedNote: ($) => $.evolve({ noting: (on) => !on, inspecting: false }),
+    RequestedCloseNote: ($) => $.evolve({ noting: false }),
     PickedChat: ($, { chat }) => $.run(openChat($.props.card, chat)),
     SavedMessage: ($) => $.model,
     ReceivedText: ($, { text }) =>

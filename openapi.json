@@ -2096,6 +2096,78 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/note": {
+      "put": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Sets the author's note of one chat.",
+        "description": "The note goes in the prompt every `interval` messages the persona sends,\nwhere `position` says and, in the chat, at `depth` as `role`. It is written\nunder SillyTavern's own five `chat_metadata` keys, so SillyTavern reads the\nsame note back.",
+        "operationId": "setChatNote",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Noted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The chat's revision after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Changed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/persona": {
       "put": {
         "tags": [
@@ -4365,6 +4437,78 @@
           },
           "404": {
             "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/note": {
+      "put": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Sets the author's note of one group chat.",
+        "description": "Writes the same five `chat_metadata` keys the character route writes, so\nSillyTavern reads the same note back.",
+        "operationId": "setGroupChatNote",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Noted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The chat's revision after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Changed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7438,11 +7582,69 @@
           }
         }
       },
+      "chats.Note": {
+        "type": "object",
+        "description": "The author's note of one chat, the five keys\n`public/scripts/extensions/authors-note.js` keeps in `chat_metadata`. A\nread answers the note the prompt builder would use: the chat's own keys\nover the defaults in `extension_settings.note`.",
+        "required": [
+          "prompt",
+          "interval",
+          "position",
+          "depth",
+          "role"
+        ],
+        "properties": {
+          "depth": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`note_depth`: how many messages from the end it goes in at, for\nposition 1."
+          },
+          "interval": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`note_interval`: the note goes in every this many messages the persona\nsends. Zero or less turns it off, and one puts it in every turn."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`note_position`: 0 after the main prompt, 1 in the chat `depth`\nmessages from the end, 2 before the main prompt, -1 nowhere."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "`note_prompt`: the text, with its macros left unresolved."
+          },
+          "role": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`note_role`: whose turn it goes in as, for position 1: 0 system, 1\nuser, 2 assistant."
+          }
+        }
+      },
+      "chats.Noted": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/chats.Note"
+          },
+          {
+            "type": "object",
+            "required": [
+              "revision"
+            ],
+            "properties": {
+              "revision": {
+                "type": "string",
+                "description": "The revision the chat was last read at."
+              }
+            }
+          }
+        ],
+        "description": "A new author's note for a chat."
+      },
       "chats.Page": {
         "type": "object",
         "description": "One page of a chat.",
         "required": [
           "revision",
+          "note",
           "total",
           "start",
           "messages"
@@ -7455,6 +7657,10 @@
             "type": "array",
             "items": {},
             "description": "The messages, every key as the file holds it."
+          },
+          "note": {
+            "$ref": "#/components/schemas/chats.Note",
+            "description": "The author's note the chat is read with, so that a client shows the\nnote in force without reading the settings for its defaults."
           },
           "revision": {
             "type": "string",

@@ -1,4 +1,5 @@
 mod messages;
+mod note;
 mod reply;
 
 use axum::Router;

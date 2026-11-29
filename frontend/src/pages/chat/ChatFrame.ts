@@ -1,5 +1,5 @@
 import type { Html } from "@effect/ui/html";
-import { ScrollText, SendHorizontal, Square } from "lucide";
+import { NotebookPen, ScrollText, SendHorizontal, Square } from "lucide";
 import type { Chats_Summary } from "../../api/generated.ts";
 import { thumbnailUrl } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
@@ -20,6 +20,7 @@ export const Header = (
     readonly chats: ReadonlyArray<Chats_Summary>;
     readonly total: number;
     readonly inspecting: boolean;
+    readonly noting: boolean;
   },
 ) =>
   h.header
@@ -68,6 +69,24 @@ export const Header = (
         .children(
           Icon(h, ScrollText, "size-3.5"),
           h.span.class(cn("hidden sm:inline")).children("Prompt"),
+        ),
+      h.button
+        .class(
+          cn(
+            "flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            options.noting && "bg-accent text-foreground",
+          ),
+        )
+        .attrs({
+          type: "button",
+          "aria-label": "Author's note",
+          "aria-pressed": options.noting ? "true" : "false",
+          title: "Set the note this chat sends with every prompt",
+        })
+        .on("click", ChatPageMessage.ClickedNote())
+        .children(
+          Icon(h, NotebookPen, "size-3.5"),
+          h.span.class(cn("hidden sm:inline")).children("Note"),
         ),
       h.span
         .class(
