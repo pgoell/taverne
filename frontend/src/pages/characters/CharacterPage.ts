@@ -7,6 +7,7 @@ import { pictureUrl, Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
+import { Unsaved } from "../../components/unsaved/Unsaved.ts";
 import { type CardData, ReadCard } from "../../queries/characters/ReadCard.ts";
 import { ListWorlds } from "../../queries/worlds/ListWorlds.ts";
 import { AppRoute, chatUrl } from "../../routes.ts";
@@ -224,6 +225,7 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
             ),
           ),
         ),
+    Unsaved(h, { props: { dirty } }),
   );
 });
 

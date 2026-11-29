@@ -93,7 +93,7 @@ const MessageHit = (h: H, found: Chats_Found, term: string) => {
     ? h.div.class(cn(look)).children(...body)
     : h.a
         .class(cn(look, "transition-colors hover:bg-accent"))
-        .attr("href", chatUrl(card, found.chat))
+        .attr("href", chatUrl(card, found.chat, found.message))
         .children(...body);
 };
 

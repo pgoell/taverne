@@ -4,7 +4,7 @@ import DOMPurify from "dompurify";
 import { Effect, Schema, Stream } from "effect";
 import type { StateCore, Token } from "markdown-it";
 import MarkdownIt from "markdown-it";
-import { cn } from "../../../components/ui/cn.ts";
+import { cn } from "../../../../components/ui/cn.ts";
 
 const quotes = /("|“|”)/;
 

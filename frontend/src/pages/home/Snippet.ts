@@ -1,5 +1,5 @@
 import type { Html } from "@effect/ui/html";
-import { cn } from "./ui/cn.ts";
+import { cn } from "../../components/ui/cn.ts";
 
 const pattern = /(\*[^*]+\*|"[^"]+")/g;
 

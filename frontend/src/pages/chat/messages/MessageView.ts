@@ -7,8 +7,9 @@ import { Icon } from "../../../components/ui/Icon.ts";
 import type { ChatPageMessage } from "../actions.ts";
 import { PersonaFace, userPicture } from "../persona/Persona.ts";
 import { actionable, type Controls, Editor, type Shown, Swipes, Toolbar } from "./Controls.ts";
+import { messageAttribute } from "./jump.ts";
 import { type Message, sentAt, shownText } from "./Message.ts";
-import { Prose } from "./Prose.ts";
+import { Prose } from "./prose/Prose.ts";
 
 type H = Html.H<ChatPageMessage>;
 
@@ -63,6 +64,7 @@ const CharacterMessage = (h: H, card: string, shown: Shown, controls: Controls) 
   const hidden = message.is_system === true;
   return h.article
     .class(cn("group flex flex-col"))
+    .attr(messageAttribute, String(shown.index))
     .children(
       h.header
         .class(cn("mb-2 flex items-center gap-2.5"))
@@ -131,6 +133,7 @@ const UserMessage = (
         edited === undefined ? "max-w-[92%] sm:max-w-[75%]" : "w-[92%] sm:w-[75%]",
       ),
     )
+    .attr(messageAttribute, String(shown.index))
     .children(
       PersonaFace(h, {
         picture: userPicture(shown.message, persona),
@@ -161,6 +164,7 @@ const UserMessage = (
 const SystemMessage = (h: H, shown: Shown) =>
   h.article
     .class(cn("mx-auto max-w-[80%] text-center text-sm text-muted-foreground"))
+    .attr(messageAttribute, String(shown.index))
     .children(Prose(h, shownText(shown.message)));
 
 /** One message of the chat: the character's on an Echo card with its portrait, the user's as a bubble. */
