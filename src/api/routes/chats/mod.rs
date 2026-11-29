@@ -6,7 +6,7 @@ use crate::format::chat::Timestamp;
 pub(crate) mod answer;
 pub(crate) mod files;
 pub(in crate::api::routes) mod messages;
-mod metadata;
+pub(in crate::api::routes) mod metadata;
 pub(crate) mod reply;
 mod script;
 

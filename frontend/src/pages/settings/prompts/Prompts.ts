@@ -6,10 +6,10 @@ import { ChevronDown, ChevronUp, Pencil } from "lucide";
 import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
-import { ListPresets } from "../../../queries/settings/ListPresets.ts";
-import { type Preset, ReadPreset } from "../../../queries/settings/ReadPreset.ts";
+import { input, Note, Panel, quietButton, saveButton } from "../../../components/ui/Panel.ts";
+import { ListPresets } from "../../../queries/settings/presets/ListPresets.ts";
+import { type Preset, ReadPreset } from "../../../queries/settings/presets/ReadPreset.ts";
 import { SettingsTag } from "../../../queries/tags.ts";
-import { input, Note, Panel, quietButton, saveButton } from "../Panel.ts";
 import { entriesOf, moved, type Placed, type Prompt, placesOf, toggled } from "./order.ts";
 
 const Entry = Schema.Struct({ identifier: Schema.String, enabled: Schema.Boolean });

@@ -1,13 +1,13 @@
 import type { Html } from "@effect/ui/html";
 import { Pencil, X } from "lucide";
-import { pictureUrl } from "../../../api/Taverne.ts";
-import { cn } from "../../../components/ui/cn.ts";
-import { glass } from "../../../components/ui/glass.ts";
-import { Icon } from "../../../components/ui/Icon.ts";
-import type { Character } from "../../../queries/characters/ReadCharacter.ts";
-import { AppRoute } from "../../../routes.ts";
-import { ChatPageMessage } from "../actions.ts";
-import { ChatQuickReplySets } from "../extensions/quickReplies/ChatSets.ts";
+import { pictureUrl } from "../../../../api/Taverne.ts";
+import { cn } from "../../../../components/ui/cn.ts";
+import { glass } from "../../../../components/ui/glass.ts";
+import { Icon } from "../../../../components/ui/Icon.ts";
+import type { Character } from "../../../../queries/characters/ReadCharacter.ts";
+import { AppRoute } from "../../../../routes.ts";
+import { ChatPageMessage } from "../../actions.ts";
+import { ChatQuickReplySets } from "../../extensions/quickReplies/ChatSets.ts";
 
 const Row = <M>(h: Html.H<M>, label: string, value: string) =>
   h.div

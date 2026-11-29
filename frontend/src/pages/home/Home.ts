@@ -3,22 +3,22 @@ import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { FileUp, KeyRound, Link, Pencil, Plus, Star } from "lucide";
-import type { Characters_Entry, Chats_RecentChat } from "../api/generated.ts";
-import { pictureUrl, Taverne, uploadOf, withReason } from "../api/Taverne.ts";
-import { ago } from "../components/ago.ts";
-import { Snippet } from "../components/Snippet.ts";
-import { type Chip, chipStyle, chipsOf, dotStyle, tagsOn } from "../components/tagChips.ts";
-import { cn } from "../components/ui/cn.ts";
-import { glass } from "../components/ui/glass.ts";
-import { Icon } from "../components/ui/Icon.ts";
-import { ListCharacters } from "../queries/characters/ListCharacters.ts";
-import { ListTags } from "../queries/characters/ListTags.ts";
-import { RecentChats } from "../queries/chats/RecentChats.ts";
-import { type Group, ListGroups } from "../queries/groups/ListGroups.ts";
-import { ListKeys, openRouterOf } from "../queries/settings/ListKeys.ts";
-import { CharactersTag } from "../queries/tags.ts";
-import { AppRoute, chatUrl } from "../routes.ts";
-import { GroupCard } from "./characters/GroupCard.ts";
+import type { Characters_Entry, Chats_RecentChat } from "../../api/generated.ts";
+import { pictureUrl, Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
+import { ago } from "../../components/ago.ts";
+import { cn } from "../../components/ui/cn.ts";
+import { glass } from "../../components/ui/glass.ts";
+import { Icon } from "../../components/ui/Icon.ts";
+import { ListCharacters } from "../../queries/characters/ListCharacters.ts";
+import { type Group, ListGroups } from "../../queries/characters/ListGroups.ts";
+import { ListTags } from "../../queries/characters/ListTags.ts";
+import { RecentChats } from "../../queries/chats/RecentChats.ts";
+import { ListKeys, openRouterOf } from "../../queries/settings/ListKeys.ts";
+import { CharactersTag } from "../../queries/tags.ts";
+import { AppRoute, chatUrl } from "../../routes.ts";
+import { GroupCard } from "../characters/GroupCard.ts";
+import { Snippet } from "./Snippet.ts";
+import { type Chip, chipStyle, chipsOf, dotStyle, tagsOn } from "./tagChips.ts";
 
 const Filter = Schema.Union([
   Schema.TaggedStruct("All", {}),

@@ -33,6 +33,55 @@ const MACRO_ENGINE: [&str; 2] = ["power_user", "experimental_macro_engine"];
 /// `REPLACE_GETVAR`.
 const PARSER_FLAGS: [&str; 4] = ["power_user", "stscript", "parser", "flags"];
 
+/// The global switch over media from another origin.
+const FORBID_MEDIA: [&str; 2] = ["power_user", "forbid_external_media"];
+
+/// The entities that allow external media whatever the switch says.
+const MEDIA_ALLOWED: [&str; 2] = ["power_user", "external_media_allowed_overrides"];
+
+/// The entities that keep external media out whatever the switch says.
+const MEDIA_FORBIDDEN: [&str; 2] = ["power_user", "external_media_forbidden_overrides"];
+
+/// What one entity settles about external media for itself, over the global
+/// switch. SillyTavern's `isExternalMediaAllowed` of `public/scripts/chats.js`
+/// reads it from the two override lists, the allowed one first
+/// (<https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/chats.js>).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum MediaChoice {
+    /// Neither list names it, so the switch decides.
+    #[default]
+    Global,
+    /// The allowed list names it.
+    Allowed,
+    /// The forbidden list names it.
+    Forbidden,
+}
+
+/// Whether messages may load pictures, sound and video from another origin,
+/// as `settings.json` holds it.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ExternalMedia {
+    /// Whether external media is kept out of every chat that does not allow it
+    /// for itself.
+    pub forbid: bool,
+    /// The entities the allowed list names, in the order it holds them.
+    pub allowed: Vec<String>,
+    /// The entities the forbidden list names, in the order it holds them.
+    pub forbidden: Vec<String>,
+}
+
+impl ExternalMedia {
+    /// What `entity` settles for itself.
+    pub fn choice(&self, entity: &str) -> MediaChoice {
+        let names = |list: &[String]| list.iter().any(|named| named == entity);
+        match (names(&self.allowed), names(&self.forbidden)) {
+            (true, _) => MediaChoice::Allowed,
+            (false, true) => MediaChoice::Forbidden,
+            (false, false) => MediaChoice::Global,
+        }
+    }
+}
+
 /// The lock that [`Settings::change`] takes for the file at `path`.
 fn lock(path: &Path) -> Arc<Mutex<()>> {
     static LOCKS: LazyLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = LazyLock::new(Mutex::default);
@@ -219,6 +268,57 @@ impl Settings {
     /// in.
     pub fn set_macro_rules(&mut self, rules: Rules) {
         self.set(&MACRO_ENGINE, Value::Bool(rules == Rules::Current));
+    }
+
+    /// What the file says about media from another origin. SillyTavern's
+    /// `public/scripts/power-user.js` defaults `forbid_external_media` to
+    /// `true` and both override lists to empty, so a file that holds none of
+    /// those keys, or holds something of another type, keeps external media out
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/power-user.js>).
+    pub fn external_media(&self) -> ExternalMedia {
+        ExternalMedia {
+            forbid: self
+                .at(&FORBID_MEDIA)
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+            allowed: self.entities(&MEDIA_ALLOWED),
+            forbidden: self.entities(&MEDIA_FORBIDDEN),
+        }
+    }
+
+    /// Throws the global switch over external media, keeping every other key
+    /// and the order the keys are in.
+    pub fn set_forbid_external_media(&mut self, forbid: bool) {
+        self.set(&FORBID_MEDIA, Value::Bool(forbid));
+    }
+
+    /// Puts `entity` in the override list `choice` names and out of the other
+    /// one, so that no entity is in both, as SillyTavern's own three radio
+    /// buttons leave them. Every other entity keeps its place.
+    pub fn set_external_media(&mut self, entity: &str, choice: MediaChoice) {
+        self.name_entity(&MEDIA_ALLOWED, entity, choice == MediaChoice::Allowed);
+        self.name_entity(&MEDIA_FORBIDDEN, entity, choice == MediaChoice::Forbidden);
+    }
+
+    fn name_entity(&mut self, at: &[&str; 2], entity: &str, named: bool) {
+        let mut entities = self.entities(at);
+        entities.retain(|held| held != entity);
+        if named {
+            entities.push(entity.to_owned());
+        }
+        self.set(at, Value::from(entities));
+    }
+
+    fn entities(&self, at: &[&str; 2]) -> Vec<String> {
+        self.at(at)
+            .and_then(Value::as_array)
+            .map(|held| {
+                held.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 }
 

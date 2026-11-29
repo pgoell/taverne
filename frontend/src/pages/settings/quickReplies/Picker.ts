@@ -2,7 +2,7 @@ import type { Html } from "@effect/ui/html";
 import { ChevronDown, ChevronUp, Plus, X } from "lucide";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
-import { input } from "../Panel.ts";
+import { input } from "../../../components/ui/Panel.ts";
 import { type Listed, unpickedOf } from "./sets.ts";
 
 /** What a set list's controls report, each the consumer's own message. */

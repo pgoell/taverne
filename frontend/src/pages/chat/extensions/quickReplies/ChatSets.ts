@@ -5,13 +5,13 @@ import { AsyncResult } from "effect/reactivity";
 import { Quick_replies_Shown } from "../../../../api/generated.ts";
 import { Taverne, withReason } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
+import { Note } from "../../../../components/ui/Panel.ts";
 import { ListQuickReplySets } from "../../../../queries/quickReplies/ListSets.ts";
 import {
   ReadCharacterQuickReplies,
   ReadChatQuickReplies,
 } from "../../../../queries/quickReplies/ReadPicked.ts";
 import { QuickRepliesTag, SettingsTag } from "../../../../queries/tags.ts";
-import { Note } from "../../../settings/Panel.ts";
 import { SetPicker } from "../../../settings/quickReplies/Picker.ts";
 import {
   type Listed,

@@ -11,6 +11,7 @@ use utoipa_axum::routes;
 
 use super::answer::{Asked, Rendered};
 use super::messages::filling::{Filling, Place};
+use super::metadata::{Note, note_of};
 use super::{CARD, CHAT, now};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
@@ -139,6 +140,9 @@ pub struct Page {
     /// The chat's first line, `chat_metadata` and all, or nothing for a file
     /// that has none.
     pub header: Option<Value>,
+    /// The author's note the chat is read with, so that a client shows the
+    /// note in force without reading the settings for its defaults.
+    pub note: Note,
     /// How many messages the whole chat holds.
     pub total: usize,
     /// The index of the page's first message.
@@ -358,13 +362,14 @@ async fn read(
         0,
     )
     .fill_greeting(&mut opened.chat);
-    Ok(Rendered(StatusCode::OK, paged(&opened, &paging)))
+    let note = note_of(&shared, &opened)?;
+    Ok(Rendered(StatusCode::OK, paged(&opened, &paging, note)))
 }
 
 /// The page of `opened` that `paging` asks for: the messages before
 /// [`Paging::before`], the chat's end when it names none, and at most
 /// [`Paging::limit`] of them.
-pub(crate) fn paged(opened: &Opened, paging: &Paging) -> Page {
+pub(crate) fn paged(opened: &Opened, paging: &Paging, note: Note) -> Page {
     let lines = opened.chat.lines();
     let end = paging.before.unwrap_or(lines.len()).min(lines.len());
     let start = end.saturating_sub(paging.limit.unwrap_or(PAGE).min(MOST));
@@ -374,6 +379,7 @@ pub(crate) fn paged(opened: &Opened, paging: &Paging) -> Page {
             .chat
             .header()
             .map(|found| Value::Object(found.fields().clone())),
+        note,
         total: lines.len(),
         start,
         messages: lines[start..end].to_vec(),

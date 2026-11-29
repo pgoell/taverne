@@ -397,8 +397,9 @@ impl Chat {
 
     /// `chat_metadata` to write into, made when the header carries none or
     /// carries something that is no object. SillyTavern's own
-    /// `chat_metadata` is always an object.
-    fn metadata_mut(&mut self) -> Option<&mut Map<String, Value>> {
+    /// `chat_metadata` is always an object. `None` for a file that holds no
+    /// header line, which has nowhere to keep it.
+    pub(crate) fn metadata_mut(&mut self) -> Option<&mut Map<String, Value>> {
         let header = self.header.as_mut()?.as_object_mut()?;
         let found = header
             .entry("chat_metadata")

@@ -1,7 +1,7 @@
 import { Query } from "@effect/ui";
 import { Effect, Schema } from "effect";
-import { Taverne, withReason } from "../../api/Taverne.ts";
-import { SettingsTag } from "../tags.ts";
+import { Taverne, withReason } from "../../../api/Taverne.ts";
+import { SettingsTag } from "../../tags.ts";
 
 /** A chat completion preset, every key of its file, so a change can send it back whole. */
 export const Preset = Schema.Record(Schema.String, Schema.Json);

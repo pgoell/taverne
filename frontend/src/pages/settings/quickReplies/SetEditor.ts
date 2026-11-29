@@ -3,9 +3,9 @@ import type { Html } from "@effect/ui/html";
 import { ChevronDown, ChevronUp, Pencil, Plus, Trash2, X, Zap } from "lucide";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
+import { input, quietButton, saveButton } from "../../../components/ui/Panel.ts";
 import type { QuickReplySet, Reply } from "../../../queries/quickReplies/Set.ts";
 import { TRANSPARENT } from "../../../queries/quickReplies/Set.ts";
-import { input, quietButton, saveButton } from "../Panel.ts";
 import { QuickRepliesMessage } from "./actions.ts";
 import { type ReplyFlag, runsItself, type SetFlag } from "./sets.ts";
 

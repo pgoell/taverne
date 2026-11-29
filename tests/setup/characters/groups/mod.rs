@@ -1,5 +1,6 @@
 mod greeting;
 mod messages;
+mod note;
 mod reply;
 mod tools;
 

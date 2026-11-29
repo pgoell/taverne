@@ -1,14 +1,14 @@
 import type { Html } from "@effect/ui/html";
 import { MicOff, Pencil, X } from "lucide";
-import type { Characters_Entry } from "../../../api/generated.ts";
-import { pictureUrl, thumbnailUrl } from "../../../api/Taverne.ts";
-import { cn } from "../../../components/ui/cn.ts";
-import { glass } from "../../../components/ui/glass.ts";
-import { Icon } from "../../../components/ui/Icon.ts";
-import { stemOf } from "../../../queries/chats/Owner.ts";
-import type { Group } from "../../../queries/groups/ListGroups.ts";
-import { AppRoute } from "../../../routes.ts";
-import { ChatPageMessage } from "../actions.ts";
+import type { Characters_Entry } from "../../../../api/generated.ts";
+import { pictureUrl, thumbnailUrl } from "../../../../api/Taverne.ts";
+import { cn } from "../../../../components/ui/cn.ts";
+import { glass } from "../../../../components/ui/glass.ts";
+import { Icon } from "../../../../components/ui/Icon.ts";
+import type { Group } from "../../../../queries/characters/ListGroups.ts";
+import { stemOf } from "../../../../queries/chats/Owner.ts";
+import { AppRoute } from "../../../../routes.ts";
+import { ChatPageMessage } from "../../actions.ts";
 
 /** One member of a group as the chat shows them. */
 export interface Member {
