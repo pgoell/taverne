@@ -10,6 +10,7 @@ import { Scene } from "./components/ui/Scene.ts";
 import { CharacterPage } from "./pages/characters/CharacterPage.ts";
 import { ChatPage } from "./pages/chat/ChatPage.ts";
 import { Home } from "./pages/Home.ts";
+import { SearchPage } from "./pages/Search.ts";
 import { SettingsPage } from "./pages/settings/SettingsPage.ts";
 import { WorldsPage } from "./pages/worlds/WorldsPage.ts";
 import { RecentChats } from "./queries/chats/RecentChats.ts";
@@ -72,6 +73,7 @@ export const AppNoDeps = Html.component({
                   ? { card: route.params.card }
                   : { card: route.params.card, chat: route.search.chat },
             }),
+          Search: (route) => SearchPage(h, { key: "search", props: { q: route.search.q ?? "" } }),
           NewCharacter: () => CharacterPage(h, { key: "new", props: { card: null } }),
           Character: (route) =>
             CharacterPage(h, { key: route.params.card, props: { card: route.params.card } }),
