@@ -33,9 +33,8 @@ import {
   StreamReply,
   WaitForUndo,
 } from "./actions.ts";
-import { CharacterPanel } from "./CharacterPanel.ts";
 import { Composer, Header, NoChats } from "./ChatFrame.ts";
-import { castOf, type Member, MemberStrip, MembersPanel } from "./MembersPanel.ts";
+import { arrived } from "./extensions/speech/Narrator.ts";
 import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
 import type { Message, ChatPage as Page } from "./messages/Message.ts";
 import { MessageList } from "./messages/MessageView.ts";
@@ -51,7 +50,9 @@ import {
   withRemote,
 } from "./messages/Pending.ts";
 import { UndoBar } from "./messages/UndoBar.ts";
-import { PromptPanel } from "./PromptPanel.ts";
+import { CharacterPanel } from "./panels/CharacterPanel.ts";
+import { castOf, type Member, MemberStrip, MembersPanel } from "./panels/MembersPanel.ts";
+import { PromptPanel } from "./panels/PromptPanel.ts";
 
 const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
   AsyncResult.getOrElse(result, () => undefined);
@@ -326,7 +327,13 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
           .attr("role", "alert")
           .children(model.notice),
       who.group !== undefined && MemberStrip(h, who.cast, ready && !busy),
-      Composer(h, { name: who.name, draft: model.draft, streaming: streaming(model.reply), ready }),
+      Composer(h, {
+        name: who.name,
+        draft: model.draft,
+        streaming: streaming(model.reply),
+        ready,
+        arrived: arrived(model.reply),
+      }),
     ),
     Side(h, model, who, total, ready && !busy),
   );

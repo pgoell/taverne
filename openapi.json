@@ -5828,6 +5828,67 @@
         }
       }
     },
+    "/api/speech/settings": {
+      "get": {
+        "tags": [
+          "speech"
+        ],
+        "summary": "The speech settings, each at SillyTavern's default where `settings.json`\nholds none.",
+        "operationId": "showSpeechSettings",
+        "responses": {
+          "200": {
+            "description": "Every setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/speech.Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "speech"
+        ],
+        "summary": "Changes the speech settings named, and leaves the rest.",
+        "description": "They are kept in `settings.json` where SillyTavern keeps them, so both read\nthe same. A change under `System` changes only the keys it names, so the\nvoice map survives a change of rate and the other way round, and the\nsettings of a provider taverne cannot speak with are never touched.",
+        "operationId": "changeSpeechSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/speech.Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every setting, as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/speech.Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting taverne does not know, or of the wrong type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/stats": {
       "get": {
         "tags": [
@@ -9313,6 +9374,130 @@
           }
         }
       },
+      "speech.Settings": {
+        "type": "object",
+        "description": "The speech settings, under the names SillyTavern's `extension_settings.tts`\ngives them. An answer carries every one; a change carries only the ones it\nchanges, and keys taverne knows nothing about, other providers' among\nthem, stay in the file as they are.",
+        "properties": {
+          "System": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/speech.System",
+                "description": "What the browser's own voices are set up with."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "auto_generation": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether each reply is read aloud as it arrives."
+          },
+          "currentProvider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which provider speaks. taverne speaks with the browser's own voices,\n`System`, whatever this names."
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the chat offers to speak at all."
+          },
+          "narrate_dialogues_only": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether what stands between asterisks is dropped rather than read."
+          },
+          "narrate_quoted_only": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether only what stands inside quotes is read."
+          },
+          "narrate_translated_only": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a message that carries a translation is read in that\ntranslation."
+          },
+          "narrate_user": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether what the user sends is read aloud too."
+          },
+          "pass_asterisks": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the asterisks are left in the text rather than taken out."
+          },
+          "skip_codeblocks": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a fenced code block is dropped."
+          },
+          "skip_tags": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a tag and everything between it and its close is dropped."
+          }
+        },
+        "additionalProperties": false
+      },
+      "speech.System": {
+        "type": "object",
+        "description": "The `System` provider's settings: which of the browser's voices reads for\nwhom, and how fast and how high.",
+        "properties": {
+          "pitch": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "How high, from 0 to 2."
+          },
+          "rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "How fast, from 0.1 to 2."
+          },
+          "voiceMap": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The voice that reads for each character, by the name the browser lists\nit under. `[Default Voice]` sends a character to whatever the voice of\nthat name is, and `disabled` keeps it quiet. A change carries the whole\nmap, so a character can be taken out of it.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "stats.Shown": {
         "type": "object",
         "description": "The usage of every character.",
@@ -9915,6 +10100,10 @@
     {
       "name": "vectors",
       "description": "Vector storage: its settings, and the Data Bank files whose chunks chats draw on."
+    },
+    {
+      "name": "speech",
+      "description": "Speech: which voice reads a message aloud and how the text is shaped first. The browser speaks and listens, so only the settings are here."
     }
   ]
 }

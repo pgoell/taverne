@@ -349,6 +349,14 @@ export type Profiles_Applied = { readonly "profile": Profiles_Profile, readonly 
 
 export const Profiles_Applied = Schema.StructWithRest(Schema.Struct({ "profile": Profiles_Profile, "skipped": Schema.Array(Schema.String).annotate({ "description": "The settings the profile names that were left as they were, and why:\na preset, template or key the data folder lacks, or a setting taverne\ndoes not switch yet." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A profile as applied.", "identifier": "profiles.Applied" })
 
+export type Speech_System = { readonly "pitch"?: number | null, readonly "rate"?: number | null, readonly "voiceMap"?: { readonly [x: string]: string } | null }
+
+export const Speech_System = Schema.Struct({ "pitch": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "How high, from 0 to 2.", "format": "double" })), "rate": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "How fast, from 0.1 to 2.", "format": "double" })), "voiceMap": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.String).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })), Schema.Null]).annotate({ "description": "The voice that reads for each character, by the name the browser lists\nit under. `[Default Voice]` sends a character to whatever the voice of\nthat name is, and `disabled` keeps it quiet. A change carries the whole\nmap, so a character can be taken out of it." })) }).annotate({ "description": "The `System` provider's settings: which of the browser's voices reads for\nwhom, and how fast and how high.", "identifier": "speech.System" })
+
+export type Speech_Settings = { readonly "System"?: Speech_System | null, readonly "auto_generation"?: boolean | null, readonly "currentProvider"?: string | null, readonly "enabled"?: boolean | null, readonly "narrate_dialogues_only"?: boolean | null, readonly "narrate_quoted_only"?: boolean | null, readonly "narrate_translated_only"?: boolean | null, readonly "narrate_user"?: boolean | null, readonly "pass_asterisks"?: boolean | null, readonly "skip_codeblocks"?: boolean | null, readonly "skip_tags"?: boolean | null }
+
+export const Speech_Settings = Schema.Struct({ "System": Schema.optionalKey(Schema.Union([Schema.suspend((): Schema.Codec<Speech_System> => Speech_System).annotate({ "description": "What the browser's own voices are set up with." }), Schema.Null], { mode: "oneOf" })), "auto_generation": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether each reply is read aloud as it arrives." })), "currentProvider": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Which provider speaks. taverne speaks with the browser's own voices,\n`System`, whatever this names." })), "enabled": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether the chat offers to speak at all." })), "narrate_dialogues_only": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether what stands between asterisks is dropped rather than read." })), "narrate_quoted_only": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether only what stands inside quotes is read." })), "narrate_translated_only": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a message that carries a translation is read in that\ntranslation." })), "narrate_user": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether what the user sends is read aloud too." })), "pass_asterisks": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether the asterisks are left in the text rather than taken out." })), "skip_codeblocks": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a fenced code block is dropped." })), "skip_tags": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a tag and everything between it and its close is dropped." })) }).annotate({ "description": "The speech settings, under the names SillyTavern's `extension_settings.tts`\ngives them. An answer carries every one; a change carries only the ones it\nchanges, and keys taverne knows nothing about, other providers' among\nthem, stay in the file as they are.", "identifier": "speech.Settings" })
+
 export type Stats_Usage = { readonly "chat_size"?: number | null, readonly "date_first_chat"?: number | null, readonly "date_last_chat"?: number | null, readonly "non_user_msg_count"?: number | null, readonly "non_user_word_count"?: number | null, readonly "total_gen_time"?: number | null, readonly "total_swipe_count"?: number | null, readonly "user_msg_count"?: number | null, readonly "user_word_count"?: number | null } & { readonly [x: string]: Schema.Json }
 
 export const Stats_Usage = Schema.StructWithRest(Schema.Struct({ "chat_size": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "The bytes of every chat file together.", "format": "int64" })), "date_first_chat": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "When the user first wrote, in milliseconds since the Unix epoch;\n`253402300799999`, the last moment of the year 9999, before that.", "format": "int64" })), "date_last_chat": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "The last change of the newest chat, in milliseconds since the Unix\nepoch; `0` without chats.", "format": "int64" })), "non_user_msg_count": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "The other messages, each swipe counted as a message.", "format": "int64" })), "non_user_word_count": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "format": "int64" })), "total_gen_time": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Milliseconds spent generating the character's messages and swipes.", "format": "int64" })), "total_swipe_count": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "format": "int64" })), "user_msg_count": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "The user's messages, each swipe counted as a message.", "format": "int64" })), "user_word_count": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "format": "int64" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "How much one character was chatted with. A count is `null` where\nSillyTavern's own tally of it came to no number.", "identifier": "stats.Usage" })
@@ -1809,6 +1817,22 @@ export type ApplyProfile404 = Failure
 
 export const ApplyProfile404 = Failure
 
+export type ShowSpeechSettings200 = Speech_Settings
+
+export const ShowSpeechSettings200 = Speech_Settings
+
+export type ChangeSpeechSettingsRequestJson = Speech_Settings
+
+export const ChangeSpeechSettingsRequestJson = Speech_Settings
+
+export type ChangeSpeechSettings200 = Speech_Settings
+
+export const ChangeSpeechSettings200 = Speech_Settings
+
+export type ChangeSpeechSettings400 = Failure
+
+export const ChangeSpeechSettings400 = Failure
+
 export type ReadStats200 = Stats_Shown
 
 export const ReadStats200 = Stats_Shown
@@ -3240,6 +3264,20 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "showSpeechSettings": (options: Parameters<TaverneApi["showSpeechSettings"]>[0]) => HttpClientRequest.get("/api/speech/settings").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ShowSpeechSettings200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "changeSpeechSettings": (options: Parameters<TaverneApi["changeSpeechSettings"]>[0]) => HttpClientRequest.put("/api/speech/settings").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ChangeSpeechSettings200),
+      "400": decodeError("ChangeSpeechSettings400", ChangeSpeechSettings400),
+      orElse: unexpectedStatus
+    }))
+    ),
     "readStats": (options: Parameters<TaverneApi["readStats"]>[0]) => HttpClientRequest.get("/api/stats").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ReadStats200),
@@ -4498,6 +4536,26 @@ readonly "deleteProfile": {
 readonly "applyProfile": {
     <Config extends OperationConfig | undefined = undefined>(id: (typeof ApplyProfilePathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ApplyProfile200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ApplyProfile404", ApplyProfile404>, R>;
     <Config extends OperationConfig | undefined = undefined>(id: (typeof ApplyProfilePathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ApplyProfile200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ApplyProfile404", ApplyProfile404>, R>;
+  }
+  /**
+* The speech settings, each at SillyTavern's default where `settings.json`
+* holds none.
+*/
+readonly "showSpeechSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowSpeechSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowSpeechSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Changes the speech settings named, and leaves the rest.
+* 
+* They are kept in `settings.json` where SillyTavern keeps them, so both read
+* the same. A change under `System` changes only the keys it names, so the
+* voice map survives a change of rate and the other way round, and the
+* settings of a provider taverne cannot speak with are never touched.
+*/
+readonly "changeSpeechSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeSpeechSettingsRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChangeSpeechSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeSpeechSettings400", ChangeSpeechSettings400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeSpeechSettingsRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChangeSpeechSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeSpeechSettings400", ChangeSpeechSettings400>, R>;
   }
   /**
 * The usage stats of every character, as SillyTavern keeps them in
