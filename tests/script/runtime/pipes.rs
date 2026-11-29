@@ -82,6 +82,21 @@ fn setvar_in_an_argument_writes_through_the_store_the_macros_share() {
 }
 
 #[test]
+fn a_macro_nested_in_another_runs_once() {
+    let ran = ran("/pass {{getvar::{{incvar::n}}}}");
+
+    ran.pipe.unwrap();
+    assert_eq!(ran.variables.chat()["n"], 1);
+}
+
+#[test]
+fn a_scope_variable_nested_in_a_macro_reads_the_scope() {
+    let ran = ran("/let x warm | /pass {{setvar::mood::{{var::x}}}}{{getvar::mood}}");
+
+    assert_eq!(ran.pipe.unwrap(), "warm");
+}
+
+#[test]
 fn a_scope_variable_is_not_a_chat_variable() {
     let ran = ran("/let x 2 | /pass {{var::x}}-{{getvar::x}}");
 

@@ -28,8 +28,11 @@ impl Runtime<'_> {
                 continue;
             };
             let inner: String = chars[at + 2..end - 2].iter().collect();
-            let Some(value) = self.scoped(&inner, scope, &macros) else {
-                pending.extend(&chars[at..end]);
+            let name = self.resolved_name(&inner, scope);
+            let Some(value) = self.scoped(&name, scope, &macros) else {
+                pending.push_str("{{");
+                pending.push_str(&name);
+                pending.push_str("}}");
                 at = end;
                 continue;
             };
@@ -65,17 +68,22 @@ impl Runtime<'_> {
         evaluate(text, setting.context, setting.variables)
     }
 
-    /// What the scope chain answers for one `{{…}}`, or `None` when the name
-    /// is not one of its own and the macro engine is to read it.
-    ///
-    /// A macro nested in the name is resolved first, as SillyTavern's current
-    /// engine resolves an argument's macros before the call.
-    fn scoped(&mut self, inner: &str, scope: ScopeId, macros: &[(String, Value)]) -> Option<Value> {
-        let name = if inner.contains("{{") {
-            self.engine(inner)
-        } else {
-            inner.to_owned()
-        };
+    /// The name inside one `{{…}}`, with the macros nested in it resolved
+    /// once, through the scope chain and the engine alike, as SillyTavern's
+    /// current engine resolves an argument's macros before the call.
+    fn resolved_name(&mut self, inner: &str, scope: ScopeId) -> String {
+        if !inner.contains("{{") {
+            return inner.to_owned();
+        }
+        self.substitute(inner, scope)
+            .iter()
+            .map(Value::text)
+            .collect()
+    }
+
+    /// What the scope chain answers for one `{{…}}` named `name`, or `None`
+    /// when the name is not one of its own and the macro engine is to read it.
+    fn scoped(&mut self, name: &str, scope: ScopeId, macros: &[(String, Value)]) -> Option<Value> {
         if name == "pipe" {
             return Some(self.scopes().pipe(scope));
         }
@@ -88,7 +96,7 @@ impl Runtime<'_> {
         }
         macros
             .iter()
-            .find(|(key, _)| answers(key, &name))
+            .find(|(key, _)| answers(key, name))
             .map(|(_, value)| value.clone())
     }
 }
