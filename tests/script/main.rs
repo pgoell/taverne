@@ -4,7 +4,7 @@ mod comments;
 mod errors;
 mod escapes;
 
-use taverne::script::parse::{self, Closure, Error, Flags, Shape, Shapes, Value};
+use taverne::extensions::script::parse::{self, Closure, Error, Flags, Shape, Shapes, Value};
 
 /// The commands the tests use, with the shapes SillyTavern 1.19.0 registers for them
 /// in `slash-commands.js`, `variables.js` and the Quick Reply extension.

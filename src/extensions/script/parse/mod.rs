@@ -40,7 +40,7 @@ const MAX_DEPTH: usize = 128;
 /// UTF-16 code units, which differ only past the basic multilingual plane.
 ///
 /// ```
-/// use taverne::script::parse::{self, Flags, Shape};
+/// use taverne::extensions::script::parse::{self, Flags, Shape};
 ///
 /// let shapes = |name: &str| match name {
 ///     "echo" | "pass" => Some(Shape::WHOLE),

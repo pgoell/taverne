@@ -53,7 +53,7 @@ impl Shape {
 /// Any `Fn(&str) -> Option<Shape>` is a lookup:
 ///
 /// ```
-/// use taverne::script::parse::{Shape, Shapes};
+/// use taverne::extensions::script::parse::{Shape, Shapes};
 ///
 /// let shapes = |name: &str| match name {
 ///     "echo" => Some(Shape {

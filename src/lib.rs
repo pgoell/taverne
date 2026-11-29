@@ -9,8 +9,6 @@ pub mod format;
 pub mod prompt;
 /// LLM clients.
 pub mod provider;
-/// SillyTavern's slash command language, STscript.
-pub mod script;
 /// The folder taverne keeps its files in.
 pub mod store;
 

@@ -1,3 +1,5 @@
+/// SillyTavern's slash command language, STscript, which its Quick Replies run.
+pub mod script;
 /// Translating a message and the user's own text, with Google,
 /// LibreTranslate or DeepL.
 pub mod translate;
