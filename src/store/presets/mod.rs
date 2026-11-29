@@ -9,3 +9,6 @@ pub mod sysprompt;
 
 /// A text completion preset, as `TextGen Settings` holds it.
 pub mod text_completion;
+
+/// The chat completion preset SillyTavern ships, which the first run selects.
+pub mod default;
