@@ -58,6 +58,14 @@ fn recorded() -> Vec<(&'static str, Response)> {
             png(&card_png("Risa")),
         ),
         ("/user/repo/main/gale.png", png(&card_png("Gale"))),
+        (
+            "/user/repo/main/plain.png",
+            moved("http://raw.githubusercontent.com/user/repo/main/gale.png"),
+        ),
+        (
+            "/user/repo/main/away.png",
+            moved("https://example.com/gale.png"),
+        ),
     ]
 }
 
@@ -68,6 +76,10 @@ fn card_png(name: &str) -> Vec<u8> {
 
 fn json_answer(body: &Value) -> Response {
     ([("content-type", "application/json")], body.to_string()).into_response()
+}
+
+fn moved(to: &str) -> Response {
+    (StatusCode::FOUND, [("location", to.to_owned())]).into_response()
 }
 
 fn png(bytes: &[u8]) -> Response {
@@ -181,6 +193,23 @@ async fn refuses_a_host_outside_the_allowlist_without_asking_it() {
         assert!(
             asked.lock().expect("the log").is_empty(),
             "{url} was fetched"
+        );
+    }
+}
+
+#[tokio::test]
+async fn stops_at_a_redirect_to_plain_http_or_another_host() {
+    let fixture = Fixture::new("import-url-redirect");
+    for file in ["plain", "away"] {
+        let (served, asked) = sites().await;
+        let url = format!("https://raw.githubusercontent.com/user/repo/main/{file}.png");
+
+        let (status, answer) = import_url(&fixture, served, &url).await;
+
+        assert_eq!(status, StatusCode::BAD_GATEWAY, "{file}: {answer}");
+        assert_eq!(
+            *asked.lock().expect("the log"),
+            [format!("/user/repo/main/{file}.png")]
         );
     }
 }

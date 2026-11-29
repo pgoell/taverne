@@ -225,7 +225,7 @@ impl Sites {
     }
 
     async fn get(&self, url: Url) -> Result<Vec<u8>, SiteError> {
-        if url.scheme() != "https" || !allowed(&url) {
+        if !allowed(&url) {
             return Err(SiteError::Refused(
                 url.host_str().unwrap_or_default().to_owned(),
             ));
@@ -260,9 +260,13 @@ fn listed(host: &str) -> bool {
         .any(|name| host == *name || host.ends_with(&format!(".{name}")))
 }
 
+/// Whether taverne fetches `url`: over HTTPS, from a host of [`HOSTS`]. Both
+/// a request and every redirect it is answered with must pass.
 fn allowed(url: &Url) -> bool {
-    url.host_str()
-        .is_some_and(|host| listed(&host.to_lowercase()))
+    url.scheme() == "https"
+        && url
+            .host_str()
+            .is_some_and(|host| listed(&host.to_lowercase()))
 }
 
 fn uuid(url: &str) -> Result<String, SiteError> {
