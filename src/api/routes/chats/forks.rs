@@ -1,5 +1,5 @@
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -68,6 +68,11 @@ pub struct Imported {
     /// Their names, in the order the file holds them.
     pub names: Vec<String>,
 }
+
+/// The largest chat file an import may carry: the `500mb` SillyTavern's
+/// server lets a request body reach
+/// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/server.js#L269>).
+const LARGEST_IMPORT: usize = 500 * 1024 * 1024;
 
 const INDEX: &str = "The index of the message the copy ends on.";
 
@@ -210,5 +215,9 @@ pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(branch))
         .routes(routes!(checkpoint))
-        .routes(routes!(import))
+        .merge(
+            OpenApiRouter::new()
+                .routes(routes!(import))
+                .layer(DefaultBodyLimit::max(LARGEST_IMPORT)),
+        )
 }

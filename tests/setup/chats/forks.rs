@@ -153,3 +153,26 @@ async fn a_folder_without_settings_imports_under_the_name_user() {
     let imported = page(&fixture, body["names"][0].as_str().expect("a name")).await;
     assert_eq!(imported["messages"][0]["name"], "User");
 }
+
+#[tokio::test]
+async fn imports_a_chat_longer_than_axums_default_limit() {
+    let fixture = Fixture::new("chats-import-long");
+    bea(&fixture);
+    let line = format!(
+        r#"{{"name":"Bea","is_user":false,"mes":"{}"}}"#,
+        "x".repeat(1024)
+    );
+    let mut chat = r#"{"user_name":"User","character_name":"Bea","chat_metadata":{}}"#.to_owned();
+    for _ in 0..3 * 1024 {
+        chat.push('\n');
+        chat.push_str(&line);
+    }
+
+    let (status, body) = import(&fixture, "application/jsonl", &chat).await;
+
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(
+        page(&fixture, body["names"][0].as_str().unwrap()).await["total"],
+        3 * 1024
+    );
+}
