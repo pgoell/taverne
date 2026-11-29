@@ -222,8 +222,8 @@ async fn sends_a_reconnecting_reader_what_it_missed() {
     put_world(app.clone(), "First").await;
     let (first, _) = events.next_of("world").await;
     drop(events);
-    put_world(app.clone(), "Second").await;
     let mut watching = Events::open(app.clone(), None).await;
+    put_world(app.clone(), "Second").await;
     watching.next_of("world").await;
     let mut events = Events::open(app, first.as_deref()).await;
     let (_, data) = events.next().await;
