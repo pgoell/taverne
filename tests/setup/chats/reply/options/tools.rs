@@ -107,6 +107,7 @@ async fn a_call_runs_is_kept_as_sillytavern_keeps_it_and_goes_back_next_turn() {
         calling(&[("call_1", "roll_dice", r#"{"formula":"2d6"}"#)]),
         quick(&["Lucky you."], 0),
         quick(&["Again?"], 0),
+        quick(&["Once more?"], 0),
     ];
     let (scene, revision) = Scene::new("reply-tools-one", answers).await;
     offer_tools(&scene);
@@ -185,7 +186,7 @@ async fn a_call_runs_is_kept_as_sillytavern_keeps_it_and_goes_back_next_turn() {
     assert_eq!(json!(asked_again[asked_again.len() - 2..]), call_and_result);
 
     let revision = done(&events)["revision"].clone();
-    let _events = scene
+    let thanked = scene
         .reply(json!({"revision": revision, "text": "Thanks.", "model": MODEL}))
         .await;
     let next_turn = messages(&scene.fake.bodies()[2]);
@@ -195,6 +196,18 @@ async fn a_call_runs_is_kept_as_sillytavern_keeps_it_and_goes_back_next_turn() {
         .expect("the calls go back");
     assert_eq!(json!(next_turn[at..at + 2]), call_and_result);
     assert_eq!(next_turn[at + 2]["content"], "Lucky you.");
+
+    let swipe = json!({"revision": done(&thanked)["revision"], "kind": "swipe", "model": MODEL});
+    let swiped_events = scene.reply(swipe).await;
+    assert_eq!(done(&swiped_events)["finish"], "stop");
+    let swiped = &scene.fake.bodies()[3];
+    assert_eq!(swiped["tools"], bodies[0]["tools"]);
+    assert_eq!(swiped["tool_choice"], "none");
+    assert!(
+        messages(swiped)
+            .iter()
+            .any(|message| message.get("tool_calls").is_some())
+    );
 }
 
 #[tokio::test]
@@ -310,7 +323,8 @@ async fn after_five_rounds_of_calls_the_model_is_asked_without_tools() {
     for body in &bodies[..5] {
         assert!(body["tools"].is_array());
     }
-    assert_eq!(bodies[5].get("tools"), None);
+    assert_eq!(bodies[5]["tools"], bodies[0]["tools"]);
+    assert_eq!(bodies[5]["tool_choice"], "none");
     assert_eq!(named(&events, "tools").len(), 5);
     let texts = scene.texts();
     assert_eq!(texts.len(), 8);

@@ -39,6 +39,20 @@ async fn offers_each_tool_as_a_function_and_lets_the_model_choose() {
 }
 
 #[tokio::test]
+async fn still_names_the_tools_when_the_model_may_call_none() {
+    let mut request = ask("hi");
+    request.tools = vec![Tool {
+        name: "roll_dice".to_owned(),
+        description: "Rolls dice.".to_owned(),
+        parameters: json!({"type": "object"}),
+    }];
+    request.may_call = false;
+    let body = body_of(&request).await;
+    assert_eq!(body["tools"][0]["function"]["name"], "roll_dice");
+    assert_eq!(body["tool_choice"], "none");
+}
+
+#[tokio::test]
 async fn sends_the_calls_without_content_and_each_result_with_its_call() {
     let mut request = ask("roll for me");
     request.messages.push(Message {

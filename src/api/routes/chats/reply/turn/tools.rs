@@ -22,7 +22,7 @@ use crate::provider::backend::{Message, Role};
 use crate::store::chats::ChatError;
 
 /// How many rounds of tool calls one reply may make. The request after the
-/// last round offers no tools, so the reply ends in text.
+/// last round may call no tool, so the reply ends in text.
 pub(in crate::api::routes::chats::reply) const ROUNDS: usize = 5;
 
 /// The `tools` event: the calls of one round ran and went into the chat.
@@ -100,7 +100,7 @@ impl Reply {
         let _gone = self.out.send(event("tools", &called)).await;
         self.send_back(&arrived.text, &invocations);
         if round >= ROUNDS {
-            self.turn.request.tools.clear();
+            self.turn.request.may_call = false;
         }
         Ok(())
     }

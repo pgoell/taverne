@@ -81,7 +81,9 @@ impl Reply {
             if !arrived.reasoning.is_empty() {
                 arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
             }
-            if !arrived.calls_tools(!self.turn.request.tools.is_empty()) {
+            if !arrived
+                .calls_tools(self.turn.request.may_call && !self.turn.request.tools.is_empty())
+            {
                 break self.save(arrived, cache_break.take());
             }
             round += 1;

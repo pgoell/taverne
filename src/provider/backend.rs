@@ -231,8 +231,13 @@ pub struct Request {
     /// model, rather than refusing it. `None` leaves it to the provider.
     pub middle_out: Option<bool>,
     pub caching: Caching,
-    /// The tools the model may call. None, and the model is told of none.
+    /// The tools the model is told of. None, and the model is told of none.
     pub tools: Vec<Tool>,
+    /// Whether the model may call them. A request whose messages hold tool
+    /// calls still names the tools when it may not, so that the provider
+    /// takes those calls and the cached prefix, which begins with the tools,
+    /// stays the same.
+    pub may_call: bool,
 }
 
 impl Request {
@@ -249,6 +254,7 @@ impl Request {
             middle_out: None,
             caching: Caching::default(),
             tools: Vec::new(),
+            may_call: true,
         }
     }
 }

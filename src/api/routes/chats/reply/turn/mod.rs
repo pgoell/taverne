@@ -137,7 +137,7 @@ pub(super) struct Turn {
     members: Vec<String>,
     /// The attachments the prompt goes without.
     pub left_out: Vec<LeftOut>,
-    /// The tools the model may call, none when the preset offers none.
+    /// The tools the model is told of, none when the preset offers none.
     pub tools: Tools,
     pending: Vec<Pending>,
     inlining: Inlining,
@@ -410,8 +410,7 @@ pub(super) async fn prepare(
     });
     let prompt = built.messages;
     let pending = media::pending(&prompt, &prompted);
-    let offers = builder.function_calling && matches!(plan, Plan::Append | Plan::Replace(_));
-    let tools = if offers {
+    let tools = if builder.function_calling {
         Tools::read(&settings)
     } else {
         Tools::default()
@@ -419,6 +418,7 @@ pub(super) async fn prepare(
     let request = Request {
         caching: CACHING,
         tools: tools.offered(),
+        may_call: matches!(plan, Plan::Append | Plan::Replace(_)),
         ..request(&Outgoing {
             model: &model,
             messages: &prompt,

@@ -223,7 +223,11 @@ impl<'a> Wire<'a> {
                     },
                 })
                 .collect(),
-            tool_choice: (!request.tools.is_empty()).then_some("auto"),
+            tool_choice: (!request.tools.is_empty()).then_some(if request.may_call {
+                "auto"
+            } else {
+                "none"
+            }),
         }
     }
 }
