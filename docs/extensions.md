@@ -40,8 +40,8 @@ token counting (#21, merged). `gallery` and `assets` are not planned.
   file per extension, `mod.rs` holds only `pub mod` lines.
 - `src/provider/openrouter/images.rs`: OpenRouter image generation.
 - `src/store/characters/sprites.rs`: a character's expression sprites.
-- `src/api/routes/extensions/`: the routes, one file per extension. This puts
-  `src/api/routes` at 9 entries, accepted in `.fan-out-baseline`.
+- `src/api/routes/provider/extensions/`: the routes, one file per extension,
+  beside the vector storage routes, the other extension that reaches a service.
 - `frontend/src/pages/settings/extensions/`: one settings panel per extension.
 - `frontend/src/pages/chat/extensions/`: what each extension adds to the chat
   page (message actions, composer actions, the sprite). `UndoBar.ts` moves into
@@ -163,6 +163,6 @@ hidden where the browser lacks the API.
 4. Image generation: OpenRouter images, prompt modes, saving to the chat.
 5. Speech: frontend only.
 
-They share nothing but `src/extensions/mod.rs`, `src/api/routes/extensions/mod.rs`,
+They share nothing but `src/extensions/mod.rs`, `src/api/routes/provider/extensions/mod.rs`,
 `openapi.json` and the generated client, so they are built in parallel, one
 pull request each, rebased on whichever lands first.
