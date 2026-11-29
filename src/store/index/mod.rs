@@ -15,7 +15,7 @@ use super::data_dir::{DataDir, DataDirError, Kind};
 
 /// Bumped whenever [`SCHEMA`] changes; an index of another version is thrown
 /// away and built again from the files.
-const VERSION: i64 = 3;
+const VERSION: i64 = 4;
 
 const SCHEMA: &str = "
     CREATE TABLE card (
@@ -24,6 +24,7 @@ const SCHEMA: &str = "
         size INTEGER NOT NULL,
         name TEXT,
         tags TEXT,
+        fav INTEGER NOT NULL DEFAULT 0,
         create_date TEXT
     );
     CREATE TABLE chat (
@@ -67,6 +68,8 @@ pub struct CardEntry {
     pub stem: String,
     pub name: String,
     pub tags: Vec<String>,
+    /// Whether the card is a favourite.
+    pub fav: bool,
     /// The card's `create_date`, in whichever form the card holds it.
     pub create_date: Option<Value>,
     /// The PNG's last change.
@@ -158,7 +161,7 @@ impl Index {
         self.with(|db, data| {
             refresh::cards(db, data)?;
             let mut query = db.prepare_cached(
-                "SELECT file, name, tags, create_date, modified, size FROM card
+                "SELECT file, name, tags, fav, create_date, modified, size FROM card
                  WHERE name IS NOT NULL ORDER BY file",
             )?;
             let rows = query.query_map([], |row| {
@@ -166,10 +169,11 @@ impl Index {
                     stem: stem(&row.get::<_, String>(0)?, ".png"),
                     name: row.get(1)?,
                     tags: json(row.get::<_, Option<String>>(2)?).unwrap_or_default(),
-                    create_date: json(row.get::<_, Option<String>>(3)?),
-                    modified: Timestamp::from_nanosecond(row.get::<_, i64>(4)?.into())
+                    fav: row.get(3)?,
+                    create_date: json(row.get::<_, Option<String>>(4)?),
+                    modified: Timestamp::from_nanosecond(row.get::<_, i64>(5)?.into())
                         .unwrap_or_default(),
-                    size: u64::try_from(row.get::<_, i64>(5)?).unwrap_or_default(),
+                    size: u64::try_from(row.get::<_, i64>(6)?).unwrap_or_default(),
                 })
             })?;
             Ok(rows.collect::<Result<_, _>>()?)

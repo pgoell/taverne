@@ -38,6 +38,24 @@
             }
           },
           {
+            "name": "tag_id",
+            "in": "query",
+            "description": "The id of a tag the settings give the character.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "favourite",
+            "in": "query",
+            "description": "Only favourites when true, only the others when false.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -47,7 +65,8 @@
               "enum": [
                 "name",
                 "created",
-                "modified"
+                "modified",
+                "favourite"
               ]
             }
           },
@@ -152,6 +171,39 @@
           },
           "400": {
             "description": "The body is no card, or its name names no file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Deletes several characters, and their chats when asked to, as\nSillyTavern's bulk delete does, with their tags.",
+        "description": "Every card is looked up before any is deleted, so a stem that names no\ncard deletes nothing.",
+        "operationId": "delete_many",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/characters.Doomed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The characters are gone."
+          },
+          "404": {
+            "description": "A stem names no card.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2245,6 +2297,331 @@
         }
       }
     },
+    "/api/stats": {
+      "get": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "The usage stats of every character, as SillyTavern keeps them in\n`stats.json`.",
+        "description": "A data folder without that file gets one worked out from its chats first,\nas SillyTavern does when it starts.",
+        "operationId": "read",
+        "responses": {
+          "200": {
+            "description": "The stats.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/stats.Shown"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stats/recalculate": {
+      "post": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Works the usage stats out again from every chat, as SillyTavern's\n\"Recalculate\" does, and writes them to `stats.json`.",
+        "operationId": "recalculate",
+        "responses": {
+          "200": {
+            "description": "The stats as worked out now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/stats.Shown"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tags": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Every tag, in the order the settings hold them, with who carries each.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "The tags.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/tags.Shown"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Makes a tag, as a plain tag after every other in the sort order.",
+        "description": "A tag of that name, without regard to case, is answered instead when\nthere is one, as SillyTavern does, with `200` rather than `201`.",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/tags.New"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The tag of that name that was there already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/tags.Shown"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new tag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/tags.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is empty.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tags/{id}": {
+      "delete": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Deletes a tag and takes it off every character and group, putting\n`merge_into` on them instead when it is given.",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The tag's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "merge_into",
+            "in": "query",
+            "description": "The id of a tag to put on everything that carried the deleted one.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The tag is gone."
+          },
+          "400": {
+            "description": "`merge_into` names no other tag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No tag has that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Renames a tag, makes it a folder or a plain tag again, moves it in the\nsort order or colours it.",
+        "operationId": "change",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The tag's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/tags.Changed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The tag as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/tags.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No tag has that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tags/{id}/assign": {
+      "post": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Puts a tag on characters and groups, each once.",
+        "operationId": "assign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The tag's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/tags.Members"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The tag, with who carries it now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/tags.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No tag has that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tags/{id}/unassign": {
+      "post": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Takes a tag off characters and groups.",
+        "operationId": "unassign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The tag's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/tags.Members"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The tag, with who carries it now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/tags.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No tag has that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds": {
       "get": {
         "tags": [
@@ -2446,6 +2823,26 @@
           "ok"
         ]
       },
+      "characters.Doomed": {
+        "type": "object",
+        "description": "Characters to delete together.",
+        "required": [
+          "characters"
+        ],
+        "properties": {
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The stems of the cards."
+          },
+          "chats": {
+            "type": "boolean",
+            "description": "Deletes their chats folders too, else they stay."
+          }
+        }
+      },
       "characters.Entry": {
         "type": "object",
         "description": "A character as the list shows it, read from the index rather than the PNG.",
@@ -2453,6 +2850,8 @@
           "stem",
           "name",
           "tags",
+          "fav",
+          "tag_ids",
           "modified",
           "size"
         ],
@@ -2463,6 +2862,10 @@
               "null"
             ],
             "description": "The card's `create_date`, in whichever form the card holds it: an ISO\ntime from a recent SillyTavern, other text or a number from older ones."
+          },
+          "fav": {
+            "type": "boolean",
+            "description": "Whether the card is a favourite."
           },
           "modified": {
             "type": "integer",
@@ -2481,6 +2884,13 @@
           "stem": {
             "type": "string",
             "description": "The card's file name without `.png`, which names the character in\nevery other route."
+          },
+          "tag_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the tags the settings give the character, which the tags\nroutes name."
           },
           "tags": {
             "type": "array",
@@ -3169,6 +3579,272 @@
           }
         }
       },
+      "stats.Shown": {
+        "type": "object",
+        "description": "The usage of every character.",
+        "required": [
+          "characters"
+        ],
+        "properties": {
+          "characters": {
+            "type": "object",
+            "description": "By the stem of the character's card.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/stats.Usage"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "timestamp": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the stats were last worked out or changed, in milliseconds since\nthe Unix epoch."
+          }
+        }
+      },
+      "stats.Usage": {
+        "type": "object",
+        "description": "How much one character was chatted with. A count is `null` where\nSillyTavern's own tally of it came to no number.",
+        "properties": {
+          "chat_size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The bytes of every chat file together."
+          },
+          "date_first_chat": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the user first wrote, in milliseconds since the Unix epoch;\n`253402300799999`, the last moment of the year 9999, before that."
+          },
+          "date_last_chat": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The last change of the newest chat, in milliseconds since the Unix\nepoch; `0` without chats."
+          },
+          "non_user_msg_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The other messages, each swipe counted as a message."
+          },
+          "non_user_word_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "total_gen_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Milliseconds spent generating the character's messages and swipes."
+          },
+          "total_swipe_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "user_msg_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The user's messages, each swipe counted as a message."
+          },
+          "user_word_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "tags.Changed": {
+        "type": "object",
+        "description": "The changes to make to a tag; a field left out stays as it is.",
+        "properties": {
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "color2": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "folder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/tags.Folder"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "hidden_on_card": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": null
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "sort_order": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "default": null
+          }
+        }
+      },
+      "tags.Folder": {
+        "type": "string",
+        "description": "What a tag does in the character list when it is a folder.",
+        "enum": [
+          "none",
+          "open",
+          "closed"
+        ]
+      },
+      "tags.Members": {
+        "type": "object",
+        "description": "The characters and groups a tag goes on or comes off, all at once.",
+        "properties": {
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Stems of characters.",
+            "default": []
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids of groups.",
+            "default": []
+          }
+        }
+      },
+      "tags.New": {
+        "type": "object",
+        "description": "The name of a new tag.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "tags.Shown": {
+        "type": "object",
+        "description": "A tag, and who carries it.",
+        "required": [
+          "id",
+          "name",
+          "folder",
+          "color",
+          "color2",
+          "hidden_on_card",
+          "characters",
+          "groups"
+        ],
+        "properties": {
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The stems of the characters that carry it."
+          },
+          "color": {
+            "type": "string",
+            "description": "The background colour, as CSS; empty for the default."
+          },
+          "color2": {
+            "type": "string",
+            "description": "The text colour, as CSS; empty for the default."
+          },
+          "create_date": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the tag was made, in milliseconds since the Unix epoch."
+          },
+          "folder": {
+            "$ref": "#/components/schemas/tags.Folder"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the groups that carry it."
+          },
+          "hidden_on_card": {
+            "type": "boolean",
+            "description": "Whether the tag stays off the character's card in the UI."
+          },
+          "id": {
+            "type": "string",
+            "description": "The id the characters and groups carry the tag by."
+          },
+          "name": {
+            "type": "string"
+          },
+          "sort_order": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The tag's place in a sorted tag list; none puts it after those with\none."
+          }
+        }
+      },
       "worlds.Global": {
         "type": "object",
         "description": "Which lorebooks every chat draws on.",
@@ -3229,7 +3905,11 @@
     },
     {
       "name": "characters",
-      "description": "The characters, their cards and pictures."
+      "description": "The characters, their cards and pictures, and how much each was chatted with."
+    },
+    {
+      "name": "tags",
+      "description": "The tags and tag folders of the character list."
     },
     {
       "name": "chats",

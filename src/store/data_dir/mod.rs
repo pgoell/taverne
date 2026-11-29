@@ -206,6 +206,12 @@ impl DataDir {
         self.user.join("secrets.json")
     }
 
+    /// The `stats.json` of the user folder, where SillyTavern keeps how much
+    /// each character was chatted with.
+    pub fn stats(&self) -> PathBuf {
+        self.user.join("stats.json")
+    }
+
     /// Where taverne keeps its index over the cards and chats:
     /// `<root>/_taverne/index.sqlite`, beside `default-user` rather than in it,
     /// so that SillyTavern never sees it.
