@@ -84,7 +84,7 @@ const CharacterMessage = (h: H, portrait: string | undefined, shown: Shown, cont
     .class(cn("group flex flex-col"))
     .children(
       h.header
-        .class(cn("mb-2 flex items-center gap-2.5"))
+        .class(cn("mb-2 flex flex-wrap items-center gap-2.5"))
         .children(
           card === undefined ? Initials(h, message.name, "bg-muted") : Avatar(h, card),
           h.div.children(
@@ -101,7 +101,7 @@ const CharacterMessage = (h: H, portrait: string | undefined, shown: Shown, cont
               .children(`#${shown.index} · ${sentAt(message)}`),
           ),
           actionable(shown, controls) &&
-            h.div.class(cn("ml-auto")).children(Toolbar(h, shown, controls)),
+            h.div.class(cn("ml-auto max-w-full")).children(Toolbar(h, shown, controls)),
         ),
       h.div
         .class(
@@ -230,7 +230,7 @@ export const MessageList = (
   controls: Controls,
 ) =>
   h.div
-    .class(cn("flex-1 overflow-y-auto"))
+    .class(cn("flex-1 overflow-x-hidden overflow-y-auto"))
     .onMount(ScrollToEnd({ size: sizeOf(shown) }))
     .children(
       h.div
