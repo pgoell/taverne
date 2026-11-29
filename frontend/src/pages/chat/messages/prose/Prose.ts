@@ -138,7 +138,7 @@ const media = "img, audio, video, source";
 /** A player shows nothing of its own, so a note in its place stands for it. */
 const players = new Set(["AUDIO", "VIDEO"]);
 
-const inline = /^data:image\//i;
+const inline = /^data:image[/]/i;
 
 const parsed = (src: string): URL | undefined => {
   try {
