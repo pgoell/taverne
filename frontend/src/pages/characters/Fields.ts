@@ -136,8 +136,20 @@ export const worldOf = (card: CardData, draft: CardData): string => {
   return textOf(linked(draft) ?? linked(card));
 };
 
+/** The options of the lorebook picker: none, the linked one when the list lacks it, then the list. */
+export const worldOptions = (
+  names: ReadonlyArray<string> | undefined,
+  current: string,
+): ReadonlyArray<{ readonly value: string; readonly label: string }> => [
+  { value: "", label: "None" },
+  ...(current !== "" && !(names ?? []).includes(current)
+    ? [{ value: current, label: names === undefined ? current : `${current} (missing)` }]
+    : []),
+  ...(names ?? []).map((name) => ({ value: name, label: name })),
+];
+
 /** The picker for the lorebook every chat with the character draws on. */
-export const WorldPicker = (h: H, names: ReadonlyArray<string>, current: string) =>
+export const WorldPicker = (h: H, names: ReadonlyArray<string> | undefined, current: string) =>
   h.label.class(cn("flex flex-col gap-1.5")).children(
     h.span
       .class(cn("flex items-baseline justify-between gap-3"))
@@ -152,10 +164,8 @@ export const WorldPicker = (h: H, names: ReadonlyArray<string>, current: string)
       .value(current)
       .on("change", ({ value }) => CharacterMessage.PickedWorld({ name: value }))
       .children(
-        h.option.attr("value", "").children("None"),
-        ...(current !== "" && !names.includes(current) ? [current] : []).map((name) =>
-          h.option.attr("value", name).children(`${name} (missing)`),
+        ...worldOptions(names, current).map((option) =>
+          h.option.attr("value", option.value).children(option.label),
         ),
-        ...names.map((name) => h.option.attr("value", name).children(name)),
       ),
   );
