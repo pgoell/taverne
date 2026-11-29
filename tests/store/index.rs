@@ -267,3 +267,24 @@ fn a_look_at_one_card_keeps_the_order_of_changes() {
         .collect();
     assert_eq!(cards, ["Ada", "Bob"]);
 }
+
+#[test]
+fn a_card_that_could_not_be_read_comes_back() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Folder::new("index-unreadable");
+    let path = folder.card("Ada");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).expect("locked");
+    let index = folder.index();
+    let locked = index.characters().expect("the characters");
+    if fs::read(&path).is_err() {
+        assert_eq!(locked.len(), 1);
+    }
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).expect("unlocked");
+    let names: Vec<_> = index
+        .characters()
+        .expect("the characters")
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
+    assert_eq!(names, ["Ada", "Bob"]);
+}

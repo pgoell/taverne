@@ -40,9 +40,12 @@ pub(super) fn cards(db: &mut Connection, data: &DataDir) -> Result<(), IndexErro
         if known.remove(&file.file) == Some(file.seen) {
             continue;
         }
-        let read = fs::read(&file.path)
-            .ok()
-            .and_then(|raw| card::read(&raw).ok());
+        let Ok(raw) = fs::read(&file.path) else {
+            tx.prepare_cached("DELETE FROM card WHERE file = ?1")?
+                .execute([&file.file])?;
+            continue;
+        };
+        let read = card::read(&raw).ok();
         tx.prepare_cached(
             "INSERT OR REPLACE INTO card (file, modified, size, name, tags, create_date)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
