@@ -7,7 +7,7 @@ use crate::ask;
 
 /// Sets the preset's `custom_prompt_post_processing`, and gives its
 /// auxiliary prompt a text, so that three system messages lead the prompt.
-fn post_process(scene: &Scene, mode: &str) {
+pub(super) fn post_process(scene: &Scene, mode: &str) {
     let path = scene
         .fixture
         .data()

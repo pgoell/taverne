@@ -1,7 +1,7 @@
 //! The options that change the request OpenRouter receives.
 
 use serde_json::json;
-use taverne::prompt::build::chat_completion::request::processing::PromptNames;
+use taverne::prompt::build::chat_completion::request::processing::{PromptNames, process};
 use taverne::prompt::build::chat_completion::request::{Outgoing, request};
 use taverne::prompt::build::chat_completion::settings::Bias;
 use taverne::prompt::build::context::Kind;
@@ -18,11 +18,6 @@ fn sent(case: &Case, model: &str) -> backend::Request {
         messages: &messages,
         preset: &case.preset,
         settings: &case.settings,
-        names: PromptNames {
-            char: "Zoe",
-            user: "Ada",
-            group: &[],
-        },
         counter: &counter,
     })
 }
@@ -159,15 +154,19 @@ fn verbosity_web_search_and_middle_out_go_on_the_request() {
 }
 
 #[test]
-fn post_processing_runs_on_the_way_out() {
-    let request = sent(
-        &Case::of(json!({ "custom_prompt_post_processing": "single" })),
-        MODEL,
-    );
-    assert_eq!(request.messages.len(), 1);
-    assert_eq!(request.messages[0].role, Role::User);
+fn post_processing_runs_over_the_request_messages() {
+    let case = Case::of(json!({ "custom_prompt_post_processing": "single" }));
+    let request = sent(&case, MODEL);
+    let names = PromptNames {
+        char: "Zoe",
+        user: "Ada",
+        group: &[],
+    };
+    let messages = process(request.messages, case.settings.processing, &names).messages;
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].role, Role::User);
     assert_eq!(
-        request.messages[0].content,
+        messages[0].content,
         "Write Zoe's next reply.\n\nZoe surveys the district.\n\n[Start a new Chat]\n\nZoe: The water is rising.\n\nAda: How fast?\n\nZoe: Fast."
     );
 }

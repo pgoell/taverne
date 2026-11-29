@@ -6,7 +6,9 @@
 //! and the OpenRouter branch of `/generate` in
 //! `src/endpoints/backends/chat-completions.js`
 //! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/backends/chat-completions.js>),
-//! which applies the post-processing before it sends the messages on.
+//! which applies the post-processing before it sends the messages on. The
+//! request [`request`] makes is not post-processed yet: the caller runs
+//! [`processing::process`] once the messages hold everything they carry.
 //!
 //! The changes SillyTavern makes for one model family, such as the samplers it
 //! drops for OpenAI's reasoning models, are not made here.
@@ -18,7 +20,6 @@ pub mod processing;
 
 use std::collections::BTreeMap;
 
-use processing::{PromptNames, process};
 use serde_json::Value;
 
 use super::message::{Message, Role};
@@ -36,25 +37,22 @@ pub struct Outgoing<'a> {
     /// The preset, for its samplers and its reply length.
     pub preset: &'a Preset,
     pub settings: &'a Settings,
-    pub names: PromptNames<'a>,
     /// The counter whose tokenizer turns the logit bias's texts into token
     /// ids.
     pub counter: &'a TokenCounter,
 }
 
-/// The request.
+/// The request, before post-processing.
 pub fn request(outgoing: &Outgoing<'_>) -> backend::Request {
     let Outgoing {
         model,
         messages,
         preset,
         settings,
-        names,
         counter,
     } = outgoing;
     let wire = messages.iter().map(wire).collect();
-    let mut request =
-        backend::Request::new(*model, process(wire, settings.processing, names).messages);
+    let mut request = backend::Request::new(*model, wire);
     request.sampling = backend::Sampling {
         temperature: Some(preset.temperature),
         top_p: Some(preset.top_p),

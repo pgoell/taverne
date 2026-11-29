@@ -17,7 +17,7 @@ use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::Message;
 use crate::prompt::build::chat_completion::request::processing::{Processed, PromptNames, process};
 use crate::prompt::build::chat_completion::request::{Outgoing, request};
-use crate::prompt::build::chat_completion::settings::{self as chat_completion, Processing};
+use crate::prompt::build::chat_completion::settings::Processing;
 use crate::prompt::build::chat_completion::{Request as Build, build};
 use crate::prompt::build::context::Inputs;
 use crate::prompt::build::context::Kind as Generation;
@@ -394,15 +394,7 @@ pub(super) fn prepare(
             model: &model,
             messages: &prompt,
             preset: &preset,
-            settings: &chat_completion::Settings {
-                processing: Processing::None,
-                ..builder.clone()
-            },
-            names: PromptNames {
-                char: &character.name,
-                user: &context.user,
-                group: &[],
-            },
+            settings: &builder,
             counter: &COUNTER,
         })
     };
