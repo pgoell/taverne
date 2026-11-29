@@ -84,7 +84,13 @@ const Hero = <M>(h: Html.H<M>, chat: Chats_RecentChat) =>
           h.p
             .class(cn("text-xs text-muted-foreground"))
             .children(
-              `Continue · ${ago(chat.last_date)} ago · ${chat.messages} ${chat.messages === 1 ? "message" : "messages"}`,
+              [
+                "Continue",
+                ago(chat.last_date),
+                `${chat.messages} ${chat.messages === 1 ? "message" : "messages"}`,
+              ]
+                .filter((part) => part !== "")
+                .join(" · "),
             ),
           h.h1.class(cn("mt-1 mb-2 font-serif text-4xl")).children(chat.card),
           h.p
@@ -140,7 +146,7 @@ const CharacterCard = <M>(h: Html.H<M>, character: Characters_Entry, recent: str
           h.span.class(cn("block truncate font-serif text-lg")).children(character.name),
           h.span
             .class(cn("block truncate text-xs text-muted-foreground"))
-            .children(recent === "" ? character.tags.join(" · ") : `Chatted ${recent} ago`),
+            .children(recent === "" ? character.tags.join(" · ") : `Chatted ${recent}`),
         ),
     );
 

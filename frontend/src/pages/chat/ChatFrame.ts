@@ -125,3 +125,16 @@ export const Composer = (
             .disabled(!options.ready)
             .children(Icon(h, SendHorizontal)),
     );
+
+/** What a character's page shows before it has any chat. */
+export const NoChats = (h: Html.H<ChatPageMessage>) =>
+  h.div
+    .class(cn("m-auto flex flex-col items-center gap-3"))
+    .children(
+      h.p.class(cn("text-muted-foreground")).children("No chats with this character yet."),
+      h.button
+        .class(cn(primaryButton))
+        .attr("type", "button")
+        .on("click", ChatPageMessage.ClickedNewChat())
+        .children("Start a chat"),
+    );

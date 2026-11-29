@@ -12,11 +12,11 @@ export const Snippet = <M>(h: Html.H<M>, text: string) =>
   text
     .replace(/\*\*|__/g, "")
     .split(pattern)
-    .filter((part) => part !== "")
-    .map((part) =>
-      part.startsWith("*")
-        ? h.em.class(cn("text-emphasis")).children(part.slice(1, -1))
-        : part.startsWith('"')
-          ? h.span.class(cn("text-dialogue")).children(part)
-          : part,
-    );
+    .map((part, index) =>
+      index % 2 === 0
+        ? part
+        : part.startsWith("*")
+          ? h.em.class(cn("text-emphasis")).children(part.slice(1, -1))
+          : h.span.class(cn("text-dialogue")).children(part),
+    )
+    .filter((part) => part !== "");

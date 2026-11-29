@@ -70,7 +70,10 @@ export const AppNoDeps = Html.component({
         Character: (route) =>
           CharacterPage(h, { key: route.params.card, props: { card: route.params.card } }),
         Worlds: (route) =>
-          WorldsPage(h, { key: "worlds", props: { name: route.search.name ?? null } }),
+          WorldsPage(h, {
+            key: `worlds?${route.search.name ?? ""}`,
+            props: { name: route.search.name ?? null },
+          }),
         Settings: (route) => SettingsPage(h, route.search.section ?? "connection"),
         NotFound: () =>
           h.main

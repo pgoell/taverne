@@ -208,7 +208,8 @@ const greetingsOf = ($: {
 
 const openPage = (route: AppRoute) => Router.push(AppRoute, route).pipe(Command.asNoop);
 
-const CharacterNoDepsInner = CharacterDef.make({
+/** The editor for one character's card, or for a new one when `card` is null. */
+export const CharacterPageNoDeps = CharacterDef.make({
   init: () => ({ draft: {}, status: "", error: "", confirmingDelete: false, picture: Date.now() }),
   update: {
     UpdatedField: ($, { key, value }) =>
@@ -247,7 +248,7 @@ const CharacterNoDepsInner = CharacterDef.make({
         ? step.run(CreateCard.make({ data: $.model.draft }))
         : step.run(SaveCard.make({ card, fields: $.model.draft }));
     },
-    ClickedDiscard: ($) => $.evolve({ draft: {}, status: "", error: "" }),
+    ClickedDiscard: ($) => $.evolve({ draft: {}, status: "", error: "", confirmingDelete: false }),
     ClickedFavourite: ($) => {
       const card = $.props.card;
       const data = AsyncResult.getOrElse($.queries.card, () => ({}) as CardData);
@@ -270,7 +271,18 @@ const CharacterNoDepsInner = CharacterDef.make({
         ? $.evolve({ confirmingDelete: false }).run(DeleteCard.make({ card }))
         : $.evolve({ confirmingDelete: true });
     },
-    SucceededSave: ($) => $.evolve({ draft: {}, status: "Saved.", error: "" }),
+    SucceededSave: ($, { fields }) =>
+      $.evolve({
+        draft: (draft) =>
+          Object.fromEntries(
+            Object.entries(draft).filter(
+              ([key, value]) => JSON.stringify(value) !== JSON.stringify(fields[key]),
+            ),
+          ),
+        status: "Saved.",
+        error: "",
+        confirmingDelete: false,
+      }),
     SucceededPicture: ($) => $.evolve({ picture: Date.now(), status: "Picture changed." }),
     OpenedCard: ($, { card }) =>
       $.evolve({ draft: {} }).run(openPage(AppRoute.Character({ params: { card } }))),
@@ -280,9 +292,6 @@ const CharacterNoDepsInner = CharacterDef.make({
   head: ({ props }) => [Head.title(props.card ?? "New character")],
   view,
 });
-
-/** The editor for one character's card, or for a new one when `card` is null. */
-export const CharacterPageNoDeps = CharacterNoDepsInner;
 
 export const CharacterPage = CharacterPageNoDeps.pipe(
   Component.provide(

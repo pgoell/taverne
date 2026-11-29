@@ -15,7 +15,7 @@ export const CharacterMessage = UiSchema.TaggedEnum({
   ClickedFavourite: {},
   ChosePicture: { files: Schema.Array(Schema.instanceOf(File)) },
   ClickedDelete: {},
-  SucceededSave: {},
+  SucceededSave: { fields: CardData },
   SucceededPicture: {},
   OpenedCard: { card: Schema.String },
   DeletedCard: {},
@@ -35,7 +35,10 @@ export class SaveCard extends Command.Service<SaveCard>()("characters/SaveCard",
       const taverne = yield* Taverne;
       return ({ card, fields }) =>
         withReason(taverne.changeCharacter(card, { payload: fields })).pipe(
-          Effect.match({ onSuccess: () => CharacterMessage.SucceededSave(), onFailure: failed }),
+          Effect.match({
+            onSuccess: () => CharacterMessage.SucceededSave({ fields }),
+            onFailure: failed,
+          }),
         );
     }),
   );

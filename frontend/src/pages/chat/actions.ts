@@ -30,7 +30,7 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ClickedHide: { index: Schema.Number, hidden: Schema.Boolean },
   ClickedDelete: { index: Schema.Number },
   ClickedUndo: {},
-  CompletedWaitForUndo: { index: Schema.Number },
+  CompletedWaitForUndo: { index: Schema.Number, token: Schema.Number },
   PickedSwipe: { index: Schema.Number, swipe: Schema.Number },
   ChangedChat: {},
   OpenedChat: { chat: Schema.String },
@@ -202,12 +202,14 @@ export class PickSwipe extends Command.Service<PickSwipe>()("chat/PickSwipe", {
 export const undoWindow = Duration.seconds(6);
 
 export class WaitForUndo extends Command.Service<WaitForUndo>()("chat/WaitForUndo", {
-  args: { index: Schema.Number },
+  args: { index: Schema.Number, token: Schema.Number },
   success: ChatPageMessage,
 }) {
   static readonly layer = this.toLayer(
-    Effect.succeed(({ index }) =>
-      Effect.sleep(undoWindow).pipe(Effect.as(ChatPageMessage.CompletedWaitForUndo({ index }))),
+    Effect.succeed(({ index, token }) =>
+      Effect.sleep(undoWindow).pipe(
+        Effect.as(ChatPageMessage.CompletedWaitForUndo({ index, token })),
+      ),
     ),
   );
 }

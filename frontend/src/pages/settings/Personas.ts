@@ -34,15 +34,20 @@ const changed = <A, E, R>(call: Effect.Effect<A, E, R>) =>
   );
 
 class WritePersona extends Command.Service<WritePersona>()("settings/WritePersona", {
-  args: { avatar: Schema.String, name: Schema.String, description: Schema.String },
+  args: {
+    avatar: Schema.String,
+    kept: Schema.Record(Schema.String, Schema.Json),
+    name: Schema.String,
+    description: Schema.String,
+  },
   success: PersonasMessage,
   invalidates: () => [SettingsTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ avatar, name, description }) =>
-        changed(taverne.writePersona(avatar, { payload: { name, description } }));
+      return ({ avatar, kept, name, description }) =>
+        changed(taverne.writePersona(avatar, { payload: { ...kept, name, description } }));
     }),
   );
 }
@@ -239,9 +244,14 @@ const PersonasNoDepsInner = PersonasDef.make({
       const editing = $.model.editing;
       if (editing === null || editing.name.trim() === "") return $.model;
       const name = editing.name.trim();
+      const listed = AsyncResult.getOrElse($.queries.personas, () => undefined)?.personas ?? [];
+      const { avatar: _avatar, ...kept } = listed.find(
+        (persona) => persona.avatar === editing.avatar,
+      ) ?? { avatar: "" };
       return $.evolve({ editing: null, error: "" }).run(
         WritePersona.make({
           avatar: editing.avatar ?? avatarFor(name),
+          kept,
           name,
           description: editing.description,
         }),

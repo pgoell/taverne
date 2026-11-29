@@ -9,7 +9,7 @@ const units: ReadonlyArray<readonly [string, number]> = [
 ];
 
 /**
- * How long ago a chat date was, as `2m` or `3d`: an empty string for a date
+ * How long ago a chat date was, as `just now`, `2m ago` or `3d ago`: an empty string for a date
  * that does not parse. SillyTavern files hold ISO times, older ones other
  * text or epoch milliseconds.
  */
@@ -19,5 +19,5 @@ export const ago = (date: Schema.Json, now: number = Date.now()): string => {
   if (Number.isNaN(time)) return "";
   const seconds = Math.max(0, (now - time) / 1000);
   const unit = units.find(([, size]) => seconds >= size);
-  return unit === undefined ? "now" : `${Math.floor(seconds / unit[1])}${unit[0]}`;
+  return unit === undefined ? "just now" : `${Math.floor(seconds / unit[1])}${unit[0]} ago`;
 };

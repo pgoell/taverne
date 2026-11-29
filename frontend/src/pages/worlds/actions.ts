@@ -14,6 +14,7 @@ export const WorldsMessage = UiSchema.TaggedEnum({
   ClickedSave: {},
   ClickedDiscard: {},
   SucceededSave: {},
+  PickedGlobal: {},
   OpenedWorld: { name: Schema.String },
   FailedChange: { reason: Schema.String },
 });
@@ -56,7 +57,7 @@ export class PickGlobalWorlds extends Command.Service<PickGlobalWorlds>()(
       const taverne = yield* Taverne;
       return ({ names }) =>
         withReason(taverne.pickGlobalWorlds({ payload: { names } })).pipe(
-          Effect.match({ onSuccess: () => WorldsMessage.SucceededSave(), onFailure: failed }),
+          Effect.match({ onSuccess: () => WorldsMessage.PickedGlobal(), onFailure: failed }),
         );
     }),
   );

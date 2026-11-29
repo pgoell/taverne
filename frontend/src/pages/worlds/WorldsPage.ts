@@ -19,6 +19,7 @@ const WorldsModel = Schema.Struct({
   draft: Schema.NullOr(Schema.Record(Schema.String, Schema.Json)),
   open: Schema.NullOr(Schema.String),
   newName: Schema.String,
+  taken: Schema.Boolean,
   status: Schema.String,
   error: Schema.String,
 });
@@ -48,6 +49,7 @@ const List = (
   global: ReadonlyArray<string>,
   current: string | null,
   newName: string,
+  taken: boolean,
 ) =>
   h.aside.class(cn("flex w-64 shrink-0 flex-col gap-1 border-r border-border p-3")).children(
     h.form
@@ -65,6 +67,11 @@ const List = (
           .disabled(newName.trim() === "")
           .children(Icon(h, Plus, "size-4")),
       ),
+    taken &&
+      h.p
+        .class(cn("-mt-1 mb-2 px-1 text-xs text-destructive"))
+        .attr("role", "alert")
+        .children("That name is taken."),
     names.length === 0 &&
       h.p.class(cn("px-2 text-sm text-muted-foreground")).children("No lorebooks yet."),
     ...names.map((name) => {
@@ -150,7 +157,7 @@ const view = WorldsDef.fragment((h, model: WorldsModel) => {
   return h.main
     .class(cn(glass, "flex min-w-0 flex-1 overflow-hidden"))
     .children(
-      List(h, listed.names, listed.global, name, model.newName),
+      List(h, listed.names, listed.global, name, model.newName, model.taken),
       name === null
         ? h.div
             .class(cn("m-auto max-w-sm text-center text-sm text-muted-foreground"))
@@ -173,14 +180,17 @@ const current = ($: {
   queries: { world: AsyncResult.AsyncResult<World, string> };
 }) => $.model.draft ?? AsyncResult.getOrElse($.queries.world, () => undefined);
 
-const WorldsNoDepsInner = WorldsDef.make({
-  init: () => ({ draft: null, open: null, newName: "", status: "", error: "" }),
+/** The lorebooks: a list at the left, and the open one's entries to edit. */
+export const WorldsPageNoDeps = WorldsDef.make({
+  init: () => ({ draft: null, open: null, newName: "", taken: false, status: "", error: "" }),
   update: {
-    UpdatedNewName: ($, { text }) => $.evolve({ newName: text }),
+    UpdatedNewName: ($, { text }) => $.evolve({ newName: text, taken: false }),
     SubmittedNewWorld: ($) => {
       const name = $.model.newName.trim();
-      return name === ""
-        ? $.model
+      if (name === "") return $.model;
+      const names = AsyncResult.getOrElse($.queries.worlds, () => undefined)?.names ?? [];
+      return names.includes(name)
+        ? $.evolve({ taken: true })
         : $.evolve({ newName: "", error: "" }).run(
             SaveWorld.make({ name, world: { entries: {} }, created: true }),
           );
@@ -222,6 +232,7 @@ const WorldsNoDepsInner = WorldsDef.make({
     },
     ClickedDiscard: ($) => $.evolve({ draft: null, status: "", error: "" }),
     SucceededSave: ($) => $.evolve({ draft: null, status: "Saved.", error: "" }),
+    PickedGlobal: ($) => $.evolve({ error: "" }),
     OpenedWorld: ($, { name }) =>
       $.run(Router.push(AppRoute, AppRoute.Worlds({ search: { name } })).pipe(Command.asNoop)),
     FailedChange: ($, { reason }) => $.evolve({ error: reason, status: "" }),
@@ -229,9 +240,6 @@ const WorldsNoDepsInner = WorldsDef.make({
   head: ({ props }) => [Head.title(props.name ?? "Lorebooks")],
   view,
 });
-
-/** The lorebooks: a list at the left, and the open one's entries to edit. */
-export const WorldsPageNoDeps = WorldsNoDepsInner;
 
 export const WorldsPage = WorldsPageNoDeps.pipe(
   Component.provide(
