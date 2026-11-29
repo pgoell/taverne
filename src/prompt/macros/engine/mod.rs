@@ -108,15 +108,12 @@ struct Walker<'a> {
 
 impl registry::Engine for Walker<'_> {
     fn resolve(&mut self, text: &str, at: usize) -> String {
-        let nodes = parse::parse(text);
-        let mut nested = Walker {
-            run: self.run,
-            text,
-            base: at,
-            phase: None,
-            variables: self.variables,
-        };
-        nested.walk(&nodes)
+        if self.phase.is_none() {
+            return self.nested(text, at, None);
+        }
+        Phase::ORDER.iter().fold(text.to_owned(), |text, &phase| {
+            self.nested(&text, at, Some(phase))
+        })
     }
 
     fn trim_content(&self, text: &str) -> String {
@@ -129,6 +126,18 @@ impl registry::Engine for Walker<'_> {
 }
 
 impl Walker<'_> {
+    fn nested(&mut self, text: &str, at: usize, phase: Option<Phase>) -> String {
+        let nodes = parse::parse(text);
+        let mut nested = Walker {
+            run: self.run,
+            text,
+            base: at,
+            phase,
+            variables: self.variables,
+        };
+        nested.walk(&nodes)
+    }
+
     fn walk(&mut self, nodes: &[Node]) -> String {
         let mut out = String::new();
         for item in items(nodes) {

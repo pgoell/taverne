@@ -124,3 +124,28 @@ fn the_legacy_rules_write_the_store_sillytavern_writes() {
     assert_eq!(got, "6[6]");
     assert_eq!(variables.chat()["n"], 6);
 }
+
+/// SillyTavern's legacy engine had no `{{if}}`, so what it does with one is
+/// taverne's choice: the condition and the kept branch each follow the legacy
+/// rules within their own text.
+#[test]
+fn the_legacy_rules_hold_inside_a_kept_branch() {
+    let cases = [
+        (
+            "{{if::1}}[{{getvar::n}}]{{setvar::n::5}}{{/if}}",
+            "[]",
+            "[5]",
+        ),
+        (
+            "{{if::{{getvar::n}}{{setvar::n::1}}}}yes{{else}}no{{/if}}",
+            "no",
+            "yes",
+        ),
+    ];
+    for (input, current, legacy_out) in cases {
+        let under_current = evaluate(input, &fixture(), &mut Variables::default());
+        let under_legacy = evaluate(input, &legacy(), &mut Variables::default());
+        assert_eq!(under_current, current, "current, for {input:?}");
+        assert_eq!(under_legacy, legacy_out, "legacy, for {input:?}");
+    }
+}

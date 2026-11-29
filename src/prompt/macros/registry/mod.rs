@@ -74,8 +74,9 @@ impl Args {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Phase {
     /// `{{if}}` and `{{else}}`, which the legacy engine never had. They choose
-    /// text rather than answer a value, so they go first and the branch that
-    /// survives then runs through every phase below.
+    /// text rather than answer a value, so they go first, and the condition
+    /// and the branch that survives each run through every phase below, within
+    /// their own text.
     Control,
     /// `{{roll}}`, the legacy engine's first pass.
     Roll,
@@ -125,7 +126,10 @@ impl Phase {
 /// What the engine lends a macro that needs more than the values it reads.
 pub(super) trait Engine {
     /// Resolves the macros in a text the macro was handed as it was written,
-    /// under the rules of SillyTavern's current engine. `at` is the place
+    /// under the rules of the run: in one pass for the current engine, or
+    /// phase by phase within that text for [`Rules::Legacy`].
+    ///
+    /// [`Rules::Legacy`]: super::context::Rules::Legacy `at` is the place
     /// `{{pick}}` seeds on, which is the offset of the call that asks.
     fn resolve(&mut self, text: &str, at: usize) -> String;
     /// Trims a text the way the engine trims a block's content when it trims
