@@ -140,3 +140,42 @@ fn settings_whose_macro_engine_key_is_no_boolean_get_the_current_engine() {
         .expect("the settings parse");
     assert_eq!(settings.macro_rules(), Rules::Current);
 }
+
+#[test]
+fn changes_that_overlap_each_keep_their_key() {
+    let scratch = Scratch::new("settings-overlap");
+    let data = scratch.open();
+    data.write(&data.settings(), &mut STORED.as_bytes())
+        .expect("a write");
+
+    std::thread::scope(|threads| {
+        for turn in 0..16 {
+            let data = &data;
+            threads.spawn(move || {
+                Settings::change(data, |settings| {
+                    settings.set(&["overlap", &turn.to_string()], json!(turn));
+                    Ok::<_, SettingsError>(())
+                })
+                .expect("the change is written");
+            });
+        }
+    });
+
+    let settings = Settings::read(&data).expect("the settings read");
+    let written = settings.at(&["overlap"]).and_then(|keys| keys.as_object());
+    assert_eq!(written.map(Map::len), Some(16));
+    assert_eq!(settings.preset(), Some("Default"));
+}
+
+#[test]
+fn a_change_that_changes_nothing_writes_nothing() {
+    let scratch = Scratch::new("settings-unchanged");
+    let data = scratch.open();
+    let unformatted = "{\"user_avatar\":\"ada.png\"}";
+    data.write(&data.settings(), &mut unformatted.as_bytes())
+        .expect("a write");
+
+    Settings::change(&data, |_| Ok::<_, SettingsError>(())).expect("the change runs");
+
+    assert_eq!(fs::read_to_string(data.settings()).unwrap(), unformatted);
+}

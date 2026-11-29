@@ -13,6 +13,7 @@ use crate::store::presets::chat_completion::{
     ORDER_CHARACTER, OrderEntry, Preset, Prompt, PromptOrder,
 };
 use crate::store::presets::folder::Folder;
+use crate::store::settings::file::Settings;
 
 /// Every chat completion preset, and the one the settings have selected.
 #[derive(Debug, Serialize, ToSchema)]
@@ -183,7 +184,7 @@ async fn pick_active(
     Json(picked): Json<Picked>,
 ) -> Result<StatusCode, Error> {
     folder(&shared).read(&picked.name)?;
-    shared.change_settings(|settings| {
+    Settings::change::<_, Error>(shared.data(), |settings| {
         settings.set_preset(&picked.name);
         Ok(())
     })?;

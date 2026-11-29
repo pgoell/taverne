@@ -87,7 +87,9 @@ async fn add(
     Json(profile): Json<Profile>,
 ) -> Result<axum::Json<Profile>, Error> {
     let profile = named(profile)?;
-    let kept = shared.change_settings(|settings| Ok(Profiles::add(settings, profile)))?;
+    let kept = Settings::change::<_, Error>(shared.data(), |settings| {
+        Ok(Profiles::add(settings, profile))
+    })?;
     Ok(axum::Json(kept))
 }
 
@@ -109,7 +111,7 @@ async fn capture(
     Json(asked): Json<Captured>,
 ) -> Result<axum::Json<Profile>, Error> {
     let secrets = shared.secrets()?;
-    let kept = shared.change_settings(|settings| {
+    let kept = Settings::change::<_, Error>(shared.data(), |settings| {
         let profile = named(connection::capture(
             settings,
             &secrets,
@@ -144,7 +146,7 @@ async fn replace(
         id: id.clone(),
         ..profile
     })?;
-    shared.change_settings(|settings| {
+    Settings::change::<_, Error>(shared.data(), |settings| {
         if Profiles::replace(settings, &profile) {
             Ok(())
         } else {
@@ -167,7 +169,7 @@ async fn replace(
     ),
 )]
 async fn delete(State(shared): State<Shared>, Path(id): Path<String>) -> Result<StatusCode, Error> {
-    shared.change_settings(|settings| {
+    Settings::change::<_, Error>(shared.data(), |settings| {
         if Profiles::remove(settings, &id) {
             Ok(())
         } else {
@@ -196,7 +198,7 @@ async fn apply(
     Path(id): Path<String>,
 ) -> Result<axum::Json<Applied>, Error> {
     let mut secrets = shared.secrets()?;
-    let applied = shared.change_settings(|settings| {
+    let applied = Settings::change::<_, Error>(shared.data(), |settings| {
         let profile = Profiles::get(settings, &id).ok_or_else(|| no_profile(&id))?;
         let skipped = connection::apply(&profile, shared.data(), settings, &mut secrets);
         Ok(Applied { profile, skipped })
