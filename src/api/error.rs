@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 
 use crate::provider::error::ProviderError;
 use crate::store::characters::CharacterError;
+use crate::store::characters::sites::SiteError;
 use crate::store::chats::ChatError;
 use crate::store::data_dir::DataDirError;
 use crate::store::index::IndexError;
@@ -160,10 +161,25 @@ impl From<CharacterError> for Error {
     fn from(error: CharacterError) -> Self {
         match error {
             CharacterError::Missing(_) => Self::new(Code::NotFound, error.to_string()),
-            CharacterError::Given(_) => Self::new(Code::BadRequest, error.to_string()),
+            CharacterError::Given(_) | CharacterError::NoBook(_) => {
+                Self::new(Code::BadRequest, error.to_string())
+            }
             CharacterError::Data(inside) => inside.into(),
+            CharacterError::World(inside) => inside.into(),
             _ => failed(&error),
         }
+    }
+}
+
+impl From<SiteError> for Error {
+    fn from(error: SiteError) -> Self {
+        let code = match error {
+            SiteError::Upstream { .. } => Code::Upstream,
+            SiteError::NotUrl(_) | SiteError::Refused(_) | SiteError::NoCharacter(_) => {
+                Code::BadRequest
+            }
+        };
+        Self::new(code, error.to_string())
     }
 }
 

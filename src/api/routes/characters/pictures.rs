@@ -1,13 +1,17 @@
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{StatusCode, header};
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Response};
+use serde::Deserialize;
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::cards::cards;
-use crate::api::error::{Error, Failure};
+use crate::api::error::{Code, Error, Failure};
 use crate::api::state::Shared;
+use crate::format::card::encode_uri;
 
 /// The largest picture or card a request may carry. Cards with a big picture
 /// pass axum's default of 2 MB often enough.
@@ -15,6 +19,7 @@ pub(super) const LARGEST_PICTURE: usize = 64 * 1024 * 1024;
 
 const PNG: &str = "image/png";
 const JPEG: &str = "image/jpeg";
+const JSON: &str = "application/json";
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// A character's picture in full size, the PNG with its card in it.
@@ -85,50 +90,71 @@ async fn thumbnail(
     Ok(([(header::CONTENT_TYPE, kind)], thumbnail))
 }
 
-/// A character's PNG card to share, without what is the user's own.
+/// What [`export`] hands out.
+#[derive(Clone, Copy, Debug, Default, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = characters::ExportFormat)]
+pub enum Format {
+    /// The PNG card, picture and all.
+    #[default]
+    Png,
+    /// The card alone, as SillyTavern's JSON export writes it.
+    Json,
+}
+
+/// Which file [`export`] hands out.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[serde(default)]
+#[into_params(parameter_in = Query)]
+pub struct Export {
+    #[param(inline)]
+    pub format: Format,
+}
+
+/// A character's card to share, as a PNG or as JSON, without what is the
+/// user's own.
 ///
 /// The card is no favourite and names no chat, as SillyTavern's export leaves
-/// it; the picture and every other key are the stored ones.
+/// it; the picture and every other key are the stored ones. The JSON card is
+/// indented by four spaces, as SillyTavern writes it.
 #[utoipa::path(
     get,
     path = "/characters/{card}/export",
     tag = "characters",
-    params(("card" = String, Path, description = "The card's file name without `.png`.")),
+    params(
+        ("card" = String, Path, description = "The card's file name without `.png`."),
+        Export,
+    ),
     responses(
-        (status = OK, description = "The PNG card.", body = Vec<u8>, content_type = "image/png"),
+        (status = OK, description = "The card.", content(
+            (Vec<u8> = "image/png"),
+            (Object = "application/json"),
+        )),
+        (status = BAD_REQUEST, description = "No such format.", body = Failure),
         (status = NOT_FOUND, description = "No such card.", body = Failure),
     ),
 )]
 async fn export(
     State(shared): State<Shared>,
     Path(card): Path<String>,
-) -> Result<impl IntoResponse, Error> {
-    let png = cards(&shared).export(&card)?;
-    let disposition = format!("attachment; filename=\"{}.png\"", encode_uri(&card));
+    asked: Result<Query<Export>, QueryRejection>,
+) -> Result<Response, Error> {
+    let Query(asked) =
+        asked.map_err(|refused| Error::new(Code::BadRequest, refused.body_text()))?;
+    let characters = cards(&shared);
+    let (kind, extension, body) = match asked.format {
+        Format::Png => (PNG, "png", characters.export(&card)?),
+        Format::Json => (JSON, "json", characters.export_json(&card)?.into_bytes()),
+    };
+    let disposition = format!("attachment; filename=\"{}.{extension}\"", encode_uri(&card));
     Ok((
         [
-            (header::CONTENT_TYPE, PNG.to_owned()),
+            (header::CONTENT_TYPE, kind.to_owned()),
             (header::CONTENT_DISPOSITION, disposition),
         ],
-        png,
-    ))
-}
-
-/// `text` as JavaScript's `encodeURI` writes it, which is how SillyTavern
-/// names the file in its export's `Content-Disposition`
-/// (<https://tc39.es/ecma262/#sec-encodeuri-uri>). A quote or a byte outside
-/// ASCII is escaped, so the header stays one valid quoted string.
-fn encode_uri(text: &str) -> String {
-    const KEPT: &[u8] = b"-_.!~*'();/?:@&=+$,#";
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || KEPT.contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
+        body,
+    )
+        .into_response())
 }
 
 /// The routes over the characters' pictures.

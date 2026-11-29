@@ -163,6 +163,105 @@
         }
       }
     },
+    "/api/characters/import": {
+      "post": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Imports a character from a card file of any kind SillyTavern imports.",
+        "description": "The body is a PNG card, a JSON card (V1, V2, V3 or a Pygmalion notepad\nexport), a CharX archive or a BYAF archive, told apart by what it holds.\nA CharX archive's sprites, backgrounds and other pictures go where\nSillyTavern files them; a BYAF archive's scenarios become chats, spoken in\nby the persona the settings name, and its other pictures and backgrounds\nare kept. An archive that unpacks outside its folder or past 256 MB is\nrefused.",
+        "operationId": "import",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new character.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/characters.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is no card file taverne imports.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/import-url": {
+      "post": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Imports a character from its page on a card site.",
+        "description": "Only the sites SillyTavern imports from are asked, over HTTPS, and every\nredirect or picture link they answer with must lead to one of them too.",
+        "operationId": "import_url",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/characters.Linked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new character.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/characters.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The URL is on no site taverne fetches from, or names no character.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The site failed or answered with no card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}": {
       "get": {
         "tags": [
@@ -1291,14 +1390,14 @@
         }
       }
     },
-    "/api/characters/{card}/export": {
-      "get": {
+    "/api/characters/{card}/duplicate": {
+      "post": {
         "tags": [
           "characters"
         ],
-        "summary": "A character's PNG card to share, without what is the user's own.",
-        "description": "The card is no favourite and names no chat, as SillyTavern's export leaves\nit; the picture and every other key are the stored ones.",
-        "operationId": "export",
+        "summary": "Copies a character's PNG under a new file name, as SillyTavern does.",
+        "description": "A file name that ends in `_<number>` gets the next number, any other one\n`_1`, counting up past the names taken. The chats stay with the original.",
+        "operationId": "duplicate",
         "parameters": [
           {
             "name": "card",
@@ -1311,8 +1410,64 @@
           }
         ],
         "responses": {
+          "201": {
+            "description": "The copy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/characters.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/export": {
+      "get": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "A character's card to share, as a PNG or as JSON, without what is the\nuser's own.",
+        "description": "The card is no favourite and names no chat, as SillyTavern's export leaves\nit; the picture and every other key are the stored ones. The JSON card is\nindented by four spaces, as SillyTavern writes it.",
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What [`export`] hands out.",
+              "enum": [
+                "png",
+                "json"
+              ]
+            }
+          }
+        ],
+        "responses": {
           "200": {
-            "description": "The PNG card.",
+            "description": "The card.",
             "content": {
               "image/png": {
                 "schema": {
@@ -1322,6 +1477,21 @@
                     "format": "int32",
                     "minimum": 0
                   }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such format.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1590,6 +1760,57 @@
           },
           "404": {
             "description": "No card of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Saves the lorebook a card embeds as a lorebook and links the card to it.",
+        "description": "The lorebook is named after the embedded book's `name`, else\n`<character>'s Lorebook`, and replaces a lorebook of that name.",
+        "operationId": "world",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card, linked to the lorebook by `data.extensions.world`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/characters.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The card embeds no lorebook.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2487,6 +2708,19 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "characters.Linked": {
+        "type": "object",
+        "description": "The page of a card site to import the character from.",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "A character's page on Chub, JanitorAI, Pygmalion, RisuRealm or AI\nCharacter Cards, or a PNG or JSON card on Discord's CDN, catbox or raw\nGitHub."
           }
         }
       },

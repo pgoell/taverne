@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use crate::api::error::Error;
 use crate::provider::key::{Key, Source};
 use crate::provider::openrouter::client::KEY_VAR;
+use crate::store::characters::sites::Sites;
 use crate::store::chats::Chats;
 use crate::store::data_dir::DataDir;
 use crate::store::index::Index;
@@ -17,6 +18,7 @@ pub struct Shared {
     chats: Arc<Chats>,
     index: Arc<Mutex<Option<Arc<Index>>>>,
     models: String,
+    sites: Arc<Sites>,
 }
 
 impl Shared {
@@ -28,7 +30,21 @@ impl Shared {
             index: Arc::default(),
             data,
             models: models.into(),
+            sites: Arc::default(),
         }
+    }
+
+    /// The same state, fetching cards from `sites`, which a test points at a
+    /// server of its own.
+    #[must_use]
+    pub fn with_sites(mut self, sites: Sites) -> Self {
+        self.sites = Arc::new(sites);
+        self
+    }
+
+    /// The card sites a character is imported from by its URL.
+    pub fn sites(&self) -> &Sites {
+        &self.sites
     }
 
     pub fn data(&self) -> &DataDir {

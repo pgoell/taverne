@@ -80,7 +80,12 @@ impl From<&CardError> for Reason {
             CardError::NotPng => Self::NotPng,
             CardError::Truncated => Self::Truncated,
             CardError::Checksum => Self::Checksum,
-            CardError::NoCard => Self::NoCard,
+            CardError::NoCard
+            | CardError::Archive(_)
+            | CardError::Outside(_)
+            | CardError::TooLarge(_)
+            | CardError::Lacks(_)
+            | CardError::Invalid(_) => Self::NoCard,
             CardError::Base64(_) => Self::NotBase64,
             CardError::Json(_) => Self::NotCardJson,
         }
