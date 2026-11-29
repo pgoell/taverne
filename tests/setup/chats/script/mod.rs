@@ -1,3 +1,6 @@
+mod generate;
+
+use axum::Router;
 use axum::http::StatusCode;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -7,30 +10,80 @@ use taverne::store::settings::file::{Settings, SettingsError};
 use tower::ServiceExt;
 
 use super::reply::events;
+use super::reply::fake::{Answer, Fake};
 use super::reply::posted;
 use super::{BEA, bea, route, start};
-use crate::Fixture;
+use crate::{Fixture, ask};
 
 /// A chat with Bea to run scripts in.
-struct Scene {
+pub(crate) struct Scene {
     fixture: Fixture,
+    app: Router,
     chat: String,
+    /// The model's stand-in, for a scene whose scripts generate.
+    pub(crate) fake: Option<Fake>,
 }
 
 impl Scene {
     async fn new(label: &str) -> Self {
+        Self::built(label, None).await
+    }
+
+    /// A scene whose model answers with `answers`, in order, with a key set
+    /// and a model chosen so a generation command reaches it.
+    pub(crate) async fn asking(label: &str, answers: Vec<Answer>) -> Self {
+        Self::built(label, Some(answers)).await
+    }
+
+    async fn built(label: &str, answers: Option<Vec<Answer>>) -> Self {
         let fixture = Fixture::new(label);
         bea(&fixture);
         let (chat, _revision) = start(&fixture, BEA, json!({})).await;
-        Self { fixture, chat }
+        let Some(answers) = answers else {
+            let app = fixture.app();
+            return Self {
+                fixture,
+                app,
+                chat,
+                fake: None,
+            };
+        };
+        let fake = Fake::start(answers).await;
+        let app = fixture.app_asking(&fake.base);
+        let (status, body) = ask(
+            app.clone(),
+            "PUT",
+            "/api/keys/openrouter",
+            Some(json!({"key": "sk-or-v1-test"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let scene = Self {
+            fixture,
+            app,
+            chat,
+            fake: Some(fake),
+        };
+        scene.choose_model();
+        scene
+    }
+
+    /// Names the model in the settings, where a connection profile names one,
+    /// since no generation command carries a model of its own.
+    fn choose_model(&self) {
+        let path = self.fixture.data().settings();
+        let mut settings: Value = serde_json::from_str(&self.fixture.text(&path)).expect("JSON");
+        settings["oai_settings"]["chat_completion_source"] = json!("openrouter");
+        settings["oai_settings"]["openrouter_model"] = json!("openai/gpt-4o-mini");
+        std::fs::write(&path, settings.to_string()).expect("the settings are written");
     }
 
     /// Runs `script` and reads its stream to the end.
-    async fn run(&self, script: &str) -> Vec<(String, Value)> {
+    pub(crate) async fn run(&self, script: &str) -> Vec<(String, Value)> {
         let path = route(BEA, &self.chat, "/script");
         let answer = self
-            .fixture
-            .app()
+            .app
+            .clone()
             .oneshot(posted(&path, &json!({"script": script})))
             .await
             .expect("an answer");
@@ -45,7 +98,7 @@ impl Scene {
     }
 
     /// The chat file as it now stands.
-    fn file(&self) -> Chat {
+    pub(crate) fn file(&self) -> Chat {
         let path = self
             .fixture
             .data()
@@ -53,10 +106,31 @@ impl Scene {
             .expect("a chat path");
         Chat::parse(&self.fixture.text(&path))
     }
+
+    /// The texts of the chat's messages, in order.
+    pub(crate) fn texts(&self) -> Vec<String> {
+        self.file()
+            .messages()
+            .map(|message| message.text().to_owned())
+            .collect()
+    }
+
+    /// The chat's messages once it holds `wanted` of them, which a generation
+    /// left to run reaches a moment after the run that started it ended.
+    pub(crate) async fn settled(&self, wanted: usize) -> Vec<String> {
+        for _ in 0..400 {
+            let found = self.texts();
+            if found.len() >= wanted {
+                return found;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        self.texts()
+    }
 }
 
 /// The last event of a run, which ends it.
-fn ended(events: &[(String, Value)]) -> &Value {
+pub(crate) fn ended(events: &[(String, Value)]) -> &Value {
     &events.last().expect("an event").1
 }
 

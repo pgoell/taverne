@@ -18,6 +18,14 @@ pub struct Shape {
 }
 
 impl Shape {
+    /// A command that declares no unnamed argument at all.
+    pub const NONE: Self = Self {
+        takes_unnamed: false,
+        split_unnamed: false,
+        split_unnamed_count: None,
+        raw_quotes: false,
+    };
+
     /// A command that takes one unnamed argument whole.
     pub const WHOLE: Self = Self {
         takes_unnamed: true,

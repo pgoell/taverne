@@ -175,7 +175,8 @@ pub struct NewMessage {
     /// `force_avatar` and `original_avatar` SillyTavern's `saveReply` sets in a
     /// group chat.
     pub avatar: Option<String>,
-    /// Whether SillyTavern itself sends it, under its own name and picture.
+    /// Whether it carries SillyTavern's own picture, which its own messages
+    /// and the narrator's both do.
     system: bool,
 }
 
@@ -184,6 +185,10 @@ const SYSTEM_NAME: &str = "SillyTavern System";
 
 /// `system_avatar` of the same file.
 const SYSTEM_AVATAR: &str = "img/five.png";
+
+/// `system_message_types.NARRATOR`, which `extra.type` of a narrator's
+/// message carries.
+const NARRATOR_TYPE: &str = "narrator";
 
 impl NewMessage {
     /// A message that goes into the prompt and carries no `extra`.
@@ -209,6 +214,21 @@ impl NewMessage {
             system: true,
             ..Self::new(Speaker::Character(SYSTEM_NAME.to_owned()), text, sent_at)
         }
+    }
+
+    /// A message the narrator sends, which goes into the prompt under the
+    /// narrator's name and SillyTavern's own picture, as `sendNarratorMessage`
+    /// in `public/scripts/slash-commands.js` writes it.
+    #[must_use]
+    pub fn narrator(name: String, text: String, sent_at: Timestamp) -> Self {
+        let mut message = Self {
+            system: true,
+            ..Self::new(Speaker::Character(name), text, sent_at)
+        };
+        message
+            .extra
+            .insert("type".to_owned(), Value::String(NARRATOR_TYPE.to_owned()));
+        message
     }
 
     /// The keys in the order `sendMessageAsUser` and `getFirstMessage` write

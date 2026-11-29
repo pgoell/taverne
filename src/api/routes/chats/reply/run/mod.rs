@@ -1,5 +1,13 @@
 //! A reply under way: the provider's events passed on as they arrive, and the
 //! chat saved once the reply ends, is stopped, fails, or loses its reader.
+//!
+//! [`ask`] drives all of that from the library rather than from a route, so a
+//! script's generation commands ask for a reply the way the route does.
+
+/// Asking for a reply from the library, over a chat the caller names.
+pub(in crate::api::routes::chats::reply) mod ask;
+/// A generation with no chat behind it.
+pub(in crate::api::routes::chats::reply) mod raw;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

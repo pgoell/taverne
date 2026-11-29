@@ -1,3 +1,5 @@
+/// The 10 commands that ask the model.
+pub mod generate;
 /// The 43 commands the runtime answers by itself: grammar, flow, scope
 /// variables, arithmetic, strings and lists.
 pub mod language;
@@ -244,5 +246,6 @@ impl Shapes for Registry {
 pub fn registry() -> Registry {
     let mut registry = Registry::default();
     registry.add(language::GROUPS);
+    registry.add(generate::GROUPS);
     registry
 }
