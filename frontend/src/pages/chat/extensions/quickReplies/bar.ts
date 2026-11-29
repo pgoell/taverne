@@ -1,10 +1,12 @@
 import { UiSchema } from "@effect/ui";
 import { Schema } from "effect";
-import type { Quick_replies_Shown, Script_Streamed } from "../../../api/generated.ts";
-import type { QuickReplySet, Reply } from "../../../queries/quickReplies/Set.ts";
+import type { Quick_replies_Shown } from "../../../../api/generated.ts";
+import type { QuickReplySet, Reply } from "../../../../queries/quickReplies/Set.ts";
 
 export const QuickReplyBarMessage = UiSchema.TaggedEnum({
   PressedReply: { set: Schema.String, message: Schema.String },
+  /** What `/setinput` in a reply's script asks the composer to hold. */
+  Composed: { text: Schema.String },
   Wrote: { text: Schema.String },
   Finished: { pipe: Schema.String },
   Failed: { reason: Schema.String },
@@ -22,35 +24,6 @@ export type Run = typeof Run.Type;
 
 export const STARTED: Run = { lines: [], failed: false, running: true };
 export const RUNNING_TEXT = "Running...";
-
-/** Where a run stopped, as the error names it, counted from 1. */
-const placeOf = (line: number | null | undefined, column: number | null | undefined): string => {
-  if (line === null || line === undefined) return "";
-  return column === null || column === undefined
-    ? ` (line ${line})`
-    : ` (line ${line}, column ${column})`;
-};
-
-const reasonOf = (event: Extract<Script_Streamed, { type: "error" }>): string =>
-  `${event.command ? `${event.command}: ` : ""}${event.message}${placeOf(event.line, event.column)}`;
-
-/**
- * The message one event of a run turns into, or none for an event the bar
- * stays quiet about: an `effect`, which only a client can carry out and which
- * no command here asks for yet, and an error `/abort quiet=true` silenced.
- */
-export const noticedOf = (event: Script_Streamed): QuickReplyBarMessage | undefined => {
-  switch (event.type) {
-    case "output":
-      return QuickReplyBarMessage.Wrote({ text: event.text });
-    case "done":
-      return QuickReplyBarMessage.Finished({ pipe: event.pipe });
-    case "error":
-      return event.quiet ? undefined : QuickReplyBarMessage.Failed({ reason: reasonOf(event) });
-    default:
-      return undefined;
-  }
-};
 
 export const wrote = (run: Run, text: string): Run => ({ ...run, lines: [...run.lines, text] });
 

@@ -41,26 +41,31 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["send"],
         shape: RAW,
+        named: &[],
         act: Act::Later(send),
     },
     Command {
         names: &["sendas"],
         shape: RAW,
+        named: &[],
         act: Act::Later(send_as),
     },
     Command {
         names: &["sys", "nar"],
         shape: RAW,
+        named: &[],
         act: Act::Later(narrate),
     },
     Command {
         names: &["comment"],
         shape: RAW,
+        named: &[],
         act: Act::Later(comment),
     },
     Command {
         names: &["sysname"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(narrator_name),
     },
 ];

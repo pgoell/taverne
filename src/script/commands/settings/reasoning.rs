@@ -18,21 +18,25 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["reasoning-get", "get-reasoning"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(get),
     },
     Command {
         names: &["reasoning-set", "set-reasoning"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(set),
     },
     Command {
         names: &["reasoning-parse", "parse-reasoning"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(parse),
     },
     Command {
         names: &["reasoning-format", "format-reasoning"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(format),
     },
     Command {
@@ -42,6 +46,7 @@ pub const COMMANDS: &[Command] = &[
             "reasoning-preset",
         ],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(selected),
     },
 ];

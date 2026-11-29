@@ -18,21 +18,25 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["tools-list", "tool-list"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(list),
     },
     Command {
         names: &["tools-register", "tool-register"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(register),
     },
     Command {
         names: &["tools-unregister", "tool-unregister"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(unregister),
     },
     Command {
         names: &["tools-invoke", "tool-invoke"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(|call| Box::pin(invoke(call))),
     },
 ];

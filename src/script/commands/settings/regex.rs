@@ -23,21 +23,25 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["regex"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(run),
     },
     Command {
         names: &["regex-state"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(state),
     },
     Command {
         names: &["regex-toggle"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(toggle),
     },
     Command {
         names: &["regex-preset"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(preset),
     },
 ];

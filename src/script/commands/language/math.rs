@@ -14,36 +14,43 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["add"],
         shape: Shape::SPLIT,
+        named: &[],
         act: Act::Now(|call| series(call, |values| values.iter().sum())),
     },
     Command {
         names: &["sub"],
         shape: Shape::SPLIT,
+        named: &[],
         act: Act::Now(|call| series(call, difference)),
     },
     Command {
         names: &["mul"],
         shape: Shape::SPLIT,
+        named: &[],
         act: Act::Now(|call| series(call, |values| values.iter().product())),
     },
     Command {
         names: &["div"],
         shape: Shape::SPLIT,
+        named: &[],
         act: Act::Now(|call| series(call, divide)),
     },
     Command {
         names: &["mod"],
         shape: Shape::SPLIT,
+        named: &[],
         act: Act::Now(|call| series(call, modulo)),
     },
     Command {
         names: &["pow"],
         shape: Shape::SPLIT,
+        named: &[],
         act: Act::Now(|call| series(call, power)),
     },
     Command {
         names: &["min"],
         shape: Shape::SPLIT,
+        named: &[],
         act: Act::Now(|call| {
             series(call, |values| {
                 values.iter().copied().fold(f64::INFINITY, f64::min)
@@ -53,6 +60,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["max"],
         shape: Shape::SPLIT,
+        named: &[],
         act: Act::Now(|call| {
             series(call, |values| {
                 values.iter().copied().fold(f64::NEG_INFINITY, f64::max)
@@ -62,36 +70,43 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["abs"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(|call| single(call, f64::abs)),
     },
     Command {
         names: &["sqrt"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(|call| single(call, f64::sqrt)),
     },
     Command {
         names: &["round"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(|call| single(call, javascript_round)),
     },
     Command {
         names: &["sin"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(|call| single(call, f64::sin)),
     },
     Command {
         names: &["cos"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(|call| single(call, f64::cos)),
     },
     Command {
         names: &["log"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(|call| single(call, f64::ln)),
     },
     Command {
         names: &["rand"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(rand),
     },
 ];

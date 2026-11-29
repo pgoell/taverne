@@ -12,6 +12,7 @@ use crate::store::data_dir::attachments::Attachments;
 pub const COMMANDS: &[Command] = &[Command {
     names: &["list-gallery", "lg"],
     shape: Shape::NONE,
+    named: &[],
     act: Act::Now(list),
 }];
 

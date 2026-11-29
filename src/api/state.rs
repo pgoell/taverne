@@ -11,6 +11,7 @@ use crate::provider::error::ProviderError;
 use crate::provider::key::{Key, Source as KeySource};
 use crate::provider::openrouter::client::{Client, KEY_VAR};
 use crate::provider::openrouter::embeddings::Embeddings;
+use crate::script::run::effect::Answers;
 use crate::script::tools::Registered;
 use crate::store::characters::sites::Sites;
 use crate::store::chats::Chats;
@@ -214,12 +215,14 @@ fn versioned(url: &str) -> String {
 }
 
 /// The replies under way, at most one per chat, each with the signal that
-/// stops it; and the prompt each chat sent last, which the next turn's prompt
-/// is held against to find where the provider's cached prefix broke.
+/// stops it; the prompt each chat sent last, which the next turn's prompt is
+/// held against to find where the provider's cached prefix broke; and where a
+/// running script's suspended effects take their answers from.
 #[derive(Debug, Default)]
 pub(crate) struct Replies {
     running: Mutex<HashMap<String, Arc<Notify>>>,
     sent: Mutex<HashMap<String, Vec<Message>>>,
+    asking: Mutex<HashMap<String, Arc<Answers>>>,
 }
 
 impl Replies {
@@ -242,10 +245,32 @@ impl Replies {
         running.get(key).map(|stop| stop.notify_one()).is_some()
     }
 
-    /// Frees the chat `key` for the next reply.
+    /// Frees the chat `key` for the next reply, and drops where a script
+    /// that ran in it read its answers.
     pub(crate) fn finish(&self, key: &str) {
         let mut running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
         running.remove(key);
+        let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
+        asking.remove(key);
+    }
+
+    /// Takes `answers` as where the script running in chat `key` reads the
+    /// answers to its effects, until [`Self::finish`] frees the chat.
+    pub(crate) fn asking(&self, key: &str, answers: Arc<Answers>) {
+        let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
+        asking.insert(key.to_owned(), answers);
+    }
+
+    /// Hands `value` to the effect that carries `ticket` in the script
+    /// running in chat `key`, and answers whether one was waiting for it.
+    ///
+    /// An answer to an effect the run has moved past, or to a chat running no
+    /// script, is dropped rather than given to the wrong step.
+    pub(crate) fn answer(&self, key: &str, ticket: u64, value: String) -> bool {
+        let asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
+        asking
+            .get(key)
+            .is_some_and(|answers| answers.answer(ticket, value))
     }
 
     /// The prompt chat `key` last sent to a provider that answered it.

@@ -19,6 +19,8 @@ import { Microphone } from "./extensions/speech/Dictation.ts";
 import { AutoNarration, arrived } from "./extensions/speech/Narrator.ts";
 import { FocusAtEnd } from "./messages/Controls.ts";
 import { type Reply, streaming } from "./messages/Pending.ts";
+import { CommandBar, PlaceCaret } from "./script/CommandBar.ts";
+import type { Offer } from "./script/Completion.ts";
 
 /** The look of the one main button on a page. */
 export const primaryButton =
@@ -215,6 +217,22 @@ export const Header = (
     );
 
 /** The box a person writes the next message in, which turns into Stop while a reply streams. */
+/** What a key in the composer does: an open completion list takes it first. */
+const typed = (
+  options: { readonly offer: Offer | null; readonly picked: number },
+  pressed: { readonly key: string; readonly shift: boolean; readonly composing: boolean },
+) => {
+  const enter = pressed.key === "Enter" && !pressed.shift && !pressed.composing;
+  if (options.offer !== null) {
+    if (pressed.key === "ArrowUp") return ChatPageMessage.MovedCompletion({ by: -1 });
+    if (pressed.key === "ArrowDown") return ChatPageMessage.MovedCompletion({ by: 1 });
+    if (pressed.key === "Tab" || enter)
+      return ChatPageMessage.TookCompletion({ index: options.picked });
+    if (pressed.key === "Escape") return ChatPageMessage.ClosedCompletion();
+  }
+  return enter && !touchFirst() ? ChatPageMessage.SubmittedDraft() : undefined;
+};
+
 export const Composer = (
   h: Html.H<ChatPageMessage>,
   options: {
@@ -223,59 +241,73 @@ export const Composer = (
     readonly ready: boolean;
     /** The reply on screen: stopped while it streams, read aloud once it has arrived. */
     readonly reply: Reply | null;
+    /** What the command input offers, or null when it offers nothing. */
+    readonly offer: Offer | null;
+    readonly picked: number;
+    /** Where the last completion taken left the caret, which the box restores. */
+    readonly placed: { readonly at: number; readonly step: number };
   },
 ) =>
-  h.form
-    .class(
-      cn(
-        "mx-2 mb-2 flex items-end gap-2 rounded-2xl sm:mx-5 sm:mb-4 border border-border bg-input py-2 pr-2 pl-4 focus-within:border-primary/50",
+  h.div.class(cn("contents")).children(
+    options.offer !== null &&
+      CommandBar(h, options.offer, options.picked, (index) =>
+        ChatPageMessage.TookCompletion({ index }),
       ),
-    )
-    .on("submit", ChatPageMessage.SubmittedDraft())
-    .children(
-      h.textarea
-        .class(
-          cn(
-            "max-h-56 min-h-10 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none placeholder:text-muted-foreground",
-          ),
-        )
-        .attrs({
-          "aria-label": "Message",
-          placeholder: `Message ${options.name}…`,
-          rows: String(Math.min(8, Math.max(1, options.draft.split("\n").length))),
-        })
-        .value(options.draft)
-        .on("input", ({ value }) => ChatPageMessage.UpdatedDraft({ text: value }))
-        .on(
-          "keydown",
-          ({ key, shift, composing }) =>
-            key === "Enter" && !shift && !composing && !touchFirst()
-              ? ChatPageMessage.SubmittedDraft()
-              : undefined,
-          { preventDefault: true },
+    h.form
+      .class(
+        cn(
+          "mx-2 mb-2 flex items-end gap-2 rounded-2xl sm:mx-5 sm:mb-4 border border-border bg-input py-2 pr-2 pl-4 focus-within:border-primary/50",
         ),
-      AutoNarration(h, arrived(options.reply)),
-      Microphone(h, options.draft, (draft) => ChatPageMessage.UpdatedDraft({ text: draft })),
-      streaming(options.reply)
-        ? h.button
-            .class(
-              cn(
-                "flex size-10 items-center justify-center rounded-xl bg-foreground text-background transition-opacity hover:opacity-90",
-              ),
-            )
-            .attrs({ type: "button", "aria-label": "Stop" })
-            .on("click", ChatPageMessage.ClickedStop())
-            .children(Icon(h, Square, "size-4 fill-current"))
-        : h.button
-            .class(
-              cn(
-                "flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
-              ),
-            )
-            .attrs({ type: "submit", "aria-label": "Send" })
-            .disabled(!options.ready)
-            .children(Icon(h, SendHorizontal)),
-    );
+      )
+      .on("submit", ChatPageMessage.SubmittedDraft())
+      .children(
+        h.textarea
+          .class(
+            cn(
+              "max-h-56 min-h-10 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none placeholder:text-muted-foreground",
+            ),
+          )
+          .attrs({
+            "aria-label": "Message",
+            placeholder: `Message ${options.name}…`,
+            rows: String(Math.min(8, Math.max(1, options.draft.split("\n").length))),
+          })
+          .value(options.draft)
+          .onMount(PlaceCaret(options.placed))
+          .on("input", ({ value, selectionStart }) =>
+            ChatPageMessage.UpdatedDraft({ text: value, caret: selectionStart ?? value.length }),
+          )
+          .on("selectionchange", ({ selectionStart }) =>
+            selectionStart === null
+              ? undefined
+              : ChatPageMessage.MovedCaret({ at: selectionStart }),
+          )
+          .on("keydown", (key) => typed(options, key), { preventDefault: true }),
+        AutoNarration(h, arrived(options.reply)),
+        Microphone(h, options.draft, (draft) =>
+          ChatPageMessage.UpdatedDraft({ text: draft, caret: draft.length }),
+        ),
+        streaming(options.reply)
+          ? h.button
+              .class(
+                cn(
+                  "flex size-10 items-center justify-center rounded-xl bg-foreground text-background transition-opacity hover:opacity-90",
+                ),
+              )
+              .attrs({ type: "button", "aria-label": "Stop" })
+              .on("click", ChatPageMessage.ClickedStop())
+              .children(Icon(h, Square, "size-4 fill-current"))
+          : h.button
+              .class(
+                cn(
+                  "flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
+                ),
+              )
+              .attrs({ type: "submit", "aria-label": "Send" })
+              .disabled(!options.ready)
+              .children(Icon(h, SendHorizontal)),
+      ),
+  );
 
 /** What a chat page shows before its character or group has any chat. */
 export const NoChats = (h: Html.H<ChatPageMessage>) =>

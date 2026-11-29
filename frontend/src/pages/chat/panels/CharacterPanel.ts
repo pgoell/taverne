@@ -7,7 +7,7 @@ import { Icon } from "../../../components/ui/Icon.ts";
 import type { Character } from "../../../queries/characters/ReadCharacter.ts";
 import { AppRoute } from "../../../routes.ts";
 import { ChatPageMessage } from "../actions.ts";
-import { ChatQuickReplySets } from "../quickReplies/ChatSets.ts";
+import { ChatQuickReplySets } from "../extensions/quickReplies/ChatSets.ts";
 
 const Row = <M>(h: Html.H<M>, label: string, value: string) =>
   h.div

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { Script_Streamed } from "../../../api/generated.ts";
-import { freshReply, freshSet, type QuickReplySet } from "../../../queries/quickReplies/Set.ts";
+import type { Script_Streamed } from "../../../../api/generated.ts";
+import { freshReply, freshSet, type QuickReplySet } from "../../../../queries/quickReplies/Set.ts";
+import { reasonOf } from "../../script/effects.ts";
 import {
   failed,
   finished,
   inkOf,
   labelOf,
-  noticedOf,
   pressOf,
   RUNNING_TEXT,
   type Run,
@@ -197,62 +197,32 @@ describe("labelOf", () => {
 const output = (text: string): Script_Streamed => ({ type: "output", text });
 const done = (pipe: string): Script_Streamed => ({ type: "done", pipe });
 
-describe("noticedOf", () => {
-  it("turns what a command wrote into a line of its own", () => {
-    expect(noticedOf(output("hi"))).toEqual({ _tag: "Wrote", text: "hi" });
-  });
-
-  it("carries the pipe the run ended with", () => {
-    expect(noticedOf(done("6"))).toEqual({ _tag: "Finished", pipe: "6" });
-  });
-
+describe("reasonOf", () => {
   it("names the command and the place a run stopped at", () => {
-    expect(
-      noticedOf({
-        type: "error",
-        message: "no such variable",
-        quiet: false,
-        command: "/mul",
-        line: 2,
-        column: 5,
-      }),
-    ).toEqual({ _tag: "Failed", reason: "/mul: no such variable (line 2, column 5)" });
+    expect(reasonOf({ message: "no such variable", command: "/mul", line: 2, column: 5 })).toBe(
+      "/mul: no such variable (line 2, column 5)",
+    );
   });
 
   it("reports a failure that names no command or place as it stands", () => {
-    expect(noticedOf({ type: "error", message: "the run stopped", quiet: false })).toEqual({
-      _tag: "Failed",
-      reason: "the run stopped",
-    });
+    expect(reasonOf({ message: "the run stopped" })).toBe("the run stopped");
   });
 
   it("gives the line alone when the error names no column", () => {
-    expect(noticedOf({ type: "error", message: "bad", quiet: false, line: 3 })).toEqual({
-      _tag: "Failed",
-      reason: "bad (line 3)",
-    });
-  });
-
-  it("stays quiet about an error /abort silenced", () => {
-    expect(noticedOf({ type: "error", message: "hush", quiet: true })).toBeUndefined();
-  });
-
-  it("stays quiet about an effect, which no command here carries out yet", () => {
-    expect(noticedOf({ type: "effect", command: "/popup", data: { text: "hi" } })).toBeUndefined();
+    expect(reasonOf({ message: "bad", line: 3 })).toBe("bad (line 3)");
   });
 });
 
+/** A run's line after the events of a run, as the bar's own update applies them. */
 const ran = (...events: ReadonlyArray<Script_Streamed>): Run =>
   events.reduce((run, event) => {
-    const message = noticedOf(event);
-    if (message === undefined) return run;
-    switch (message._tag) {
-      case "Wrote":
-        return wrote(run, message.text);
-      case "Finished":
-        return finished(run, message.pipe);
-      case "Failed":
-        return failed(run, message.reason);
+    switch (event.type) {
+      case "output":
+        return wrote(run, event.text);
+      case "done":
+        return finished(run, event.pipe);
+      case "error":
+        return event.quiet ? run : failed(run, reasonOf(event));
       default:
         return run;
     }
