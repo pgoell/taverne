@@ -174,6 +174,6 @@ async fn the_macros_of_an_argument_read_the_chat_the_run_belongs_to() {
 
     assert_eq!(
         ended(&events)["pipe"],
-        "Ada Lovelace heard Bea say Hello, {{user}}."
+        "Ada Lovelace heard Bea say Hello, Ada Lovelace."
     );
 }
