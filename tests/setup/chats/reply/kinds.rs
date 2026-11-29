@@ -155,3 +155,110 @@ async fn a_continued_message_takes_the_presets_postfix_before_the_new_text() {
         .await;
     assert_eq!(scene.texts(), ["Hello, {{user}}.\nmore.Last."]);
 }
+
+/// The events of `GET /api/events` up to the first whose `kind` is `last`.
+async fn changes_until(body: &mut axum::body::BodyDataStream, last: &str) -> Vec<Value> {
+    use futures_util::StreamExt;
+    let mut held = String::new();
+    let mut found = Vec::new();
+    loop {
+        while let Some(end) = held.find("\n\n") {
+            let block: String = held.drain(..end + 2).collect();
+            let data = block.lines().find_map(|line| line.strip_prefix("data: "));
+            if let Some(data) = data {
+                let change: Value = serde_json::from_str(data).unwrap();
+                let done = change["kind"] == last;
+                found.push(change);
+                if done {
+                    return found;
+                }
+            }
+        }
+        let chunk = tokio::time::timeout(std::time::Duration::from_secs(10), body.next())
+            .await
+            .expect("a change in time")
+            .expect("the feed goes on")
+            .unwrap();
+        held.push_str(std::str::from_utf8(&chunk).unwrap());
+    }
+}
+
+#[tokio::test]
+async fn other_devices_see_the_reply_arrive_and_land_in_the_chat() {
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    let (scene, revision) = Scene::new("reply-feed", vec![quick(&["Hello", " again."], 0)]).await;
+    let feed = scene
+        .app
+        .clone()
+        .oneshot(Request::get("/api/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let mut body = feed.into_body().into_data_stream();
+
+    let events = scene
+        .reply(json!({"revision": revision, "text": "Hi, Bea.", "model": MODEL}))
+        .await;
+
+    let seen = changes_until(&mut body, "replied").await;
+    let replying = seen
+        .iter()
+        .find(|change| change["kind"] == "replying")
+        .expect("the reply is sent as it arrives");
+    assert_eq!(replying["card"], "Bea");
+    assert_eq!(replying["chat"], scene.chat.as_str());
+    assert_eq!(replying["speaker"], "Bea");
+    let text = replying["text"].as_str().unwrap();
+    assert!(
+        !text.is_empty() && "Hello again.".starts_with(text),
+        "{text}"
+    );
+    let revision = done(&events)["revision"].clone();
+    let landed = changes_until(&mut body, "chat").await;
+    let saved = landed.last().unwrap();
+    assert_eq!(saved["card"], "Bea");
+    assert_eq!(saved["chat"], scene.chat.as_str());
+    let mut seen_revision = saved["revision"].clone();
+    while seen_revision != revision {
+        let next = changes_until(&mut body, "chat").await;
+        seen_revision = next.last().unwrap()["revision"].clone();
+    }
+}
+
+#[tokio::test]
+async fn an_impersonation_is_nobody_elses_to_see() {
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    let (scene, revision) = Scene::new("reply-feed-quiet", vec![quick(&["Hi."], 0)]).await;
+    let feed = scene
+        .app
+        .clone()
+        .oneshot(Request::get("/api/events").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let mut body = feed.into_body().into_data_stream();
+
+    scene
+        .reply(json!({"revision": revision, "kind": "impersonate", "model": MODEL}))
+        .await;
+    std::fs::write(
+        scene
+            .fixture
+            .data()
+            .file(Kind::Worlds, &["Marker.json"])
+            .unwrap(),
+        "{\"entries\":{}}",
+    )
+    .unwrap();
+
+    let seen = changes_until(&mut body, "world").await;
+    assert!(
+        seen.iter()
+            .all(|change| change["kind"] != "replying" && change["kind"] != "replied"),
+        "{seen:?}"
+    );
+}

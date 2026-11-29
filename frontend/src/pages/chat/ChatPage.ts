@@ -2,6 +2,7 @@ import { Command, Component, Head, Mount, Router } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Effect, Layer, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { Changes } from "../../api/Changes.ts";
 import type { Chats_Summary } from "../../api/generated.ts";
 import { Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
@@ -10,6 +11,7 @@ import { ReadCharacter } from "../../queries/characters/ReadCharacter.ts";
 import { ListChats } from "../../queries/chats/ListChats.ts";
 import { ReadChat } from "../../queries/chats/ReadChat.ts";
 import { ReadPrompt } from "../../queries/chats/ReadPrompt.ts";
+import { type Arriving, RemoteReply } from "../../queries/chats/RemoteReply.ts";
 import { AppRoute } from "../../routes.ts";
 import {
   type AskedKind,
@@ -97,6 +99,16 @@ const ChatPageDef = Html.component({
         return chat === undefined ? undefined : { card: props.card, chat };
       },
     },
+    remote: {
+      query: RemoteReply,
+      args: ({ props, queries }) => {
+        const chat = chatName(
+          props.chat,
+          AsyncResult.getOrElse(queries.chats, () => []),
+        );
+        return chat === undefined ? undefined : { card: props.card, chat };
+      },
+    },
     prompt: {
       query: ReadPrompt,
       debounce: "400 millis",
@@ -106,7 +118,10 @@ const ChatPageDef = Html.component({
           AsyncResult.getOrElse(queries.chats, () => []),
         );
         const page = AsyncResult.getOrElse(queries.page, () => undefined);
-        return !model.inspecting || model.reply !== null || chat === undefined || page === undefined
+        return !model.inspecting ||
+          replying(model.reply, page) ||
+          chat === undefined ||
+          page === undefined
           ? undefined
           : { card: props.card, chat, revision: page.revision, text: model.draft };
       },
@@ -270,6 +285,29 @@ const shownMessages = (
   return [...stored, ...user, streamed(next + user.length)];
 };
 
+/** The messages on screen, then the reply arriving from elsewhere while this page streams none. */
+const withRemote = (
+  shown: ReadonlyArray<Shown>,
+  page: Page | undefined,
+  arriving: Arriving | null,
+): ReadonlyArray<Shown> => {
+  if (arriving === null || page === undefined) return shown;
+  return [
+    ...shown,
+    {
+      key: "remote-reply",
+      index: page.start + page.messages.length,
+      message: {
+        name: arriving.speaker,
+        mes: arriving.text,
+        ...(arriving.reasoning === "" ? {} : { extra: { reasoning: arriving.reasoning } }),
+      },
+      streaming: true,
+      stored: false,
+    },
+  ];
+};
+
 const sizeOf = (shown: ReadonlyArray<Shown>) =>
   shown.reduce(
     (size, { message }) => size + message.mes.length + (message.extra?.reasoning?.length ?? 0),
@@ -290,7 +328,11 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const character = orUndefined(h.queries.character);
   const name = character?.name ?? card;
   const total = page?.total ?? 0;
-  const shown = shownMessages(page, model.reply, model.deleting?.index ?? null);
+  const shown = withRemote(
+    shownMessages(page, model.reply, model.deleting?.index ?? null),
+    page,
+    replying(model.reply, page) ? null : (orUndefined(h.queries.remote) ?? null),
+  );
   const controls = controlsOf(model, page);
   const failed = AsyncResult.isFailure(h.queries.page) || AsyncResult.isFailure(h.queries.chats);
   const noChat = AsyncResult.isSuccess(h.queries.chats) && chat === undefined;
@@ -484,6 +526,7 @@ export const ChatPage = ChatPageNoDeps.pipe(
       PickSwipe.layer,
       WaitForUndo.layer,
       CopyText.layer,
-    ).pipe(Layer.provide(Taverne.layer())),
+      RemoteReply.layer,
+    ).pipe(Layer.provide(Layer.merge(Taverne.layer(), Changes.layer))),
   ),
 );

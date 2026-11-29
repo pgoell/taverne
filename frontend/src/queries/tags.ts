@@ -1,4 +1,5 @@
 import { Query } from "@effect/ui";
+import type { Change } from "../api/generated.ts";
 
 /** Every query that reads chats: a change to any chat refetches them. */
 export const ChatsTag = Query.Tag("chats");
@@ -11,3 +12,26 @@ export const CharactersTag = Query.Tag("characters");
 
 /** Every query that reads lorebooks: a change to one refetches them. */
 export const WorldsTag = Query.Tag("worlds");
+
+/** The tags of every query a change from the server can make stale. */
+export const tagsOf = (change: Change): ReadonlyArray<Query.Tag> => {
+  switch (change.kind) {
+    case "chat":
+    case "group":
+      return [ChatsTag];
+    case "character":
+      return [CharactersTag, ChatsTag];
+    case "world":
+      return [WorldsTag];
+    case "preset":
+    case "persona":
+    case "settings":
+      return [SettingsTag];
+    case "resync":
+      return [ChatsTag, CharactersTag, WorldsTag, SettingsTag];
+    case "background":
+    case "replying":
+    case "replied":
+      return [];
+  }
+};

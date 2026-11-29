@@ -96,12 +96,24 @@ case $missing in
   *) fail "a route that is not there answered $missing" ;;
 esac
 
+feed=$(mktemp)
+curl -sS -N -D "$feed.head" "http://$addr/api/events" >"$feed" 2>/dev/null &
+reader=$!
+for _ in $(seq 100); do
+  [ -s "$feed.head" ] && break
+  sleep 0.05
+done
+grep -qi '^content-type: text/event-stream' "$feed.head" ||
+  fail 'GET /api/events did not answer server-sent events'
+
 kill -TERM "$server"
 ended=0
 wait "$server" || ended=$?
 server=
 [ "$ended" -eq 0 ] || fail "the server left with exit $ended after SIGTERM"
 grep -q 'taverne stopped' "$log" || fail 'the server never logged that it stopped'
+wait "$reader" || :
+rm -f "$feed" "$feed.head"
 
 [ "$before" = "$(find "$data" | sort)" ] || fail "the run changed $data"
 kept=$(find "$data" -mindepth 1 | wc -l | tr -d ' ')
@@ -118,8 +130,9 @@ doctor   GET /api/health 200 $health
 drive    GET /api/presets/chat-completion 200 $presets
 drive    GET /api/openapi.json 200, byte for byte the openapi.json of this checkout
 drive    GET /api/no-such-route 404 $missing
+drive    GET /api/events 200 text/event-stream, held open until the server stopped
 drive    $data held $kept files before the drive and $kept after it
-cleanup  SIGTERM, exit $ended, "taverne stopped" logged
+cleanup  SIGTERM with a change feed open, exit $ended, "taverne stopped" logged
 ok
 REPORT
 cat "$report"

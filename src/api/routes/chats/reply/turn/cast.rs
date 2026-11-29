@@ -61,6 +61,14 @@ impl Home {
             Self::Group => ChatFolder::Group,
         }
     }
+
+    /// The card whose chat it is, or none for a group chat.
+    pub(in crate::api::routes::chats::reply) fn card(&self) -> Option<&str> {
+        match self {
+            Self::Card(card) => Some(card),
+            Self::Group => None,
+        }
+    }
 }
 
 impl Cast {
