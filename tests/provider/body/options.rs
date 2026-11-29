@@ -22,7 +22,7 @@ async fn sends_a_message_name_beside_its_role() {
     let mut request = ask("hi");
     request.messages.push(Message {
         name: Some("Zoe".to_owned()),
-        ..Message::new(Role::Assistant, "Still dry.")
+        ..Message::text(Role::Assistant, "Still dry.")
     });
     let body = body_of(&request).await;
     assert_eq!(

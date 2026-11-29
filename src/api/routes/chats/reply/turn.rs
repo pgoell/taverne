@@ -8,14 +8,16 @@ use std::sync::LazyLock;
 use serde_json::Value;
 
 use super::Kind;
-use super::preset::{builder_settings, preset_fields, text_of};
+use super::media::{self, LeftOut, Pending};
+use super::preset::{Inlining, builder_settings, preset_fields, text_of};
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
 use crate::format::card::Card;
 use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::Message;
-use crate::prompt::build::chat_completion::request::processing::PromptNames;
+use crate::prompt::build::chat_completion::request::processing::{PromptNames, process};
 use crate::prompt::build::chat_completion::request::{Outgoing, request};
+use crate::prompt::build::chat_completion::settings::{self as chat_completion, Processing};
 use crate::prompt::build::chat_completion::{Request as Build, build};
 use crate::prompt::build::context::Inputs;
 use crate::prompt::build::context::Kind as Generation;
@@ -130,6 +132,11 @@ pub(super) struct Turn {
     pub split: Option<Split>,
     /// The reasoning of the message a continuing turn adds to.
     pub earlier: Option<Reasoning>,
+    /// The attachments the prompt goes without.
+    pub left_out: Vec<LeftOut>,
+    pending: Vec<Pending>,
+    inlining: Inlining,
+    processing: Processing,
     scripts: Scripts,
     context: Context,
 }
@@ -145,6 +152,29 @@ impl Turn {
             &self.context,
             &mut self.variables,
         )
+    }
+
+    /// Makes the request ready to send: the media of the prompt's messages go
+    /// with them, where the preset and the model allow it, and then the
+    /// preset's post-processing runs, which may merge messages and so must
+    /// come after the media find their messages.
+    pub async fn ready(&mut self, shared: &Shared) {
+        let pending = std::mem::take(&mut self.pending);
+        media::attach(
+            shared,
+            pending,
+            self.inlining,
+            &mut self.request,
+            &mut self.left_out,
+        )
+        .await;
+        let names = PromptNames {
+            char: &self.character,
+            user: &self.context.user,
+            group: &[],
+        };
+        let messages = std::mem::take(&mut self.request.messages);
+        self.request.messages = process(messages, self.processing, &names);
     }
 
     /// The breakpoints the request carries.
@@ -282,6 +312,8 @@ pub(super) fn prepare(
         scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
     let continuing = matches!(plan, Plan::Continue(_));
     let rewritten = scripts.prompt_chat(&prompted, continuing, &context, &mut variables);
+    let mut left_out = Vec::new();
+    let rewritten = media::with_files(shared, &rewritten, &mut left_out);
     let reasoned = Reasoned {
         settings: &thinking,
         scripts: &scripts,
@@ -336,13 +368,17 @@ pub(super) fn prepare(
         counter: &COUNTER,
     });
     let prompt = built.messages;
+    let pending = media::pending(&prompt, &prompted);
     let request = Request {
         caching: CACHING,
         ..request(&Outgoing {
             model: &model,
             messages: &prompt,
             preset: &preset,
-            settings: &builder,
+            settings: &chat_completion::Settings {
+                processing: Processing::None,
+                ..builder.clone()
+            },
             names: PromptNames {
                 char: &character.name,
                 user: &context.user,
@@ -362,6 +398,10 @@ pub(super) fn prepare(
         user,
         split,
         earlier,
+        left_out,
+        pending,
+        inlining: Inlining::of(&fields),
+        processing: builder.processing,
         scripts,
         context,
     })

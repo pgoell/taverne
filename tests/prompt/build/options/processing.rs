@@ -7,7 +7,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 use taverne::prompt::build::chat_completion::request::processing::{PromptNames, process};
 use taverne::prompt::build::chat_completion::settings::Processing;
-use taverne::provider::backend::{Message, Role};
+use taverne::provider::backend::{Detail, Medium, Message, Role};
 
 fn recorded() -> Value {
     let at = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -24,8 +24,22 @@ fn message(raw: &Value) -> Message {
     };
     Message {
         name: raw["name"].as_str().map(ToOwned::to_owned),
-        ..Message::new(role, raw["content"].as_str().unwrap_or_default())
+        ..Message::text(role, raw["content"].as_str().unwrap_or_default())
     }
+}
+
+/// A message as SillyTavern records it, `name` only where it has one.
+fn recorded_shape(message: &Message) -> Value {
+    let role = match message.role {
+        Role::System => "system",
+        Role::User => "user",
+        Role::Assistant => "assistant",
+    };
+    let mut shape = json!({"role": role, "content": message.content});
+    if let Some(name) = &message.name {
+        shape["name"] = json!(name);
+    }
+    shape
 }
 
 fn mode(name: &str) -> Processing {
@@ -65,7 +79,7 @@ fn check(name: &str) {
             .collect();
         let processed = process(messages, mode(name), &names);
         assert_eq!(
-            serde_json::to_value(&processed).expect("messages serialise"),
+            processed.iter().map(recorded_shape).collect::<Value>(),
             case["processed"][name],
             "{label}, mode {name:?}"
         );
@@ -121,5 +135,39 @@ fn the_recording_covers_every_mode() {
             "strict_tools",
             "single"
         ])
+    );
+}
+
+#[test]
+fn merging_keeps_the_media_of_every_message_it_joins() {
+    let picture = |url: &str| Medium::Image {
+        url: url.to_owned(),
+        detail: Detail::Auto,
+    };
+    let messages = vec![
+        Message {
+            media: vec![picture("data:image/png;base64,AA==")],
+            ..Message::text(Role::User, "Look.")
+        },
+        Message {
+            media: vec![picture("data:image/png;base64,AQ==")],
+            ..Message::text(Role::User, "")
+        },
+    ];
+    let names = PromptNames {
+        char: "Seraphina",
+        user: "User",
+        group: &[],
+    };
+    let processed = process(messages, Processing::Merge, &names);
+    assert_eq!(
+        processed,
+        vec![Message {
+            media: vec![
+                picture("data:image/png;base64,AA=="),
+                picture("data:image/png;base64,AQ==")
+            ],
+            ..Message::text(Role::User, "Look.\n\n")
+        }]
     );
 }

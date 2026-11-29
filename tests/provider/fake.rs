@@ -193,7 +193,7 @@ pub(crate) async fn collect(mut events: Events) -> Result<Vec<Event>, ProviderEr
 }
 
 pub(crate) fn ask(text: &str) -> Request {
-    Request::new("openai/gpt-4o-mini", vec![Message::new(Role::User, text)])
+    Request::new("openai/gpt-4o-mini", vec![Message::text(Role::User, text)])
 }
 
 pub(crate) fn data(chunk: serde_json::Value) -> String {

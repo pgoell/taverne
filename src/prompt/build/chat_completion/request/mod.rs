@@ -87,6 +87,7 @@ fn wire(message: &Message) -> backend::Message {
         },
         content: message.text.clone(),
         name: message.name.clone(),
+        media: Vec::new(),
     }
 }
 

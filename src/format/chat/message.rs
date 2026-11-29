@@ -1,5 +1,6 @@
 use serde_json::{Map, Value};
 
+use crate::format::chat::attachment::Attachments;
 use crate::format::chat::date::{self, SendDate, Timestamp};
 
 /// Whether a value counts as true in JavaScript, which is how SillyTavern reads
@@ -132,6 +133,12 @@ impl<'a> Message<'a> {
     #[must_use]
     pub fn extra(&self) -> Option<&'a Map<String, Value>> {
         self.0.get("extra").and_then(Value::as_object)
+    }
+
+    /// The media and files the message carries.
+    #[must_use]
+    pub fn attachments(&self) -> Attachments {
+        self.extra().map(Attachments::read).unwrap_or_default()
     }
 
     fn flag(&self, key: &str) -> bool {

@@ -1,7 +1,9 @@
 //! `postProcessPrompt` and `mergeMessages` of SillyTavern's
 //! `src/prompt-converters.js`
 //! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/prompt-converters.js>),
-//! for messages that hold text alone.
+//! for messages that hold text and media. A merged message holds the texts of
+//! the messages it is made of and then their media, where SillyTavern keeps
+//! each medium in its place between the texts.
 //!
 //! The `_tools` modes differ from the others only in what they do to tool
 //! calls and tool results, and a built prompt carries neither, so each reads
@@ -92,15 +94,19 @@ fn merge(mut messages: Vec<Message>, names: &PromptNames<'_>, options: Merge) ->
     let mut merged: Vec<Message> = Vec::new();
     for message in messages {
         match merged.last_mut() {
-            Some(last) if last.role == message.role && !message.content.is_empty() => {
+            Some(last)
+                if last.role == message.role
+                    && (!message.content.is_empty() || !message.media.is_empty()) =>
+            {
                 last.content.push_str(JOIN);
                 last.content.push_str(&message.content);
+                last.media.extend(message.media);
             }
             _ => merged.push(message),
         }
     }
     if merged.is_empty() {
-        merged.push(Message::new(Role::User, PLACEHOLDER));
+        merged.push(Message::text(Role::User, PLACEHOLDER));
     }
     if !options.strict {
         return merged;
@@ -113,9 +119,9 @@ fn merge(mut messages: Vec<Message>, names: &PromptNames<'_>, options: Merge) ->
     if options.placeholders {
         let first = merged[0].role;
         if first == Role::System && merged.get(1).is_none_or(|next| next.role != Role::User) {
-            merged.insert(1, Message::new(Role::User, PLACEHOLDER));
+            merged.insert(1, Message::text(Role::User, PLACEHOLDER));
         } else if first != Role::System && first != Role::User {
-            merged.insert(0, Message::new(Role::User, PLACEHOLDER));
+            merged.insert(0, Message::text(Role::User, PLACEHOLDER));
         }
     }
     merge(
