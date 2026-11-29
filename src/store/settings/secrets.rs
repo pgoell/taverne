@@ -246,6 +246,18 @@ impl Secrets {
         true
     }
 
+    /// Gives the entry `id` under `name` the label `label`, as SillyTavern's
+    /// `renameSecret` does. Answers whether there was such an entry.
+    pub fn rename(&mut self, name: &str, id: &str, label: &str) -> bool {
+        let mut entries = self.entries_by_id(name);
+        let Some(entry) = entries.iter_mut().find(|entry| entry["id"] == id) else {
+            return false;
+        };
+        entry["label"] = Value::from(label);
+        self.file.set(&[name], Value::Array(entries));
+        true
+    }
+
     /// Takes the entry `id` under `name` out, as SillyTavern's `deleteSecret`
     /// with an id does: when it was the active one, the first entry left
     /// becomes active. Answers whether there was such an entry.
