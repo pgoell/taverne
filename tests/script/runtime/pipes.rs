@@ -97,6 +97,21 @@ fn a_scope_variable_nested_in_a_macro_reads_the_scope() {
 }
 
 #[test]
+fn a_scope_value_inside_a_macro_is_not_read_as_macros() {
+    let ran = ran(r"/let x \{\{incvar::n\}\} | /pass {{setvar::k::{{var::x}}}}{{getvar::k}}");
+
+    assert_eq!(ran.pipe.unwrap(), "{{incvar::n}}");
+    assert!(ran.variables.chat().get("n").is_none());
+}
+
+#[test]
+fn a_scope_value_of_closing_braces_does_not_end_the_macro() {
+    let ran = ran(r"/let x \}\} | /pass {{setvar::k::{{var::x}}}}[{{getvar::k}}]");
+
+    assert_eq!(ran.pipe.unwrap(), "[}}]");
+}
+
+#[test]
 fn a_scope_variable_is_not_a_chat_variable() {
     let ran = ran("/let x 2 | /pass {{var::x}}-{{getvar::x}}");
 
