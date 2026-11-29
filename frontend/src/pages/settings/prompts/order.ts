@@ -1,4 +1,4 @@
-import type { Preset } from "../../../queries/settings/ReadPreset.ts";
+import type { Preset } from "../../../queries/settings/presets/ReadPreset.ts";
 
 /** One prompt of a chat completion preset, as the prompt manager shows it. */
 export interface Prompt {

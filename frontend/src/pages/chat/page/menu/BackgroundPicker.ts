@@ -3,13 +3,13 @@ import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Check, ImageOff, ImageUp, Trash2, X } from "lucide";
-import { Taverne } from "../../../api/Taverne.ts";
-import { cn } from "../../../components/ui/cn.ts";
-import { glass } from "../../../components/ui/glass.ts";
-import { Icon } from "../../../components/ui/Icon.ts";
-import { Scene } from "../../../components/ui/Scene.ts";
-import { ListBackgrounds } from "../../../queries/backgrounds/ListBackgrounds.ts";
-import { ChatPageMessage } from "../actions.ts";
+import { Taverne } from "../../../../api/Taverne.ts";
+import { cn } from "../../../../components/ui/cn.ts";
+import { glass } from "../../../../components/ui/glass.ts";
+import { Icon } from "../../../../components/ui/Icon.ts";
+import { Scene } from "../../../../components/ui/Scene.ts";
+import { ListBackgrounds } from "../../../../queries/backgrounds/ListBackgrounds.ts";
+import { ChatPageMessage } from "../../actions.ts";
 import {
   BackgroundPickerEvents,
   BackgroundPickerMessage,

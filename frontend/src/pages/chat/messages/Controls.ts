@@ -18,6 +18,7 @@ import {
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { ChatPageMessage } from "../actions.ts";
+import { SpeakAction } from "../extensions/speech/Speak.ts";
 import { type Message, shownText } from "./Message.ts";
 
 /** A message as the chat draws it, live while it streams. */
@@ -84,6 +85,7 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls) => {
         IconButton(h, FastForward, "Continue", ChatPageMessage.AskedReply({ kind: "continue" })),
       IconButton(h, Pencil, "Edit", ChatPageMessage.ClickedEdit({ index, text: message.mes })),
       IconButton(h, Copy, "Copy", ChatPageMessage.ClickedCopy({ text: shownText(message) })),
+      SpeakAction(h, shown.key, message),
       controls.forks &&
         IconButton(h, GitBranch, "Branch from here", ChatPageMessage.ClickedBranch({ index })),
       controls.forks &&

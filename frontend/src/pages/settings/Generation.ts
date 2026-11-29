@@ -6,8 +6,8 @@ import { Taverne, withReason } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Note, Panel, quietButton, saveButton } from "../../components/ui/Panel.ts";
 import { Unsaved } from "../../components/unsaved/Unsaved.ts";
-import { ListPresets } from "../../queries/settings/ListPresets.ts";
-import { Preset, ReadPreset } from "../../queries/settings/ReadPreset.ts";
+import { ListPresets } from "../../queries/settings/presets/ListPresets.ts";
+import { Preset, ReadPreset } from "../../queries/settings/presets/ReadPreset.ts";
 import { SettingsTag } from "../../queries/tags.ts";
 
 const GenerationMessage = UiSchema.TaggedEnum({

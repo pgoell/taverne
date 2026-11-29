@@ -42,6 +42,10 @@ const unnamed = (message: Message): Message => {
     : message;
 };
 
+/** The turns a reply said, in order and as the chat shows them, for reading aloud. */
+export const spokenTurns = (reply: Reply): ReadonlyArray<Message> =>
+  [...reply.earlier, reply.streamed].filter((turn) => turn.mes !== "").map(unnamed);
+
 /** Whether a reply is still arriving. */
 export const streaming = (reply: Reply | null) => reply !== null && reply.revision === null;
 

@@ -1,7 +1,7 @@
 import { Command, UiSchema } from "@effect/ui";
 import { Effect, Schema } from "effect";
-import { Taverne, uploadOf, withReason } from "../../../api/Taverne.ts";
-import { BackgroundsTag, ChatsTag } from "../../../queries/tags.ts";
+import { Taverne, uploadOf, withReason } from "../../../../api/Taverne.ts";
+import { BackgroundsTag, ChatsTag } from "../../../../queries/tags.ts";
 
 export const BackgroundPickerMessage = UiSchema.TaggedEnum({
   PickedBackground: { name: Schema.String },

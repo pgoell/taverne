@@ -6,9 +6,6 @@ import { byOwner, type Owner } from "../../../queries/chats/Owner.ts";
 import type { Group } from "../../../queries/groups/ListGroups.ts";
 import { policyOf } from "../../../queries/settings/ReadExternalMedia.ts";
 import { AppRoute } from "../../../routes.ts";
-import { ChatBackground } from "../menu/BackgroundPicker.ts";
-import { lockedBackground } from "../menu/background.ts";
-import { ChatMenu } from "../menu/ChatMenu.ts";
 import type { Controls, Shown } from "../messages/Controls.ts";
 import type { ChatPage as Page } from "../messages/Message.ts";
 import { MessageList } from "../messages/MessageView.ts";
@@ -19,6 +16,9 @@ import { SidePanel } from "../panels/SidePanel.ts";
 import { lockedPersona, personaFor } from "../persona/Persona.ts";
 import { Composer, Header, NoChats } from "./ChatFrame.ts";
 import { ChatPageDef, type ChatPageModel, chatName, orUndefined } from "./def.ts";
+import { ChatBackground } from "./menu/BackgroundPicker.ts";
+import { lockedBackground } from "./menu/background.ts";
+import { ChatMenu } from "./menu/ChatMenu.ts";
 
 const controlsOf = (model: ChatPageModel, page: Page | undefined, forks: boolean): Controls => ({
   busy: replying(model.reply, page) || model.deleting !== null,
@@ -171,6 +171,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         name: who.name,
         draft: model.draft,
         streaming: streaming(model.reply),
+        reply: model.reply,
         ready,
       }),
       card !== undefined && ChatMenu(h, { card, chat, open: model.menu }),

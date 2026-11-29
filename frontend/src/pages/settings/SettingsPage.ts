@@ -7,15 +7,17 @@ import {
   PlugZap,
   SlidersHorizontal,
   UserRound,
+  Volume2,
 } from "lucide";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { AppRoute, type SettingsSection } from "../../routes.ts";
-import { Connection } from "./Connection.ts";
+import { Speech } from "./extensions/Speech.ts";
 import { Generation } from "./Generation.ts";
 import { Media } from "./Media.ts";
 import { Personas } from "./Personas.ts";
+import { Connection } from "./profiles/Connection.ts";
 import { Profiles } from "./profiles/Profiles.ts";
 import { Prompts } from "./prompts/Prompts.ts";
 
@@ -29,8 +31,20 @@ const sections: ReadonlyArray<{
   { section: "prompts", label: "Prompts", icon: ListOrdered },
   { section: "profiles", label: "Profiles & keys", icon: KeyRound },
   { section: "personas", label: "Personas", icon: UserRound },
+  { section: "speech", label: "Speech", icon: Volume2 },
   { section: "media", label: "Media", icon: ImageOff },
 ];
+
+/** The component each tab shows, one per section, keyed so none can be missed. */
+const panes = {
+  connection: Connection,
+  generation: Generation,
+  prompts: Prompts,
+  profiles: Profiles,
+  personas: Personas,
+  speech: Speech,
+  media: Media,
+} satisfies Record<SettingsSection, unknown>;
 
 /** The settings page: a tab per section, each a component of its own. */
 export const SettingsPage = <M>(h: Html.H<M>, current: SettingsSection) =>
@@ -63,18 +77,6 @@ export const SettingsPage = <M>(h: Html.H<M>, current: SettingsSection) =>
       .children(
         h.div
           .class(cn("mx-auto max-w-3xl p-3 sm:p-6"))
-          .children(
-            current === "connection"
-              ? Connection(h, { key: "connection" })
-              : current === "generation"
-                ? Generation(h, { key: "generation" })
-                : current === "prompts"
-                  ? Prompts(h, { key: "prompts" })
-                  : current === "profiles"
-                    ? Profiles(h, { key: "profiles" })
-                    : current === "personas"
-                      ? Personas(h, { key: "personas" })
-                      : Media(h, { key: "media" }),
-          ),
+          .children(panes[current](h, { key: current })),
       ),
   );

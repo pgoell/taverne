@@ -1,3 +1,5 @@
+mod forks;
+
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -494,9 +496,10 @@ async fn export(
         .into_response())
 }
 
-/// The routes over whole chats.
+/// The routes over whole chats, branching them included.
 pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
+        .merge(forks::routes())
         .routes(routes!(list, create))
         .routes(routes!(recent))
         .routes(routes!(search))

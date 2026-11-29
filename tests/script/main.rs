@@ -3,6 +3,7 @@ mod commands;
 mod comments;
 mod errors;
 mod escapes;
+mod runtime;
 
 use taverne::script::parse::{self, Closure, Error, Flags, Shape, Shapes, Value};
 

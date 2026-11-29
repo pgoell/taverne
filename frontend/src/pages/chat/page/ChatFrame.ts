@@ -17,9 +17,12 @@ import { thumbnailUrl } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { ChatPageMessage } from "../actions.ts";
-import { ChatMenuButton } from "../menu/ChatMenu.ts";
+import { Microphone } from "../extensions/speech/Dictation.ts";
+import { AutoNarration, arrived } from "../extensions/speech/Narrator.ts";
 import { FocusAtEnd } from "../messages/Controls.ts";
+import type { Reply } from "../messages/Pending.ts";
 import { PersonaPicker } from "../persona/Persona.ts";
+import { ChatMenuButton } from "./menu/ChatMenu.ts";
 
 /** The look of the one main button on a page. */
 export const primaryButton =
@@ -249,6 +252,8 @@ export const Composer = (
     readonly streaming: boolean;
     /** Whether a turn is being written into the draft, or null where the server writes none. */
     readonly impersonating: boolean | null;
+    /** The reply on screen, which the narrator reads aloud once it has arrived. */
+    readonly reply: Reply | null;
     readonly ready: boolean;
   },
 ) =>
@@ -283,6 +288,8 @@ export const Composer = (
                 : undefined,
             { preventDefault: true },
           ),
+        AutoNarration(h, arrived(options.reply)),
+        Microphone(h, options.draft, (draft) => ChatPageMessage.UpdatedDraft({ text: draft })),
         options.impersonating !== null &&
           h.button
             .class(

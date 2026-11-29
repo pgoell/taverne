@@ -9,6 +9,7 @@ use serde_json::ser::{PrettyFormatter, Serializer};
 use serde_json::{Map, Value};
 
 use crate::prompt::macros::context::Rules;
+use crate::script::parse::Flags;
 use crate::store::data_dir::{DataDir, DataDirError};
 
 /// SillyTavern writes the file as `JSON.stringify(settings, null, 4)` in
@@ -26,6 +27,11 @@ const VARIABLES: [&str; 3] = ["extension_settings", "variables", "global"];
 /// The switch between SillyTavern's two macro engines, which `public/index.html`
 /// offers as "Experimental new Macro Engine".
 const MACRO_ENGINE: [&str; 2] = ["power_user", "experimental_macro_engine"];
+
+/// Where SillyTavern keeps the parser flags a script starts with, keyed by the
+/// numbers of its own `PARSER_FLAG` enum: 1 is `STRICT_ESCAPING` and 2 is
+/// `REPLACE_GETVAR`.
+const PARSER_FLAGS: [&str; 4] = ["power_user", "stscript", "parser", "flags"];
 
 /// The global switch over media from another origin.
 const FORBID_MEDIA: [&str; 2] = ["power_user", "forbid_external_media"];
@@ -240,6 +246,21 @@ impl Settings {
         match self.at(&MACRO_ENGINE).and_then(Value::as_bool) {
             Some(false) => Rules::Legacy,
             _ => Rules::Current,
+        }
+    }
+
+    /// The parser flags a script starts with. A file that carries none, which
+    /// is what a fresh installation writes, starts every flag off.
+    pub fn parser_flags(&self) -> Flags {
+        let held = self.at(&PARSER_FLAGS).and_then(Value::as_object);
+        let on = |flag: &str| {
+            held.and_then(|held| held.get(flag))
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        };
+        Flags {
+            strict_escaping: on("1"),
+            replace_getvar: on("2"),
         }
     }
 

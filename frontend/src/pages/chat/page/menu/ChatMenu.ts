@@ -1,8 +1,8 @@
 import type { Html } from "@effect/ui/html";
 import { EllipsisVertical, FileJson, FileText, type IconNode, Wallpaper } from "lucide";
-import { cn } from "../../../components/ui/cn.ts";
-import { Icon } from "../../../components/ui/Icon.ts";
-import { ChatPageMessage } from "../actions.ts";
+import { cn } from "../../../../components/ui/cn.ts";
+import { Icon } from "../../../../components/ui/Icon.ts";
+import { ChatPageMessage } from "../../actions.ts";
 import { exportUrl, type Form } from "./background.ts";
 
 type H = Html.H<ChatPageMessage>;

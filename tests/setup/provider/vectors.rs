@@ -2,7 +2,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use taverne::store::index::vectors::{Item, Vectors};
 
-use crate::chats::attachments::upload;
+use crate::chats::messages::attachments::upload;
 use crate::chats::{BEA, bea, route, start};
 use crate::{Fixture, ask, delete, get, put};
 

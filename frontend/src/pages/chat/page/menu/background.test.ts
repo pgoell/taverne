@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import { ChatPage } from "../messages/Message.ts";
+import { ChatPage } from "../../messages/Message.ts";
 import { backgroundUrl, exportUrl, lockedBackground, thumbnailUrl } from "./background.ts";
 
 const header = (background: unknown) => ({

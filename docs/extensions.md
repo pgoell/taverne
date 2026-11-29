@@ -142,7 +142,8 @@ Automatic1111, NovelAI, Pollinations) follow if asked for.
 
 Issue #146.
 
-**Server.** None for the first backend. A later server-side backend
+**Server.** Only the settings route, `GET`/`PUT /api/speech/settings` over
+`extension_settings.tts`. A later server-side backend
 (OpenAI-compatible `/audio/speech`, ElevenLabs) gets
 `POST /api/speech {text, voice}` returning audio, with its key in secrets.
 
@@ -161,7 +162,7 @@ hidden where the browser lacks the API.
 2. Captioning: one OpenRouter call over the attachment store.
 3. Expressions: sprites store, quiet classification, the sprite in the chat.
 4. Image generation: OpenRouter images, prompt modes, saving to the chat.
-5. Speech: frontend only.
+5. Speech: the browser speaks and listens; the server keeps the settings.
 
 They share nothing but `src/extensions/mod.rs`, `src/api/routes/provider/extensions/mod.rs`,
 `openapi.json` and the generated client, so they are built in parallel, one
