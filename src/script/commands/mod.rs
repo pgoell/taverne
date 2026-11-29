@@ -1,6 +1,9 @@
 /// The commands that read and write the open chat: its messages, its swipes,
 /// its metadata and the two variable stores.
 pub mod chat;
+/// The 34 commands only a browser can run, each sent to the client as an
+/// effect.
+pub mod client;
 /// The 10 commands that ask the model.
 pub mod generate;
 /// The 43 commands the runtime answers by itself: grammar, flow, scope
@@ -39,8 +42,97 @@ pub enum Act {
     Later(for<'f, 'c, 'r> fn(&'f mut Call<'c, 'r>) -> Answer<'f>),
 }
 
+/// What a named argument of a command takes.
+///
+/// The parser accepts any `key=value`, so nothing here gates a call. It is
+/// what the command input completes against, which is why SillyTavern's
+/// scripts are writable at all
+/// (`public/scripts/slash-commands/SlashCommandArgument.js`).
+#[derive(Clone, Copy, Debug)]
+pub struct Arg {
+    /// The argument's name, without its `=`.
+    pub name: &'static str,
+    /// What kind of value it takes.
+    pub kind: Kind,
+    /// Whether a call has to write it.
+    pub required: bool,
+    /// The values it takes, for an argument that takes a fixed set, and
+    /// nothing for one that takes any value.
+    pub values: &'static [&'static str],
+}
+
+impl Arg {
+    /// An optional argument that takes any text.
+    #[must_use]
+    pub const fn text(name: &'static str) -> Self {
+        Self {
+            name,
+            kind: Kind::Text,
+            required: false,
+            values: &[],
+        }
+    }
+
+    /// The same argument, required.
+    #[must_use]
+    pub const fn needed(self) -> Self {
+        Self {
+            required: true,
+            ..self
+        }
+    }
+
+    /// The same argument, of `kind`.
+    #[must_use]
+    pub const fn of(self, kind: Kind) -> Self {
+        Self { kind, ..self }
+    }
+
+    /// The same argument, taking one of `values`.
+    #[must_use]
+    pub const fn among(self, values: &'static [&'static str]) -> Self {
+        Self { values, ..self }
+    }
+}
+
+/// What kind of value a named argument takes, which the command input shows
+/// and completes by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Any text.
+    Text,
+    /// A number.
+    Number,
+    /// `on` or `off`, as [`is_on`] and [`is_off`] read them.
+    Bool,
+    /// A JSON list, or a text the command splits.
+    List,
+    /// A JSON object.
+    Dictionary,
+    /// The name of a variable, which completes against the chat's.
+    VarName,
+    /// A closure, `{: ... :}`.
+    Closure,
+}
+
+impl Kind {
+    /// The name the command input knows the kind by.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Number => "number",
+            Self::Bool => "bool",
+            Self::List => "list",
+            Self::Dictionary => "dictionary",
+            Self::VarName => "var_name",
+            Self::Closure => "closure",
+        }
+    }
+}
+
 /// One command of the registry: the names it answers to, what the parser has
-/// to know about its unnamed argument, and what it does.
+/// to know about its unnamed argument, its named arguments, and what it does.
 ///
 /// A group is a `&'static [Command]` in a module of its own, which
 /// [`Registry::add`] takes in one call, so a new group costs one line here.
@@ -50,6 +142,9 @@ pub struct Command {
     pub names: &'static [&'static str],
     /// What the parser does with the command's unnamed argument.
     pub shape: Shape,
+    /// The `key=value` arguments the command reads, for the command input to
+    /// complete; empty for a command whose arguments are not declared yet.
+    pub named: &'static [Arg],
     /// What running it does.
     pub act: Act,
 }
@@ -256,6 +351,7 @@ pub fn registry() -> Registry {
     let mut registry = Registry::default();
     registry.add(language::GROUPS);
     registry.add(chat::GROUPS);
+    registry.add(client::GROUPS);
     registry.add(generate::GROUPS);
     registry.add(settings::GROUPS);
     registry.add(stores::GROUPS);

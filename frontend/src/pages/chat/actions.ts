@@ -11,8 +11,15 @@ export const AskedKind = Schema.Literals(["regenerate", "swipe", "continue"]);
 export type AskedKind = typeof AskedKind.Type;
 
 export const ChatPageMessage = UiSchema.TaggedEnum({
-  UpdatedDraft: { text: Schema.String },
+  UpdatedDraft: { text: Schema.String, caret: Schema.Number },
   SubmittedDraft: {},
+  MovedCaret: { at: Schema.Number },
+  MovedCompletion: { by: Schema.Number },
+  TookCompletion: { index: Schema.Number },
+  ClosedCompletion: {},
+  EndedScript: {},
+  FailedScript: { reason: Schema.String },
+  ComposedDraft: { text: Schema.String },
   AskedReply: { kind: AskedKind },
   ClickedImpersonate: {},
   ClickedStop: {},

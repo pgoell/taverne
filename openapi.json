@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-only",
       "identifier": "AGPL-3.0-only"
     },
-    "version": "0.5.0"
+    "version": "0.6.0"
   },
   "paths": {
     "/api/backgrounds": {
@@ -2538,7 +2538,7 @@
     "/api/characters/{card}/chats/{chat}/script": {
       "post": {
         "tags": [
-          "chats"
+          "scripts"
         ],
         "summary": "Runs a script in one chat and streams what it does.",
         "description": "The stream is `text/event-stream`. An `output` event (`Output`) carries\ntext a command wrote, an `effect` event (`Effect`) something only the\nclient can do, and the stream ends with one `done` event (`Done`) carrying\nthe last command's value, or one `error` event (`Failed`) naming the\ncommand, the line and the column the run stopped at. A `/setvar` is saved\ninto the chat's `chat_metadata.variables` and a `/setglobalvar` into\n`settings.json` once the run ends, whichever way it ends. Closing the\nstream ends the run.",
@@ -2596,6 +2596,72 @@
           },
           "409": {
             "description": "A script is already running in this chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/script/answers/{ticket}": {
+      "post": {
+        "tags": [
+          "scripts"
+        ],
+        "summary": "Hands the suspended run the value its effect was waiting for.",
+        "description": "A run that sent an `effect` event carrying an `answer` ticket is suspended\nuntil this route brings the value back, which it then hands the next\ncommand in the pipe. The client that reads the run's stream is the client\nthat answers: the answer reaches the run of the chat in the path, and\nclosing that stream ends the run instead.\n\nAn answer to a ticket the run has already moved past, to a run that has\nended, or to a chat running no script at all, is `not_found` and is\ndropped rather than given to the wrong command.",
+        "operationId": "answerScriptEffect",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ticket",
+            "in": "path",
+            "description": "The `answer` ticket of the `effect` event the run is waiting on.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/script.Answered"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The run took the value and went on."
+          },
+          "404": {
+            "description": "No run is waiting on that ticket.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6593,6 +6659,31 @@
         }
       }
     },
+    "/api/script/commands": {
+      "get": {
+        "tags": [
+          "scripts"
+        ],
+        "summary": "Every name a script can call, sorted, each with the arguments its command\nreads.",
+        "description": "This is what a command input completes against, so the server holds the\none registry rather than the frontend keeping a copy of it: `/sen`\ncompletes to `/send`, and `/sendas ` offers `name=`. An alias is a name of\nits own here, with `command` naming what it calls. A command whose\narguments are not declared yet lists none.",
+        "operationId": "listScriptCommands",
+        "responses": {
+          "200": {
+            "description": "Every command a script can call.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/script.Listed"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/speech/settings": {
       "get": {
         "tags": [
@@ -10391,6 +10482,19 @@
           }
         }
       },
+      "script.Answered": {
+        "type": "object",
+        "description": "The value an effect was waiting for.",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string",
+            "description": "What the client did: the text `/input` was given, the label `/buttons`\nwas pressed on, the handle `/loader-show` handed out. An empty text is\na cancelled dialog, which is what SillyTavern's commands return for\none."
+          }
+        }
+      },
       "script.Asked": {
         "type": "object",
         "description": "A script to run.",
@@ -10479,6 +10583,68 @@
           "quiet": {
             "type": "boolean",
             "description": "Whether `/abort quiet=true` asked for the message to stay hidden."
+          }
+        }
+      },
+      "script.Listed": {
+        "type": "object",
+        "description": "One name a script can call, and what the command under it reads.",
+        "required": [
+          "name",
+          "command",
+          "takes_text",
+          "named"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "The name the command is registered under, which is `name` itself\nunless this one is an alias of it."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name as a script writes it, without its `/`."
+          },
+          "named": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/script.Named"
+            },
+            "description": "Its `key=value` arguments, in the order the command declares them."
+          },
+          "takes_text": {
+            "type": "boolean",
+            "description": "Whether the command reads an unnamed argument of its own."
+          }
+        }
+      },
+      "script.Named": {
+        "type": "object",
+        "description": "A `key=value` argument a command reads.",
+        "required": [
+          "name",
+          "kind",
+          "required",
+          "values"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "What it takes: `text`, `number`, `bool`, `list`, `dictionary`,\n`var_name` or `closure`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The argument's name, which a command input completes with its `=`."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether a call has to write it."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The values it takes, for an argument that takes a fixed set, and empty\nfor one that takes any value."
           }
         }
       },
@@ -11301,6 +11467,10 @@
     {
       "name": "quick-replies",
       "description": "The quick reply sets, and which of them each chat shows. A set list is read and written whole, in the order its buttons are drawn in, for every chat, one character or one chat."
+    },
+    {
+      "name": "scripts",
+      "description": "STscript: running one in a chat, the effects a run asks its client for, and the commands a command input completes against. A run streams what it does, and suspends on an effect that returns a value until the client answers it."
     },
     {
       "name": "worlds",

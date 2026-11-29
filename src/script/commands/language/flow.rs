@@ -19,36 +19,43 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["abort"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(abort),
     },
     Command {
         names: &["pass", "return"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(pass),
     },
     Command {
         names: &["delay", "wait", "sleep"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(delay),
     },
     Command {
         names: &["if"],
         shape: Shape::SPLIT,
+        named: &[],
         act: Act::Later(iff),
     },
     Command {
         names: &["while"],
         shape: Shape::SPLIT,
+        named: &[],
         act: Act::Later(whilst),
     },
     Command {
         names: &["times"],
         shape: Shape::split_count(1),
+        named: &[],
         act: Act::Later(times),
     },
     Command {
         names: &["run", "call", "exec"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(run),
     },
 ];

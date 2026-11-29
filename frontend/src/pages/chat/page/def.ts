@@ -16,6 +16,8 @@ import { ChatPageMessage } from "../actions.ts";
 import type { ChatPage as Page } from "../messages/Message.ts";
 import { Reply, replying } from "../messages/Pending.ts";
 import { lockedPersona, personaFor } from "../persona/Persona.ts";
+import { ScriptCommands } from "../script/Completion.ts";
+import { Composing, forgotten } from "../script/composing.ts";
 
 export const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
   AsyncResult.getOrElse(result, () => undefined);
@@ -25,6 +27,7 @@ const reach = 1000;
 
 export const ChatPageModel = Schema.Struct({
   draft: Schema.String,
+  ...Composing.fields,
   reply: Schema.NullOr(Reply),
   notice: Schema.String,
   editing: Schema.NullOr(Schema.Struct({ index: Schema.Number, text: Schema.String })),
@@ -83,6 +86,7 @@ export const ChatPageDef = Html.component({
     },
     personas: { query: ListPersonas, args: () => ({}) },
     media: { query: ReadExternalMedia, args: () => ({}) },
+    commands: { query: ScriptCommands, args: () => ({}) },
     group: {
       query: ReadGroup,
       args: ({ props }) => ("group" in props.owner ? { group: props.owner.group } : undefined),
@@ -118,6 +122,7 @@ export const ChatPageDef = Html.component({
   },
   restore: (model) => ({
     ...model,
+    ...forgotten,
     reply: null,
     editing: null,
     deleting: null,

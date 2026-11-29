@@ -1,6 +1,10 @@
+mod client;
 mod generate;
 
+use std::time::Duration;
+
 use axum::Router;
+use axum::body::Body;
 use axum::http::StatusCode;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -15,7 +19,16 @@ use super::reply::posted;
 use super::{BEA, bea, route, start};
 use crate::{Fixture, ask};
 
+/// How many looks a test takes at a chat it expects a left run to free, and
+/// how long it waits between two of them.
+const TRIES: usize = 250;
+const SLICE: Duration = Duration::from_millis(20);
+
 /// A chat with Bea to run scripts in.
+///
+/// The app is built once and cloned per request, so every request works on the
+/// one state the run under way is held in: the answer to an effect has to
+/// reach the run that asked for it.
 pub(crate) struct Scene {
     fixture: Fixture,
     app: Router,
@@ -78,6 +91,55 @@ impl Scene {
         std::fs::write(&path, settings.to_string()).expect("the settings are written");
     }
 
+    /// Starts `script` and answers the stream of what it does, which a
+    /// suspended run leaves open.
+    pub(crate) async fn start(&self, script: &str) -> Streamed {
+        let path = route(BEA, &self.chat, "/script");
+        let answer = self
+            .app
+            .clone()
+            .oneshot(posted(&path, &json!({"script": script})))
+            .await
+            .expect("an answer");
+        assert_eq!(answer.status(), StatusCode::OK);
+        Streamed {
+            body: answer.into_body(),
+            text: String::new(),
+            read: 0,
+        }
+    }
+
+    /// Whether the chat lets a new script start, waiting for a run that was
+    /// left to let go of it.
+    pub(crate) async fn free(&self) -> bool {
+        let path = route(BEA, &self.chat, "/script");
+        for _ in 0..TRIES {
+            let answer = self
+                .app
+                .clone()
+                .oneshot(posted(&path, &json!({"script": "/pass ok"})))
+                .await
+                .expect("an answer");
+            if answer.status() == StatusCode::OK {
+                return true;
+            }
+            tokio::time::sleep(SLICE).await;
+        }
+        false
+    }
+
+    /// Hands the run the value the effect that carries `ticket` waits for,
+    /// and answers what the route said.
+    pub(crate) async fn answer(&self, ticket: u64, value: &str) -> StatusCode {
+        let path = route(BEA, &self.chat, &format!("/script/answers/{ticket}"));
+        self.app
+            .clone()
+            .oneshot(posted(&path, &json!({"value": value})))
+            .await
+            .expect("an answer")
+            .status()
+    }
+
     /// Runs `script` and reads its stream to the end.
     pub(crate) async fn run(&self, script: &str) -> Vec<(String, Value)> {
         let path = route(BEA, &self.chat, "/script");
@@ -126,6 +188,37 @@ impl Scene {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
         self.texts()
+    }
+}
+
+/// One run's stream, read an event at a time, so that a test can answer the
+/// effect the run is suspended on while it is still open.
+pub(crate) struct Streamed {
+    body: Body,
+    text: String,
+    read: usize,
+}
+
+impl Streamed {
+    /// The next event of the stream, waiting for it to arrive.
+    pub(crate) async fn next(&mut self) -> (String, Value) {
+        loop {
+            let found = events(&self.text);
+            if let Some(event) = found.get(self.read) {
+                self.read += 1;
+                return event.clone();
+            }
+            let frame = self
+                .body
+                .frame()
+                .await
+                .expect("the stream has not ended")
+                .expect("a frame");
+            if let Some(bytes) = frame.data_ref() {
+                self.text
+                    .push_str(std::str::from_utf8(bytes).expect("utf-8"));
+            }
+        }
     }
 }
 

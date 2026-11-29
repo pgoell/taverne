@@ -8,6 +8,7 @@ import { Rail } from "./components/Rail.ts";
 import { cn } from "./components/ui/cn.ts";
 import { glass } from "./components/ui/glass.ts";
 import { Scene } from "./components/ui/Scene.ts";
+import { ToastProvider, ToastStack, toastLayer } from "./components/ui/Toasts.ts";
 import { CharacterPage } from "./pages/characters/CharacterPage.ts";
 import { GroupPage } from "./pages/characters/GroupPage.ts";
 import { ChatPage } from "./pages/chat/ChatPage.ts";
@@ -75,74 +76,81 @@ export const AppNoDeps = Html.component({
   ],
   head: () => [Head.titleTemplate((title) => `${title} · Taverne`), HtmlHead.lang("en")],
   view: (h, { route }) =>
-    h.div
-      .class(
-        cn(
-          "relative isolate flex h-full flex-col-reverse gap-2 p-2 *:min-h-0 md:flex-row md:gap-3 md:p-3",
-        ),
-      )
-      .children(
-        Scene(
-          h,
-          sceneOf(
-            route,
-            AsyncResult.getOrElse(h.queries.recent, () => []),
-          ),
-        ),
-        Rail(h, { props: { route } }),
-        AppRoute.match(route, {
-          Home: (route) => Home(h, { key: AppRoute.printPath(route) }),
-          Chat: (route) =>
-            ChatPage(h, {
-              key: `${AppRoute.printPath(route)}?${route.search.chat ?? ""}`,
-              props: {
-                owner: { card: route.params.card },
-                ...(route.search.chat === undefined ? {} : { chat: route.search.chat }),
-                ...(route.search.at === undefined ? {} : { at: route.search.at }),
-              },
-            }),
-          GroupChat: (route) =>
-            ChatPage(h, {
-              key: `${AppRoute.printPath(route)}?${route.search.chat ?? ""}`,
-              props: {
-                owner: { group: route.params.group },
-                ...(route.search.chat === undefined ? {} : { chat: route.search.chat }),
-                ...(route.search.at === undefined ? {} : { at: route.search.at }),
-              },
-            }),
-          Search: (route) => SearchPage(h, { key: "search", props: { q: route.search.q ?? "" } }),
-          NewCharacter: () => CharacterPage(h, { key: "new", props: { card: null } }),
-          Character: (route) =>
-            CharacterPage(h, { key: route.params.card, props: { card: route.params.card } }),
-          NewGroup: () => GroupPage(h, { key: "new-group", props: { group: null } }),
-          Group: (route) =>
-            GroupPage(h, {
-              key: `group/${route.params.group}`,
-              props: { group: route.params.group },
-            }),
-          Worlds: (route) =>
-            WorldsPage(h, {
-              key: `worlds?${route.search.name ?? ""}`,
-              props: { name: route.search.name ?? null },
-            }),
-          Settings: (route) => SettingsPage(h, route.search.section ?? "connection"),
-          NotFound: () =>
-            h.main
-              .class(cn(glass, "flex flex-1 flex-col items-center justify-center gap-4"))
-              .children(
-                h.h1.class(cn("font-serif text-3xl")).children("Nothing here"),
-                h.button
-                  .class(
-                    cn(
-                      "rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground",
-                    ),
-                  )
-                  .attr("type", "button")
-                  .on("click", AppMessage.ClickedHome())
-                  .children("Back home"),
+    ToastProvider(h, {
+      key: "toasts",
+      props: {},
+      view: () =>
+        h.div
+          .class(
+            cn(
+              "relative isolate flex h-full flex-col-reverse gap-2 p-2 *:min-h-0 md:flex-row md:gap-3 md:p-3",
+            ),
+          )
+          .children(
+            ToastStack(h, { key: "toasts" }),
+            Scene(
+              h,
+              sceneOf(
+                route,
+                AsyncResult.getOrElse(h.queries.recent, () => []),
               ),
-        }),
-      ),
+            ),
+            Rail(h, { props: { route } }),
+            AppRoute.match(route, {
+              Home: (route) => Home(h, { key: AppRoute.printPath(route) }),
+              Chat: (route) =>
+                ChatPage(h, {
+                  key: `${AppRoute.printPath(route)}?${route.search.chat ?? ""}`,
+                  props: {
+                    owner: { card: route.params.card },
+                    ...(route.search.chat === undefined ? {} : { chat: route.search.chat }),
+                    ...(route.search.at === undefined ? {} : { at: route.search.at }),
+                  },
+                }),
+              GroupChat: (route) =>
+                ChatPage(h, {
+                  key: `${AppRoute.printPath(route)}?${route.search.chat ?? ""}`,
+                  props: {
+                    owner: { group: route.params.group },
+                    ...(route.search.chat === undefined ? {} : { chat: route.search.chat }),
+                    ...(route.search.at === undefined ? {} : { at: route.search.at }),
+                  },
+                }),
+              Search: (route) =>
+                SearchPage(h, { key: "search", props: { q: route.search.q ?? "" } }),
+              NewCharacter: () => CharacterPage(h, { key: "new", props: { card: null } }),
+              Character: (route) =>
+                CharacterPage(h, { key: route.params.card, props: { card: route.params.card } }),
+              NewGroup: () => GroupPage(h, { key: "new-group", props: { group: null } }),
+              Group: (route) =>
+                GroupPage(h, {
+                  key: `group/${route.params.group}`,
+                  props: { group: route.params.group },
+                }),
+              Worlds: (route) =>
+                WorldsPage(h, {
+                  key: `worlds?${route.search.name ?? ""}`,
+                  props: { name: route.search.name ?? null },
+                }),
+              Settings: (route) => SettingsPage(h, route.search.section ?? "connection"),
+              NotFound: () =>
+                h.main
+                  .class(cn(glass, "flex flex-1 flex-col items-center justify-center gap-4"))
+                  .children(
+                    h.h1.class(cn("font-serif text-3xl")).children("Nothing here"),
+                    h.button
+                      .class(
+                        cn(
+                          "rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground",
+                        ),
+                      )
+                      .attr("type", "button")
+                      .on("click", AppMessage.ClickedHome())
+                      .children("Back home"),
+                  ),
+            }),
+          ),
+    }),
 });
 
 export const App = AppNoDeps.pipe(
@@ -151,6 +159,7 @@ export const App = AppNoDeps.pipe(
       RecentChats.layer.pipe(Layer.provide(Taverne.layer())),
       RefetchChanged.layer,
       Changes.layer,
+      toastLayer,
     ),
   ),
 );

@@ -2,13 +2,13 @@ import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { NotebookPen, X } from "lucide";
-import { Taverne, withReason } from "../../../api/Taverne.ts";
-import { cn } from "../../../components/ui/cn.ts";
-import { glass } from "../../../components/ui/glass.ts";
-import { Icon } from "../../../components/ui/Icon.ts";
-import { byOwner, Owner } from "../../../queries/chats/Owner.ts";
-import { ChatsTag } from "../../../queries/tags.ts";
-import { Note } from "../messages/Message.ts";
+import { Taverne, withReason } from "../../../../api/Taverne.ts";
+import { cn } from "../../../../components/ui/cn.ts";
+import { glass } from "../../../../components/ui/glass.ts";
+import { Icon } from "../../../../components/ui/Icon.ts";
+import { byOwner, Owner } from "../../../../queries/chats/Owner.ts";
+import { ChatsTag } from "../../../../queries/tags.ts";
+import { Note } from "../../messages/Message.ts";
 
 /** The four numbers of a note, which one message carries a new value for. */
 const NoteNumber = Schema.Literals(["interval", "position", "depth", "role"]);

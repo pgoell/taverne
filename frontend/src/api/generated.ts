@@ -209,6 +209,10 @@ export type Script_Streamed = { readonly "text": string, readonly "type": "outpu
 
 export const Script_Streamed = Schema.Union([Schema.StructWithRest(Schema.Struct({ "text": Schema.String, "type": Schema.Literal("output") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "An `output` event: text a command wrote for the client to show." }), Schema.StructWithRest(Schema.Struct({ "answer": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The ticket a reply carries, when the run waits for one.", "format": "int64" })), "command": Schema.String, "data": Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })), "type": Schema.Literal("effect") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "An `effect` event: something only the client can do, such as a toast or a\ndialog. `command` names the command that asked and `data` is what it asked\nwith, in the shape that command's group defines." }), Schema.StructWithRest(Schema.Struct({ "pipe": Schema.String.annotate({ "description": "The value the last command left in the pipe." }), "type": Schema.Literal("done") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The `done` event, which ends the stream: the run finished." }), Schema.StructWithRest(Schema.Struct({ "column": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The column it stands at, counted from 1." })), "command": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The command that refused, when the failure names one." })), "line": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The line it stands on, counted from 1." })), "message": Schema.String, "quiet": Schema.Boolean.annotate({ "description": "Whether `/abort quiet=true` asked for the message to stay hidden." }), "type": Schema.Literal("error") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The `error` event, which ends the stream: the run stopped before its last\ncommand." })], { mode: "oneOf" }).annotate({ "description": "One event of a script run, as the event's data. Its `type` is the event's\nname, so a client that reads only the data can tell `done` from `error`.", "identifier": "script.Streamed" })
 
+export type Script_Answered = { readonly "value": string } & { readonly [x: string]: Schema.Json }
+
+export const Script_Answered = Schema.StructWithRest(Schema.Struct({ "value": Schema.String.annotate({ "description": "What the client did: the text `/input` was given, the label `/buttons`\nwas pressed on, the handle `/loader-show` handed out. An empty text is\na cancelled dialog, which is what SillyTavern's commands return for\none." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The value an effect was waiting for.", "identifier": "script.Answered" })
+
 export type Chats_Linked = { readonly "name"?: string | null } & { readonly [x: string]: Schema.Json }
 
 export const Chats_Linked = Schema.StructWithRest(Schema.Struct({ "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The name of a lorebook, or nothing to leave the chat without one." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Which lorebook a chat draws on.", "identifier": "chats.Linked" })
@@ -404,6 +408,14 @@ export const Quick_replies_Switched = Schema.StructWithRest(Schema.Struct({ "is_
 export type Quick_replies_Setup = { readonly "sets": globalThis.ReadonlyArray<Quick_replies_Shown>, readonly "switches": Quick_replies_Switched } & { readonly [x: string]: Schema.Json }
 
 export const Quick_replies_Setup = Schema.StructWithRest(Schema.Struct({ "sets": Schema.Array(Quick_replies_Shown).annotate({ "description": "The sets every chat shows, on top of the character's and the chat's own." }), "switches": Quick_replies_Switched }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The quick reply settings every chat starts from.", "identifier": "quick_replies.Setup" })
+
+export type Script_Named = { readonly "kind": string, readonly "name": string, readonly "required": boolean, readonly "values": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
+
+export const Script_Named = Schema.StructWithRest(Schema.Struct({ "kind": Schema.String.annotate({ "description": "What it takes: `text`, `number`, `bool`, `list`, `dictionary`,\n`var_name` or `closure`." }), "name": Schema.String.annotate({ "description": "The argument's name, which a command input completes with its `=`." }), "required": Schema.Boolean.annotate({ "description": "Whether a call has to write it." }), "values": Schema.Array(Schema.String).annotate({ "description": "The values it takes, for an argument that takes a fixed set, and empty\nfor one that takes any value." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A `key=value` argument a command reads.", "identifier": "script.Named" })
+
+export type Script_Listed = { readonly "command": string, readonly "name": string, readonly "named": globalThis.ReadonlyArray<Script_Named>, readonly "takes_text": boolean } & { readonly [x: string]: Schema.Json }
+
+export const Script_Listed = Schema.StructWithRest(Schema.Struct({ "command": Schema.String.annotate({ "description": "The name the command is registered under, which is `name` itself\nunless this one is an alias of it." }), "name": Schema.String.annotate({ "description": "The name as a script writes it, without its `/`." }), "named": Schema.Array(Script_Named).annotate({ "description": "Its `key=value` arguments, in the order the command declares them." }), "takes_text": Schema.Boolean.annotate({ "description": "Whether the command reads an unnamed argument of its own." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One name a script can call, and what the command under it reads.", "identifier": "script.Listed" })
 
 export type Speech_System = { readonly "pitch"?: number | null, readonly "rate"?: number | null, readonly "voiceMap"?: { readonly [x: string]: string } | null }
 
@@ -1088,6 +1100,18 @@ export const RunScript404 = Failure
 export type RunScript409 = Failure
 
 export const RunScript409 = Failure
+
+export type AnswerScriptEffectPathParams = { readonly "card": string, readonly "chat": string, readonly "ticket": number }
+
+export const AnswerScriptEffectPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String, "ticket": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) })
+
+export type AnswerScriptEffectRequestJson = Script_Answered
+
+export const AnswerScriptEffectRequestJson = Script_Answered
+
+export type AnswerScriptEffect404 = Failure
+
+export const AnswerScriptEffect404 = Failure
 
 export type LinkChatWorldPathParams = { readonly "card": string, readonly "chat": string }
 
@@ -2065,6 +2089,10 @@ export type SetQuickReplySwitchesRequestJson = Quick_replies_Switched
 
 export const SetQuickReplySwitchesRequestJson = Quick_replies_Switched
 
+export type ListScriptCommands200 = globalThis.ReadonlyArray<Script_Listed>
+
+export const ListScriptCommands200 = Schema.Array(Script_Listed)
+
 export type ShowSpeechSettings200 = Speech_Settings
 
 export const ShowSpeechSettings200 = Speech_Settings
@@ -2888,6 +2916,16 @@ export const make = <E, R>(
       sseRequest(RunScript200Sse)
     ))
   )),
+    "answerScriptEffect": (card, chat, ticket, options: Parameters<TaverneApi["answerScriptEffect"]>[3]) => __makePathRequest(HttpClientRequest.post, [card, chat, ticket], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/script/answers/" + __encodePathParam("ticket", ticket, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "404": decodeError("AnswerScriptEffect404", AnswerScriptEffect404),
+      "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "linkChatWorld": (card, chat, options: Parameters<TaverneApi["linkChatWorld"]>[2]) => __makePathRequest(HttpClientRequest.put, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/world").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
@@ -3674,6 +3712,12 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "listScriptCommands": (options: Parameters<TaverneApi["listScriptCommands"]>[0]) => HttpClientRequest.get("/api/script/commands").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ListScriptCommands200),
+      orElse: unexpectedStatus
+    }))
+    ),
     "showSpeechSettings": (options: Parameters<TaverneApi["showSpeechSettings"]>[0]) => HttpClientRequest.get("/api/speech/settings").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ShowSpeechSettings200),
@@ -4317,6 +4361,23 @@ readonly "runScript": {
 * stream ends the run.
 */
 readonly "runScriptSse": (card: (typeof RunScriptPathParams.Encoded)["card"], chat: (typeof RunScriptPathParams.Encoded)["chat"], options: { readonly payload: typeof RunScriptRequestJson.Encoded }) => Stream.Stream<{ readonly event: string; readonly id: string | undefined; readonly data: RunScript200Sse }, E | HttpClientError.HttpClientError | SchemaError | Sse.Retry | Sse.SseError, R | typeof RunScript200Sse.DecodingServices>
+  /**
+* Hands the suspended run the value its effect was waiting for.
+* 
+* A run that sent an `effect` event carrying an `answer` ticket is suspended
+* until this route brings the value back, which it then hands the next
+* command in the pipe. The client that reads the run's stream is the client
+* that answers: the answer reaches the run of the chat in the path, and
+* closing that stream ends the run instead.
+* 
+* An answer to a ticket the run has already moved past, to a run that has
+* ended, or to a chat running no script at all, is `not_found` and is
+* dropped rather than given to the wrong command.
+*/
+readonly "answerScriptEffect": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof AnswerScriptEffectPathParams.Encoded)["card"], chat: (typeof AnswerScriptEffectPathParams.Encoded)["chat"], ticket: (typeof AnswerScriptEffectPathParams.Encoded)["ticket"], options: { readonly payload: typeof AnswerScriptEffectRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"AnswerScriptEffect404", AnswerScriptEffect404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof AnswerScriptEffectPathParams.Encoded)["card"], chat: (typeof AnswerScriptEffectPathParams.Encoded)["chat"], ticket: (typeof AnswerScriptEffectPathParams.Encoded)["ticket"], options: { readonly payload: typeof AnswerScriptEffectRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"AnswerScriptEffect404", AnswerScriptEffect404>, R>;
+  }
   /**
 * Links a lorebook to one chat.
 * 
@@ -5134,6 +5195,20 @@ readonly "pickQuickReplySets": {
 readonly "setQuickReplySwitches": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SetQuickReplySwitchesRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SetQuickReplySwitchesRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Every name a script can call, sorted, each with the arguments its command
+* reads.
+* 
+* This is what a command input completes against, so the server holds the
+* one registry rather than the frontend keeping a copy of it: `/sen`
+* completes to `/send`, and `/sendas ` offers `name=`. An alias is a name of
+* its own here, with `command` naming what it calls. A command whose
+* arguments are not declared yet lists none.
+*/
+readonly "listScriptCommands": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListScriptCommands200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListScriptCommands200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
 * The speech settings, each at SillyTavern's default where `settings.json`

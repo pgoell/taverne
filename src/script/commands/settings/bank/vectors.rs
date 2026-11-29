@@ -22,46 +22,55 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["db-ingest", "databank-ingest", "data-bank-ingest"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Later(|call| Box::pin(ingest(call))),
     },
     Command {
         names: &["db-purge", "databank-purge", "data-bank-purge"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(purge),
     },
     Command {
         names: &["db-search", "databank-search", "data-bank-search"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(|call| Box::pin(search(call))),
     },
     Command {
         names: &["vector-threshold"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(threshold),
     },
     Command {
         names: &["vector-query"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(query),
     },
     Command {
         names: &["vector-max-entries"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(max_entries),
     },
     Command {
         names: &["vector-chats-state"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(chats_state),
     },
     Command {
         names: &["vector-files-state"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(files_state),
     },
     Command {
         names: &["vector-worldinfo-state"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(lore_state),
     },
 ];

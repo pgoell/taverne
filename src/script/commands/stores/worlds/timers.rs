@@ -27,11 +27,13 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["wi-set-timed-effect"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(set),
     },
     Command {
         names: &["wi-get-timed-effect"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(get),
     },
 ];

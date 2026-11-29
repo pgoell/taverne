@@ -11,16 +11,19 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["instruct"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(instruct),
     },
     Command {
         names: &["context"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(context),
     },
     Command {
         names: &["sysprompt", "system-prompt"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(sysprompt),
     },
 ];
