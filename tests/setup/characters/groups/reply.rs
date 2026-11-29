@@ -4,6 +4,7 @@ use axum::Router;
 use axum::http::StatusCode;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use taverne::api::app::document;
 use taverne::format::card::Card;
 use taverne::format::chat::Chat;
 use taverne::store::characters::Characters;
@@ -173,6 +174,24 @@ fn contents(body: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The event names the API document gives the group reply stream.
+fn documented_events() -> Vec<String> {
+    let api: Value = serde_json::from_str(document()).unwrap();
+    let schemas = &api["components"]["schemas"];
+    let stream = &api["paths"]["/api/groups/{group}/chats/{chat}/reply"]["post"]["responses"]["200"]
+        ["content"]["text/event-stream"]["schema"]["$ref"];
+    assert_eq!(stream, "#/components/schemas/reply.GroupStreamed");
+    let mut names = Vec::new();
+    for half in schemas["reply.GroupStreamed"]["oneOf"].as_array().unwrap() {
+        let name = half["$ref"].as_str().unwrap().rsplit('/').next().unwrap();
+        for event in schemas[name]["oneOf"].as_array().unwrap() {
+            let tag = &event["allOf"][1]["properties"]["type"]["enum"][0];
+            names.push(tag.as_str().unwrap().to_owned());
+        }
+    }
+    names
+}
+
 #[tokio::test]
 async fn three_members_answer_in_turn_with_the_group_prompt() {
     let answers = vec![
@@ -188,6 +207,14 @@ async fn three_members_answer_in_turn_with_the_group_prompt() {
 
     let order: Vec<&str> = events.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(order[0], "saved");
+    let documented = documented_events();
+    for (name, data) in &events {
+        assert_eq!(data["type"], name.as_str(), "{data}");
+        assert!(
+            documented.contains(name),
+            "the document has no {name} event"
+        );
+    }
     let speakers: Vec<&str> = named(&events, "speaker")
         .iter()
         .map(|data| data["member"].as_str().unwrap())

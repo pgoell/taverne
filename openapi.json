@@ -4352,7 +4352,7 @@
           {
             "name": "group",
             "in": "path",
-            "description": "The group's id.",
+            "description": "The group's id, which names its file.",
             "required": true,
             "schema": {
               "type": "string"
@@ -4384,7 +4384,7 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/reply.GroupStreamed"
                 }
               }
             }
@@ -4431,7 +4431,7 @@
           {
             "name": "group",
             "in": "path",
-            "description": "The group's id.",
+            "description": "The group's id, which names its file.",
             "required": true,
             "schema": {
               "type": "string"
@@ -4475,7 +4475,7 @@
           {
             "name": "group",
             "in": "path",
-            "description": "The group's id.",
+            "description": "The group's id, which names its file.",
             "required": true,
             "schema": {
               "type": "string"
@@ -8374,6 +8374,76 @@
         ],
         "description": "A round of replies to ask a group for."
       },
+      "reply.GroupEvent": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/reply.Speaker"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "speaker"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/reply.Round"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "round"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Error",
+                "description": "The reply could not go on, and the stream ends."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "failed"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The reply could not go on, and the stream ends."
+          }
+        ],
+        "description": "An event only a group's reply stream sends, as the event's data. Its\n`type` is the event's name."
+      },
       "reply.GroupPrompt": {
         "allOf": [
           {
@@ -8393,6 +8463,17 @@
           }
         ],
         "description": "The prompt one member of a group would be asked with."
+      },
+      "reply.GroupStreamed": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/reply.Streamed"
+          },
+          {
+            "$ref": "#/components/schemas/reply.GroupEvent"
+          }
+        ],
+        "description": "One event of a group's reply stream, as the event's data. Its `type` is the event's name."
       },
       "reply.Kind": {
         "type": "string",
@@ -8721,6 +8802,26 @@
           }
         }
       },
+      "reply.Round": {
+        "type": "object",
+        "description": "The `round` event: every member the round picked has answered.",
+        "required": [
+          "revision",
+          "members"
+        ],
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The members who answered, by card file, in order."
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
       "reply.Saved": {
         "type": "object",
         "description": "The `saved` event: the user's message is in the chat.",
@@ -8768,6 +8869,23 @@
           "tokens": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "reply.Speaker": {
+        "type": "object",
+        "description": "The `speaker` event: the member whose reply the next events carry.",
+        "required": [
+          "member",
+          "name"
+        ],
+        "properties": {
+          "member": {
+            "type": "string",
+            "description": "The member's card file."
+          },
+          "name": {
+            "type": "string"
           }
         }
       },

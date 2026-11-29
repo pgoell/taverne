@@ -241,6 +241,14 @@ export type Reply_GroupAsked = { readonly "attachments"?: Attachments_Attached, 
 
 export const Reply_GroupAsked = Schema.StructWithRest(Schema.Struct({ "attachments": Schema.optionalKey(Schema.suspend((): Schema.Codec<Attachments_Attached> => Attachments_Attached).annotate({ "description": "What the user's new message carries besides its text, for `send`." })), "kind": Schema.optionalKey(Reply_Kind), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The model to ask, over the one the selected preset names." })), "revision": Schema.String.annotate({ "description": "The revision the chat was last read at." }), "text": Schema.optionalKey(Schema.String.annotate({ "description": "The user's new message, for `send`, where empty sends none; the\ninstruction, for `quiet`." })), "auto": Schema.optionalKey(Schema.Boolean.annotate({ "description": "Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,\nuntil the reply is stopped or its reader goes away." })), "member": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The member who answers, by card file, over the group's own choice." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A round of replies to ask a group for.", "identifier": "reply.GroupAsked" })
 
+export type Reply_GroupEvent = { readonly "member": string, readonly "name": string, readonly "type": "speaker" } & { readonly [x: string]: Schema.Json } | { readonly "members": globalThis.ReadonlyArray<string>, readonly "revision": string, readonly "type": "round" } & { readonly [x: string]: Schema.Json } | { readonly "code": Code, readonly "message": string, readonly "type": "failed" } & { readonly [x: string]: Schema.Json }
+
+export const Reply_GroupEvent = Schema.Union([Schema.StructWithRest(Schema.Struct({ "member": Schema.String.annotate({ "description": "The member's card file." }), "name": Schema.String, "type": Schema.Literal("speaker") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The `speaker` event: the member whose reply the next events carry." }), Schema.StructWithRest(Schema.Struct({ "members": Schema.Array(Schema.String).annotate({ "description": "The members who answered, by card file, in order." }), "revision": Schema.String, "type": Schema.Literal("round") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The `round` event: every member the round picked has answered." }), Schema.StructWithRest(Schema.Struct({ "code": Code, "message": Schema.String, "type": Schema.Literal("failed") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The reply could not go on, and the stream ends." })], { mode: "oneOf" }).annotate({ "description": "An event only a group's reply stream sends, as the event's data. Its\n`type` is the event's name.", "identifier": "reply.GroupEvent" })
+
+export type Reply_GroupStreamed = Reply_Streamed | Reply_GroupEvent
+
+export const Reply_GroupStreamed = Schema.Union([Reply_Streamed, Reply_GroupEvent], { mode: "oneOf" }).annotate({ "description": "One event of a group's reply stream, as the event's data. Its `type` is the event's name.", "identifier": "reply.GroupStreamed" })
+
 export type Reply_GroupPrompt = { readonly "exceeded"?: string | null, readonly "left_out": globalThis.ReadonlyArray<Reply_LeftOut>, readonly "messages": globalThis.ReadonlyArray<Reply_Shown>, readonly "model": string, readonly "tokens": number, readonly "member": string } & { readonly [x: string]: Schema.Json }
 
 export const Reply_GroupPrompt = Schema.StructWithRest(Schema.Struct({ "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "member": Schema.String.annotate({ "description": "The member, by card file." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt one member of a group would be asked with.", "identifier": "reply.GroupPrompt" })
@@ -1445,9 +1453,9 @@ export type GroupReplyRequestJson = Reply_GroupAsked
 
 export const GroupReplyRequestJson = Reply_GroupAsked
 
-export type GroupReply200Sse = string
+export type GroupReply200Sse = Reply_GroupStreamed
 
-export const GroupReply200Sse = Schema.String
+export const GroupReply200Sse = Reply_GroupStreamed
 
 export type GroupReply400 = Failure
 
