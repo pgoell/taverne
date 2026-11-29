@@ -1,7 +1,8 @@
-import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
+import { Command, Component, Head, Query, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
-import { Layer, Schema } from "effect";
+import { Effect, Layer, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { Changes } from "./api/Changes.ts";
 import { pictureUrl, Taverne } from "./api/Taverne.ts";
 import { Rail } from "./components/Rail.ts";
 import { cn } from "./components/ui/cn.ts";
@@ -13,12 +14,35 @@ import { Home } from "./pages/Home.ts";
 import { SettingsPage } from "./pages/settings/SettingsPage.ts";
 import { WorldsPage } from "./pages/worlds/WorldsPage.ts";
 import { RecentChats } from "./queries/chats/RecentChats.ts";
+import { tagsOf } from "./queries/tags.ts";
 import { AppRoute } from "./routes.ts";
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   ClickedHome: {},
+  ChangedData: { tags: Schema.Array(Schema.String) },
 });
+
+/** Refetches every query under `tags` that is on screen. */
+export class RefetchChanged extends Command.Service<RefetchChanged>()("app/RefetchChanged", {
+  args: { tags: Schema.Array(Schema.String) },
+  invalidates: ({ tags }) => tags.map(Query.Tag),
+}) {
+  static readonly layer = this.toLayer(() => Effect.void);
+}
+
+const changedData = Subscription.make(
+  "changes",
+  Stream.unwrap(
+    Effect.map(Changes, (changes) =>
+      changes.stream.pipe(
+        Stream.map((change) => tagsOf(change).map((tag) => tag.name)),
+        Stream.filter((tags) => tags.length > 0),
+        Stream.map((tags) => AppMessage.ChangedData({ tags })),
+      ),
+    ),
+  ),
+);
 
 const sceneOf = (route: AppRoute, recent: ReadonlyArray<{ readonly card: string }>) => {
   const card = route._tag === "Chat" ? route.params.card : recent[0]?.card;
@@ -41,9 +65,11 @@ export const AppNoDeps = Html.component({
     AppMessage.match(message, {
       ChangedRoute: ({ route }) => ({ route }),
       ClickedHome: () => $.run(Router.push(AppRoute, AppRoute.Home()).pipe(Command.asNoop)),
+      ChangedData: ({ tags }) => $.run(RefetchChanged.make({ tags })),
     }),
   subscriptions: ({ model }) => [
     Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
+    changedData,
   ],
   head: () => [Head.titleTemplate((title) => `${title} · Taverne`), HtmlHead.lang("en")],
   view: (h, { route }) =>
@@ -101,5 +127,11 @@ export const AppNoDeps = Html.component({
 });
 
 export const App = AppNoDeps.pipe(
-  Component.provide(RecentChats.layer.pipe(Layer.provide(Taverne.layer()))),
+  Component.provide(
+    Layer.mergeAll(
+      RecentChats.layer.pipe(Layer.provide(Taverne.layer())),
+      RefetchChanged.layer,
+      Changes.layer,
+    ),
+  ),
 );

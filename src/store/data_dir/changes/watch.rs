@@ -1,0 +1,197 @@
+use std::collections::BTreeSet;
+use std::fmt;
+use std::path::{Component, Path, PathBuf};
+use std::sync::Weak;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
+use std::{fs, io, thread};
+
+use notify::{Config, EventKind, PollWatcher, RecommendedWatcher, RecursiveMode, Watcher};
+use tracing::warn;
+
+use super::{Change, Inner};
+use crate::store::chats::Revision;
+use crate::store::data_dir::{DataDir, Kind};
+
+/// How long a burst of file events is gathered before it is sent, so that a
+/// file written as a temp file and renamed is announced once.
+const GATHERED: Duration = Duration::from_millis(120);
+
+/// How often the folder is scanned when the system cannot report changes,
+/// as a network share or a full inotify watch table cannot.
+const SCANNED: Duration = Duration::from_secs(2);
+
+/// The watch on a data folder, which stops when it is dropped.
+pub(super) struct Watching {
+    _watcher: Box<dyn Watcher + Send + Sync>,
+}
+
+impl fmt::Debug for Watching {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Watching")
+    }
+}
+
+/// Watches the user folder of `data` and announces each change on `inner`
+/// until `inner` is gone. Answers none, and logs why, when the folder can be
+/// watched neither by the system's events nor by scanning it.
+pub(super) fn start(data: &DataDir, inner: Weak<Inner>) -> Option<Watching> {
+    watching(data, inner)
+        .inspect_err(|failed| warn!(%failed, "the data folder cannot be watched"))
+        .ok()
+}
+
+fn watching(data: &DataDir, inner: Weak<Inner>) -> io::Result<Watching> {
+    let user = data.user().to_path_buf();
+    fs::create_dir_all(&user)?;
+    let (events, received) = mpsc::channel();
+    let watcher = watcher(&user, events).map_err(io::Error::other)?;
+    let data = data.clone();
+    thread::Builder::new()
+        .name("taverne-watch".to_owned())
+        .spawn(move || gather(&data, &received, &inner))?;
+    Ok(Watching { _watcher: watcher })
+}
+
+type Events = mpsc::Sender<notify::Result<notify::Event>>;
+
+fn watcher(user: &Path, events: Events) -> notify::Result<Box<dyn Watcher + Send + Sync>> {
+    let native = RecommendedWatcher::new(events.clone(), Config::default()).and_then(|mut w| {
+        w.watch(user, RecursiveMode::Recursive)?;
+        Ok(Box::new(w) as Box<dyn Watcher + Send + Sync>)
+    });
+    let failed = match native {
+        Ok(watcher) => return Ok(watcher),
+        Err(failed) => failed,
+    };
+    warn!(%failed, "the system cannot report changes to the data folder; scanning it instead");
+    let config = Config::default().with_poll_interval(SCANNED);
+    PollWatcher::new(events, config).and_then(|mut w| {
+        w.watch(user, RecursiveMode::Recursive)?;
+        Ok(Box::new(w) as Box<dyn Watcher + Send + Sync>)
+    })
+}
+
+fn gather(data: &DataDir, received: &Receiver<notify::Result<notify::Event>>, inner: &Weak<Inner>) {
+    while let Ok(first) = received.recv() {
+        let mut paths = BTreeSet::new();
+        take(first, &mut paths);
+        let until = Instant::now() + GATHERED;
+        while let Some(left) = until.checked_duration_since(Instant::now()) {
+            match received.recv_timeout(left) {
+                Ok(event) => take(event, &mut paths),
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+        let Some(inner) = inner.upgrade() else {
+            return;
+        };
+        let changes: BTreeSet<_> = paths
+            .iter()
+            .filter_map(|path| change_of(data, path))
+            .collect();
+        for change in changes {
+            inner.publish(change);
+        }
+    }
+}
+
+/// What a folder made in one go holds, `depth` folders down, which the
+/// system reports no events for when it was written before the folder was
+/// watched.
+fn inside(path: &Path, depth: usize) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(path) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if depth > 1 && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            found.extend(inside(&path, depth - 1));
+        }
+        found.push(path);
+    }
+    found
+}
+
+fn take(event: notify::Result<notify::Event>, paths: &mut BTreeSet<PathBuf>) {
+    match event {
+        Ok(event) => match event.kind {
+            EventKind::Create(_) => {
+                for path in event.paths {
+                    paths.extend(inside(&path, 2));
+                    paths.insert(path);
+                }
+            }
+            EventKind::Modify(_) | EventKind::Remove(_) | EventKind::Any => {
+                paths.extend(event.paths);
+            }
+            EventKind::Access(_) | EventKind::Other => {}
+        },
+        Err(failed) => warn!(%failed, "watching the data folder failed"),
+    }
+}
+
+/// What a change to the file at `path` changed, or none for a file nobody
+/// reads changes of: thumbnails, backups, temp files and the like.
+pub(super) fn change_of(data: &DataDir, path: &Path) -> Option<Change> {
+    let names: Vec<&str> = path
+        .strip_prefix(data.user())
+        .ok()?
+        .components()
+        .map(|part| match part {
+            Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    if names.iter().any(|name| name.starts_with('.')) {
+        return None;
+    }
+    match names.as_slice() {
+        ["settings.json" | "secrets.json"] => Some(Change::Settings),
+        [folder, card] if *folder == Kind::Chats.folder() => Some(Change::Character {
+            card: (*card).to_owned(),
+        }),
+        [folder, card, file] if *folder == Kind::Chats.folder() => Some(Change::Chat {
+            card: Some((*card).to_owned()),
+            chat: stem(file, ".jsonl")?,
+            revision: revision(path),
+        }),
+        [folder, file] => in_folder(folder, file, path),
+        _ => None,
+    }
+}
+
+fn in_folder(folder: &str, file: &str, path: &Path) -> Option<Change> {
+    let kind = Kind::ALL.into_iter().find(|kind| kind.folder() == folder)?;
+    match kind {
+        Kind::GroupChats => Some(Change::Chat {
+            card: None,
+            chat: stem(file, ".jsonl")?,
+            revision: revision(path),
+        }),
+        Kind::Characters => stem(file, ".png").map(|card| Change::Character { card }),
+        Kind::Groups => stem(file, ".json").map(|group| Change::Group { group }),
+        Kind::Worlds => stem(file, ".json").map(|world| Change::World { world }),
+        Kind::OpenAiSettings => stem(file, ".json").map(|preset| Change::Preset { preset }),
+        Kind::UserAvatars => Some(Change::Persona),
+        Kind::Backgrounds => Some(Change::Background),
+        _ => None,
+    }
+}
+
+fn stem(name: &str, extension: &str) -> Option<String> {
+    name.strip_suffix(extension).map(str::to_owned)
+}
+
+fn revision(path: &Path) -> Option<String> {
+    match fs::read(path) {
+        Ok(bytes) => Some(Revision::of(&bytes).to_string()),
+        Err(failed) if failed.kind() == io::ErrorKind::NotFound => None,
+        Err(failed) => {
+            warn!(file = %path.display(), %failed, "a changed chat cannot be read");
+            None
+        }
+    }
+}

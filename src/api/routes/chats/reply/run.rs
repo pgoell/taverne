@@ -2,7 +2,7 @@
 //! chat saved once the reply ends, is stopped, fails, or loses its reader.
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
 use serde_json::{Map, Value};
@@ -24,7 +24,11 @@ use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
 use crate::provider::openrouter::client::Client;
 use crate::store::chats::{ChatError, Revision};
+use crate::store::data_dir::changes::Change;
 use crate::store::settings::file::Settings;
+
+/// How often the other devices are sent a reply as it arrives.
+const TOLD_EVERY: Duration = Duration::from_millis(200);
 
 /// Where one reply goes and what it is held to. A group's round asks one of
 /// these per member, over the same stream.
@@ -57,6 +61,8 @@ pub(super) struct Arrived {
     failure: Option<ProviderError>,
     /// The tools the model calls.
     pub calls: Vec<ToolCall>,
+    /// When the other readers were last sent what arrived.
+    told: Option<Instant>,
 }
 
 impl Arrived {
@@ -103,6 +109,12 @@ impl Reply {
             }
         };
         done.usage = billed.map(Used::of);
+        if self.turn.plan.is_some() {
+            self.shared.changes().announce(Change::Replied {
+                card: self.home.card().map(str::to_owned),
+                chat: self.chat.clone(),
+            });
+        }
         let sent = Streamed::Done(Box::new(done));
         let _gone = self.out.send(sent.event()).await;
         let Streamed::Done(done) = sent else {
@@ -229,6 +241,28 @@ impl Reply {
                 Part::Text(_) | Part::Reasoning(_) => {}
             }
         }
+        self.tell(arrived);
+    }
+
+    /// Sends what arrived so far to every device reading the changes, a few
+    /// times a second at most. A reply that does not go into the chat, as an
+    /// impersonation or a quiet reply does not, is nobody else's to see.
+    fn tell(&self, arrived: &mut Arrived) {
+        let changes = self.shared.changes();
+        if self.turn.plan.is_none() || !changes.read() {
+            return;
+        }
+        if arrived.told.is_some_and(|told| told.elapsed() < TOLD_EVERY) {
+            return;
+        }
+        arrived.told = Some(Instant::now());
+        changes.announce(Change::Replying {
+            card: self.home.card().map(str::to_owned),
+            chat: self.chat.clone(),
+            speaker: self.turn.character.clone(),
+            text: arrived.text.clone(),
+            reasoning: arrived.reasoning.clone(),
+        });
     }
 
     async fn pass(&self, piece: Streamed) {

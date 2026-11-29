@@ -1,12 +1,15 @@
 use std::any::Any;
+use std::convert::Infallible;
 use std::sync::{Arc, LazyLock};
 
 use axum::Router;
-use axum::extract::Request;
-use axum::http::header;
+use axum::extract::{Request, State};
+use axum::http::{HeaderMap, header};
 use axum::middleware;
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use futures_util::Stream;
 use serde::Serialize;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
@@ -19,6 +22,7 @@ use crate::api::error::{Code, Error, Failure};
 use crate::api::guard::{self, Hosts};
 use crate::api::routes;
 use crate::api::state::Shared;
+use crate::store::data_dir::changes::{Change, Note};
 
 /// How the server is doing. There is one answer: a server that is not up
 /// answers nothing at all.
@@ -48,6 +52,48 @@ pub struct Health {
 )]
 async fn health() -> axum::Json<Health> {
     axum::Json(Health { status: Status::Ok })
+}
+
+/// Sends every change to the data folder as it happens, whoever made it:
+/// another device, another tab, SillyTavern on the same folder, or a hand
+/// edit; and each reply as it arrives.
+///
+/// The stream is `text/event-stream`, one unnamed event per `Change`. Every
+/// change but `replying` and `resync` carries an `id`; a client that
+/// reconnects names the last one in `Last-Event-ID`, as `EventSource` does,
+/// and is sent what it missed, or `resync` when that is no longer kept.
+#[utoipa::path(
+    get,
+    path = "/events",
+    operation_id = "events",
+    tag = "server",
+    params(("Last-Event-ID" = Option<String>, Header, description = "The `id` of the last change this client was sent.")),
+    responses((status = OK, description = "The changes, as server-sent events.", content_type = "text/event-stream", body = Change)),
+)]
+async fn events(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let after = headers
+        .get("last-event-id")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse().ok());
+    let feed = shared.changes().subscribe(after);
+    let stream = futures_util::stream::unfold(feed, |mut feed| async move {
+        let note = feed.next().await?;
+        Some((Ok(event(&note)), feed))
+    });
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+fn event(note: &Note) -> Event {
+    let event = Event::default()
+        .json_data(&note.change)
+        .unwrap_or_else(|_| Event::default().data("{\"kind\":\"resync\"}"));
+    match note.id {
+        Some(id) => event.id(id.to_string()),
+        None => event,
+    }
 }
 
 /// taverne's own API. It is not SillyTavern's: it has taverne's resources and
@@ -104,6 +150,7 @@ fn parts() -> (Router<Shared>, utoipa::openapi::OpenApi) {
 fn under_api() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(health))
+        .routes(routes!(events))
         .merge(routes::characters::cards::routes())
         .merge(routes::characters::pictures::routes())
         .merge(routes::characters::imports::routes())

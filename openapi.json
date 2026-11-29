@@ -3321,6 +3321,42 @@
         }
       }
     },
+    "/api/events": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "Sends every change to the data folder as it happens, whoever made it:\nanother device, another tab, SillyTavern on the same folder, or a hand\nedit; and each reply as it arrives.",
+        "description": "The stream is `text/event-stream`, one unnamed event per `Change`. Every\nchange but `replying` and `resync` carries an `id`; a client that\nreconnects names the last one in `Last-Event-ID`, as `EventSource` does,\nand is sent what it missed, or `resync` when that is no longer kept.",
+        "operationId": "events",
+        "parameters": [
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "description": "The `id` of the last change this client was sent.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The changes, as server-sent events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Change"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/groups": {
       "get": {
         "tags": [
@@ -6640,6 +6676,252 @@
   },
   "components": {
     "schemas": {
+      "Change": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A chat was written, made or deleted.",
+            "required": [
+              "chat",
+              "kind"
+            ],
+            "properties": {
+              "card": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The card's file name without `.png`, or none for a group chat."
+              },
+              "chat": {
+                "type": "string",
+                "description": "The chat's file name without `.jsonl`."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "chat"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The chat's revision now, or none once it is gone."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A card, or the folder of its chats, was written, made, renamed or\ndeleted.",
+            "required": [
+              "card",
+              "kind"
+            ],
+            "properties": {
+              "card": {
+                "type": "string",
+                "description": "The card's file name without `.png`."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "character"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A group was written, made or deleted.",
+            "required": [
+              "group",
+              "kind"
+            ],
+            "properties": {
+              "group": {
+                "type": "string",
+                "description": "The group's id."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "group"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A lorebook was written, made or deleted.",
+            "required": [
+              "world",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "world"
+                ]
+              },
+              "world": {
+                "type": "string",
+                "description": "The lorebook's name."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A chat completion preset was written, made or deleted.",
+            "required": [
+              "preset",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "preset"
+                ]
+              },
+              "preset": {
+                "type": "string",
+                "description": "The preset's name."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A persona's picture was written, made or deleted.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "persona"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A background was written, made or deleted.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "background"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The settings or the keys changed.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "settings"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A reply to a chat is arriving: all of it that arrived so far. These\ncome at most a few times a second, and are never sent again to a\nreader that reconnects.",
+            "required": [
+              "chat",
+              "speaker",
+              "text",
+              "reasoning",
+              "kind"
+            ],
+            "properties": {
+              "card": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The card's file name without `.png`, or none for a group chat."
+              },
+              "chat": {
+                "type": "string",
+                "description": "The chat's file name without `.jsonl`."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "replying"
+                ]
+              },
+              "reasoning": {
+                "type": "string"
+              },
+              "speaker": {
+                "type": "string",
+                "description": "The name of the character who replies."
+              },
+              "text": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The reply to a chat ended. A `chat` change follows when it went into\nthe chat.",
+            "required": [
+              "chat",
+              "kind"
+            ],
+            "properties": {
+              "card": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The card's file name without `.png`, or none for a group chat."
+              },
+              "chat": {
+                "type": "string",
+                "description": "The chat's file name without `.jsonl`."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "replied"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Changes were missed, so whatever the reader holds may be stale: read\nit all again.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "resync"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Something in the data folder changed, by taverne or by any other writer,\nSillyTavern and hand edits included; or a reply is arriving."
+      },
       "Code": {
         "type": "string",
         "description": "What kind of failure an answer reports. A client branches on the code, and\nthe status of the answer follows from it.",
