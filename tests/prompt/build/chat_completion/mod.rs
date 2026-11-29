@@ -326,6 +326,13 @@ fn world_info_and_depth_injections_match_the_messages_recorded_from_sillytavern(
     check("depth");
 }
 
+/// A chat summary and an author's note both below the main prompt, the
+/// summary right under it and the note after the summary.
+#[test]
+fn a_summary_beside_the_main_prompt_matches_the_messages_recorded_from_sillytavern() {
+    check("summary");
+}
+
 /// Examples pinned ahead of the history: they take the budget first, the
 /// history loses all but its newest message, and `send_if_empty` follows a
 /// chat the character spoke last in.

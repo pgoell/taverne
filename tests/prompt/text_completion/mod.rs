@@ -93,6 +93,7 @@ impl Fixture {
     /// The prompt for a turn of `kind`, with no world info.
     pub fn prompt(&self, kind: Kind) -> Prompt {
         let turn = Turn {
+            summary: None,
             card: &self.card,
             persona: self.persona.as_ref(),
             chat: &self.chat,

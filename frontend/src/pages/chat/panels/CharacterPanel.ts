@@ -1,8 +1,8 @@
 import type { Html } from "@effect/ui/html";
-import { pictureUrl } from "../../api/Taverne.ts";
-import { cn } from "../../components/ui/cn.ts";
-import { glass } from "../../components/ui/glass.ts";
-import type { Character } from "../../queries/characters/ReadCharacter.ts";
+import { pictureUrl } from "../../../api/Taverne.ts";
+import { cn } from "../../../components/ui/cn.ts";
+import { glass } from "../../../components/ui/glass.ts";
+import type { Character } from "../../../queries/characters/ReadCharacter.ts";
 
 const Row = <M>(h: Html.H<M>, label: string, value: string) =>
   h.div

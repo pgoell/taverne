@@ -32,6 +32,7 @@ fn entry(content: &str) -> Active {
 
 fn sources<'a>(note: &'a Note, persona: Option<&'a Persona>) -> Sources<'a> {
     Sources {
+        summary: None,
         note,
         chara_note: None,
         depth_prompt: None,

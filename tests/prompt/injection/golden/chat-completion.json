@@ -23,7 +23,7 @@
     },
     {
         "role": "system",
-        "content": "Lore above.\nKeep Ada guessing.\nSigned, Zoe.\nLore below.\nThe hall is flooded.",
+        "content": "[Summary: Ada found the gate open.]\nLore above.\nKeep Ada guessing.\nSigned, Zoe.\nLore below.\nThe hall is flooded.",
         "injected": true
     },
     {

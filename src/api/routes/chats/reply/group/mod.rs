@@ -306,6 +306,7 @@ impl Rounds {
                 kind,
                 instruction: "",
                 model: self.model.clone(),
+                skip_wian: false,
             },
         )
         .await

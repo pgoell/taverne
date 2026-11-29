@@ -9,6 +9,7 @@ Zoe: Dust lifts from the floor.<|im_end|>
 <|im_start|>user
 Ada: Ada is a surveyor.<|im_end|>
 <|im_start|>system
+[Summary: Ada found the gate open.]
 Lore above.
 Keep Ada guessing.
 Signed, Zoe.

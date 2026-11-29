@@ -7,6 +7,7 @@ use taverne::store::settings::personas::{Persona, Position, Role};
 mod golden;
 mod note;
 mod places;
+mod summary;
 mod vectors;
 
 /// Reads a fixture of this test, by its path under `tests/prompt/injection`,

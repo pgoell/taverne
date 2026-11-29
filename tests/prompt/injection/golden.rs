@@ -11,6 +11,7 @@ use taverne::prompt::injection::prompts::{
     AUTHORS_NOTE, DEPTH_PROMPT, Message, PERSONA_DESCRIPTION, Place, Prompts, splice,
 };
 use taverne::prompt::injection::sources::Sources;
+use taverne::prompt::injection::summary::Summary;
 use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::template::instruct::{Instruct, Role as Speaks, Turn};
 use taverne::prompt::world_info::activation::{Activated, Active, DepthGroup};
@@ -27,8 +28,8 @@ fn entry(content: &str) -> Active {
     }
 }
 
-/// The sources behind `cases.json`'s `prompts`: an author's note in the chat
-/// at depth one, the character's own note after it, the world info entries
+/// The sources behind `cases.json`'s `prompts`: the chat's summary and an
+/// author's note in the chat at depth one, the character's own note after it, the world info entries
 /// around it and at that same depth and role, the card's depth prompt deeper
 /// down, and the persona's description beside the note.
 fn recorded() -> Prompts {
@@ -60,7 +61,14 @@ fn recorded() -> Prompts {
         }],
         ..Activated::default()
     };
+    let summary = Summary {
+        text: "[Summary: Ada found the gate open.]".to_owned(),
+        place: Place::InChat,
+        depth: 1,
+        role: Role::System,
+    };
     Sources {
+        summary: Some(&summary),
         note: &note,
         chara_note: Some(&chara),
         depth_prompt: Some(&card),
@@ -98,6 +106,7 @@ fn the_sources_raise_the_prompts_the_goldens_were_recorded_from() {
     let mut wrong = Vec::new();
     let want = cases()["prompts"].clone();
     let keys = [
+        "1_memory",
         "2_floating_prompt",
         "DEPTH_PROMPT",
         "PERSONA_DESCRIPTION",

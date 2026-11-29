@@ -223,6 +223,7 @@ fn a_macro_that_sets_a_variable_reaches_the_chat_file() {
     let header = plain.chat.header().unwrap();
     let mut variables = Variables::new(header.variables(), plain.settings.variables());
     let turn = taverne::prompt::build::text_completion::build::Inputs {
+        summary: None,
         card: &plain.card,
         persona: plain.persona.as_ref(),
         chat: &plain.chat,

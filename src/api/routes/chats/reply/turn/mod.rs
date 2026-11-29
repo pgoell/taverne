@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use serde_json::Value;
 
 pub mod cast;
+pub(super) mod preset;
 /// The tool calls of a reply: run, kept in the chat, and sent back.
 pub(super) mod tools;
 
@@ -16,7 +17,6 @@ use cast::{Cast, Ensemble};
 use super::lore::recall::recall;
 use super::lore::{self, Lore, books};
 use super::media::{self, LeftOut, Pending};
-use super::preset::{Inlining, builder_settings, model_of, preset_fields};
 use super::{Asked, Kind};
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
@@ -36,6 +36,7 @@ use crate::prompt::build::reasoning::template::Settings as Thinking;
 use crate::prompt::build::tools::set::Tools;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
+use crate::prompt::injection::summary::Settings as Summaries;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::context::{Clock, Context};
 use crate::prompt::regex::script::Placement;
@@ -45,6 +46,7 @@ use crate::provider::backend::{Caching, Lifetime, Request};
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona, Position};
+use preset::{Inlining, builder_settings, model_of, preset_fields};
 
 /// Where a request marks the prompt for a provider that caches only what it
 /// is told to: the end of the system prompts it opens with, and two changes of
@@ -247,6 +249,9 @@ pub(super) struct Wanted<'a> {
     pub instruction: &'a str,
     /// The model to ask, over the one the preset names.
     pub model: Option<String>,
+    /// Whether the world info entries at a depth of the chat stay out,
+    /// `skipWIAN` of `generateQuietPrompt`.
+    pub skip_wian: bool,
 }
 
 impl<'a> Wanted<'a> {
@@ -255,6 +260,7 @@ impl<'a> Wanted<'a> {
             kind: asked.kind,
             instruction: &asked.text,
             model: asked.model.clone(),
+            skip_wian: false,
         }
     }
 }
@@ -399,17 +405,23 @@ pub(super) async fn prepare(
         .as_ref()
         .map(|party| party.depth_prompts(&context, &mut variables))
         .unwrap_or_default();
+    let summary = Summaries::read(&settings).summary(&prompted);
+    let mut world_info = activated.clone();
+    if let Some(found) = world_info.as_mut().filter(|_| wanted.skip_wian) {
+        found.at_depth.clear();
+    }
     let mut injections = Sources {
         note: &note,
         chara_note: chara_note.as_ref(),
         depth_prompt: (!depth_prompt.prompt.trim().is_empty()).then_some(depth_prompt),
         member_depth_prompts: &member_depth_prompts,
         persona: persona.as_ref(),
-        world_info: activated.as_ref(),
+        world_info: world_info.as_ref(),
         user_messages: prompted
             .messages()
             .filter(|message| message.speaker().is_user())
             .count(),
+        summary: summary.as_ref(),
     }
     .gather();
     recalled.raise(&mut injections);

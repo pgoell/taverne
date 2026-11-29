@@ -1,5 +1,5 @@
 import type { Html } from "@effect/ui/html";
-import { ScrollText, SendHorizontal, Square } from "lucide";
+import { BookOpenText, ScrollText, SendHorizontal, Square } from "lucide";
 import type { Chats_Summary } from "../../api/generated.ts";
 import { thumbnailUrl } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
@@ -20,6 +20,7 @@ export const Header = (
     readonly chats: ReadonlyArray<Chats_Summary>;
     readonly total: number;
     readonly inspecting: boolean;
+    readonly summarizing: boolean;
   },
 ) =>
   h.header
@@ -69,6 +70,25 @@ export const Header = (
           Icon(h, ScrollText, "size-3.5"),
           h.span.class(cn("hidden sm:inline")).children("Prompt"),
         ),
+      options.chat !== undefined &&
+        h.button
+          .class(
+            cn(
+              "flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              options.summarizing && "bg-accent text-foreground",
+            ),
+          )
+          .attrs({
+            type: "button",
+            "aria-label": "Summary",
+            "aria-pressed": options.summarizing ? "true" : "false",
+            title: "The running summary of this chat",
+          })
+          .on("click", ChatPageMessage.ClickedSummary())
+          .children(
+            Icon(h, BookOpenText, "size-3.5"),
+            h.span.class(cn("hidden sm:inline")).children("Summary"),
+          ),
       h.span
         .class(
           cn("hidden rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground sm:inline"),

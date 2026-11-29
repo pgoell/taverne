@@ -17,7 +17,7 @@ use crate::store::settings::file::Settings;
 /// `oai_settings`, each off unless the preset turns it on, and
 /// `inline_image_quality`.
 #[derive(Clone, Copy, Debug, Default)]
-pub(super) struct Inlining {
+pub(in crate::api::routes::chats::reply) struct Inlining {
     pub image: bool,
     pub video: bool,
     pub audio: bool,
@@ -41,7 +41,7 @@ impl Inlining {
 }
 
 /// The fields of the preset the settings select.
-pub(super) fn preset_fields(
+pub(in crate::api::routes::chats::reply) fn preset_fields(
     shared: &Shared,
     settings: &Settings,
 ) -> Result<Map<String, Value>, Error> {
@@ -60,7 +60,7 @@ const ACCOUNT_MODEL: &str = "OR_Website";
 
 /// The model to ask: `asked`, else the OpenRouter model the settings'
 /// connection names, which a connection profile sets, else the preset's.
-pub(super) fn model_of(
+pub(in crate::api::routes::chats::reply) fn model_of(
     asked: Option<String>,
     settings: &Settings,
     fields: &Map<String, Value>,
@@ -100,7 +100,10 @@ fn text_of(fields: &Map<String, Value>, key: &str) -> Option<String> {
 /// The builder's settings: the preset's own, the `power_user` switches the
 /// settings hold, and the entries of the logit bias preset the preset
 /// selects, which the settings hold under `oai_settings.bias_presets`.
-pub(super) fn builder_settings(preset: &Preset, settings: &Settings) -> chat_completion::Settings {
+pub(in crate::api::routes::chats::reply) fn builder_settings(
+    preset: &Preset,
+    settings: &Settings,
+) -> chat_completion::Settings {
     let from_preset = chat_completion::Settings::from_preset(preset);
     let switch = |key: &str, default: bool| {
         settings

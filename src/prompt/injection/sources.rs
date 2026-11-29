@@ -15,6 +15,7 @@ use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::prompts::{
     AUTHORS_NOTE, DEPTH_PROMPT, PERSONA_DESCRIPTION, Place, Prompts,
 };
+use crate::prompt::injection::summary::{MEMORY, Summary};
 use crate::prompt::world_info::activation::{Activated, Active};
 use crate::prompt::world_info::book;
 use crate::store::settings::personas::{Persona, Position, Role};
@@ -41,6 +42,8 @@ pub struct Sources<'a> {
     /// How many of the chat's messages the persona sent, which is what the
     /// author's note's interval counts.
     pub user_messages: usize,
+    /// The chat's latest summary, in its template.
+    pub summary: Option<&'a Summary>,
 }
 
 impl Sources<'_> {
@@ -52,6 +55,15 @@ impl Sources<'_> {
     /// them out on every other turn.
     pub fn gather(&self) -> Prompts {
         let mut raised = Prompts::default();
+        if let Some(summary) = self.summary {
+            raised.set(
+                MEMORY,
+                &summary.text,
+                summary.place,
+                summary.depth,
+                summary.role,
+            );
+        }
         if self.note.fires(self.user_messages) {
             let text = self.note_text();
             raised.set(

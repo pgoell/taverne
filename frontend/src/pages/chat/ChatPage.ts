@@ -3,11 +3,11 @@ import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Effect, Layer, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Changes } from "../../api/Changes.ts";
-import type { Chats_Summary } from "../../api/generated.ts";
+import type { Chats_Summary, Reply_Prompt } from "../../api/generated.ts";
 import { Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
-import { ReadCharacter } from "../../queries/characters/ReadCharacter.ts";
+import { type Character, ReadCharacter } from "../../queries/characters/ReadCharacter.ts";
 import { ListChats } from "../../queries/chats/ListChats.ts";
 import { ReadChat } from "../../queries/chats/ReadChat.ts";
 import { ReadPrompt } from "../../queries/chats/ReadPrompt.ts";
@@ -27,12 +27,13 @@ import {
   StreamReply,
   WaitForUndo,
 } from "./actions.ts";
-import { CharacterPanel } from "./CharacterPanel.ts";
 import { Composer, Header, NoChats } from "./ChatFrame.ts";
 import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
 import { Message, type ChatPage as Page } from "./messages/Message.ts";
 import { MessageView } from "./messages/MessageView.ts";
-import { PromptPanel } from "./PromptPanel.ts";
+import { CharacterPanel } from "./panels/CharacterPanel.ts";
+import { PromptPanel } from "./panels/PromptPanel.ts";
+import { SummaryPanel } from "./panels/SummaryPanel.ts";
 import { UndoBar } from "./UndoBar.ts";
 
 const Reply = Schema.Struct({
@@ -75,6 +76,7 @@ const ChatPageModel = Schema.Struct({
   editing: Schema.NullOr(Schema.Struct({ index: Schema.Number, text: Schema.String })),
   deleting: Schema.NullOr(Schema.Struct({ index: Schema.Number, token: Schema.Number })),
   inspecting: Schema.Boolean,
+  summarizing: Schema.Boolean,
 });
 type ChatPageModel = typeof ChatPageModel.Type;
 
@@ -320,6 +322,28 @@ const controlsOf = (model: ChatPageModel, page: Page | undefined): Controls => (
   editing: model.editing,
 });
 
+/** The column beside the chat: the prompt being inspected, the summary, or the character. */
+const Side = (
+  h: Html.H<ChatPageMessage>,
+  model: ChatPageModel,
+  options: {
+    readonly card: string;
+    readonly chat: string | undefined;
+    readonly character: Character | undefined;
+    readonly total: number;
+    readonly prompt: AsyncResult.AsyncResult<Reply_Prompt, string>;
+  },
+) => {
+  const { card, chat, character, total } = options;
+  if (model.inspecting) return PromptPanel(h, options.prompt, total);
+  return model.summarizing && chat !== undefined
+    ? SummaryPanel(h, {
+        props: { card, chat },
+        onEmit: { RequestedClose: () => ChatPageMessage.ClickedSummary() },
+      })
+    : CharacterPanel(h, { card, character, messages: total });
+};
+
 const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const card = h.props.card;
   const chats = AsyncResult.getOrElse(h.queries.chats, () => []);
@@ -345,6 +369,7 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         chats,
         total,
         inspecting: model.inspecting,
+        summarizing: model.summarizing,
       }),
       failed
         ? h.p
@@ -376,9 +401,7 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         ready: page !== undefined && model.deleting === null,
       }),
     ),
-    model.inspecting
-      ? PromptPanel(h, h.queries.prompt, total)
-      : CharacterPanel(h, { card, character, messages: total }),
+    Side(h, model, { card, chat, character, total, prompt: h.queries.prompt }),
   );
 });
 
@@ -394,6 +417,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     editing: null,
     deleting: null,
     inspecting: false,
+    summarizing: false,
   }),
   update: {
     UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
@@ -404,7 +428,8 @@ export const ChatPageNoDeps = ChatPageDef.make({
       return open === undefined ? $.model : $.run(StopReply.make(open));
     },
     ClickedNewChat: ($) => $.run(CreateChat.make({ card: $.props.card })),
-    ClickedInspect: ($) => $.evolve({ inspecting: (on) => !on }),
+    ClickedInspect: ($) => $.evolve({ inspecting: (on) => !on, summarizing: false }),
+    ClickedSummary: ($) => $.evolve({ summarizing: (on) => !on, inspecting: false }),
     PickedChat: ($, { chat }) => $.run(openChat($.props.card, chat)),
     SavedMessage: ($) => $.model,
     ReceivedText: ($, { text }) =>

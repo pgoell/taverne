@@ -67,6 +67,7 @@ fn run(fixture: &str, case: &str) -> Outcome {
         _ => Kind::Normal,
     };
     let inputs = Inputs {
+        summary: None,
         card: &card,
         persona: persona.as_ref(),
         chat: &chat,

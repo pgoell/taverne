@@ -89,6 +89,7 @@ fn messages(fixture: &str, case: &str) -> Vec<(String, String)> {
     let member_depth_prompts = party.depth_prompts(&context, &mut variables);
     let depth_prompt = &card.extensions.depth_prompt;
     let injections = Sources {
+        summary: None,
         note: &note,
         chara_note: None,
         depth_prompt: (!depth_prompt.prompt.trim().is_empty()).then_some(depth_prompt),

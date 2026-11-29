@@ -1,11 +1,11 @@
 import type { Html } from "@effect/ui/html";
 import { AsyncResult } from "effect/reactivity";
 import { X } from "lucide";
-import type { Reply_Origin, Reply_Prompt, Reply_Shown } from "../../api/generated.ts";
-import { cn } from "../../components/ui/cn.ts";
-import { glass } from "../../components/ui/glass.ts";
-import { Icon } from "../../components/ui/Icon.ts";
-import { ChatPageMessage } from "./actions.ts";
+import type { Reply_Origin, Reply_Prompt, Reply_Shown } from "../../../api/generated.ts";
+import { cn } from "../../../components/ui/cn.ts";
+import { glass } from "../../../components/ui/glass.ts";
+import { Icon } from "../../../components/ui/Icon.ts";
+import { ChatPageMessage } from "../actions.ts";
 
 const presetNames: Readonly<Record<string, string>> = {
   main: "Main prompt",
@@ -20,6 +20,7 @@ const presetNames: Readonly<Record<string, string>> = {
   worldInfoAfter: "Lorebook, after character",
   dialogueExamples: "Dialogue examples",
   chatHistory: "Chat history",
+  summary: "Chat summary",
 };
 
 /** What put a message in the prompt, in words. */

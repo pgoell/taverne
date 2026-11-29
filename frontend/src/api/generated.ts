@@ -185,6 +185,14 @@ export type Reply_Prompt = { readonly "exceeded"?: string | null, readonly "left
 
 export const Reply_Prompt = Schema.StructWithRest(Schema.Struct({ "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt a reply would be asked with, as the provider would get it.", "identifier": "reply.Prompt" })
 
+export type Summary_Shown = { readonly "index"?: number | null, readonly "revision": string, readonly "summary"?: string | null } & { readonly [x: string]: Schema.Json }
+
+export const Summary_Shown = Schema.StructWithRest(Schema.Struct({ "index": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The index of the message it is on." })), "revision": Schema.String.annotate({ "description": "The chat's revision, which the next change sends." }), "summary": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The summary, nothing when the chat holds none." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A chat's latest summary.", "identifier": "summary.Shown" })
+
+export type Summary_Written = { readonly "revision": string, readonly "text": string } & { readonly [x: string]: Schema.Json }
+
+export const Summary_Written = Schema.StructWithRest(Schema.Struct({ "revision": Schema.String.annotate({ "description": "The revision the chat was last read at." }), "text": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A summary written by hand.", "identifier": "summary.Written" })
+
 export type Chats_Linked = { readonly "name"?: string | null } & { readonly [x: string]: Schema.Json }
 
 export const Chats_Linked = Schema.StructWithRest(Schema.Struct({ "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The name of a lorebook, or nothing to leave the chat without one." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Which lorebook a chat draws on.", "identifier": "chats.Linked" })
@@ -356,6 +364,10 @@ export const Stats_Usage = Schema.StructWithRest(Schema.Struct({ "chat_size": Sc
 export type Stats_Shown = { readonly "characters": { readonly [x: string]: Stats_Usage }, readonly "timestamp"?: number | null } & { readonly [x: string]: Schema.Json }
 
 export const Stats_Shown = Schema.StructWithRest(Schema.Struct({ "characters": Schema.Record(Schema.String, Stats_Usage).annotate({ "description": "By the stem of the character's card." }).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })), "timestamp": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "When the stats were last worked out or changed, in milliseconds since\nthe Unix epoch.", "format": "int64" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The usage of every character.", "identifier": "stats.Shown" })
+
+export type Summary_Settings = { readonly "SkipWIAN"?: boolean | null, readonly "depth"?: number | null, readonly "memoryFrozen"?: boolean | null, readonly "overrideResponseLength"?: number | null, readonly "position"?: number | null, readonly "prompt"?: string | null, readonly "promptForceWords"?: number | null, readonly "promptInterval"?: number | null, readonly "promptWords"?: number | null, readonly "role"?: number | null, readonly "scan"?: boolean | null, readonly "source"?: string | null, readonly "template"?: string | null }
+
+export const Summary_Settings = Schema.Struct({ "SkipWIAN": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "The summary prompt goes without the world info entries at a depth." })), "depth": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "format": "int64" })), "memoryFrozen": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "No new summaries, though the last one still goes in." })), "overrideResponseLength": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "The reply length the summary is asked with; 0 for the preset's.", "format": "int64" })), "position": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "-1 nowhere, 0 below the main prompt, 2 above it, 1 in the chat at\n`depth`.", "format": "int64" })), "prompt": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The instruction, `{{words}}` in it standing for `promptWords`." })), "promptForceWords": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "How many words call for a new summary; 0 never does.", "format": "int64" })), "promptInterval": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "How many messages call for a new summary; 0 makes none unasked.", "format": "int64" })), "promptWords": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "How long the summary should be, in words.", "format": "int64" })), "role": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "0 system, 1 user, 2 assistant.", "format": "int64" })), "scan": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null])), "source": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "`main` summarises with the chat's own model after a reply; `extras`,\nSillyTavern's default, and `webllm` summarise nothing here." })), "template": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The text the summary goes in at `{{summary}}`." })) }).annotate({ "description": "The summary settings, under the names SillyTavern's\n`extension_settings.memory` gives them. An answer carries every one; a\nchange carries only the ones it changes.", "identifier": "summary.Settings" })
 
 export type Tags_Folder = "none" | "open" | "closed"
 
@@ -960,6 +972,82 @@ export const ReplyPrompt404 = Failure
 export type ReplyPrompt409 = Failure
 
 export const ReplyPrompt409 = Failure
+
+export type ShowSummaryPathParams = { readonly "card": string, readonly "chat": string }
+
+export const ShowSummaryPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
+
+export type ShowSummary200 = Summary_Shown
+
+export const ShowSummary200 = Summary_Shown
+
+export type ShowSummary404 = Failure
+
+export const ShowSummary404 = Failure
+
+export type WriteSummaryPathParams = { readonly "card": string, readonly "chat": string }
+
+export const WriteSummaryPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
+
+export type WriteSummaryRequestJson = Summary_Written
+
+export const WriteSummaryRequestJson = Summary_Written
+
+export type WriteSummary200 = Summary_Shown
+
+export const WriteSummary200 = Summary_Shown
+
+export type WriteSummary404 = Failure
+
+export const WriteSummary404 = Failure
+
+export type WriteSummary409 = Failure
+
+export const WriteSummary409 = Failure
+
+export type SummarizeParams = { readonly "model"?: string }
+
+export const SummarizeParams = Schema.Struct({ "model": Schema.optionalKey(Schema.String) })
+
+export type SummarizePathParams = { readonly "card": string, readonly "chat": string }
+
+export const SummarizePathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
+
+export type Summarize200 = Summary_Shown
+
+export const Summarize200 = Summary_Shown
+
+export type Summarize400 = Failure
+
+export const Summarize400 = Failure
+
+export type Summarize404 = Failure
+
+export const Summarize404 = Failure
+
+export type Summarize409 = Failure
+
+export const Summarize409 = Failure
+
+export type RestoreSummaryParams = { readonly "revision": string }
+
+export const RestoreSummaryParams = Schema.Struct({ "revision": Schema.String })
+
+export type RestoreSummaryPathParams = { readonly "card": string, readonly "chat": string }
+
+export const RestoreSummaryPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
+
+export type RestoreSummary200 = Summary_Shown
+
+export const RestoreSummary200 = Summary_Shown
+
+export type RestoreSummary404 = Failure
+
+export const RestoreSummary404 = Failure
+
+export type RestoreSummary409 = Failure
+
+export const RestoreSummary409 = Failure
 
 export type LinkChatWorldPathParams = { readonly "card": string, readonly "chat": string }
 
@@ -1817,6 +1905,22 @@ export type RecalculateStats200 = Stats_Shown
 
 export const RecalculateStats200 = Stats_Shown
 
+export type ShowSummarySettings200 = Summary_Settings
+
+export const ShowSummarySettings200 = Summary_Settings
+
+export type ChangeSummarySettingsRequestJson = Summary_Settings
+
+export const ChangeSummarySettingsRequestJson = Summary_Settings
+
+export type ChangeSummarySettings200 = Summary_Settings
+
+export const ChangeSummarySettings200 = Summary_Settings
+
+export type ChangeSummarySettings400 = Failure
+
+export const ChangeSummarySettings400 = Failure
+
 export type ListTags200 = globalThis.ReadonlyArray<Tags_Shown>
 
 export const ListTags200 = Schema.Array(Tags_Shown)
@@ -2570,6 +2674,49 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "showSummary": (card, chat, options: Parameters<TaverneApi["showSummary"]>[2]) => __makePathRequest(HttpClientRequest.get, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/summary").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ShowSummary200),
+      "404": decodeError("ShowSummary404", ShowSummary404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "writeSummary": (card, chat, options: Parameters<TaverneApi["writeSummary"]>[2]) => __makePathRequest(HttpClientRequest.put, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/summary").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(WriteSummary200),
+      "404": decodeError("WriteSummary404", WriteSummary404),
+      "409": decodeError("WriteSummary409", WriteSummary409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "summarize": (card, chat, options: Parameters<TaverneApi["summarize"]>[2]) => __makePathRequest(HttpClientRequest.post, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/summary").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "model": options?.params?.["model"] as any }),
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(Summarize200),
+      "400": decodeError("Summarize400", Summarize400),
+      "404": decodeError("Summarize404", Summarize404),
+      "409": decodeError("Summarize409", Summarize409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "restoreSummary": (card, chat, options: Parameters<TaverneApi["restoreSummary"]>[2]) => __makePathRequest(HttpClientRequest.delete, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/summary").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "revision": options.params["revision"] as any }),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(RestoreSummary200),
+      "404": decodeError("RestoreSummary404", RestoreSummary404),
+      "409": decodeError("RestoreSummary409", RestoreSummary409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "linkChatWorld": (card, chat, options: Parameters<TaverneApi["linkChatWorld"]>[2]) => __makePathRequest(HttpClientRequest.put, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/world").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
@@ -3252,6 +3399,20 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "showSummarySettings": (options: Parameters<TaverneApi["showSummarySettings"]>[0]) => HttpClientRequest.get("/api/summary/settings").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ShowSummarySettings200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "changeSummarySettings": (options: Parameters<TaverneApi["changeSummarySettings"]>[0]) => HttpClientRequest.put("/api/summary/settings").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ChangeSummarySettings200),
+      "400": decodeError("ChangeSummarySettings400", ChangeSummarySettings400),
+      orElse: unexpectedStatus
+    }))
+    ),
     "listTags": (options: Parameters<TaverneApi["listTags"]>[0]) => HttpClientRequest.get("/api/tags").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListTags200),
@@ -3798,6 +3959,36 @@ readonly "stopReply": {
 readonly "replyPrompt": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReplyPromptPathParams.Encoded)["card"], chat: (typeof ReplyPromptPathParams.Encoded)["chat"], options: { readonly payload: typeof ReplyPromptRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ReplyPrompt200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReplyPrompt400", ReplyPrompt400> | TaverneApiError<"ReplyPrompt404", ReplyPrompt404> | TaverneApiError<"ReplyPrompt409", ReplyPrompt409>, R>;
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReplyPromptPathParams.Encoded)["card"], chat: (typeof ReplyPromptPathParams.Encoded)["chat"], options: { readonly payload: typeof ReplyPromptRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ReplyPrompt200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReplyPrompt400", ReplyPrompt400> | TaverneApiError<"ReplyPrompt404", ReplyPrompt404> | TaverneApiError<"ReplyPrompt409", ReplyPrompt409>, R>;
+  }
+  /**
+* The chat's latest summary, the one its next reply is asked with.
+*/
+readonly "showSummary": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ShowSummaryPathParams.Encoded)["card"], chat: (typeof ShowSummaryPathParams.Encoded)["chat"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowSummary200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ShowSummary404", ShowSummary404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ShowSummaryPathParams.Encoded)["card"], chat: (typeof ShowSummaryPathParams.Encoded)["chat"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowSummary200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ShowSummary404", ShowSummary404>, R>;
+  }
+  /**
+* Writes the summary by hand. It goes on the message before the last, as
+* typing into SillyTavern's summary box puts it there.
+*/
+readonly "writeSummary": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof WriteSummaryPathParams.Encoded)["card"], chat: (typeof WriteSummaryPathParams.Encoded)["chat"], options: { readonly payload: typeof WriteSummaryRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<WriteSummary200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"WriteSummary404", WriteSummary404> | TaverneApiError<"WriteSummary409", WriteSummary409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof WriteSummaryPathParams.Encoded)["card"], chat: (typeof WriteSummaryPathParams.Encoded)["chat"], options: { readonly payload: typeof WriteSummaryRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<WriteSummary200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"WriteSummary404", WriteSummary404> | TaverneApiError<"WriteSummary409", WriteSummary409>, R>;
+  }
+  /**
+* Summarises the chat now, whatever came since the last summary and
+* whatever the settings' source, and answers once the summary is kept.
+*/
+readonly "summarize": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof SummarizePathParams.Encoded)["card"], chat: (typeof SummarizePathParams.Encoded)["chat"], options: { readonly params?: typeof SummarizeParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<Summarize200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"Summarize400", Summarize400> | TaverneApiError<"Summarize404", Summarize404> | TaverneApiError<"Summarize409", Summarize409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof SummarizePathParams.Encoded)["card"], chat: (typeof SummarizePathParams.Encoded)["chat"], options: { readonly params?: typeof SummarizeParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Summarize200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"Summarize400", Summarize400> | TaverneApiError<"Summarize404", Summarize404> | TaverneApiError<"Summarize409", Summarize409>, R>;
+  }
+  /**
+* Takes the latest summary back, so the one before it goes in again.
+*/
+readonly "restoreSummary": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof RestoreSummaryPathParams.Encoded)["card"], chat: (typeof RestoreSummaryPathParams.Encoded)["chat"], options: { readonly params: typeof RestoreSummaryParams.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<RestoreSummary200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RestoreSummary404", RestoreSummary404> | TaverneApiError<"RestoreSummary409", RestoreSummary409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof RestoreSummaryPathParams.Encoded)["card"], chat: (typeof RestoreSummaryPathParams.Encoded)["chat"], options: { readonly params: typeof RestoreSummaryParams.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<RestoreSummary200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RestoreSummary404", RestoreSummary404> | TaverneApiError<"RestoreSummary409", RestoreSummary409>, R>;
   }
   /**
 * Links a lorebook to one chat.
@@ -4505,6 +4696,22 @@ readonly "readStats": {
 readonly "recalculateStats": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<RecalculateStats200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<RecalculateStats200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* The summary settings, each at SillyTavern's default where `settings.json`
+* holds none.
+*/
+readonly "showSummarySettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowSummarySettings200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowSummarySettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Changes the summary settings named, and leaves the rest. They are kept in
+* `settings.json` where SillyTavern keeps them.
+*/
+readonly "changeSummarySettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeSummarySettingsRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChangeSummarySettings200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeSummarySettings400", ChangeSummarySettings400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeSummarySettingsRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChangeSummarySettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeSummarySettings400", ChangeSummarySettings400>, R>;
   }
   /**
 * Every tag, in the order the settings hold them, with who carries each.

@@ -265,6 +265,19 @@ impl Chat {
         true
     }
 
+    /// Takes `key` out of a message's `extra`. Returns `false` when there is
+    /// no such message.
+    #[must_use]
+    pub fn remove_extra(&mut self, index: usize, key: &str) -> bool {
+        let Some(message) = self.fields_mut(index) else {
+            return false;
+        };
+        if let Some(extra) = message.get_mut("extra").and_then(Value::as_object_mut) {
+            extra.remove(key);
+        }
+        true
+    }
+
     /// Puts `variables` in `chat_metadata.variables`, where SillyTavern saves
     /// the chat's own variables. Returns `false` for a chat with no header
     /// line, which has nowhere to keep them.
