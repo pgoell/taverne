@@ -124,3 +124,38 @@ export const Greetings = (h: H, first: string, alternates: ReadonlyArray<string>
       .on("click", CharacterMessage.ClickedAddGreeting())
       .children(Icon(h, Plus, "size-4"), "Add greeting"),
   );
+
+/** The lorebook a card links (`extensions.world`), the draft's when it has one. */
+export const worldOf = (card: CardData, draft: CardData): string => {
+  const linked = (data: CardData) => {
+    const extensions = data.extensions;
+    return typeof extensions === "object" && extensions !== null && !Array.isArray(extensions)
+      ? (extensions as { readonly world?: unknown }).world
+      : undefined;
+  };
+  return textOf(linked(draft) ?? linked(card));
+};
+
+/** The picker for the lorebook every chat with the character draws on. */
+export const WorldPicker = (h: H, names: ReadonlyArray<string>, current: string) =>
+  h.label.class(cn("flex flex-col gap-1.5")).children(
+    h.span
+      .class(cn("flex items-baseline justify-between gap-3"))
+      .children(
+        h.span.class(cn("text-sm font-medium")).children("Lorebook"),
+        h.span
+          .class(cn("text-xs text-muted-foreground"))
+          .children("Every chat with them draws on it."),
+      ),
+    h.select
+      .class(cn(input, "px-2"))
+      .value(current)
+      .on("change", ({ value }) => CharacterMessage.PickedWorld({ name: value }))
+      .children(
+        h.option.attr("value", "").children("None"),
+        ...(current !== "" && !names.includes(current) ? [current] : []).map((name) =>
+          h.option.attr("value", name).children(`${name} (missing)`),
+        ),
+        ...names.map((name) => h.option.attr("value", name).children(name)),
+      ),
+  );
