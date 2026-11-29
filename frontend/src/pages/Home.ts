@@ -2,7 +2,7 @@ import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { FileUp, Pencil, Plus, Star } from "lucide";
+import { FileUp, KeyRound, Pencil, Plus, Star } from "lucide";
 import type { Characters_Entry, Chats_RecentChat } from "../api/generated.ts";
 import { pictureUrl, Taverne, uploadOf, withReason } from "../api/Taverne.ts";
 import { ago } from "../components/ago.ts";
@@ -12,6 +12,7 @@ import { glass } from "../components/ui/glass.ts";
 import { Icon } from "../components/ui/Icon.ts";
 import { ListCharacters } from "../queries/characters/ListCharacters.ts";
 import { RecentChats } from "../queries/chats/RecentChats.ts";
+import { ListKeys } from "../queries/settings/ListKeys.ts";
 import { CharactersTag } from "../queries/tags.ts";
 import { AppRoute, chatUrl } from "../routes.ts";
 
@@ -178,6 +179,30 @@ const smallButton = cn(
   "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
 );
 
+const KeyBanner = <M>(h: Html.H<M>) =>
+  h.section
+    .class(
+      cn(
+        "flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3",
+      ),
+    )
+    .attr("role", "status")
+    .children(
+      Icon(h, KeyRound, "size-5 shrink-0 text-primary"),
+      h.p
+        .class(cn("min-w-0 flex-1 text-sm"))
+        .children(
+          h.span.class(cn("font-semibold")).children("Add an OpenRouter key to start chatting. "),
+          h.span
+            .class(cn("text-muted-foreground"))
+            .children("Characters only answer once taverne can reach a model."),
+        ),
+      h.a
+        .class(cn(button, "bg-primary text-primary-foreground hover:bg-primary/90"))
+        .attr("href", AppRoute.print(AppRoute.Settings({ search: { section: "connection" } })))
+        .children("Add key"),
+    );
+
 const HomeDef = Html.component({
   name: "Home",
   model: HomeModel,
@@ -185,6 +210,7 @@ const HomeDef = Html.component({
   queries: {
     characters: { query: ListCharacters, args: () => ({}) },
     recent: { query: RecentChats, args: () => ({}) },
+    key: { query: ListKeys, args: () => ({}) },
   },
 });
 
@@ -195,6 +221,9 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
   return h.main
     .class(cn(glass, "flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-4 sm:gap-7 sm:p-7"))
     .children(
+      AsyncResult.isSuccess(h.queries.key) &&
+        (h.queries.key.value === null || h.queries.key.value.origin == null) &&
+        KeyBanner(h),
       latest !== undefined && Hero(h, latest),
       AsyncResult.match(h.queries.characters, {
         onInitial: () => h.p.class(cn("text-muted-foreground")).children("Loading characters…"),
@@ -279,7 +308,7 @@ export const HomeNoDeps = HomeDef.make({
 
 export const Home = HomeNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(ListCharacters.layer, RecentChats.layer, ImportCard.layer).pipe(
+    Layer.mergeAll(ListCharacters.layer, RecentChats.layer, ListKeys.layer, ImportCard.layer).pipe(
       Layer.provide(Taverne.layer()),
     ),
   ),

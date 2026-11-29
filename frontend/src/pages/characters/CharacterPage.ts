@@ -8,10 +8,21 @@ import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { type CardData, ReadCard } from "../../queries/characters/ReadCard.ts";
+import { ListWorlds } from "../../queries/worlds/ListWorlds.ts";
 import { AppRoute, chatUrl } from "../../routes.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../settings/Panel.ts";
 import { CharacterMessage, CreateCard, DeleteCard, ReplacePicture, SaveCard } from "./actions.ts";
-import { advanced, Field, fieldOf, Greetings, story, textOf, textsOf } from "./Fields.ts";
+import {
+  advanced,
+  Field,
+  fieldOf,
+  Greetings,
+  story,
+  textOf,
+  textsOf,
+  WorldPicker,
+  worldOf,
+} from "./Fields.ts";
 
 const CharacterModel = Schema.Struct({
   draft: Schema.Record(Schema.String, Schema.Json),
@@ -32,6 +43,7 @@ const CharacterDef = Html.component({
       query: ReadCard,
       args: ({ props }) => (props.card === null ? undefined : { card: props.card }),
     },
+    worlds: { query: ListWorlds, args: () => ({}) },
   },
 });
 
@@ -171,6 +183,11 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
                     .value(tagsText(fieldOf(data, model.draft, "tags")))
                     .on("input", ({ value }) => CharacterMessage.UpdatedTags({ text: value })),
                 ),
+                WorldPicker(
+                  h,
+                  AsyncResult.getOrElse(h.queries.worlds, () => ({ names: [] })).names,
+                  worldOf(data, model.draft),
+                ),
               ),
               Panel(h, "Story", "What the model reads about them on every reply.").children(
                 ...story.map((field) => Field(h, field, value(field.key))),
@@ -224,6 +241,14 @@ export const CharacterPageNoDeps = CharacterDef.make({
             .split(",")
             .map((tag) => tag.trim())
             .filter((tag) => tag !== ""),
+        }),
+        status: "",
+      }),
+    PickedWorld: ($, { name }) =>
+      $.evolve({
+        draft: (draft) => ({
+          ...draft,
+          extensions: { ...(draft.extensions as object | undefined), world: name },
         }),
         status: "",
       }),
@@ -299,6 +324,7 @@ export const CharacterPage = CharacterPageNoDeps.pipe(
   Component.provide(
     Layer.mergeAll(
       ReadCard.layer,
+      ListWorlds.layer,
       SaveCard.layer,
       CreateCard.layer,
       ReplacePicture.layer,
