@@ -22,7 +22,7 @@ fn each_place_arrives_as_its_own_group() {
         json!({ "uid": 4, "position": 4, "depth": 3, "role": 1, "constant": true, "content": "in the chat" }),
         json!({ "uid": 5, "position": 5, "constant": true, "content": "examples top" }),
         json!({ "uid": 6, "position": 6, "constant": true, "content": "examples bottom" }),
-        json!({ "uid": 7, "position": 7, "outlet": "notes", "constant": true, "content": "in the outlet" }),
+        json!({ "uid": 7, "position": 7, "outletName": "notes", "constant": true, "content": "in the outlet" }),
     ])];
 
     let out = activated(&books, &chat(&["anything"]), &settings());
@@ -93,9 +93,9 @@ fn an_entry_at_no_depth_of_its_own_lands_at_the_fourth_message() {
 #[test]
 fn the_entries_of_one_outlet_share_a_group() {
     let books = [book(&[
-        json!({ "uid": 1, "order": 300, "position": 7, "outlet": "notes", "constant": true, "content": "first" }),
-        json!({ "uid": 2, "order": 200, "position": 7, "outlet": "notes", "constant": true, "content": "second" }),
-        json!({ "uid": 3, "order": 100, "position": 7, "outlet": "aside", "constant": true, "content": "third" }),
+        json!({ "uid": 1, "order": 300, "position": 7, "outletName": "notes", "constant": true, "content": "first" }),
+        json!({ "uid": 2, "order": 200, "position": 7, "outletName": "notes", "constant": true, "content": "second" }),
+        json!({ "uid": 3, "order": 100, "position": 7, "outletName": "aside", "constant": true, "content": "third" }),
     ])];
 
     let out = activated(&books, &chat(&["anything"]), &settings());
@@ -105,7 +105,19 @@ fn the_entries_of_one_outlet_share_a_group() {
         .iter()
         .map(|outlet| (outlet.name.as_str(), uids(&outlet.entries)))
         .collect();
-    assert_eq!(found, [("notes", vec![2, 1]), ("aside", vec![3])]);
+    assert_eq!(found, [("notes", vec![1, 2]), ("aside", vec![3])]);
+}
+
+#[test]
+fn an_outlet_entry_that_names_no_outlet_is_left_out() {
+    let books = [book(&[
+        json!({ "uid": 1, "position": 7, "constant": true, "content": "nowhere" }),
+    ])];
+
+    let out = activated(&books, &chat(&["anything"]), &settings());
+
+    assert!(out.outlets.is_empty());
+    assert!(out.before.is_empty());
 }
 
 #[test]
