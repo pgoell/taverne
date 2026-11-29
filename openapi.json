@@ -4873,6 +4873,110 @@
         }
       }
     },
+    "/api/media/external": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Whether messages may load media from another origin, and which cards settle\nit for themselves.",
+        "operationId": "showExternalMedia",
+        "responses": {
+          "200": {
+            "description": "The switch and the cards that settle it for themselves.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/media.External"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Throws the switch for every card that settles nothing of its own.",
+        "description": "It is `power_user.forbid_external_media` of `settings.json`, so SillyTavern\nreads the same switch.",
+        "operationId": "switchExternalMedia",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/media.Switch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The policy as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/media.External"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/media/external/{card}": {
+      "put": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Settles external media for one card, whichever way the switch is thrown.",
+        "description": "`global` takes the card out of both of SillyTavern's override lists, so the\nswitch decides for it again. A card that was renamed or deleted keeps the\nentry it had, as it does in SillyTavern.",
+        "operationId": "settleExternalMedia",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/media.Settling"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The policy as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/media.External"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such choice.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/models": {
       "get": {
         "tags": [
@@ -7951,6 +8055,70 @@
           }
         }
       },
+      "media.Choice": {
+        "type": "string",
+        "description": "What a card settles about external media for itself, over the switch.",
+        "enum": [
+          "global",
+          "allowed",
+          "forbidden"
+        ]
+      },
+      "media.External": {
+        "type": "object",
+        "description": "Whether messages may load pictures, sound and video from another origin.\n\nThe cards are named by their file name without `.png`. A group that settles\nexternal media for itself keeps its entry in `settings.json` and is left out\nhere.",
+        "required": [
+          "forbid",
+          "allowed",
+          "forbidden"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The cards whose chats load external media whatever `forbid` says."
+          },
+          "forbid": {
+            "type": "boolean",
+            "description": "Whether external media is kept out of the chats of every card that does\nnot allow it for itself."
+          },
+          "forbidden": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The cards whose chats load none whatever `forbid` says."
+          }
+        }
+      },
+      "media.Settling": {
+        "type": "object",
+        "description": "What one card settles.",
+        "required": [
+          "choice"
+        ],
+        "properties": {
+          "choice": {
+            "$ref": "#/components/schemas/media.Choice"
+          }
+        },
+        "additionalProperties": false
+      },
+      "media.Switch": {
+        "type": "object",
+        "description": "Which way to throw the switch.",
+        "required": [
+          "forbid"
+        ],
+        "properties": {
+          "forbid": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "models.Listed": {
         "type": "object",
         "description": "The models a chat can be sent to.",
@@ -9891,6 +10059,10 @@
     {
       "name": "backgrounds",
       "description": "The pictures a chat is shown on."
+    },
+    {
+      "name": "media",
+      "description": "What messages may show: whether they load pictures, sound and video from another origin, and which cards settle that for themselves."
     },
     {
       "name": "presets",

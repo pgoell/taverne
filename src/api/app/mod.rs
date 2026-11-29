@@ -136,6 +136,8 @@ fn event(note: &Note) -> Event {
             at the URL a message's `extra` names each by."),
         (name = "personas", description = "The personas the user writes as."),
         (name = "backgrounds", description = "The pictures a chat is shown on."),
+        (name = "media", description = "What messages may show: whether they load pictures, \
+            sound and video from another origin, and which cards settle that for themselves."),
         (name = "presets", description = "The chat completion presets."),
         (name = "worlds", description = "The lorebooks, and what each is linked to."),
         (name = "models", description = "The models a chat can be sent to."),
@@ -162,7 +164,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::characters::tags::routes())
         .merge(routes::characters::stats::routes())
         .merge(routes::characters::groups::routes())
-        .merge(routes::personas::routes())
+        .merge(routes::settings::routes())
         .merge(routes::presets::routes())
         .merge(routes::worlds::routes())
         .merge(routes::chats::routes())
