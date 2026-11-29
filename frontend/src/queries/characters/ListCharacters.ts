@@ -9,6 +9,7 @@ export class ListCharacters extends Query.Service<ListCharacters>()("queries/Lis
   success: Schema.Array(Characters_Entry),
   error: Schema.String,
   staleTime: "30 seconds",
+  refetchInterval: "30 seconds",
   tags: [CharactersTag],
 }) {
   static readonly layer = this.toLayer(

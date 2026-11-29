@@ -2,7 +2,7 @@ import { Command, Component, Head, Router } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { BookOpen, Globe, Plus } from "lucide";
+import { BookOpen, ChevronLeft, Globe, Plus } from "lucide";
 import { Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
@@ -13,7 +13,14 @@ import { AppRoute } from "../../routes.ts";
 import { input, Note, quietButton, saveButton } from "../settings/Panel.ts";
 import { PickGlobalWorlds, SaveWorld, WorldsMessage } from "./actions.ts";
 import { EntryView } from "./EntryView.ts";
-import { entriesOf, type World, withField, withNewEntry, withoutEntry } from "./entries.ts";
+import {
+  entriesOf,
+  nameTaken,
+  type World,
+  withField,
+  withNewEntry,
+  withoutEntry,
+} from "./entries.ts";
 
 const WorldsModel = Schema.Struct({
   draft: Schema.NullOr(Schema.Record(Schema.String, Schema.Json)),
@@ -51,75 +58,93 @@ const List = (
   newName: string,
   taken: boolean,
 ) =>
-  h.aside.class(cn("flex w-64 shrink-0 flex-col gap-1 border-r border-border p-3")).children(
-    h.form
-      .class(cn("mb-2 flex gap-1.5"))
-      .on("submit", WorldsMessage.SubmittedNewWorld())
-      .children(
-        h.input
-          .class(cn(input, "h-8"))
-          .attrs({ placeholder: "New lorebook", "aria-label": "New lorebook name" })
-          .value(newName)
-          .on("input", ({ value }) => WorldsMessage.UpdatedNewName({ text: value })),
-        h.button
-          .class(cn(quietButton, "h-8 px-2"))
-          .attrs({ type: "submit", "aria-label": "Create lorebook" })
-          .disabled(newName.trim() === "")
-          .children(Icon(h, Plus, "size-4")),
+  h.aside
+    .class(
+      cn(
+        "flex w-full shrink-0 flex-col gap-1 overflow-y-auto p-3 md:w-64 md:border-r md:border-border",
+        current !== null && "max-md:hidden",
       ),
-    taken &&
-      h.p
-        .class(cn("-mt-1 mb-2 px-1 text-xs text-destructive"))
-        .attr("role", "alert")
-        .children("That name is taken."),
-    names.length === 0 &&
-      h.p.class(cn("px-2 text-sm text-muted-foreground")).children("No lorebooks yet."),
-    ...names.map((name) => {
-      const isGlobal = global.includes(name);
-      return h.div
-        .class(
-          cn(
-            "group flex items-center gap-1 rounded-md pr-1 transition-colors hover:bg-accent",
-            name === current && "bg-accent",
-          ),
-        )
+    )
+    .children(
+      h.form
+        .class(cn("mb-2 flex gap-1.5"))
+        .on("submit", WorldsMessage.SubmittedNewWorld())
         .children(
-          h.a
-            .class(cn("flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-sm"))
-            .attr("href", worldUrl(name))
-            .children(
-              Icon(h, BookOpen, "size-4 shrink-0 text-muted-foreground"),
-              h.span.class(cn("truncate")).children(name),
-            ),
+          h.input
+            .class(cn(input, "h-8"))
+            .attrs({ placeholder: "New lorebook", "aria-label": "New lorebook name" })
+            .value(newName)
+            .on("input", ({ value }) => WorldsMessage.UpdatedNewName({ text: value })),
           h.button
-            .class(
-              cn(
-                "flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground",
-                isGlobal
-                  ? "text-primary"
-                  : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+            .class(cn(quietButton, "h-8 px-2"))
+            .attrs({ type: "submit", "aria-label": "Create lorebook" })
+            .disabled(newName.trim() === "")
+            .children(Icon(h, Plus, "size-4")),
+        ),
+      taken &&
+        h.p
+          .class(cn("-mt-1 mb-2 px-1 text-xs text-destructive"))
+          .attr("role", "alert")
+          .children("That name is taken."),
+      names.length === 0 &&
+        h.p.class(cn("px-2 text-sm text-muted-foreground")).children("No lorebooks yet."),
+      ...names.map((name) => {
+        const isGlobal = global.includes(name);
+        return h.div
+          .class(
+            cn(
+              "group flex items-center gap-1 rounded-md pr-1 transition-colors hover:bg-accent",
+              name === current && "bg-accent",
+            ),
+          )
+          .children(
+            h.a
+              .class(cn("flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-sm"))
+              .attr("href", worldUrl(name))
+              .children(
+                Icon(h, BookOpen, "size-4 shrink-0 text-muted-foreground"),
+                h.span.class(cn("truncate")).children(name),
               ),
-            )
-            .attrs({
-              type: "button",
-              "aria-pressed": isGlobal ? "true" : "false",
-              title: isGlobal ? "Every chat draws on it" : "Let every chat draw on it",
-              "aria-label": `Global: ${name}`,
-            })
-            .on("click", WorldsMessage.ToggledGlobal({ name, global: !isGlobal }))
-            .children(Icon(h, Globe, "size-4")),
-        );
-    }),
-  );
+            h.button
+              .class(
+                cn(
+                  "flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground",
+                  isGlobal
+                    ? "text-primary"
+                    : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                ),
+              )
+              .attrs({
+                type: "button",
+                "aria-pressed": isGlobal ? "true" : "false",
+                title: isGlobal ? "Every chat draws on it" : "Let every chat draw on it",
+                "aria-label": `Global: ${name}`,
+              })
+              .on("click", WorldsMessage.ToggledGlobal({ name, global: !isGlobal }))
+              .children(Icon(h, Globe, "size-4")),
+          );
+      }),
+    );
 
 const Editor = (h: H, name: string, world: World, model: WorldsModel) => {
   const entries = entriesOf(world);
   return h.div.class(cn("flex min-w-0 flex-1 flex-col")).children(
     h.header
-      .class(cn("flex h-14 shrink-0 items-center gap-3 border-b border-border px-5"))
+      .class(
+        cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:gap-3 sm:px-5"),
+      )
       .children(
-        h.h2.class(cn("font-serif text-lg")).children(name),
-        h.span.class(cn("text-sm text-muted-foreground")).children(`${entries.length} entries`),
+        h.a
+          .class(cn(quietButton, "h-8 px-2 md:hidden"))
+          .attrs({
+            href: AppRoute.print(AppRoute.Worlds({ search: {} })),
+            "aria-label": "All lorebooks",
+          })
+          .children(Icon(h, ChevronLeft, "size-4")),
+        h.h2.class(cn("min-w-0 truncate font-serif text-lg")).children(name),
+        h.span
+          .class(cn("hidden text-sm text-muted-foreground sm:inline"))
+          .children(`${entries.length} entries`),
         h.span.class(cn("flex-1")),
         Note(h, model.error, "error"),
         Note(h, model.status),
@@ -137,7 +162,7 @@ const Editor = (h: H, name: string, world: World, model: WorldsModel) => {
           .children("Save lorebook"),
       ),
     h.div.class(cn("flex-1 overflow-y-auto")).children(
-      h.div.class(cn("mx-auto flex max-w-4xl flex-col gap-2 px-6 py-5")).children(
+      h.div.class(cn("mx-auto flex max-w-4xl flex-col gap-2 p-3 sm:px-6 sm:py-5")).children(
         ...entries.map(([uid, entry]) => EntryView(h, uid, entry, uid === model.open)),
         h.button
           .class(cn(quietButton, "self-start"))
@@ -160,7 +185,7 @@ const view = WorldsDef.fragment((h, model: WorldsModel) => {
       List(h, listed.names, listed.global, name, model.newName, model.taken),
       name === null
         ? h.div
-            .class(cn("m-auto max-w-sm text-center text-sm text-muted-foreground"))
+            .class(cn("m-auto hidden max-w-sm text-center text-sm text-muted-foreground md:block"))
             .children(
               "Lorebooks add facts to the prompt when their keys come up in the chat. Pick one, or make a new one.",
             )
@@ -188,8 +213,8 @@ export const WorldsPageNoDeps = WorldsDef.make({
     SubmittedNewWorld: ($) => {
       const name = $.model.newName.trim();
       if (name === "") return $.model;
-      const names = AsyncResult.getOrElse($.queries.worlds, () => undefined)?.names ?? [];
-      return names.includes(name)
+      const listed = AsyncResult.getOrElse($.queries.worlds, () => undefined);
+      return listed === undefined || nameTaken(name, listed.names)
         ? $.evolve({ taken: true })
         : $.evolve({ newName: "", error: "" }).run(
             SaveWorld.make({ name, world: { entries: {} }, created: true }),

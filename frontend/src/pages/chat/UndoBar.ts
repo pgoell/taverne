@@ -5,10 +5,7 @@ import { Icon } from "../../components/ui/Icon.ts";
 import { ChatPageMessage } from "./actions.ts";
 
 /** The note that a message is about to be deleted, with buttons to keep it or delete it at once. */
-export const UndoBar = (
-  h: Html.H<ChatPageMessage>,
-  deleting: { readonly index: number; readonly token: number },
-) =>
+export const UndoBar = (h: Html.H<ChatPageMessage>) =>
   h.div
     .class(
       cn(
@@ -34,6 +31,6 @@ export const UndoBar = (
           ),
         )
         .attrs({ type: "button", "aria-label": "Delete now", title: "Delete now" })
-        .on("click", ChatPageMessage.CompletedWaitForUndo(deleting))
+        .on("click", ChatPageMessage.ClickedDeleteNow())
         .children(Icon(h, X, "size-3.5")),
     );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entriesOf, withField, withNewEntry, withoutEntry } from "./entries.ts";
+import { entriesOf, nameTaken, withField, withNewEntry, withoutEntry } from "./entries.ts";
 
 const world = {
   name: "Eldoria",
@@ -38,5 +38,14 @@ describe("lorebook entries", () => {
 
   it("removes an entry", () => {
     expect(Object.keys(withoutEntry(world, "7").entries as object)).toEqual(["3"]);
+  });
+});
+
+describe("nameTaken", () => {
+  it("matches the name the server would file it under", () => {
+    expect(nameTaken("Eldoria.", ["Eldoria"])).toBe(true);
+    expect(nameTaken("Eld?oria", ["Eldoria"])).toBe(true);
+    expect(nameTaken("eldoria ", ["Eldoria"])).toBe(true);
+    expect(nameTaken("City of Brass", ["Eldoria"])).toBe(false);
   });
 });

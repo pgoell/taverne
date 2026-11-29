@@ -2,7 +2,7 @@ import { Component } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { BookOpen, House, Plus, Search, Settings } from "lucide";
+import { BookOpen, House, Plus, Settings } from "lucide";
 import { Taverne, thumbnailUrl } from "../api/Taverne.ts";
 import { RecentChats } from "../queries/chats/RecentChats.ts";
 import { AppRoute, chatUrl } from "../routes.ts";
@@ -44,8 +44,9 @@ const recentCards = (chats: ReadonlyArray<{ readonly card: string }>): ReadonlyA
   [...new Set(chats.map((chat) => chat.card))].slice(0, shown);
 
 /**
- * The narrow column at the window's left edge: home, search and new, the
- * portraits of the characters chatted with most recently, and settings.
+ * The narrow column at the window's left edge: home and new, the portraits of
+ * the characters chatted with most recently, lorebooks and settings. On a
+ * phone it is a bar along the bottom, without the portraits.
  */
 export const RailNoDeps = Html.component({
   name: "Rail",
@@ -60,11 +61,16 @@ export const RailNoDeps = Html.component({
     const props = h.props;
     const card = props.route._tag === "Chat" ? props.route.params.card : undefined;
     return h.nav
-      .class(cn(glass, "flex w-[4.75rem] shrink-0 flex-col items-center gap-3.5 py-3.5"))
+      .class(
+        cn(
+          glass,
+          "flex h-14 shrink-0 items-center justify-around px-2 md:h-auto md:w-[4.75rem] md:flex-col md:justify-start md:gap-3.5 md:px-0 md:py-3.5",
+        ),
+      )
       .attr("aria-label", "Main")
       .children(
         h.a
-          .class(cn("font-serif text-2xl leading-none"))
+          .class(cn("hidden font-serif text-2xl leading-none md:block"))
           .attrs({ href: AppRoute.print(AppRoute.Home()), "aria-label": "Taverne" })
           .children("T"),
         RailLink(h, {
@@ -73,38 +79,37 @@ export const RailNoDeps = Html.component({
           active: props.route._tag === "Home",
         }).children(Icon(h, House)),
         RailLink(h, {
-          href: AppRoute.print(AppRoute.Home()),
-          label: "Search",
-          active: false,
-        }).children(Icon(h, Search)),
-        RailLink(h, {
           href: AppRoute.print(AppRoute.NewCharacter()),
           label: "New character",
           active: props.route._tag === "NewCharacter",
         }).children(Icon(h, Plus)),
-        h.div.class(cn("h-px w-7 bg-border")),
-        h.div.class(cn("flex min-h-0 flex-col items-center gap-3.5 overflow-y-auto p-1")).children(
-          AsyncResult.match(h.queries.recent, {
-            onInitial: () => [],
-            onFailure: () => [],
-            onSuccess: ({ value }) =>
-              recentCards(value as ReadonlyArray<{ readonly card: string }>).map((recent) =>
-                Portrait(h, recent, recent === card),
-              ),
-          }),
-        ),
-        h.div.class(cn("mt-auto flex flex-col items-center gap-2.5")).children(
-          RailLink(h, {
-            href: AppRoute.print(AppRoute.Worlds({ search: {} })),
-            label: "Lorebooks",
-            active: props.route._tag === "Worlds",
-          }).children(Icon(h, BookOpen)),
-          RailLink(h, {
-            href: AppRoute.print(AppRoute.Settings()),
-            label: "Settings",
-            active: props.route._tag === "Settings",
-          }).children(Icon(h, Settings)),
-        ),
+        h.div.class(cn("hidden h-px w-7 bg-border md:block")),
+        h.div
+          .class(cn("hidden min-h-0 flex-col items-center gap-3.5 overflow-y-auto p-1 md:flex"))
+          .children(
+            AsyncResult.match(h.queries.recent, {
+              onInitial: () => [],
+              onFailure: () => [],
+              onSuccess: ({ value }) =>
+                recentCards(value as ReadonlyArray<{ readonly card: string }>).map((recent) =>
+                  Portrait(h, recent, recent === card),
+                ),
+            }),
+          ),
+        h.div
+          .class(cn("contents md:mt-auto md:flex md:flex-col md:items-center md:gap-2.5"))
+          .children(
+            RailLink(h, {
+              href: AppRoute.print(AppRoute.Worlds({ search: {} })),
+              label: "Lorebooks",
+              active: props.route._tag === "Worlds",
+            }).children(Icon(h, BookOpen)),
+            RailLink(h, {
+              href: AppRoute.print(AppRoute.Settings()),
+              label: "Settings",
+              active: props.route._tag === "Settings",
+            }).children(Icon(h, Settings)),
+          ),
       );
   },
 });

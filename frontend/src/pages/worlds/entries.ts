@@ -118,3 +118,24 @@ export const withNewEntry = (world: World): readonly [World, string] => {
   const entries = isRecord(world.entries) ? world.entries : {};
   return [{ ...world, entries: { ...entries, [String(uid)]: entry } }, String(uid)];
 };
+
+/**
+ * The name the server files a lorebook under, as `safe_name` in
+ * `src/store/data_dir` makes it: without the characters a file name cannot
+ * hold, and without dots or spaces at its end.
+ */
+export const storedName = (name: string): string =>
+  [...name]
+    .filter((letter) => !'/?<>\\:*|"'.includes(letter))
+    .filter((letter) => {
+      const code = letter.charCodeAt(0);
+      return code > 0x1f && (code < 0x80 || code > 0x9f);
+    })
+    .join("")
+    .replace(/[. ]+$/, "");
+
+/** Whether a new lorebook called `name` would land on the file of one in `names`. */
+export const nameTaken = (name: string, names: ReadonlyArray<string>): boolean => {
+  const stored = storedName(name).toLowerCase();
+  return names.some((other) => storedName(other).toLowerCase() === stored);
+};

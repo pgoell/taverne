@@ -30,6 +30,7 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ClickedHide: { index: Schema.Number, hidden: Schema.Boolean },
   ClickedDelete: { index: Schema.Number },
   ClickedUndo: {},
+  ClickedDeleteNow: {},
   CompletedWaitForUndo: { index: Schema.Number, token: Schema.Number },
   PickedSwipe: { index: Schema.Number, swipe: Schema.Number },
   ChangedChat: {},

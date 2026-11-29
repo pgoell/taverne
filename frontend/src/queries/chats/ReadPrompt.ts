@@ -2,7 +2,7 @@ import { Query } from "@effect/ui";
 import { Effect, Schema } from "effect";
 import { Reply_Prompt } from "../../api/generated.ts";
 import { Taverne, withReason } from "../../api/Taverne.ts";
-import { ChatsTag, SettingsTag, WorldsTag } from "../tags.ts";
+import { CharactersTag, ChatsTag, SettingsTag, WorldsTag } from "../tags.ts";
 
 /** The prompt the next reply would be asked with, built without asking the model. */
 export class ReadPrompt extends Query.Service<ReadPrompt>()("queries/ReadPrompt", {
@@ -10,7 +10,7 @@ export class ReadPrompt extends Query.Service<ReadPrompt>()("queries/ReadPrompt"
   success: Reply_Prompt,
   error: Schema.String,
   staleTime: "5 seconds",
-  tags: [ChatsTag, SettingsTag, WorldsTag],
+  tags: [ChatsTag, CharactersTag, SettingsTag, WorldsTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {

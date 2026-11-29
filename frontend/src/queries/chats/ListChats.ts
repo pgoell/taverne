@@ -10,6 +10,7 @@ export class ListChats extends Query.Service<ListChats>()("queries/ListChats", {
   success: Schema.Array(Chats_Summary),
   error: Schema.String,
   staleTime: "10 seconds",
+  refetchInterval: "15 seconds",
   tags: [ChatsTag],
 }) {
   static readonly layer = this.toLayer(

@@ -22,51 +22,59 @@ export const Header = (
     readonly inspecting: boolean;
   },
 ) =>
-  h.header.class(cn("flex h-14 shrink-0 items-center gap-3 border-b border-border px-5")).children(
-    h.img
-      .class(cn("size-8 rounded-full object-cover ring-2 ring-border"))
-      .attrs({ src: thumbnailUrl(options.card), alt: "" }),
-    h.h1.class(cn("font-semibold")).children(options.name),
-    options.chats.length > 0 &&
-      h.select
+  h.header
+    .class(cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:gap-3 sm:px-5"))
+    .children(
+      h.img
+        .class(cn("size-8 rounded-full object-cover ring-2 ring-border"))
+        .attrs({ src: thumbnailUrl(options.card), alt: "" }),
+      h.h1.class(cn("hidden font-semibold sm:block")).children(options.name),
+      options.chats.length > 0 &&
+        h.select
+          .class(
+            cn(
+              "min-w-0 flex-1 truncate rounded-md border border-border bg-input px-2 py-1 text-xs text-muted-foreground sm:max-w-72 sm:flex-none",
+            ),
+          )
+          .attr("aria-label", "Chat")
+          .value(options.chat ?? "")
+          .on("change", ({ value }) => ChatPageMessage.PickedChat({ chat: value }))
+          .children(
+            ...options.chats.map((chat) => h.option.attr("value", chat.name).children(chat.name)),
+          ),
+      h.button
         .class(
           cn(
-            "max-w-72 truncate rounded-md border border-border bg-input px-2 py-1 text-xs text-muted-foreground",
+            "rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
           ),
         )
-        .attr("aria-label", "Chat")
-        .value(options.chat ?? "")
-        .on("change", ({ value }) => ChatPageMessage.PickedChat({ chat: value }))
+        .attr("type", "button")
+        .on("click", ChatPageMessage.ClickedNewChat())
+        .children("New chat"),
+      h.button
+        .class(
+          cn(
+            "ml-auto flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            options.inspecting && "bg-accent text-foreground",
+          ),
+        )
+        .attrs({
+          type: "button",
+          "aria-label": "Prompt",
+          "aria-pressed": options.inspecting ? "true" : "false",
+          title: "See the prompt the next reply would be sent",
+        })
+        .on("click", ChatPageMessage.ClickedInspect())
         .children(
-          ...options.chats.map((chat) => h.option.attr("value", chat.name).children(chat.name)),
+          Icon(h, ScrollText, "size-3.5"),
+          h.span.class(cn("hidden sm:inline")).children("Prompt"),
         ),
-    h.button
-      .class(
-        cn(
-          "rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-        ),
-      )
-      .attr("type", "button")
-      .on("click", ChatPageMessage.ClickedNewChat())
-      .children("New chat"),
-    h.button
-      .class(
-        cn(
-          "ml-auto flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-          options.inspecting && "bg-accent text-foreground",
-        ),
-      )
-      .attrs({
-        type: "button",
-        "aria-pressed": options.inspecting ? "true" : "false",
-        title: "See the prompt the next reply would be sent",
-      })
-      .on("click", ChatPageMessage.ClickedInspect())
-      .children(Icon(h, ScrollText, "size-3.5"), "Prompt"),
-    h.span
-      .class(cn("rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground"))
-      .children(`${options.total} ${options.total === 1 ? "message" : "messages"}`),
-  );
+      h.span
+        .class(
+          cn("hidden rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground sm:inline"),
+        )
+        .children(`${options.total} ${options.total === 1 ? "message" : "messages"}`),
+    );
 
 /** The box a person writes the next message in, which turns into Stop while a reply streams. */
 export const Composer = (
@@ -81,7 +89,7 @@ export const Composer = (
   h.form
     .class(
       cn(
-        "mx-5 mb-4 flex items-end gap-2 rounded-2xl border border-border bg-input py-2 pr-2 pl-4 focus-within:border-primary/50",
+        "mx-2 mb-2 flex items-end gap-2 rounded-2xl sm:mx-5 sm:mb-4 border border-border bg-input py-2 pr-2 pl-4 focus-within:border-primary/50",
       ),
     )
     .on("submit", ChatPageMessage.SubmittedDraft())

@@ -118,7 +118,12 @@ export const PromptPanel = (
   total: number,
 ) =>
   h.aside
-    .class(cn(glass, "flex w-[26rem] shrink-0 flex-col overflow-hidden"))
+    .class(
+      cn(
+        glass,
+        "fixed inset-2 z-20 flex flex-col overflow-hidden max-md:bg-background md:static md:inset-auto md:w-[26rem] md:shrink-0",
+      ),
+    )
     .attr("aria-label", "Prompt")
     .children(
       h.header

@@ -106,7 +106,7 @@ const ChatPageDef = Html.component({
           AsyncResult.getOrElse(queries.chats, () => []),
         );
         const page = AsyncResult.getOrElse(queries.page, () => undefined);
-        return !model.inspecting || chat === undefined || page === undefined
+        return !model.inspecting || model.reply !== null || chat === undefined || page === undefined
           ? undefined
           : { card: props.card, chat, revision: page.revision, text: model.draft };
       },
@@ -316,13 +316,15 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
               .onMount(ScrollToEnd({ size: sizeOf(shown) }))
               .children(
                 h.div
-                  .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-7 py-6"))
+                  .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))
                   .children(...shown.map((message) => MessageView(h, card, message, controls))),
               ),
-      model.deleting !== null && UndoBar(h, model.deleting),
+      model.deleting !== null && UndoBar(h),
       model.notice !== "" &&
         h.p
-          .class(cn("mx-5 mb-2 rounded-md bg-destructive/15 px-3 py-2 text-sm text-destructive"))
+          .class(
+            cn("mx-2 mb-2 rounded-md bg-destructive/15 px-3 py-2 text-sm text-destructive sm:mx-5"),
+          )
           .attr("role", "alert")
           .children(model.notice),
       Composer(h, {
@@ -415,6 +417,13 @@ export const ChatPageNoDeps = ChatPageDef.make({
       return $.evolve({ deleting: { index, token } }).run(WaitForUndo.make({ index, token }));
     },
     ClickedUndo: ($) => $.evolve({ deleting: null }),
+    ClickedDeleteNow: ($) => {
+      const open = target($);
+      const pending = $.model.deleting;
+      return open === undefined || pending === null
+        ? $.model
+        : $.evolve({ deleting: null }).run(DeleteMessage.make({ ...open, index: pending.index }));
+    },
     CompletedWaitForUndo: ($, { index, token }) => {
       const open = target($);
       if (open === undefined || $.model.deleting?.token !== token) return $.model;

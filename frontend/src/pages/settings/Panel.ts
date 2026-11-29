@@ -19,7 +19,7 @@ export const quietButton = cn(
 /** One block of a settings tab: a title, a line on what it does, and its controls. */
 export const Panel = <M>(h: Html.H<M>, title: string, description: string) =>
   h.section
-    .class(cn("flex flex-col gap-4 rounded-xl border border-border bg-glass-strong p-5"))
+    .class(cn("flex flex-col gap-4 rounded-xl border border-border bg-glass-strong p-4 sm:p-5"))
     .children(
       h.header.children(
         h.h2.class(cn("font-semibold")).children(title),

@@ -65,7 +65,7 @@ const Hero = <M>(h: Html.H<M>, chat: Chats_RecentChat) =>
   h.section
     .class(
       cn(
-        "relative flex h-64 shrink-0 items-end gap-6 overflow-hidden rounded-xl bg-cover bg-[center_30%] bg-(image:--picture) p-6",
+        "relative flex min-h-56 shrink-0 items-end gap-6 overflow-hidden rounded-xl bg-cover bg-[center_30%] bg-(image:--picture) p-4 sm:h-64 sm:p-6",
       ),
     )
     .style(picture(chat.card))
@@ -74,7 +74,7 @@ const Hero = <M>(h: Html.H<M>, chat: Chats_RecentChat) =>
       h.div
         .class(
           cn(
-            "relative aspect-[2/3] w-36 shrink-0 rounded-lg bg-cover bg-center bg-(image:--picture) shadow-2xl shadow-black/60",
+            "relative hidden aspect-[2/3] w-36 shrink-0 rounded-lg sm:block bg-cover bg-center bg-(image:--picture) shadow-2xl shadow-black/60",
           ),
         )
         .style(picture(chat.card)),
@@ -92,7 +92,7 @@ const Hero = <M>(h: Html.H<M>, chat: Chats_RecentChat) =>
                 .filter((part) => part !== "")
                 .join(" · "),
             ),
-          h.h1.class(cn("mt-1 mb-2 font-serif text-4xl")).children(chat.card),
+          h.h1.class(cn("mt-1 mb-2 font-serif text-3xl sm:text-4xl")).children(chat.card),
           h.p
             .class(cn("mb-4 line-clamp-2 max-w-xl leading-relaxed text-foreground/85"))
             .children(...Snippet(h, chat.last_message)),
@@ -192,66 +192,72 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
   const recent = AsyncResult.getOrElse(h.queries.recent, () => []);
   const latest = recent[0];
   const last = lastChats(recent);
-  return h.main.class(cn(glass, "flex min-w-0 flex-1 flex-col gap-7 overflow-y-auto p-7")).children(
-    latest !== undefined && Hero(h, latest),
-    AsyncResult.match(h.queries.characters, {
-      onInitial: () => h.p.class(cn("text-muted-foreground")).children("Loading characters…"),
-      onFailure: ({ cause }) =>
-        h.p.class(cn("text-destructive")).attr("role", "alert").children(String(cause)),
-      onSuccess: ({ value: characters }) =>
-        h.section.children(
-          h.div.class(cn("mb-3 flex items-center gap-2")).children(
-            h.h2.class(cn("text-base font-semibold")).children("Characters"),
-            h.span.class(cn("text-sm text-muted-foreground")).children(String(characters.length)),
-            h.label.class(cn(smallButton, "cursor-pointer")).children(
-              Icon(h, FileUp, "size-3.5"),
-              "Import",
-              h.input
-                .class(cn("sr-only"))
-                .attrs({
-                  type: "file",
-                  accept: ".png,.json,.charx,.byaf,image/png,application/json",
-                })
-                .value("")
-                .on("change", ({ files }) => HomeMessage.ChoseCard({ files })),
-            ),
-            h.a
-              .class(smallButton)
-              .attr("href", AppRoute.print(AppRoute.NewCharacter()))
-              .children(Icon(h, Plus, "size-3.5"), "New"),
-            model.notice !== "" &&
-              h.span
-                .class(cn("text-sm text-destructive"))
-                .attr("role", "alert")
-                .children(model.notice),
-            h.div.class(cn("ml-auto flex flex-wrap gap-1.5")).children(
-              ...filters(characters).map((filter) =>
-                h.button
-                  .class(
-                    cn(
-                      "rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground",
-                      sameFilter(filter, model.filter) && "bg-primary/20 text-foreground",
-                    ),
-                  )
+  return h.main
+    .class(cn(glass, "flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-4 sm:gap-7 sm:p-7"))
+    .children(
+      latest !== undefined && Hero(h, latest),
+      AsyncResult.match(h.queries.characters, {
+        onInitial: () => h.p.class(cn("text-muted-foreground")).children("Loading characters…"),
+        onFailure: ({ cause }) =>
+          h.p.class(cn("text-destructive")).attr("role", "alert").children(String(cause)),
+        onSuccess: ({ value: characters }) =>
+          h.section.children(
+            h.div.class(cn("mb-3 flex flex-wrap items-center gap-2")).children(
+              h.h2.class(cn("text-base font-semibold")).children("Characters"),
+              h.span.class(cn("text-sm text-muted-foreground")).children(String(characters.length)),
+              h.label.class(cn(smallButton, "cursor-pointer")).children(
+                Icon(h, FileUp, "size-3.5"),
+                "Import",
+                h.input
+                  .class(cn("sr-only"))
                   .attrs({
-                    type: "button",
-                    "aria-pressed": String(sameFilter(filter, model.filter)),
+                    type: "file",
+                    accept: ".png,.json,.charx,.byaf,image/png,application/json",
                   })
-                  .on("click", HomeMessage.ClickedFilter({ filter }))
-                  .children(label(filter)),
+                  .value("")
+                  .on("change", ({ files }) => HomeMessage.ChoseCard({ files })),
+              ),
+              h.a
+                .class(smallButton)
+                .attr("href", AppRoute.print(AppRoute.NewCharacter()))
+                .children(Icon(h, Plus, "size-3.5"), "New"),
+              model.notice !== "" &&
+                h.span
+                  .class(cn("text-sm text-destructive"))
+                  .attr("role", "alert")
+                  .children(model.notice),
+              h.div.class(cn("flex w-full flex-wrap gap-1.5 sm:ml-auto sm:w-auto")).children(
+                ...filters(characters).map((filter) =>
+                  h.button
+                    .class(
+                      cn(
+                        "rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground",
+                        sameFilter(filter, model.filter) && "bg-primary/20 text-foreground",
+                      ),
+                    )
+                    .attrs({
+                      type: "button",
+                      "aria-pressed": String(sameFilter(filter, model.filter)),
+                    })
+                    .on("click", HomeMessage.ClickedFilter({ filter }))
+                    .children(label(filter)),
+                ),
               ),
             ),
+            h.div
+              .class(
+                cn(
+                  "grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:gap-4",
+                ),
+              )
+              .children(
+                ...characters
+                  .filter(keep(model.filter))
+                  .map((character) => CharacterCard(h, character, last.get(character.stem) ?? "")),
+              ),
           ),
-          h.div
-            .class(cn("grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4"))
-            .children(
-              ...characters
-                .filter(keep(model.filter))
-                .map((character) => CharacterCard(h, character, last.get(character.stem) ?? "")),
-            ),
-        ),
-    }),
-  );
+      }),
+    );
 });
 
 /** The landing page: the last chat to continue, then every character as a portrait card. */

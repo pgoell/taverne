@@ -43,7 +43,7 @@ const Portrait = (h: H, card: string | null, picture: number) =>
   h.div
     .class(
       cn(
-        "relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-border bg-black/30 shadow-2xl",
+        "relative mx-auto aspect-[2/3] w-48 overflow-hidden rounded-xl border border-border bg-black/30 shadow-2xl md:w-full",
       ),
     )
     .children(
@@ -78,7 +78,7 @@ const Portrait = (h: H, card: string | null, picture: number) =>
 
 const Side = (h: H, card: string | null, data: CardData, model: CharacterModel) => {
   const fav = (data.extensions as { fav?: unknown } | undefined)?.fav === true;
-  return h.aside.class(cn("flex w-72 shrink-0 flex-col gap-3")).children(
+  return h.aside.class(cn("flex w-full shrink-0 flex-col gap-3 md:w-72")).children(
     Portrait(h, card, model.picture),
     card !== null &&
       h.div.class(cn("flex flex-col gap-0.5")).children(
@@ -125,10 +125,12 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
   const name = value("name");
   return h.main.class(cn(glass, "flex min-w-0 flex-1 flex-col overflow-hidden")).children(
     h.header
-      .class(cn("flex h-14 shrink-0 items-center gap-3 border-b border-border px-5"))
+      .class(
+        cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:gap-3 sm:px-5"),
+      )
       .children(
         h.h1
-          .class(cn("font-serif text-lg"))
+          .class(cn("min-w-0 truncate font-serif text-lg"))
           .children(card === null ? "New character" : name || card),
         h.span.class(cn("flex-1")),
         Note(h, model.error, "error"),
@@ -152,7 +154,7 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
           .attr("role", "alert")
           .children("This card could not be read.")
       : h.div.class(cn("flex-1 overflow-y-auto")).children(
-          h.div.class(cn("mx-auto flex max-w-6xl gap-6 px-6 py-6")).children(
+          h.div.class(cn("mx-auto flex max-w-6xl flex-col gap-6 p-3 md:flex-row md:p-6")).children(
             Side(h, card, data, model),
             h.div.class(cn("flex min-w-0 flex-1 flex-col gap-4")).children(
               Panel(

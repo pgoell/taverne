@@ -47,51 +47,57 @@ export const AppNoDeps = Html.component({
   ],
   head: () => [Head.titleTemplate((title) => `${title} · Taverne`), HtmlHead.lang("en")],
   view: (h, { route }) =>
-    h.div.class(cn("relative isolate flex h-full gap-3 p-3")).children(
-      Scene(
-        h,
-        sceneOf(
-          route,
-          AsyncResult.getOrElse(h.queries.recent, () => []),
+    h.div
+      .class(
+        cn(
+          "relative isolate flex h-full flex-col-reverse gap-2 p-2 *:min-h-0 md:flex-row md:gap-3 md:p-3",
         ),
+      )
+      .children(
+        Scene(
+          h,
+          sceneOf(
+            route,
+            AsyncResult.getOrElse(h.queries.recent, () => []),
+          ),
+        ),
+        Rail(h, { props: { route } }),
+        AppRoute.match(route, {
+          Home: (route) => Home(h, { key: AppRoute.printPath(route) }),
+          Chat: (route) =>
+            ChatPage(h, {
+              key: `${AppRoute.printPath(route)}?${route.search.chat ?? ""}`,
+              props:
+                route.search.chat === undefined
+                  ? { card: route.params.card }
+                  : { card: route.params.card, chat: route.search.chat },
+            }),
+          NewCharacter: () => CharacterPage(h, { key: "new", props: { card: null } }),
+          Character: (route) =>
+            CharacterPage(h, { key: route.params.card, props: { card: route.params.card } }),
+          Worlds: (route) =>
+            WorldsPage(h, {
+              key: `worlds?${route.search.name ?? ""}`,
+              props: { name: route.search.name ?? null },
+            }),
+          Settings: (route) => SettingsPage(h, route.search.section ?? "connection"),
+          NotFound: () =>
+            h.main
+              .class(cn(glass, "flex flex-1 flex-col items-center justify-center gap-4"))
+              .children(
+                h.h1.class(cn("font-serif text-3xl")).children("Nothing here"),
+                h.button
+                  .class(
+                    cn(
+                      "rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground",
+                    ),
+                  )
+                  .attr("type", "button")
+                  .on("click", AppMessage.ClickedHome())
+                  .children("Back home"),
+              ),
+        }),
       ),
-      Rail(h, { props: { route } }),
-      AppRoute.match(route, {
-        Home: (route) => Home(h, { key: AppRoute.printPath(route) }),
-        Chat: (route) =>
-          ChatPage(h, {
-            key: `${AppRoute.printPath(route)}?${route.search.chat ?? ""}`,
-            props:
-              route.search.chat === undefined
-                ? { card: route.params.card }
-                : { card: route.params.card, chat: route.search.chat },
-          }),
-        NewCharacter: () => CharacterPage(h, { key: "new", props: { card: null } }),
-        Character: (route) =>
-          CharacterPage(h, { key: route.params.card, props: { card: route.params.card } }),
-        Worlds: (route) =>
-          WorldsPage(h, {
-            key: `worlds?${route.search.name ?? ""}`,
-            props: { name: route.search.name ?? null },
-          }),
-        Settings: (route) => SettingsPage(h, route.search.section ?? "connection"),
-        NotFound: () =>
-          h.main
-            .class(cn(glass, "flex flex-1 flex-col items-center justify-center gap-4"))
-            .children(
-              h.h1.class(cn("font-serif text-3xl")).children("Nothing here"),
-              h.button
-                .class(
-                  cn(
-                    "rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground",
-                  ),
-                )
-                .attr("type", "button")
-                .on("click", AppMessage.ClickedHome())
-                .children("Back home"),
-            ),
-      }),
-    ),
 });
 
 export const App = AppNoDeps.pipe(
