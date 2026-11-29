@@ -12,6 +12,8 @@ allow = [
   "Unicode-3.0",
   "CC0-1.0",
   "Zlib",
+  # Mozilla's root certificates, which rustls-platform-verifier carries.
+  "CDLA-Permissive-2.0",
 ]
 
 [licenses.private]

@@ -4,6 +4,10 @@ pub mod card;
 pub mod chat;
 /// Building prompts for the model.
 pub mod prompt;
+/// LLM clients.
+pub mod provider;
+/// The folder taverne keeps its files in.
+pub mod store;
 
 /// The name of this program.
 pub const NAME: &str = "taverne";
