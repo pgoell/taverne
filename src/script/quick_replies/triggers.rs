@@ -25,7 +25,7 @@ use super::run;
 use super::sets::{self, Found, Trigger};
 use crate::api::state::Shared;
 use crate::script::run::Site;
-use crate::store::chats::{Folder, Revision};
+use crate::store::chats::Revision;
 
 /// Runs the quick replies of `executeOnStartup`, once per server.
 ///
@@ -152,8 +152,7 @@ fn moved(state: &Shared, site: &Site, ran: &[String], revision: &mut Revision) {
     if ran.is_empty() {
         return;
     }
-    let folder = site.card.as_deref().map_or(Folder::Group, Folder::Card);
-    match state.chats().open(folder, &site.chat) {
+    match state.chats().open(site.folder(), &site.chat) {
         Ok(opened) => *revision = opened.revision,
         Err(error) => warn!(error = %error, "the chat after its quick replies"),
     }

@@ -22,6 +22,7 @@ use super::parse::{self, Closure, Flags, Kind, NamedArg, Shape, Shapes};
 use crate::api::state::Shared;
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
+use crate::store::chats::Folder;
 use scope::Scopes;
 
 /// How deeply closures may call each other. SillyTavern has no limit and
@@ -50,6 +51,15 @@ pub struct Site {
     pub card: Option<String>,
     /// The chat's file name without `.jsonl`.
     pub chat: String,
+}
+
+impl Site {
+    /// The folder the chat lies in: the card's chats, or the one every group
+    /// chat shares.
+    #[must_use]
+    pub fn folder(&self) -> Folder<'_> {
+        self.card.as_deref().map_or(Folder::Group, Folder::Card)
+    }
 }
 
 /// Everything a run reads and writes outside its own scopes.

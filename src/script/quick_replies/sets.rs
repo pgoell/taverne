@@ -13,7 +13,6 @@ use crate::format::chat::Header;
 use crate::format::quick_reply::{QuickReply, Set};
 use crate::script::run::Site;
 use crate::script::run::error::Error;
-use crate::store::chats::Folder as Chats;
 use crate::store::data_dir::Kind;
 use crate::store::presets::folder::Folder;
 use crate::store::settings::file::{Settings, SettingsError};
@@ -150,7 +149,7 @@ pub(crate) fn of_character(settings: &Settings, site: &Site) -> Config {
 pub(crate) fn of_chat(state: &Shared, site: &Site) -> Result<Config, Error> {
     let held = state
         .chats()
-        .read(folder(site), &site.chat)
+        .read(site.folder(), &site.chat)
         .map_err(refused)?;
     let found = held
         .header()
@@ -184,7 +183,7 @@ pub(crate) fn change_chat(
     state
         .chats()
         .set_metadata(
-            folder(site),
+            site.folder(),
             &site.chat,
             CHAT_METADATA,
             Some(config.to_value()),
@@ -329,16 +328,7 @@ pub(crate) fn enabled(settings: &Settings) -> bool {
     picked::switches(settings).is_enabled
 }
 
-/// The folder the chat lies in: the card's, or the one every group chat
-/// shares.
-fn folder(site: &Site) -> Chats<'_> {
-    match site.card.as_deref() {
-        Some(card) => Chats::Card(card),
-        None => Chats::Group,
-    }
-}
-
 /// What a store said, as a command refuses it.
-fn refused(problem: impl std::fmt::Display) -> Error {
+pub(super) fn refused(problem: impl std::fmt::Display) -> Error {
     Error::refused(problem.to_string())
 }

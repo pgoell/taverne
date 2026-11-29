@@ -3,7 +3,7 @@
 
 use tracing::debug;
 
-use super::sets::Found;
+use super::sets::{Found, refused};
 use crate::api::state::Shared;
 use crate::script::commands::Call;
 use crate::script::parse;
@@ -38,11 +38,6 @@ pub(super) async fn alone(state: &Shared, site: &Site, found: &Found) -> Result<
         .await;
     session.keep().map_err(refused)?;
     ended.map(|_pipe| true)
-}
-
-/// What opening or saving the chat said, as the run that failed reports it.
-fn refused(problem: crate::api::error::Error) -> Error {
-    Error::refused(problem.to_string())
 }
 
 /// Runs `found` from inside the run `call` belongs to: in a scope of its own

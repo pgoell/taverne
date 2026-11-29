@@ -22,7 +22,6 @@ use crate::prompt::build::context::Inputs;
 use crate::prompt::macros::context::variables::{Store, Variables};
 use crate::prompt::macros::context::{Clock, Context};
 use crate::store::characters::Characters;
-use crate::store::chats::Folder;
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona};
 
@@ -59,7 +58,7 @@ impl<'a> Session<'a> {
     /// macros a card fills read empty.
     pub fn in_chat(state: &'a Shared, site: &Site) -> Result<Self, Error> {
         let settings = state.settings()?;
-        let held = state.chats().read(folder(site), &site.chat)?;
+        let held = state.chats().read(site.folder(), &site.chat)?;
         let context = context(state, site, &held, &settings);
         let variables = Variables::new(
             held.header().and_then(Header::variables),
@@ -156,7 +155,7 @@ impl<'a> Session<'a> {
             .unwrap_or_default();
         if &before != self.variables.chat() {
             self.state.chats().update_metadata(
-                folder(&self.site),
+                self.site.folder(),
                 &self.site.chat,
                 "variables",
                 |now| {
@@ -210,15 +209,6 @@ fn context(state: &Shared, site: &Site, held: &Chat, settings: &Settings) -> Con
         rules: settings.macro_rules(),
         user: user_name(settings, persona.as_ref()),
         ..inputs.context()
-    }
-}
-
-/// The folder the chat lies in: a card's chats, or the one every group chat
-/// shares.
-fn folder(site: &Site) -> Folder<'_> {
-    match site.card.as_deref() {
-        Some(card) => Folder::Card(card),
-        None => Folder::Group,
     }
 }
 
