@@ -366,3 +366,19 @@ fn many_calls_without_closing_tags_resolve_quickly() {
         started.elapsed(),
     );
 }
+
+#[test]
+fn many_calls_nested_in_arguments_resolve_quickly() {
+    let text = "{{reverse::{{user}}}}".repeat(30_000);
+    let mut variables = taverne::prompt::macros::context::variables::Variables::default();
+
+    let started = std::time::Instant::now();
+    let got = taverne::prompt::macros::engine::evaluate(&text, &fixture(), &mut variables);
+
+    assert!(got.starts_with("adA"));
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(10),
+        "30 000 nested calls took {:?}",
+        started.elapsed(),
+    );
+}

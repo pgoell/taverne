@@ -125,8 +125,9 @@ struct Walker<'a> {
     /// place that macro stands at.
     base: usize,
     /// The last byte offset into `text` that [`Walker::offset_of`] measured,
-    /// and its length in UTF-16 code units, so that counting the next call's
-    /// offset starts there rather than at the start of the text.
+    /// and its length in UTF-16 code units, so that the next call's offset is
+    /// counted from there, forwards or backwards, rather than from the start of
+    /// the text.
     counted: Cell<(usize, usize)>,
     /// Which macros this pass resolves, or `None` for all of them.
     phase: Option<Phase>,
@@ -233,11 +234,12 @@ impl Walker<'_> {
     }
 
     fn offset_of(&self, at: usize) -> usize {
-        let (from, units) = match self.counted.get() {
-            (byte, units) if byte <= at => (byte, units),
-            _ => (0, 0),
+        let (byte, units) = self.counted.get();
+        let units = if byte <= at {
+            units + self.text[byte..at].encode_utf16().count()
+        } else {
+            units - self.text[at..byte].encode_utf16().count()
         };
-        let units = units + self.text[from..at].encode_utf16().count();
         self.counted.set((at, units));
         self.base + units
     }
