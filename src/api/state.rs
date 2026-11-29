@@ -1,10 +1,11 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::api::error::Error;
 use crate::provider::key::{Key, Source};
 use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Chats;
 use crate::store::data_dir::DataDir;
+use crate::store::index::Index;
 use crate::store::settings::file::Settings;
 use crate::store::settings::secrets::{OPENROUTER, Secrets};
 
@@ -14,6 +15,7 @@ use crate::store::settings::secrets::{OPENROUTER, Secrets};
 pub struct Shared {
     data: DataDir,
     chats: Arc<Chats>,
+    index: Arc<Mutex<Option<Arc<Index>>>>,
     models: String,
 }
 
@@ -23,6 +25,7 @@ impl Shared {
     pub fn new(data: DataDir, models: impl Into<String>) -> Self {
         Self {
             chats: Arc::new(Chats::new(data.clone())),
+            index: Arc::default(),
             data,
             models: models.into(),
         }
@@ -36,6 +39,19 @@ impl Shared {
     /// backups are throttled across requests.
     pub fn chats(&self) -> &Chats {
         &self.chats
+    }
+
+    /// The index of the data folder, one for every route. It is opened, and
+    /// built when it is missing, by the first route that asks for it, so a
+    /// server whose routes never list anything never writes one.
+    pub fn index(&self) -> Result<Arc<Index>, Error> {
+        let mut held = self.index.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(index) = held.as_ref() {
+            return Ok(Arc::clone(index));
+        }
+        let index = Arc::new(Index::open(self.data.clone())?);
+        *held = Some(Arc::clone(&index));
+        Ok(index)
     }
 
     pub fn models(&self) -> &str {

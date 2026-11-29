@@ -1,0 +1,402 @@
+use std::cmp::Ordering;
+
+use axum::body::Bytes;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use utoipa::{IntoParams, ToSchema};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+
+use super::pictures::LARGEST_PICTURE;
+use crate::api::error::{Code, Error, Failure, Json};
+use crate::api::state::Shared;
+use crate::format::card::Card;
+use crate::store::characters::{Character, Characters, Chats};
+use crate::store::index::CardEntry;
+
+/// A character as the list shows it, read from the index rather than the PNG.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = characters::Entry)]
+pub struct Entry {
+    /// The card's file name without `.png`, which names the character in
+    /// every other route.
+    pub stem: String,
+    pub name: String,
+    pub tags: Vec<String>,
+    /// The card's `create_date`, in whichever form the card holds it: an ISO
+    /// time from a recent SillyTavern, other text or a number from older ones.
+    #[schema(value_type = Option<Object>)]
+    pub create_date: Option<Value>,
+    /// The PNG's last change, in milliseconds since the Unix epoch.
+    pub modified: i64,
+    /// The PNG's length in bytes.
+    pub size: u64,
+}
+
+/// One page of the characters that match.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = characters::Listed)]
+pub struct Listed {
+    pub characters: Vec<Entry>,
+    /// How many characters match, on every page together.
+    pub total: usize,
+}
+
+/// What the list is ordered by.
+#[derive(Clone, Copy, Debug, Default, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = characters::Sort)]
+pub enum Sort {
+    /// The name, without regard to case.
+    #[default]
+    Name,
+    /// The card's `create_date` where it holds an ISO time, else the PNG's
+    /// last change.
+    Created,
+    /// The PNG's last change.
+    Modified,
+}
+
+/// Which way the list runs.
+#[derive(Clone, Copy, Debug, Default, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = characters::Direction)]
+pub enum Direction {
+    #[default]
+    Asc,
+    Desc,
+}
+
+/// Which characters the list holds, in which order, and which page of them.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[serde(default)]
+#[into_params(parameter_in = Query)]
+pub struct Filter {
+    /// Words the name or a tag holds, each of them, without regard to case.
+    pub search: Option<String>,
+    /// A tag the card carries, matched whole and without regard to case.
+    pub tag: Option<String>,
+    #[param(inline)]
+    pub sort: Sort,
+    #[param(inline)]
+    pub direction: Direction,
+    /// How many matching characters to skip.
+    pub offset: usize,
+    /// How many characters the page holds at most; every one when left out.
+    pub limit: Option<usize>,
+}
+
+/// What [`delete`] does with the character's chats.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[serde(default)]
+#[into_params(parameter_in = Query)]
+pub struct Removal {
+    /// Deletes the character's chats folder too, else it stays.
+    pub chats: bool,
+}
+
+/// The new name of a character.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = characters::Renamed)]
+pub struct Renamed {
+    pub name: String,
+}
+
+/// A character's card.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = characters::Shown)]
+pub struct Shown {
+    /// The card's file name without `.png`.
+    pub stem: String,
+    /// The card as SillyTavern writes it: the V2 fields in `data`, their V1
+    /// copies at the top, and every key taverne does not know where the card
+    /// held it.
+    #[schema(value_type = Object)]
+    pub card: Value,
+}
+
+impl Shown {
+    pub(super) fn of(found: &Character) -> Self {
+        Self {
+            stem: found.stem.clone(),
+            card: found.card.to_value(),
+        }
+    }
+}
+
+impl Entry {
+    fn of(entry: CardEntry) -> Self {
+        Self {
+            modified: entry.modified.as_millisecond(),
+            stem: entry.stem,
+            name: entry.name,
+            tags: entry.tags,
+            create_date: entry.create_date,
+            size: entry.size,
+        }
+    }
+
+    fn created(&self) -> i64 {
+        self.create_date
+            .as_ref()
+            .and_then(Value::as_str)
+            .and_then(|text| text.parse::<Timestamp>().ok())
+            .map_or(self.modified, |when| when.as_millisecond())
+    }
+
+    fn matches(&self, filter: &Filter) -> bool {
+        let tagged = filter.tag.as_deref().is_none_or(|wanted| {
+            let wanted = wanted.to_lowercase();
+            self.tags.iter().any(|tag| tag.to_lowercase() == wanted)
+        });
+        let found = filter.search.as_deref().is_none_or(|words| {
+            let haystack = format!("{} {}", self.name, self.tags.join(" ")).to_lowercase();
+            words
+                .to_lowercase()
+                .split_whitespace()
+                .all(|word| haystack.contains(word))
+        });
+        tagged && found
+    }
+
+    fn compare(&self, other: &Self, sort: Sort) -> Ordering {
+        let by = match sort {
+            Sort::Name => self.name.to_lowercase().cmp(&other.name.to_lowercase()),
+            Sort::Created => self.created().cmp(&other.created()),
+            Sort::Modified => self.modified.cmp(&other.modified),
+        };
+        by.then_with(|| self.stem.cmp(&other.stem))
+    }
+}
+
+/// The characters, from the index, without opening a PNG.
+///
+/// The index catches up with every PNG that changed since it last looked
+/// before it answers, so a card SillyTavern wrote shows up here too.
+#[utoipa::path(
+    get,
+    path = "/characters",
+    tag = "characters",
+    params(Filter),
+    responses(
+        (status = OK, description = "The page of matching characters.", body = Listed),
+        (status = BAD_REQUEST, description = "A parameter cannot be read.", body = Failure),
+    ),
+)]
+async fn list(
+    State(shared): State<Shared>,
+    filter: Result<Query<Filter>, QueryRejection>,
+) -> Result<axum::Json<Listed>, Error> {
+    let Query(filter) =
+        filter.map_err(|refused| Error::new(Code::BadRequest, refused.body_text()))?;
+    let mut matching: Vec<Entry> = shared
+        .index()?
+        .characters()?
+        .into_iter()
+        .map(Entry::of)
+        .filter(|entry| entry.matches(&filter))
+        .collect();
+    matching.sort_by(|one, other| match filter.direction {
+        Direction::Asc => one.compare(other, filter.sort),
+        Direction::Desc => other.compare(one, filter.sort),
+    });
+    let total = matching.len();
+    let characters = matching
+        .into_iter()
+        .skip(filter.offset)
+        .take(filter.limit.unwrap_or(usize::MAX))
+        .collect();
+    Ok(axum::Json(Listed { characters, total }))
+}
+
+/// Creates a character, from its fields or from a PNG card.
+///
+/// A JSON body is a card in any of the V1, V2 or V3 shapes, which goes into a
+/// default picture. An `image/png` body is a card SillyTavern or another tool
+/// exported, which is imported with its picture and every key it carries,
+/// and is not a favourite. Either way the file is named after the card's
+/// name, with a number behind it when that name is taken, and the card gets
+/// the `chat` and `create_date` SillyTavern gives a new character.
+#[utoipa::path(
+    post,
+    path = "/characters",
+    tag = "characters",
+    request_body(content(
+        (HashMap<String, Value> = "application/json"),
+        (Vec<u8> = "image/png"),
+    )),
+    responses(
+        (status = CREATED, description = "The new character.", body = Shown),
+        (status = BAD_REQUEST, description = "The body is no card, or its name names no file.", body = Failure),
+    ),
+)]
+async fn create(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<(StatusCode, axum::Json<Shown>), Error> {
+    let png = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|kind| kind.to_str().ok())
+        .is_some_and(|kind| kind.starts_with("image/png"));
+    let made = if png {
+        cards(&shared).import(&body)?
+    } else {
+        let raw: Value = serde_json::from_slice(&body)
+            .map_err(|refused| Error::new(Code::BadRequest, refused.to_string()))?;
+        let fields = object(raw, "a card is a JSON object of its fields")?;
+        cards(&shared).create(&Card::from_value(&Value::Object(fields)), None)?
+    };
+    Ok((StatusCode::CREATED, axum::Json(Shown::of(&made))))
+}
+
+/// One character's card.
+#[utoipa::path(
+    get,
+    path = "/characters/{card}",
+    tag = "characters",
+    params(("card" = String, Path, description = "The card's file name without `.png`.")),
+    responses(
+        (status = OK, description = "The card.", body = Shown),
+        (status = NOT_FOUND, description = "No such card.", body = Failure),
+    ),
+)]
+async fn read(
+    State(shared): State<Shared>,
+    Path(card): Path<String>,
+) -> Result<axum::Json<Shown>, Error> {
+    Ok(axum::Json(Shown::of(&cards(&shared).read(&card)?)))
+}
+
+/// Changes the fields of a card and keeps its picture and its file name.
+///
+/// The body holds the V2 fields to change, by their names in `data`, such as
+/// `description` or `alternate_greetings`; a field it leaves out stays as it
+/// is. `extensions` is merged one level deep, so `{"extensions": {"fav": true}}`
+/// leaves the other extensions in place. A field of the wrong type is taken as
+/// missing, as SillyTavern reads it. Changing `name` here leaves the file name
+/// alone; the rename route moves the file.
+#[utoipa::path(
+    patch,
+    path = "/characters/{card}",
+    tag = "characters",
+    params(("card" = String, Path, description = "The card's file name without `.png`.")),
+    request_body = HashMap<String, Value>,
+    responses(
+        (status = OK, description = "The card as it now stands.", body = Shown),
+        (status = BAD_REQUEST, description = "The body is no JSON object.", body = Failure),
+        (status = NOT_FOUND, description = "No such card.", body = Failure),
+    ),
+)]
+async fn change(
+    State(shared): State<Shared>,
+    Path(card): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<axum::Json<Shown>, Error> {
+    let fields = object(body, "the fields to change are a JSON object")?;
+    let cards = cards(&shared);
+    let mut found = cards.read(&card)?;
+    found.card = changed(&found.card, fields);
+    cards.edit(&card, &found.card)?;
+    Ok(axum::Json(Shown::of(&found)))
+}
+
+/// Renames a character, moving its PNG and its chats folder to the new name.
+///
+/// When a card of that name is there already, the file gets a number behind
+/// the name, as SillyTavern names it, so the answer carries the new stem.
+#[utoipa::path(
+    post,
+    path = "/characters/{card}/rename",
+    tag = "characters",
+    params(("card" = String, Path, description = "The card's file name without `.png`.")),
+    request_body = Renamed,
+    responses(
+        (status = OK, description = "The card under its new name.", body = Shown),
+        (status = BAD_REQUEST, description = "No file can be named that.", body = Failure),
+        (status = NOT_FOUND, description = "No such card.", body = Failure),
+    ),
+)]
+async fn rename(
+    State(shared): State<Shared>,
+    Path(card): Path<String>,
+    Json(renamed): Json<Renamed>,
+) -> Result<axum::Json<Shown>, Error> {
+    Ok(axum::Json(Shown::of(
+        &cards(&shared).rename(&card, &renamed.name)?,
+    )))
+}
+
+/// Deletes a character's PNG, and its chats when asked to.
+#[utoipa::path(
+    delete,
+    path = "/characters/{card}",
+    tag = "characters",
+    params(
+        ("card" = String, Path, description = "The card's file name without `.png`."),
+        Removal,
+    ),
+    responses(
+        (status = NO_CONTENT, description = "The character is gone."),
+        (status = NOT_FOUND, description = "No such card.", body = Failure),
+    ),
+)]
+async fn delete(
+    State(shared): State<Shared>,
+    Path(card): Path<String>,
+    removal: Result<Query<Removal>, QueryRejection>,
+) -> Result<StatusCode, Error> {
+    let Query(removal) =
+        removal.map_err(|refused| Error::new(Code::BadRequest, refused.body_text()))?;
+    let chats = if removal.chats {
+        Chats::Delete
+    } else {
+        Chats::Keep
+    };
+    cards(&shared).delete(&card, chats)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) fn cards(shared: &Shared) -> Characters {
+    Characters::new(shared.data().clone())
+}
+
+fn object(body: Value, refusal: &str) -> Result<Map<String, Value>, Error> {
+    match body {
+        Value::Object(fields) => Ok(fields),
+        _ => Err(Error::new(Code::BadRequest, refusal)),
+    }
+}
+
+/// `card` with `fields` put into its V2 `data`, `extensions` merged one level
+/// deep. Read back through [`Card::from_value`], a field in `data` wins over
+/// its V1 copy, so the copies at the top need no change.
+fn changed(card: &Card, fields: Map<String, Value>) -> Card {
+    let mut raw = card.to_value();
+    if let Some(data) = raw.get_mut("data").and_then(Value::as_object_mut) {
+        for (key, value) in fields {
+            match (data.get_mut(&key), value) {
+                (Some(Value::Object(held)), Value::Object(given)) if key == "extensions" => {
+                    held.extend(given);
+                }
+                (_, value) => {
+                    data.insert(key, value);
+                }
+            }
+        }
+    }
+    Card::from_value(&raw)
+}
+
+/// The routes over the characters' cards.
+pub fn routes() -> OpenApiRouter<Shared> {
+    OpenApiRouter::new()
+        .routes(routes!(list, create))
+        .routes(routes!(read, change, delete))
+        .routes(routes!(rename))
+        .layer(DefaultBodyLimit::max(LARGEST_PICTURE))
+}
