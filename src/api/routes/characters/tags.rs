@@ -113,17 +113,7 @@ impl FolderKind {
 
 impl Shown {
     fn of(tag: Tag, map: &Map<String, Value>) -> Self {
-        let mut characters = Vec::new();
-        let mut groups = Vec::new();
-        for key in map.keys() {
-            if !tags::of(map, key).contains(&tag.id) {
-                continue;
-            }
-            match key.strip_suffix(".png") {
-                Some(stem) => characters.push(stem.to_owned()),
-                None => groups.push(key.clone()),
-            }
-        }
+        let (characters, groups) = tags::carriers(map, &tag.id);
         Self {
             id: tag.id,
             name: tag.name,
@@ -151,15 +141,10 @@ impl Members {
     fn keys(self) -> Vec<String> {
         self.characters
             .iter()
-            .map(|stem| key(stem))
+            .map(|stem| tags::character_key(stem))
             .chain(self.groups)
             .collect()
     }
-}
-
-/// The key SillyTavern's tag map holds the character `<stem>.png` under.
-pub(super) fn key(stem: &str) -> String {
-    format!("{stem}.png")
 }
 
 /// The settings, or none when the data folder has no `settings.json` yet,
@@ -180,8 +165,12 @@ pub(super) fn move_tags(shared: &Shared, old: &str, new: Option<&str>) -> Result
         return Ok(());
     };
     let moved = match new {
-        Some(new) => tags::rename_key(&mut settings, &key(old), &key(new)),
-        None => tags::forget_key(&mut settings, &key(old)),
+        Some(new) => tags::rename_key(
+            &mut settings,
+            &tags::character_key(old),
+            &tags::character_key(new),
+        ),
+        None => tags::forget_key(&mut settings, &tags::character_key(old)),
     };
     if moved {
         settings.save(shared.data())?;

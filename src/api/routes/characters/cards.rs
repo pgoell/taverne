@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::HashSet;
 
 use axum::body::Bytes;
 use axum::extract::rejection::QueryRejection;
@@ -12,7 +13,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::pictures::LARGEST_PICTURE;
-use super::tags::{key, move_tags, settings};
+use super::tags::{move_tags, settings};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::format::card::Card;
@@ -155,7 +156,7 @@ impl Shown {
 impl Entry {
     fn of(entry: CardEntry, map: &Map<String, Value>) -> Self {
         Self {
-            tag_ids: tags::of(map, &key(&entry.stem)),
+            tag_ids: tags::of(map, &tags::character_key(&entry.stem)),
             fav: entry.fav,
             modified: entry.modified.as_millisecond(),
             stem: entry.stem,
@@ -419,8 +420,10 @@ async fn delete(
 )]
 async fn delete_many(
     State(shared): State<Shared>,
-    Json(doomed): Json<Doomed>,
+    Json(mut doomed): Json<Doomed>,
 ) -> Result<StatusCode, Error> {
+    let mut named = HashSet::new();
+    doomed.characters.retain(|card| named.insert(card.clone()));
     let cards = cards(&shared);
     for card in &doomed.characters {
         cards.read(card)?;

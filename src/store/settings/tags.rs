@@ -112,6 +112,28 @@ pub fn map(settings: &Settings) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
+/// The key the tag map holds the character of the card `<stem>.png` under.
+pub fn character_key(stem: &str) -> String {
+    format!("{stem}.png")
+}
+
+/// Who carries the tag `id`: the stems of the characters, then the ids of the
+/// groups, each in the order the tag map holds them.
+pub fn carriers(map: &Map<String, Value>, id: &str) -> (Vec<String>, Vec<String>) {
+    let mut characters = Vec::new();
+    let mut groups = Vec::new();
+    for key in map.keys() {
+        if !of(map, key).iter().any(|tag| tag == id) {
+            continue;
+        }
+        match key.strip_suffix(".png") {
+            Some(stem) => characters.push(stem.to_owned()),
+            None => groups.push(key.clone()),
+        }
+    }
+    (characters, groups)
+}
+
 /// The ids of the tags the tag map gives `key`.
 pub fn of(map: &Map<String, Value>, key: &str) -> Vec<String> {
     map.get(key).map(ids).unwrap_or_default()

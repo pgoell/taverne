@@ -175,7 +175,7 @@ async fn a_renamed_character_keeps_its_tags_and_deleted_ones_lose_them() {
         fixture.app(),
         "DELETE",
         "/api/characters",
-        Some(json!({"characters": [CARD, "Robert"], "chats": true})),
+        Some(json!({"characters": [CARD, "Robert", CARD], "chats": true})),
     )
     .await;
     assert_eq!(status, 204);
