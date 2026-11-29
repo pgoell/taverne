@@ -27,6 +27,16 @@ const CHARS_PER_TOKEN_HUNDREDTHS: usize = 335;
 /// A 10% margin, so a prompt built from an estimate does not overflow.
 const WITH_MARGIN_HUNDREDTHS: usize = 110;
 
+/// An estimate is summed in 670ths of a token, so SillyTavern's `110 / 335`
+/// per byte and the whole and half tokens of [`units_of`] are all integers.
+const UNITS_PER_TOKEN: usize = 2 * CHARS_PER_TOKEN_HUNDREDTHS;
+
+const UNITS_PER_ESTIMATED_BYTE: usize = 2 * WITH_MARGIN_HUNDREDTHS;
+
+/// The last code point of Latin Extended-B. Latin letters with accents up to
+/// here keep SillyTavern's byte rate, which already overcounts them.
+const LAST_LATIN: char = '\u{024F}';
+
 /// Counted texts dropped at once, rather than evicting one by one, when the
 /// cache grows past this.
 const CACHE_LIMIT: usize = 65_536;
@@ -75,14 +85,30 @@ fn encoding_of(model: &str) -> Option<Encoding> {
     None
 }
 
-/// Returns SillyTavern's estimate with its margin: `bytes * 110 / 335`, rounded
-/// up. Both constants are hundredths, so the scale cancels.
+/// Returns SillyTavern's estimate with its margin for ASCII and Latin text:
+/// `bytes * 110 / 335`, rounded up.
 ///
-/// The divisor runs over UTF-8 bytes, not characters as SillyTavern's own
-/// JavaScript does. The two agree on ASCII and the byte count is the larger of
-/// the two elsewhere, which is the safe direction for a budget.
+/// Byte-level BPE tokenizers such as `cl100k_base` spend more than that on
+/// other scripts: up to 1.34 tokens a character on everyday Chinese and Korean
+/// and 2.2 on emoji, where SillyTavern's rate gives one token for a three byte
+/// character. Every other character is costed by [`units_of`] instead, so the
+/// estimate stays at or above the `cl100k_base` and `o200k_base` counts there.
 fn estimate(text: &str) -> usize {
-    (text.len() * WITH_MARGIN_HUNDREDTHS).div_ceil(CHARS_PER_TOKEN_HUNDREDTHS)
+    let units: usize = text.chars().map(units_of).sum();
+    units.div_ceil(UNITS_PER_TOKEN)
+}
+
+/// One token for any other two byte character (Greek, Cyrillic, Arabic,
+/// Hebrew), one and a half for a three byte one (kana, CJK, Hangul, Indic,
+/// Thai) and two and a half for a four byte one (emoji, rare CJK).
+fn units_of(character: char) -> usize {
+    match character.len_utf8() {
+        1 => UNITS_PER_ESTIMATED_BYTE,
+        2 if character <= LAST_LATIN => 2 * UNITS_PER_ESTIMATED_BYTE,
+        2 => UNITS_PER_TOKEN,
+        3 => UNITS_PER_TOKEN * 3 / 2,
+        _ => UNITS_PER_TOKEN * 5 / 2,
+    }
 }
 
 fn hash_of(text: &str) -> u64 {
