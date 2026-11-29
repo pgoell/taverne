@@ -1,7 +1,7 @@
 import { Query } from "@effect/ui";
 import { Effect, Schema } from "effect";
-import { Characters_Entry } from "../api/generated.ts";
-import { Taverne, withReason } from "../api/Taverne.ts";
+import { Characters_Entry } from "../../api/generated.ts";
+import { Taverne, withReason } from "../../api/Taverne.ts";
 
 /** Every character, as the index lists them, most recently changed first. */
 export class ListCharacters extends Query.Service<ListCharacters>()("queries/ListCharacters", {

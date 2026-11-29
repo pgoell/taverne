@@ -1,6 +1,6 @@
 import { Query } from "@effect/ui";
 import { Effect, Schema } from "effect";
-import { Taverne, withReason } from "../api/Taverne.ts";
+import { Taverne, withReason } from "../../api/Taverne.ts";
 
 /** What the chat shows of a character's card. */
 export const Character = Schema.Struct({

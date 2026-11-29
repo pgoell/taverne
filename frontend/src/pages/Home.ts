@@ -10,8 +10,8 @@ import { Snippet } from "../components/Snippet.ts";
 import { cn } from "../components/ui/cn.ts";
 import { glass } from "../components/ui/glass.ts";
 import { Icon } from "../components/ui/Icon.ts";
-import { ListCharacters } from "../queries/ListCharacters.ts";
-import { RecentChats } from "../queries/RecentChats.ts";
+import { ListCharacters } from "../queries/characters/ListCharacters.ts";
+import { RecentChats } from "../queries/chats/RecentChats.ts";
 import { chatUrl } from "../routes.ts";
 
 const Filter = Schema.Union([

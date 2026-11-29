@@ -1,8 +1,8 @@
 import { Query } from "@effect/ui";
 import { Effect, Schema } from "effect";
-import { Taverne, withReason } from "../api/Taverne.ts";
-import { ChatPage } from "../pages/chat/messages/Message.ts";
-import { ChatsTag } from "./tags.ts";
+import { Taverne, withReason } from "../../api/Taverne.ts";
+import { ChatPage } from "../../pages/chat/messages/Message.ts";
+import { ChatsTag } from "../tags.ts";
 
 /** The last 200 messages of one chat, with the revision to change it at. */
 export class ReadChat extends Query.Service<ReadChat>()("queries/ReadChat", {

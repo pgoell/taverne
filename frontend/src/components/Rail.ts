@@ -4,7 +4,7 @@ import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { House, Plus, Search, Settings } from "lucide";
 import { Taverne, thumbnailUrl } from "../api/Taverne.ts";
-import { RecentChats } from "../queries/RecentChats.ts";
+import { RecentChats } from "../queries/chats/RecentChats.ts";
 import { AppRoute, chatUrl } from "../routes.ts";
 import { cn } from "./ui/cn.ts";
 import { glass } from "./ui/glass.ts";
