@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use serde_json::Value;
 
+mod caching;
 pub mod cast;
 pub(super) mod preset;
 /// The tool calls of a reply: run, kept in the chat, and sent back.
@@ -42,21 +43,11 @@ use crate::prompt::macros::context::{Clock, Context};
 use crate::prompt::regex::script::Placement;
 use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
-use crate::provider::backend::{Caching, Lifetime, Request};
+use crate::provider::backend::Request;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona, Position};
 use preset::{Inlining, builder_settings, model_of, preset_fields};
-
-/// Where a request marks the prompt for a provider that caches only what it
-/// is told to: the end of the system prompts it opens with, and two changes of
-/// role into the history, which moves with the turns so that each request
-/// reads the prefix the one before it wrote.
-const CACHING: Caching = Caching {
-    at_depth: Some(2),
-    system_prompt: true,
-    lifetime: Lifetime::FiveMinutes,
-};
 
 pub(super) static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
 
@@ -199,9 +190,11 @@ impl Turn {
     /// [`Turn::prompt`]: the newest built message the cached prefix holds,
     /// which post-processing may have merged into fewer messages.
     pub fn deepest_breakpoint(&self) -> Option<usize> {
-        let deepest =
-            *crate::provider::openrouter::cache::breakpoints(&self.request.messages, &CACHING)
-                .last()?;
+        let deepest = *crate::provider::openrouter::cache::breakpoints(
+            &self.request.messages,
+            &self.request.caching,
+        )
+        .last()?;
         match &self.origins {
             Some(origins) => origins
                 .get(..=deepest)?
@@ -454,7 +447,7 @@ pub(super) async fn prepare(
         Tools::default()
     };
     let request = Request {
-        caching: CACHING,
+        caching: caching::read(&settings),
         tools: tools.offered(),
         may_call: matches!(plan, Some(Plan::Append | Plan::Replace(_))),
         ..request(&Outgoing {

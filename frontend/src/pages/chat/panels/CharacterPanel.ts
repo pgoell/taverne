@@ -1,8 +1,12 @@
 import type { Html } from "@effect/ui/html";
+import { Pencil, X } from "lucide";
 import { pictureUrl } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { glass } from "../../../components/ui/glass.ts";
+import { Icon } from "../../../components/ui/Icon.ts";
 import type { Character } from "../../../queries/characters/ReadCharacter.ts";
+import { AppRoute } from "../../../routes.ts";
+import { ChatPageMessage } from "../actions.ts";
 
 const Row = <M>(h: Html.H<M>, label: string, value: string) =>
   h.div
@@ -12,23 +16,41 @@ const Row = <M>(h: Html.H<M>, label: string, value: string) =>
       h.span.class(cn("truncate")).children(value),
     );
 
-/** The right column of a chat: the character's portrait, tags and what is linked to it. */
-export const CharacterPanel = <M>(
-  h: Html.H<M>,
+/** The right column of a chat: the character's portrait, tags and what is linked to it, over the chat when `open` on narrow screens. */
+export const CharacterPanel = (
+  h: Html.H<ChatPageMessage>,
   options: {
     readonly card: string;
     readonly character: Character | undefined;
     readonly messages: number;
+    readonly open: boolean;
   },
 ) =>
   h.aside
-    .class(cn(glass, "hidden w-[21rem] shrink-0 flex-col gap-4 overflow-y-auto p-4 xl:flex"))
+    .class(
+      cn(
+        glass,
+        "flex-col gap-4 overflow-y-auto p-4 xl:static xl:flex xl:w-[21rem] xl:shrink-0",
+        options.open
+          ? "fixed inset-2 z-20 flex max-xl:bg-background sm:left-auto sm:w-[23rem]"
+          : "hidden",
+      ),
+    )
     .attr("aria-label", "Character")
     .children(
+      h.button
+        .class(
+          cn(
+            "flex size-8 shrink-0 items-center justify-center self-end rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground xl:hidden",
+          ),
+        )
+        .attrs({ type: "button", "aria-label": "Close" })
+        .on("click", ChatPageMessage.ClickedAbout())
+        .children(Icon(h, X, "size-4")),
       h.div
         .class(
           cn(
-            "relative aspect-[2/3] w-full shrink-0 overflow-hidden rounded-lg bg-muted bg-cover bg-center bg-(image:--picture) shadow-2xl shadow-black/50",
+            "relative mx-auto aspect-[2/3] h-[45dvh] shrink-0 overflow-hidden rounded-lg xl:h-auto xl:w-full bg-muted bg-cover bg-center bg-(image:--picture) shadow-2xl shadow-black/50",
           ),
         )
         .style({ "--picture": `url("${pictureUrl(options.card)}")` })
@@ -45,10 +67,18 @@ export const CharacterPanel = <M>(
                 .children(options.character?.name ?? options.card),
             ),
         ),
+      h.a
+        .class(
+          cn(
+            "inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md border border-border text-sm transition-colors hover:bg-accent",
+          ),
+        )
+        .attr("href", AppRoute.print(AppRoute.Character({ params: { card: options.card } })))
+        .children(Icon(h, Pencil, "size-3.5"), "Edit character"),
       options.character !== undefined &&
         options.character.description !== "" &&
         h.p
-          .class(cn("line-clamp-4 text-sm leading-relaxed text-muted-foreground"))
+          .class(cn("text-sm leading-relaxed whitespace-pre-line text-muted-foreground"))
           .children(options.character.description),
       options.character !== undefined &&
         options.character.tags.length > 0 &&

@@ -16,6 +16,13 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ClickedNewChat: {},
   ClickedInspect: {},
   ClickedSummary: {},
+  ClickedAbout: {},
+  ClickedRenameChat: {},
+  UpdatedChatName: { text: Schema.String },
+  SubmittedChatName: {},
+  CancelledChatName: {},
+  ClickedDeleteChat: {},
+  DeletedChat: {},
   PickedChat: { chat: Schema.String },
   SavedMessage: { revision: Schema.String },
   ReceivedText: { text: Schema.String },
@@ -196,6 +203,44 @@ export class PickSwipe extends Command.Service<PickSwipe>()("chat/PickSwipe", {
       const taverne = yield* Taverne;
       return ({ card, chat, revision, index, swipe }) =>
         changed(taverne.pickSwipe(card, chat, index, { payload: { revision, swipe } }));
+    }),
+  );
+}
+
+export class RenameChat extends Command.Service<RenameChat>()("chat/RenameChat", {
+  args: { ...Chat, revision: Schema.String, name: Schema.String },
+  success: ChatPageMessage,
+  invalidates: () => [ChatsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ card, chat, revision, name }) =>
+        withReason(taverne.renameChat(card, chat, { payload: { name, revision } })).pipe(
+          Effect.match({
+            onSuccess: (renamed) => ChatPageMessage.OpenedChat({ chat: renamed.name }),
+            onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
+          }),
+        );
+    }),
+  );
+}
+
+export class DeleteChat extends Command.Service<DeleteChat>()("chat/DeleteChat", {
+  args: { ...Chat, revision: Schema.String },
+  success: ChatPageMessage,
+  invalidates: () => [ChatsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ card, chat, revision }) =>
+        withReason(taverne.deleteChat(card, chat, { params: { revision } })).pipe(
+          Effect.match({
+            onSuccess: () => ChatPageMessage.DeletedChat(),
+            onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
+          }),
+        );
     }),
   );
 }
