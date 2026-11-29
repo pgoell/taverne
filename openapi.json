@@ -2643,6 +2643,78 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/script": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Runs a script in one chat and streams what it does.",
+        "description": "The stream is `text/event-stream`. An `output` event (`Output`) carries\ntext a command wrote, an `effect` event (`Effect`) something only the\nclient can do, and the stream ends with one `done` event (`Done`) carrying\nthe last command's value, or one `error` event (`Failed`) naming the\ncommand, the line and the column the run stopped at. A `/setvar` is saved\ninto the chat's `chat_metadata.variables` and a `/setglobalvar` into\n`settings.json` once the run ends, whichever way it ends. Closing the\nstream ends the run.",
+        "operationId": "runScript",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/script.Asked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the script did, as server-sent events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/script.Streamed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card or chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A script is already running in this chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/world": {
       "put": {
         "tags": [
@@ -10361,6 +10433,198 @@
             "minimum": 0
           }
         }
+      },
+      "script.Asked": {
+        "type": "object",
+        "description": "A script to run.",
+        "required": [
+          "script"
+        ],
+        "properties": {
+          "script": {
+            "type": "string",
+            "description": "The script, as a user would type it into the chat input."
+          }
+        }
+      },
+      "script.Done": {
+        "type": "object",
+        "description": "The `done` event, which ends the stream: the run finished.",
+        "required": [
+          "pipe"
+        ],
+        "properties": {
+          "pipe": {
+            "type": "string",
+            "description": "The value the last command left in the pipe."
+          }
+        }
+      },
+      "script.Effect": {
+        "type": "object",
+        "description": "An `effect` event: something only the client can do, such as a toast or a\ndialog. `command` names the command that asked and `data` is what it asked\nwith, in the shape that command's group defines.",
+        "required": [
+          "command",
+          "data"
+        ],
+        "properties": {
+          "answer": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The ticket a reply carries, when the run waits for one.",
+            "minimum": 0
+          },
+          "command": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object"
+          }
+        }
+      },
+      "script.Failed": {
+        "type": "object",
+        "description": "The `error` event, which ends the stream: the run stopped before its last\ncommand.",
+        "required": [
+          "message",
+          "quiet"
+        ],
+        "properties": {
+          "column": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The column it stands at, counted from 1.",
+            "minimum": 0
+          },
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The command that refused, when the failure names one."
+          },
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The line it stands on, counted from 1.",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          },
+          "quiet": {
+            "type": "boolean",
+            "description": "Whether `/abort quiet=true` asked for the message to stay hidden."
+          }
+        }
+      },
+      "script.Output": {
+        "type": "object",
+        "description": "An `output` event: text a command wrote for the client to show.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "script.Streamed": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/script.Output"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "output"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/script.Effect"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "effect"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/script.Done"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "done"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/script.Failed"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "error"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "One event of a script run, as the event's data. Its `type` is the event's\nname, so a client that reads only the data can tell `done` from `error`."
       },
       "speech.Settings": {
         "type": "object",

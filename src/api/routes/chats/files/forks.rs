@@ -6,9 +6,9 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use super::answer::Rendered;
-use super::{CARD, CHAT, now};
 use crate::api::error::{Code, Error, Failure, Json};
+use crate::api::routes::chats::answer::Rendered;
+use crate::api::routes::chats::{CARD, CHAT, now};
 use crate::api::state::Shared;
 use crate::format::import::{Names, Source};
 use crate::store::characters::Characters;

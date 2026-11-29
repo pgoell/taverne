@@ -201,6 +201,14 @@ export type Reply_Prompt = { readonly "exceeded"?: string | null, readonly "left
 
 export const Reply_Prompt = Schema.StructWithRest(Schema.Struct({ "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt a reply would be asked with, as the provider would get it.", "identifier": "reply.Prompt" })
 
+export type Script_Asked = { readonly "script": string } & { readonly [x: string]: Schema.Json }
+
+export const Script_Asked = Schema.StructWithRest(Schema.Struct({ "script": Schema.String.annotate({ "description": "The script, as a user would type it into the chat input." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A script to run.", "identifier": "script.Asked" })
+
+export type Script_Streamed = { readonly "text": string, readonly "type": "output" } & { readonly [x: string]: Schema.Json } | { readonly "answer"?: number | null, readonly "command": string, readonly "data": { readonly [x: string]: Schema.Json }, readonly "type": "effect" } & { readonly [x: string]: Schema.Json } | { readonly "pipe": string, readonly "type": "done" } & { readonly [x: string]: Schema.Json } | { readonly "column"?: number | null, readonly "command"?: string | null, readonly "line"?: number | null, readonly "message": string, readonly "quiet": boolean, readonly "type": "error" } & { readonly [x: string]: Schema.Json }
+
+export const Script_Streamed = Schema.Union([Schema.StructWithRest(Schema.Struct({ "text": Schema.String, "type": Schema.Literal("output") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "An `output` event: text a command wrote for the client to show." }), Schema.StructWithRest(Schema.Struct({ "answer": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The ticket a reply carries, when the run waits for one.", "format": "int64" })), "command": Schema.String, "data": Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })), "type": Schema.Literal("effect") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "An `effect` event: something only the client can do, such as a toast or a\ndialog. `command` names the command that asked and `data` is what it asked\nwith, in the shape that command's group defines." }), Schema.StructWithRest(Schema.Struct({ "pipe": Schema.String.annotate({ "description": "The value the last command left in the pipe." }), "type": Schema.Literal("done") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The `done` event, which ends the stream: the run finished." }), Schema.StructWithRest(Schema.Struct({ "column": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The column it stands at, counted from 1." })), "command": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The command that refused, when the failure names one." })), "line": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The line it stands on, counted from 1." })), "message": Schema.String, "quiet": Schema.Boolean.annotate({ "description": "Whether `/abort quiet=true` asked for the message to stay hidden." }), "type": Schema.Literal("error") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The `error` event, which ends the stream: the run stopped before its last\ncommand." })], { mode: "oneOf" }).annotate({ "description": "One event of a script run, as the event's data. Its `type` is the event's\nname, so a client that reads only the data can tell `done` from `error`.", "identifier": "script.Streamed" })
+
 export type Chats_Linked = { readonly "name"?: string | null } & { readonly [x: string]: Schema.Json }
 
 export const Chats_Linked = Schema.StructWithRest(Schema.Struct({ "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The name of a lorebook, or nothing to leave the chat without one." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Which lorebook a chat draws on.", "identifier": "chats.Linked" })
@@ -1092,6 +1100,26 @@ export const ReplyPrompt404 = Failure
 export type ReplyPrompt409 = Failure
 
 export const ReplyPrompt409 = Failure
+
+export type RunScriptPathParams = { readonly "card": string, readonly "chat": string }
+
+export const RunScriptPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
+
+export type RunScriptRequestJson = Script_Asked
+
+export const RunScriptRequestJson = Script_Asked
+
+export type RunScript200Sse = Script_Streamed
+
+export const RunScript200Sse = Script_Streamed
+
+export type RunScript404 = Failure
+
+export const RunScript404 = Failure
+
+export type RunScript409 = Failure
+
+export const RunScript409 = Failure
 
 export type LinkChatWorldPathParams = { readonly "card": string, readonly "chat": string }
 
@@ -2909,6 +2937,22 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "runScript": (card, chat, options: Parameters<TaverneApi["runScript"]>[2]) => __makePathRequest(HttpClientRequest.post, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/script").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "404": decodeError("RunScript404", RunScript404),
+      "409": decodeError("RunScript409", RunScript409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "runScriptSse": (card, chat, options) => Stream.unwrap(__makePathRequest(HttpClientRequest.post, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/script").pipe(
+    Effect.map((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      sseRequest(RunScript200Sse)
+    ))
+  )),
     "linkChatWorld": (card, chat, options: Parameters<TaverneApi["linkChatWorld"]>[2]) => __makePathRequest(HttpClientRequest.put, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/world").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
@@ -4331,6 +4375,35 @@ readonly "replyPrompt": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReplyPromptPathParams.Encoded)["card"], chat: (typeof ReplyPromptPathParams.Encoded)["chat"], options: { readonly payload: typeof ReplyPromptRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ReplyPrompt200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReplyPrompt400", ReplyPrompt400> | TaverneApiError<"ReplyPrompt404", ReplyPrompt404> | TaverneApiError<"ReplyPrompt409", ReplyPrompt409>, R>;
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReplyPromptPathParams.Encoded)["card"], chat: (typeof ReplyPromptPathParams.Encoded)["chat"], options: { readonly payload: typeof ReplyPromptRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ReplyPrompt200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReplyPrompt400", ReplyPrompt400> | TaverneApiError<"ReplyPrompt404", ReplyPrompt404> | TaverneApiError<"ReplyPrompt409", ReplyPrompt409>, R>;
   }
+  /**
+* Runs a script in one chat and streams what it does.
+* 
+* The stream is `text/event-stream`. An `output` event (`Output`) carries
+* text a command wrote, an `effect` event (`Effect`) something only the
+* client can do, and the stream ends with one `done` event (`Done`) carrying
+* the last command's value, or one `error` event (`Failed`) naming the
+* command, the line and the column the run stopped at. A `/setvar` is saved
+* into the chat's `chat_metadata.variables` and a `/setglobalvar` into
+* `settings.json` once the run ends, whichever way it ends. Closing the
+* stream ends the run.
+*/
+readonly "runScript": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof RunScriptPathParams.Encoded)["card"], chat: (typeof RunScriptPathParams.Encoded)["chat"], options: { readonly payload: typeof RunScriptRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RunScript404", RunScript404> | TaverneApiError<"RunScript409", RunScript409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof RunScriptPathParams.Encoded)["card"], chat: (typeof RunScriptPathParams.Encoded)["chat"], options: { readonly payload: typeof RunScriptRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RunScript404", RunScript404> | TaverneApiError<"RunScript409", RunScript409>, R>;
+  }
+  /**
+* Runs a script in one chat and streams what it does.
+* 
+* The stream is `text/event-stream`. An `output` event (`Output`) carries
+* text a command wrote, an `effect` event (`Effect`) something only the
+* client can do, and the stream ends with one `done` event (`Done`) carrying
+* the last command's value, or one `error` event (`Failed`) naming the
+* command, the line and the column the run stopped at. A `/setvar` is saved
+* into the chat's `chat_metadata.variables` and a `/setglobalvar` into
+* `settings.json` once the run ends, whichever way it ends. Closing the
+* stream ends the run.
+*/
+readonly "runScriptSse": (card: (typeof RunScriptPathParams.Encoded)["card"], chat: (typeof RunScriptPathParams.Encoded)["chat"], options: { readonly payload: typeof RunScriptRequestJson.Encoded }) => Stream.Stream<{ readonly event: string; readonly id: string | undefined; readonly data: RunScript200Sse }, E | HttpClientError.HttpClientError | SchemaError | Sse.Retry | Sse.SseError, R | typeof RunScript200Sse.DecodingServices>
   /**
 * Links a lorebook to one chat.
 * 
