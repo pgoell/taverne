@@ -4,8 +4,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
 use taverne::format::card::{Card, Extensions};
-use taverne::prompt::world_info::activation::Settings;
-use taverne::prompt::world_info::book::{Book, Entry, Feature, Group, Logic, Place, Role};
+use taverne::prompt::world_info::book::{
+    Book, CharacterFilter, Entry, Feature, Group, Logic, Place, Role, Source,
+};
 use taverne::store::data_dir::{DataDir, Kind};
 use taverne::store::worlds::Worlds;
 
@@ -105,6 +106,23 @@ fn a_world_file_reads_every_field_the_pass_uses() {
             "scanDepth": 5,
             "caseSensitive": true,
             "matchWholeWords": false,
+            "useGroupScoring": true,
+            "matchPersonaDescription": true,
+            "matchScenario": true,
+            "matchCreatorNotes": false,
+            "probability": 40,
+            "useProbability": true,
+            "group": "weapons, sharp",
+            "groupOverride": true,
+            "groupWeight": 25,
+            "preventRecursion": true,
+            "excludeRecursion": true,
+            "delayUntilRecursion": 2,
+            "sticky": 3,
+            "cooldown": 4,
+            "delay": 5,
+            "triggers": ["normal", "continue"],
+            "characterFilter": { "names": ["Bob"], "tags": ["t1"], "isExclude": true },
         } } }),
     );
 
@@ -135,9 +153,52 @@ fn a_world_file_reads_every_field_the_pass_uses() {
             scan_depth: Some(5),
             case_sensitive: Some(true),
             match_whole_words: Some(false),
+            use_group_scoring: Some(true),
+            sources: vec![Source::PersonaDescription, Source::Scenario],
+            probability: 40,
+            use_probability: true,
+            group: "weapons, sharp".to_owned(),
+            group_override: true,
+            group_weight: 25,
+            prevent_recursion: true,
+            exclude_recursion: true,
+            delay_until_recursion: 2,
+            sticky: 3,
+            cooldown: 4,
+            delay: 5,
+            character_filter: Some(CharacterFilter {
+                names: vec!["Bob".to_owned()],
+                tags: vec!["t1".to_owned()],
+                is_exclude: true,
+            }),
+            triggers: vec!["normal".to_owned(), "continue".to_owned()],
             ..Entry::default()
         }]
     );
+    assert_eq!(found.entries[0].groups(), ["weapons", "sharp"]);
+}
+
+#[test]
+fn a_timer_a_world_file_leaves_at_null_or_zero_is_switched_off() {
+    let entry = |raw: Value| entries_of(&json!({ "entries": { "0": raw } })).remove(0);
+
+    assert_eq!(entry(json!({ "sticky": null })).sticky, 0);
+    assert_eq!(entry(json!({ "sticky": 0 })).sticky, 0);
+    assert_eq!(entry(json!({ "sticky": -4 })).sticky, 0);
+    assert_eq!(entry(json!({ "sticky": 4 })).sticky, 4);
+    assert_eq!(
+        entry(json!({ "delayUntilRecursion": true })).delay_until_recursion,
+        1
+    );
+    assert_eq!(
+        entry(json!({ "delayUntilRecursion": false })).delay_until_recursion,
+        0
+    );
+    assert_eq!(
+        entry(json!({ "delayUntilRecursion": 3 })).delay_until_recursion,
+        3
+    );
+    assert!(entry(json!({ "group": "," })).groups().is_empty());
 }
 
 #[test]
@@ -347,65 +408,86 @@ fn an_empty_carried_book_is_left_out() {
 }
 
 #[test]
-fn an_entry_that_asks_for_an_out_of_scope_feature_is_reported() {
+fn an_entry_that_asks_for_vector_matching_is_reported_and_left_out() {
     let books = [book(&[
-        json!({ "uid": 1, "constant": true, "comment": "Maybe", "probability": 50, "useProbability": true }),
-        json!({ "uid": 2, "constant": true, "group": "weapons" }),
-        json!({ "uid": 3, "constant": true, "sticky": 3, "cooldown": 2, "delay": 1 }),
-        json!({ "uid": 4, "constant": true, "vectorized": true }),
-        json!({ "uid": 5, "constant": true, "delayUntilRecursion": true }),
-        json!({ "uid": 6, "constant": true, "probability": 100, "group": "" }),
+        json!({ "uid": 1, "constant": true, "comment": "Maybe", "vectorized": true }),
+        json!({ "uid": 2, "constant": true, "vectorized": false }),
+        json!({ "uid": 3, "key": ["sword"], "vectorized": true }),
+        json!({ "uid": 4, "key": ["shield"], "vectorized": true }),
     ])];
 
-    let out = activated(&books, &chat(&["anything"]), &settings());
+    let out = activated(&books, &chat(&["a sword here"]), &settings());
 
-    let found: Vec<(i64, Vec<Feature>, bool)> = out
+    let found: Vec<(i64, Vec<Feature>)> = out
         .unsupported
         .iter()
-        .map(|report| (report.uid, report.features.clone(), report.activated))
+        .map(|report| (report.uid, report.features.clone()))
         .collect();
     assert_eq!(
         found,
         [
-            (1, vec![Feature::Probability], true),
-            (2, vec![Feature::InclusionGroup], true),
-            (
-                3,
-                vec![Feature::Sticky, Feature::Cooldown, Feature::Delay],
-                true
-            ),
-            (4, vec![Feature::Vectorized], false),
-            (5, vec![Feature::DelayUntilRecursion], false),
+            (1, vec![Feature::Vectorized]),
+            (3, vec![Feature::Vectorized])
         ]
     );
     assert_eq!(out.unsupported[0].book, "world");
     assert_eq!(out.unsupported[0].title, "Maybe");
-
-    let mut taken = uids(&out.before);
-    taken.sort_unstable();
-    assert_eq!(taken, [1, 2, 3, 6]);
+    assert_eq!(uids(&out.before), [2]);
 }
 
 #[test]
-fn an_entry_the_budget_cut_is_reported_as_not_activated() {
-    let rolled = |uid: i64, order: i64| json!({ "uid": uid, "order": order, "constant": true, "probability": 50, "content": "x".repeat(20) });
-    let books = [book(&[rolled(1, 200), rolled(2, 100)])];
-
-    let out = activated(
-        &books,
-        &chat(&["anything"]),
-        &Settings {
-            budget_cap: 10,
-            ..settings()
+fn a_cards_entry_reads_the_new_fields_from_its_extensions() {
+    let raw = json!({ "entries": [{
+        "id": 1,
+        "enabled": true,
+        "keys": ["sword"],
+        "extensions": {
+            "probability": 30,
+            "group": "weapons",
+            "group_override": true,
+            "group_weight": 7,
+            "use_group_scoring": true,
+            "prevent_recursion": true,
+            "exclude_recursion": true,
+            "delay_until_recursion": 2,
+            "sticky": 3,
+            "cooldown": 4,
+            "delay": 5,
+            "ignore_budget": true,
+            "triggers": ["swipe"],
+            "match_character_depth_prompt": true,
+            "outlet_name": "notes",
+            "position": 7,
         },
-    );
+    }] });
 
-    let found: Vec<(i64, bool)> = out
-        .unsupported
-        .iter()
-        .map(|report| (report.uid, report.activated))
-        .collect();
-    assert_eq!(found, [(1, true), (2, false)]);
+    let found = Book::from_character_book("Ada", Group::Character, &raw)
+        .entries
+        .remove(0);
+
+    assert_eq!(
+        found,
+        Entry {
+            uid: 1,
+            keys: vec!["sword".to_owned()],
+            place: Place::Outlet("notes".to_owned()),
+            ignore_budget: true,
+            use_group_scoring: Some(true),
+            sources: vec![Source::CharacterDepthPrompt],
+            probability: 30,
+            group: "weapons".to_owned(),
+            group_override: true,
+            group_weight: 7,
+            prevent_recursion: true,
+            exclude_recursion: true,
+            delay_until_recursion: 2,
+            sticky: 3,
+            cooldown: 4,
+            delay: 5,
+            triggers: vec!["swipe".to_owned()],
+            ..Entry::default()
+        }
+    );
 }
 
 #[test]
