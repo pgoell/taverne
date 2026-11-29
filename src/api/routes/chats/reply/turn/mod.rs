@@ -20,7 +20,7 @@ use super::preset::{Inlining, builder_settings, model_of, preset_fields};
 use super::{Asked, Kind};
 use crate::api::error::{Code, Error};
 use crate::api::routes::chats::messages::filling::{
-    clock, fill_greeting, header_of, persona_of, user_name,
+    Filled, clock, fill_greeting, header_of, persona_of, seed, user_name,
 };
 use crate::api::state::Shared;
 use crate::format::chat::{Chat, Header, NewMessage};
@@ -135,6 +135,8 @@ pub(super) struct Turn {
     pub variables: Variables,
     /// The world info timers the scan left, when a lorebook was in play.
     pub timers: Option<Value>,
+    /// The chat's greeting as the build resolved it, which the chat keeps.
+    pub greeting: Option<Filled>,
     /// The user's new message, through the regex scripts, to save before the
     /// model is asked.
     pub user: Option<NewMessage>,
@@ -328,8 +330,11 @@ pub(super) async fn prepare(
     });
     let plan = Plan::of(kind, &chat)?;
     let mut prompted = Plan::prompted(plan.as_ref(), &chat);
-    let greeting = context_of(&prompted, &mut variables);
-    fill_greeting(&mut prompted, |text| {
+    let greeting = Context {
+        random_seed: seed(chat_id),
+        ..context_of(&prompted, &mut variables)
+    };
+    let greeting = fill_greeting(&mut prompted, |text| {
         evaluate(text, &greeting, &mut variables)
     });
     let books = books(shared, &settings, &character, &prompted)?;
@@ -450,6 +455,7 @@ pub(super) async fn prepare(
         request,
         variables: built.variables,
         timers,
+        greeting,
         user,
         split,
         earlier,

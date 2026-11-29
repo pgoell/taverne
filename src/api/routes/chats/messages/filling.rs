@@ -105,7 +105,7 @@ impl Filling {
     /// Resolves the macros of the chat's greeting, see [`fill_greeting`], and
     /// keeps the variables they set in the chat.
     pub fn fill_greeting(&mut self, chat: &mut Chat) {
-        fill_greeting(chat, |text| self.fill(text));
+        let _filled = fill_greeting(chat, |text| self.fill(text));
         self.keep(chat);
     }
 
@@ -123,17 +123,42 @@ impl Filling {
 /// is the character's and not hidden: what `messageFormatting` does as it
 /// shows message 0, and `Generate` before it builds the prompt
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/script.js#L4488>).
-pub(in crate::api::routes) fn fill_greeting(chat: &mut Chat, mut fill: impl FnMut(&str) -> String) {
-    let Some(text) = chat
+/// Answers the text it found and the text it wrote, when the two differ.
+pub(in crate::api::routes) fn fill_greeting(
+    chat: &mut Chat,
+    mut fill: impl FnMut(&str) -> String,
+) -> Option<Filled> {
+    let text = chat
         .message(0)
         .filter(|message| !message.speaker().is_user() && !message.hidden())
-        .map(|message| message.text().to_owned())
-    else {
-        return;
-    };
+        .map(|message| message.text().to_owned())?;
     let filled = fill(&text);
-    if filled != text {
-        let _edited = chat.edit(0, &filled);
+    if filled == text {
+        return None;
+    }
+    let _edited = chat.edit(0, &filled);
+    Some(Filled { text, filled })
+}
+
+/// A greeting [`fill_greeting`] resolved.
+#[derive(Clone, Debug)]
+pub(in crate::api::routes) struct Filled {
+    /// What the chat held.
+    pub text: String,
+    /// What it holds now.
+    pub filled: String,
+}
+
+impl Filled {
+    /// Writes the resolved greeting into `chat` where its first message still
+    /// holds the text it was resolved from.
+    pub fn keep(&self, chat: &mut Chat) {
+        if chat
+            .message(0)
+            .is_some_and(|message| message.text() == self.text)
+        {
+            let _edited = chat.edit(0, &self.filled);
+        }
     }
 }
 
@@ -175,7 +200,9 @@ pub(in crate::api::routes) fn clock() -> Clock {
     }
 }
 
-fn seed(chat_id: &str) -> u64 {
+/// The seed `{{random}}` and its kin draw on in a chat's greeting, fixed by
+/// the chat's name.
+pub(in crate::api::routes) fn seed(chat_id: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
     chat_id.hash(&mut hasher);
     hasher.finish()

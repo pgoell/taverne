@@ -302,8 +302,8 @@ impl Reply {
             &self.revision,
             now(),
             |chat| {
-                let (index, swipe) = self.apply(&plan, chat, &arrived.text, extra)?;
                 self.keep_state(chat);
+                let (index, swipe) = self.apply(&plan, chat, &arrived.text, extra)?;
                 Ok((index, swipe, chat.lines()[index].clone()))
             },
         );
@@ -411,8 +411,9 @@ impl Reply {
         }
     }
 
-    /// The chat's own variables and the world info timers, as the build left
-    /// them. A chat with no header has nowhere to keep them.
+    /// The chat's own variables, the world info timers and the resolved
+    /// greeting, as the build left them. A chat with no header has nowhere to
+    /// keep the first two.
     pub(super) fn keep_state(&self, chat: &mut Chat) {
         let held = chat
             .header()
@@ -421,6 +422,9 @@ impl Reply {
             .unwrap_or_default();
         if &held != self.turn.variables.chat() {
             let _kept = chat.set_variables(self.turn.variables.chat());
+        }
+        if let Some(greeting) = &self.turn.greeting {
+            greeting.keep(chat);
         }
         if let Some(timers) = &self.turn.timers {
             let _kept = chat.set_metadata("timedWorldInfo", Some(timers.clone()));

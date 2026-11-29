@@ -262,3 +262,44 @@ async fn an_impersonation_is_nobody_elses_to_see() {
         "{seen:?}"
     );
 }
+
+#[tokio::test]
+async fn a_greeting_the_file_still_holds_raw_is_sent_as_shown_and_kept_resolved() {
+    let (scene, _) = Scene::new("reply-raw-greeting", vec![quick(&["Hi."], 0)]).await;
+    let path = scene
+        .fixture
+        .data()
+        .file(Kind::Chats, &[super::BEA, &format!("{}.jsonl", scene.chat)])
+        .unwrap();
+    let held = scene.fixture.text(&path);
+    let raw = held.replace(
+        "Hello, Ada Lovelace.",
+        "Hello, {{user}}. You roll {{random::1::2::3::4::5::6::7::8::9}}.",
+    );
+    scene
+        .fixture
+        .data()
+        .write(&path, &mut raw.as_bytes())
+        .unwrap();
+    let (status, page) = crate::get(scene.app.clone(), &scene.path("")).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let shown = page["messages"][0]["mes"].as_str().unwrap().to_owned();
+    assert!(
+        shown.starts_with("Hello, Ada Lovelace. You roll "),
+        "{shown}"
+    );
+
+    let events = scene
+        .reply(json!({"revision": page["revision"], "text": "Hi.", "model": MODEL}))
+        .await;
+
+    assert_eq!(done(&events)["finish"], "stop");
+    let asked = sent(&scene, 0);
+    assert!(
+        asked
+            .iter()
+            .any(|message| message["content"] == shown.as_str()),
+        "the model was not sent the greeting as shown: {asked:?}"
+    );
+    assert_eq!(scene.texts()[0], shown);
+}
