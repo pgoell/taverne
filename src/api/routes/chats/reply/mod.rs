@@ -1,6 +1,7 @@
 //! The character's reply: sent, regenerated, swiped or continued, streamed as
 //! server-sent events, stopped on demand, and shown without being sent.
 
+mod preset;
 mod run;
 mod turn;
 

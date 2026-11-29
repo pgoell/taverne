@@ -5,16 +5,21 @@
 
 use std::sync::LazyLock;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use super::Kind;
+use super::preset::{builder_settings, effort, preset_fields, sampling, text_of};
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
 use crate::format::card::Card;
 use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::{Message, Role, Source};
-use crate::prompt::build::chat_completion::{self, Request as Build, build};
+use crate::prompt::build::chat_completion::{Request as Build, build};
 use crate::prompt::build::context::Inputs;
+use crate::prompt::build::reasoning::history::{self, Turn as Reasoned};
+use crate::prompt::build::reasoning::split::Split;
+use crate::prompt::build::reasoning::stored::Reasoning;
+use crate::prompt::build::reasoning::template::Settings as Thinking;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
 use crate::prompt::macros::context::variables::Variables;
@@ -23,11 +28,9 @@ use crate::prompt::regex::script::Placement;
 use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
 use crate::prompt::world_info::activation::{self, Activated, Scan, activate};
-use crate::provider::backend::{self, Caching, Effort, Lifetime, Request, Sampling};
+use crate::provider::backend::{self, Caching, Lifetime, Request};
 use crate::store::characters::Characters;
-use crate::store::data_dir::Kind as Folder;
 use crate::store::presets::chat_completion::Preset;
-use crate::store::presets::folder::Folder as Presets;
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona, Position};
 use crate::store::worlds::{self, Worlds};
@@ -123,18 +126,22 @@ pub(super) struct Turn {
     /// The user's new message, through the regex scripts, to save before the
     /// model is asked.
     pub user: Option<NewMessage>,
+    /// What splits marked reasoning out of the reply, when the settings ask.
+    pub split: Option<Split>,
+    /// The reasoning of the message a continuing turn adds to.
+    pub earlier: Option<Reasoning>,
     scripts: Scripts,
     context: Context,
 }
 
 impl Turn {
-    /// `text` the model sent, through the regex scripts that rewrite a
-    /// received message before it is stored.
-    pub fn received(&mut self, text: &str) -> String {
+    /// `text` the model sent at `placement`, through the regex scripts that
+    /// rewrite it before it is stored.
+    pub fn received(&mut self, text: &str, placement: Placement) -> String {
         stored(
             &self.scripts,
             text,
-            Placement::AiOutput,
+            placement,
             &self.context,
             &mut self.variables,
         )
@@ -185,6 +192,7 @@ pub(super) fn prepare(
     model: Option<String>,
 ) -> Result<Turn, Error> {
     let settings = shared.settings()?;
+    let thinking = Thinking::read(&settings);
     let character = Characters::new(shared.data().clone()).read(card)?.card;
     let fields = preset_fields(shared, &settings)?;
     let preset = Preset::from_fields(&fields);
@@ -230,6 +238,9 @@ pub(super) fn prepare(
             max_context: usize::try_from(preset.openai_max_context).unwrap_or_default(),
             max_response: usize::try_from(preset.openai_max_tokens).unwrap_or_default(),
             last_generation_type: kind.trigger().to_owned(),
+            reasoning_prefix: thinking.template.prefix.clone(),
+            reasoning_suffix: thinking.template.suffix.clone(),
+            reasoning_separator: thinking.template.separator.clone(),
             ..inputs.context()
         }
     };
@@ -271,6 +282,24 @@ pub(super) fn prepare(
         scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
     let continuing = matches!(plan, Plan::Continue(_));
     let rewritten = scripts.prompt_chat(&prompted, continuing, &context, &mut variables);
+    let reasoned = Reasoned {
+        settings: &thinking,
+        scripts: &scripts,
+        context: &context,
+        continuing,
+    };
+    let rewritten = history::add(&rewritten, &reasoned, &mut variables);
+    let continued = match plan {
+        Plan::Continue(index) => prompted.message(index),
+        _ => None,
+    };
+    let earlier = continued.as_ref().and_then(Reasoning::of);
+    let open = earlier.is_some() && continued.is_some_and(|message| message.text().is_empty());
+    let split = match (thinking.auto_parse, open) {
+        (false, _) => None,
+        (true, false) => Split::new(&thinking.template),
+        (true, true) => Split::thinking(&thinking.template),
+    };
     let note = Note::read(prompted.header().and_then(Header::metadata), &settings);
     let chara_note = CharaNote::read(&settings, card);
     let depth_prompt = &character.extensions.depth_prompt;
@@ -326,6 +355,8 @@ pub(super) fn prepare(
         variables: built.variables,
         timers,
         user,
+        split,
+        earlier,
         scripts,
         context,
     })
@@ -347,53 +378,6 @@ fn stored(
         character: None,
     };
     scripts.apply(text, &at, context, variables)
-}
-
-/// The fields of the preset the settings select.
-fn preset_fields(shared: &Shared, settings: &Settings) -> Result<Map<String, Value>, Error> {
-    let name = settings.preset().ok_or_else(|| {
-        Error::new(
-            Code::BadRequest,
-            "no chat completion preset is selected: pick one",
-        )
-    })?;
-    Ok(Presets::new(shared.data(), Folder::OpenAiSettings).read(name)?)
-}
-
-fn text_of(fields: &Map<String, Value>, key: &str) -> Option<String> {
-    fields.get(key).and_then(Value::as_str).map(str::to_owned)
-}
-
-/// The builder's settings: the preset's own formats, and the `power_user`
-/// switches the settings hold.
-fn builder_settings(fields: &Map<String, Value>, settings: &Settings) -> chat_completion::Settings {
-    let defaults = chat_completion::Settings::default();
-    let text = |key: &str, default: String| text_of(fields, key).unwrap_or(default);
-    let switch = |key: &str, default: bool| {
-        settings
-            .at(&["power_user", key])
-            .and_then(Value::as_bool)
-            .unwrap_or(default)
-    };
-    chat_completion::Settings {
-        wi_format: text("wi_format", defaults.wi_format),
-        scenario_format: text("scenario_format", defaults.scenario_format),
-        personality_format: text("personality_format", defaults.personality_format),
-        new_chat_prompt: text("new_chat_prompt", defaults.new_chat_prompt),
-        new_example_chat_prompt: text("new_example_chat_prompt", defaults.new_example_chat_prompt),
-        send_if_empty: text("send_if_empty", defaults.send_if_empty),
-        prefer_character_prompt: switch(
-            "prefer_character_prompt",
-            defaults.prefer_character_prompt,
-        ),
-        prefer_character_jailbreak: switch(
-            "prefer_character_jailbreak",
-            defaults.prefer_character_jailbreak,
-        ),
-        collapse_newlines: switch("collapse_newlines", defaults.collapse_newlines),
-        pin_examples: switch("pin_examples", defaults.pin_examples),
-        history_step: defaults.history_step,
-    }
 }
 
 /// The lorebooks a turn draws on, and the scan over them.
@@ -474,32 +458,6 @@ impl Lore<'_> {
             match_whole_words: switch("match_whole_words", defaults.match_whole_words),
             ..defaults
         }
-    }
-}
-
-/// The preset's samplers, as SillyTavern sends them to OpenRouter.
-fn sampling(preset: &Preset) -> Sampling {
-    Sampling {
-        temperature: Some(preset.temperature),
-        top_p: Some(preset.top_p),
-        top_k: u32::try_from(preset.top_k).ok(),
-        min_p: Some(preset.min_p),
-        top_a: Some(preset.top_a),
-        repetition_penalty: Some(preset.repetition_penalty),
-        frequency_penalty: Some(preset.frequency_penalty),
-        presence_penalty: Some(preset.presence_penalty),
-        max_tokens: u32::try_from(preset.openai_max_tokens).ok(),
-        ..Sampling::default()
-    }
-}
-
-/// `reasoning_effort` of the preset, when it names an effort to ask for.
-fn effort(fields: &Map<String, Value>) -> Option<Effort> {
-    match fields.get("reasoning_effort").and_then(Value::as_str)? {
-        "low" | "min" => Some(Effort::Low),
-        "medium" => Some(Effort::Medium),
-        "high" | "max" => Some(Effort::High),
-        _ => None,
     }
 }
 
