@@ -32,6 +32,12 @@ Unset, taverne reads `data` in the working directory, SillyTavern's own default.
 
 taverne serves the one user `default-user`, as SillyTavern does with accounts turned off.
 
+taverne keeps an index of the cards and chats, for listing and searching them
+without opening every file, at `_taverne/index.sqlite` in that folder, beside
+`default-user` rather than in it. SillyTavern never reads it. The files stay the
+truth: each query first reads again any file whose last change or length moved,
+and deleting `_taverne` at any time only costs a rebuild on the next start.
+
 To see what taverne makes of a real folder, check it:
 
 ```sh
@@ -63,11 +69,14 @@ that proxy alone.
 folder it found as it starts, and stops with the path it looked at when the
 folder is not there.
 
-**Where it finds its key.** The model provider's API key is not a setting of
-taverne's own: it is the one SillyTavern keeps, in `secrets.json` in the user
-folder, `$TAVERNE_DATA/default-user/secrets.json`. Set it in SillyTavern or
-write that file yourself. No route talks to a provider yet, so the server reads
-no key as it starts.
+**Where it finds its key.** The OpenRouter API key is the one SillyTavern
+keeps, in `secrets.json` in the user folder,
+`$TAVERNE_DATA/default-user/secrets.json`, so a key set in either app is used
+by both. The frontend sets it with `PUT /api/keys/openrouter` and clears it
+with `DELETE`; no answer carries the key back, only a hint such as
+`*******abc`. `OPENROUTER_API_KEY`, when it is set, overrides the stored key.
+The server reads the key on each request to the provider, so a new key takes
+effect without a restart.
 
 **What it logs.** `RUST_LOG` sets the level, `info` when it is unset. Each
 request leaves one line with its method, path, status and how long it took. No

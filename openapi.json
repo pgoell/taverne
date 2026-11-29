@@ -188,13 +188,94 @@
         }
       }
     },
+    "/api/keys/openrouter": {
+      "get": {
+        "tags": [
+          "keys"
+        ],
+        "summary": "Whether there is an OpenRouter key, and where it comes from.",
+        "operationId": "show",
+        "responses": {
+          "200": {
+            "description": "The key in use, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/keys.Shown"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "keys"
+        ],
+        "summary": "Sets the OpenRouter key.",
+        "description": "The key goes into SillyTavern's `secrets.json` as its active OpenRouter\nkey, so SillyTavern uses it too, and no answer carries it back. An\n`OPENROUTER_API_KEY` in the server's environment still overrides it.",
+        "operationId": "set",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/keys.Given"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The key in use, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/keys.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The key is empty.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "keys"
+        ],
+        "summary": "Takes the active OpenRouter key out of `secrets.json`.",
+        "description": "As in SillyTavern, the next key it keeps for OpenRouter becomes active, so\nthe answer says which key is in use now, if any.",
+        "operationId": "clear",
+        "responses": {
+          "200": {
+            "description": "The key in use now, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/keys.Shown"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/models": {
       "get": {
         "tags": [
           "models"
         ],
         "summary": "The models OpenRouter offers, in the order it lists them.",
-        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A provider that fails or turns the request down\nanswers [`crate::api::error::Code::Upstream`], and a server with no API key\nin its environment answers [`crate::api::error::Code::Internal`] naming the\nvariable to put one in.",
+        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A provider that fails or turns the request down\nanswers [`crate::api::error::Code::Upstream`], and a server with no API key,\nset through `PUT /api/keys/openrouter` or in its environment, answers\n[`crate::api::error::Code::Internal`] saying where to set one.",
         "operationId": "list",
         "responses": {
           "200": {
@@ -873,6 +954,50 @@
           }
         }
       },
+      "keys.Given": {
+        "type": "object",
+        "description": "A key to use from now on.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "keys.Origin": {
+        "type": "string",
+        "description": "Where the key in use comes from.",
+        "enum": [
+          "environment",
+          "stored"
+        ]
+      },
+      "keys.Shown": {
+        "type": "object",
+        "description": "Whether a key is in use, never the key itself.",
+        "properties": {
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key in use masked as SillyTavern shows it, `*******abc`, or nothing\nwhen there is none."
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/keys.Origin",
+                "description": "Where the key in use comes from, or nothing when there is none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "models.Listed": {
         "type": "object",
         "description": "The models a chat can be sent to.",
@@ -1206,6 +1331,10 @@
     {
       "name": "models",
       "description": "The models a chat can be sent to."
+    },
+    {
+      "name": "keys",
+      "description": "The provider API key, set and never read back."
     }
   ]
 }

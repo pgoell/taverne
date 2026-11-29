@@ -3,19 +3,26 @@
 //! `public/scripts/world-info.js` and `convertCharacterBook`
 //! (<https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/world-info.js>).
 
-use serde_json::{Map, Value};
+use serde::Serialize;
+use serde_json::Value;
 
-/// `newEntryTemplate`'s `order`.
-const DEFAULT_ORDER: i64 = 100;
-/// `DEFAULT_DEPTH`, the depth an `AtDepth` entry takes when it names none.
-const DEFAULT_DEPTH: usize = 4;
-/// `newEntryTemplate`'s `probability`, which is also the highest one.
-const CERTAIN: i64 = 100;
+use super::fields;
+
+/// `newWorldInfoEntryDefinition`'s `order`.
+pub(super) const DEFAULT_ORDER: i64 = 100;
+/// `DEFAULT_DEPTH`, the depth an [`Place::AtDepth`] entry takes when it names
+/// none.
+pub(super) const DEFAULT_DEPTH: usize = 4;
+/// `newWorldInfoEntryDefinition`'s `probability`, which is also the highest
+/// one.
+pub(super) const CERTAIN: i64 = 100;
+/// `DEFAULT_WEIGHT`, an entry's pull in its inclusion group's roll.
+pub(super) const DEFAULT_WEIGHT: i64 = 100;
 
 /// Which selection a book came from. The activation pass takes chat lore
 /// first, then character lore, then global lore, as `getSortedEntries` does
 /// under its default `character_first` strategy.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 pub enum Group {
     /// The book the chat names in its metadata.
     Chat,
@@ -26,7 +33,7 @@ pub enum Group {
 }
 
 /// What an entry's secondary keys decide, `world_info_logic`.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
 pub enum Logic {
     /// `AND_ANY`: one secondary key has to match.
     #[default]
@@ -41,7 +48,7 @@ pub enum Logic {
 
 /// Whose turn an entry at a depth is injected as,
 /// `extension_prompt_roles`.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Serialize)]
 pub enum Role {
     #[default]
     System,
@@ -50,7 +57,7 @@ pub enum Role {
 }
 
 /// Where an active entry belongs in the prompt, `world_info_position`.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 pub enum Place {
     /// `before`: above the character definition.
     #[default]
@@ -67,43 +74,57 @@ pub enum Place {
     EmTop,
     /// `EMBottom`: below the dialogue examples.
     EmBottom,
-    /// `outlet`: wherever the named outlet sits.
+    /// `outlet`: wherever the named outlet sits. An entry that names no outlet
+    /// is left out of the prompt, as `checkWorldInfo`'s `outletName` branch
+    /// has it.
     Outlet(String),
 }
 
-/// A world info feature this pass leaves out of scope, named on every entry
-/// that asks for it. Issue #23 leaves the five out and issue #42 adds them
-/// (<https://github.com/pgoell/taverne/issues/23>).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Feature {
-    /// `useProbability` with a `probability` under 100: a roll decides.
-    Probability,
-    /// A non-empty `group`: an inclusion group picks one winner.
-    InclusionGroup,
-    /// `sticky`: the entry stays active for that many messages.
-    Sticky,
-    /// `cooldown`: the entry cannot activate again for that many messages.
-    Cooldown,
-    /// `delay`: the entry activates only once the chat is that long.
-    Delay,
-    /// `vectorized`: a vector search activates the entry, not a keyword.
-    Vectorized,
-    /// `delayUntilRecursion`: only a later recursion pass may activate it.
-    DelayUntilRecursion,
+/// A text outside the chat that an entry may scan, the `match*` flags of
+/// `WIGlobalScanData`. `WorldInfoBuffer.get` appends the ones an entry names
+/// in the order they are listed here.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize)]
+pub enum Source {
+    /// `matchPersonaDescription`.
+    PersonaDescription,
+    /// `matchCharacterDescription`.
+    CharacterDescription,
+    /// `matchCharacterPersonality`.
+    CharacterPersonality,
+    /// `matchCharacterDepthPrompt`.
+    CharacterDepthPrompt,
+    /// `matchScenario`.
+    Scenario,
+    /// `matchCreatorNotes`.
+    CreatorNotes,
 }
 
-impl Feature {
-    /// Whether the feature decides on its own whether the entry activates, so
-    /// that taking the entry as plain would put text in the prompt that
-    /// SillyTavern leaves out. Such an entry stays out of the result and is
-    /// reported; the rest activate as plain, with the feature ignored.
-    pub fn withholds(self) -> bool {
-        matches!(self, Self::Vectorized | Self::DelayUntilRecursion)
-    }
+/// `characterFilter`: which characters an entry is for, or which it is not.
+/// `convertCharacterBook` reads none, so only a world file carries one.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub struct CharacterFilter {
+    /// The card file names the filter names, as `getCharaFilename` gives them.
+    pub names: Vec<String>,
+    /// The tag ids the filter names.
+    pub tags: Vec<String>,
+    /// Whether the names and the tags are the ones to leave out rather than
+    /// the ones to keep (`isExclude`).
+    pub is_exclude: bool,
+}
+
+/// A world info feature the activation pass leaves out of scope, named on
+/// every entry that asks for it. The feature decides activation on its own, so
+/// taking the entry as plain would put text in the prompt that SillyTavern
+/// leaves out; such an entry stays out of the prompt and is reported instead
+/// (<https://github.com/pgoell/taverne/issues/42>).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+pub enum Feature {
+    /// `vectorized`: a vector search activates the entry, not a keyword.
+    Vectorized,
 }
 
 /// One lorebook entry.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Entry {
     /// The entry's id within its book (`uid`).
     pub uid: i64,
@@ -129,19 +150,59 @@ pub struct Entry {
     /// Whether the entry goes in even once the budget is spent.
     pub ignore_budget: bool,
     /// How many of the newest messages to scan (`scanDepth`), or `None` to
-    /// take the global setting.
+    /// take the global setting. A depth of zero scans nothing at all, not even
+    /// the sources of [`Entry::sources`] or the recursion buffer.
     pub scan_depth: Option<usize>,
     /// `caseSensitive`, or `None` to take the global setting.
     pub case_sensitive: Option<bool>,
     /// `matchWholeWords`, or `None` to take the global setting.
     pub match_whole_words: Option<bool>,
+    /// `useGroupScoring`, or `None` to take the global setting.
+    pub use_group_scoring: Option<bool>,
+    /// The texts outside the chat the entry scans along with the messages.
+    pub sources: Vec<Source>,
+    /// `probability`: the percentage chance the entry activates at, weighed
+    /// only when [`Entry::use_probability`] is set.
+    pub probability: i64,
+    /// `useProbability`.
+    pub use_probability: bool,
+    /// `group`: the inclusion groups the entry is in, comma separated, which
+    /// [`Entry::groups`] splits. Held as written because `checkWorldInfo`
+    /// compares the whole field against one group's name in one place.
+    pub group: String,
+    /// `groupOverride`: whether the entry wins its group over the roll.
+    pub group_override: bool,
+    /// `groupWeight`: the entry's pull in its group's roll.
+    pub group_weight: i64,
+    /// `preventRecursion`: whether the entry's content stays out of the
+    /// recursion buffer, so that it activates nothing.
+    pub prevent_recursion: bool,
+    /// `excludeRecursion`: whether a recursion pass may activate the entry.
+    pub exclude_recursion: bool,
+    /// `delayUntilRecursion`: which recursion level may first activate the
+    /// entry, or zero when any pass may. `true` in the file stands for level
+    /// one.
+    pub delay_until_recursion: usize,
+    /// `sticky`: for how many messages the entry stays active once it has
+    /// activated, or zero for no timer.
+    pub sticky: usize,
+    /// `cooldown`: for how many messages the entry cannot activate again once
+    /// it has activated, or zero for no timer.
+    pub cooldown: usize,
+    /// `delay`: how long the chat has to be before the entry may activate, in
+    /// messages, or zero for no timer.
+    pub delay: usize,
+    pub character_filter: Option<CharacterFilter>,
+    /// `triggers`: the generation types that may activate the entry, or empty
+    /// for all of them.
+    pub triggers: Vec<String>,
     /// The out-of-scope features the entry asks for.
     pub unsupported: Vec<Feature>,
 }
 
 impl Default for Entry {
-    /// The defaults of `newEntryTemplate`, which is what a field a book leaves
-    /// out falls back to.
+    /// The defaults of `newWorldInfoEntryDefinition`, which is what a field a
+    /// book leaves out falls back to.
     fn default() -> Self {
         Self {
             uid: 0,
@@ -159,8 +220,40 @@ impl Default for Entry {
             scan_depth: None,
             case_sensitive: None,
             match_whole_words: None,
+            use_group_scoring: None,
+            sources: Vec::new(),
+            probability: CERTAIN,
+            use_probability: true,
+            group: String::new(),
+            group_override: false,
+            group_weight: DEFAULT_WEIGHT,
+            prevent_recursion: false,
+            exclude_recursion: false,
+            delay_until_recursion: 0,
+            sticky: 0,
+            cooldown: 0,
+            delay: 0,
+            character_filter: None,
+            triggers: Vec::new(),
             unsupported: Vec::new(),
         }
+    }
+}
+
+impl Entry {
+    /// The inclusion groups the entry is in, as `filterByInclusionGroups`
+    /// splits `group` on `/,\s*/`: a comma and the space that follows it, so
+    /// that a space before a comma stays part of the name.
+    pub fn groups(&self) -> Vec<&str> {
+        let mut out = Vec::new();
+        let mut rest = self.group.as_str();
+        while let Some((name, after)) = rest.split_once(',') {
+            out.push(name);
+            rest = after.trim_start();
+        }
+        out.push(rest);
+        out.retain(|name| !name.is_empty());
+        out
     }
 }
 
@@ -180,15 +273,15 @@ impl Book {
     /// rather than not at all.
     pub fn read(name: &str, group: Group, raw: &Value) -> Self {
         let entries = match raw.get("entries") {
-            Some(Value::Object(fields)) => fields
+            Some(Value::Object(items)) => items
                 .iter()
                 .enumerate()
                 .filter_map(|(index, (key, value))| {
-                    let fields = value.as_object()?;
-                    let uid = whole(fields.get("uid"))
+                    let item = value.as_object()?;
+                    let uid = fields::whole(item.get("uid"))
                         .or_else(|| key.parse().ok())
-                        .unwrap_or_else(|| at(index));
-                    Some(Entry::read(uid, fields))
+                        .unwrap_or_else(|| fields::at(index));
+                    Some(fields::entry(uid, item))
                 })
                 .collect(),
             _ => Vec::new(),
@@ -207,7 +300,7 @@ impl Book {
     /// An entry is on only when its `enabled` is `true`: the spec requires the
     /// field, and `convertCharacterBook` reads a missing one as off.
     pub fn from_character_book(card_name: &str, group: Group, raw: &Value) -> Self {
-        let named = text(raw.get("name")).filter(|name| !name.is_empty());
+        let named = fields::text(raw.get("name")).filter(|name| !name.is_empty());
         let entries = raw
             .get("entries")
             .and_then(Value::as_array)
@@ -216,8 +309,9 @@ impl Book {
                     .iter()
                     .enumerate()
                     .filter_map(|(index, item)| {
-                        let fields = from_spec(item.as_object()?, index);
-                        Some(Entry::read(whole(fields.get("uid")).unwrap_or(0), &fields))
+                        let item = fields::from_spec(item.as_object()?, index);
+                        let uid = fields::whole(item.get("uid")).unwrap_or(0);
+                        Some(fields::entry(uid, &item))
                     })
                     .collect()
             })
@@ -228,195 +322,4 @@ impl Book {
             entries,
         }
     }
-}
-
-impl Entry {
-    fn read(uid: i64, fields: &Map<String, Value>) -> Self {
-        let base = Self::default();
-        Self {
-            uid,
-            keys: list(fields.get("key")),
-            secondary_keys: list(fields.get("keysecondary")),
-            title: text(fields.get("comment")).unwrap_or_default(),
-            content: text(fields.get("content")).unwrap_or_default(),
-            constant: flag(fields.get("constant")).unwrap_or(base.constant),
-            selective: flag(fields.get("selective")).unwrap_or(base.selective),
-            logic: logic(fields.get("selectiveLogic")),
-            order: whole(fields.get("order")).unwrap_or(base.order),
-            place: place(fields),
-            disabled: flag(fields.get("disable")).unwrap_or(base.disabled),
-            ignore_budget: flag(fields.get("ignoreBudget")).unwrap_or(base.ignore_budget),
-            scan_depth: count(fields.get("scanDepth")),
-            case_sensitive: flag(fields.get("caseSensitive")),
-            match_whole_words: flag(fields.get("matchWholeWords")),
-            unsupported: unsupported(fields),
-        }
-    }
-}
-
-/// The V2 entry under the world file's own names, as `convertCharacterBook`
-/// maps it: the spec's names renamed, `enabled` turned into `disable`, the
-/// `position` string turned into a number, and the `extensions` keys over the
-/// rest.
-fn from_spec(fields: &Map<String, Value>, index: usize) -> Map<String, Value> {
-    const RENAMED: [(&str, &str); 3] = [
-        ("keys", "key"),
-        ("secondary_keys", "keysecondary"),
-        ("insertion_order", "order"),
-    ];
-    const FROM_EXTENSIONS: [(&str, &str); 15] = [
-        ("position", "position"),
-        ("depth", "depth"),
-        ("role", "role"),
-        ("selectiveLogic", "selectiveLogic"),
-        ("scan_depth", "scanDepth"),
-        ("case_sensitive", "caseSensitive"),
-        ("match_whole_words", "matchWholeWords"),
-        ("probability", "probability"),
-        ("useProbability", "useProbability"),
-        ("group", "group"),
-        ("sticky", "sticky"),
-        ("cooldown", "cooldown"),
-        ("delay", "delay"),
-        ("vectorized", "vectorized"),
-        ("delay_until_recursion", "delayUntilRecursion"),
-    ];
-    let mut out = fields.clone();
-    for (from, to) in RENAMED {
-        if let Some(value) = fields.get(from) {
-            out.insert(to.to_owned(), value.clone());
-        }
-    }
-    let before = text(fields.get("position")).as_deref() == Some("before_char");
-    out.insert(
-        "comment".to_owned(),
-        text(fields.get("name")).unwrap_or_default().into(),
-    );
-    out.insert(
-        "uid".to_owned(),
-        whole(fields.get("id")).unwrap_or_else(|| at(index)).into(),
-    );
-    out.insert(
-        "disable".to_owned(),
-        (!flag(fields.get("enabled")).unwrap_or(false)).into(),
-    );
-    out.insert("position".to_owned(), i64::from(!before).into());
-    if let Some(extensions) = fields.get("extensions").and_then(Value::as_object) {
-        for (from, to) in FROM_EXTENSIONS {
-            if let Some(value) = extensions.get(from) {
-                out.insert(to.to_owned(), value.clone());
-            }
-        }
-    }
-    out
-}
-
-/// The features of [`Feature`] the entry's fields ask for, each read as
-/// `checkWorldInfo` reads it.
-fn unsupported(fields: &Map<String, Value>) -> Vec<Feature> {
-    let rolled = flag(fields.get("useProbability")).unwrap_or(true)
-        && whole(fields.get("probability")).unwrap_or(CERTAIN) < CERTAIN;
-    let grouped = text(fields.get("group")).is_some_and(|group| !group.trim().is_empty());
-    [
-        (Feature::Probability, rolled),
-        (Feature::InclusionGroup, grouped),
-        (Feature::Sticky, timer(fields.get("sticky"))),
-        (Feature::Cooldown, timer(fields.get("cooldown"))),
-        (Feature::Delay, timer(fields.get("delay"))),
-        (
-            Feature::Vectorized,
-            flag(fields.get("vectorized")) == Some(true),
-        ),
-        (
-            Feature::DelayUntilRecursion,
-            timer(fields.get("delayUntilRecursion"))
-                || flag(fields.get("delayUntilRecursion")) == Some(true),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(feature, asked)| asked.then_some(feature))
-    .collect()
-}
-
-fn place(fields: &Map<String, Value>) -> Place {
-    match whole(fields.get("position")).unwrap_or(0) {
-        1 => Place::After,
-        2 => Place::AnTop,
-        3 => Place::AnBottom,
-        4 => Place::AtDepth {
-            depth: count(fields.get("depth")).unwrap_or(DEFAULT_DEPTH),
-            role: role(fields.get("role")),
-        },
-        5 => Place::EmTop,
-        6 => Place::EmBottom,
-        7 => Place::Outlet(text(fields.get("outlet")).unwrap_or_default()),
-        _ => Place::Before,
-    }
-}
-
-fn logic(value: Option<&Value>) -> Logic {
-    match whole(value).unwrap_or(0) {
-        1 => Logic::NotAll,
-        2 => Logic::NotAny,
-        3 => Logic::AndAll,
-        _ => Logic::AndAny,
-    }
-}
-
-/// The role, as the number `extension_prompt_roles` gives it or as its name.
-fn role(value: Option<&Value>) -> Role {
-    let named = text(value).map(|name| name.to_ascii_lowercase());
-    match (whole(value), named.as_deref()) {
-        (Some(1), _) | (_, Some("user")) => Role::User,
-        (Some(2), _) | (_, Some("assistant")) => Role::Assistant,
-        _ => Role::System,
-    }
-}
-
-fn at(index: usize) -> i64 {
-    i64::try_from(index).unwrap_or_default()
-}
-
-fn text(value: Option<&Value>) -> Option<String> {
-    value.and_then(Value::as_str).map(str::to_owned)
-}
-
-fn list(value: Option<&Value>) -> Vec<String> {
-    value
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn whole(value: Option<&Value>) -> Option<i64> {
-    match value? {
-        Value::Number(number) => number.as_i64(),
-        Value::String(text) => text.parse().ok(),
-        _ => None,
-    }
-}
-
-fn flag(value: Option<&Value>) -> Option<bool> {
-    match value? {
-        Value::Bool(flag) => Some(*flag),
-        Value::String(text) => text.parse().ok(),
-        _ => None,
-    }
-}
-
-/// A count that cannot be negative. A negative one counts as left out, so it
-/// falls back to the global setting rather than to a number of its own.
-fn count(value: Option<&Value>) -> Option<usize> {
-    usize::try_from(whole(value)?).ok()
-}
-
-/// Whether a timer field is set to a number of messages.
-fn timer(value: Option<&Value>) -> bool {
-    whole(value).is_some_and(|messages| messages > 0)
 }

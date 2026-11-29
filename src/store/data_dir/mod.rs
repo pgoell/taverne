@@ -206,6 +206,13 @@ impl DataDir {
         self.user.join("secrets.json")
     }
 
+    /// Where taverne keeps its index over the cards and chats:
+    /// `<root>/_taverne/index.sqlite`, beside `default-user` rather than in it,
+    /// so that SillyTavern never sees it.
+    pub fn index(&self) -> PathBuf {
+        self.user.with_file_name("_taverne").join("index.sqlite")
+    }
+
     /// Writes everything `source` reads to `path`, which [`Self::file`],
     /// [`Self::settings`] or [`Self::secrets`] named, making the folders above
     /// it. Fills a temp file beside `path` and renames it over `path`, so a

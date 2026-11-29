@@ -17,5 +17,9 @@ pub mod presets;
 /// SillyTavern's settings file.
 pub mod settings;
 
+/// A SQLite index over the cards and chats, for listing and searching them
+/// without opening every file.
+pub mod index;
+
 /// The lorebooks of the data folder.
 pub mod worlds;

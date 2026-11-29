@@ -7,6 +7,7 @@ use taverne::store::settings::file::Settings;
 
 mod file;
 mod personas;
+mod secrets;
 
 /// A `settings.json` as SillyTavern writes it: four-space indent, no trailing
 /// newline, and the keys taverne reads among keys it knows nothing about.

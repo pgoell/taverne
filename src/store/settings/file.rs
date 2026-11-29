@@ -30,9 +30,9 @@ const MACRO_ENGINE: [&str; 2] = ["power_user", "experimental_macro_engine"];
 pub enum SettingsError {
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
-    #[error("the settings are no JSON object")]
+    #[error("the file holds no JSON object")]
     NotAnObject,
-    #[error("the settings are no JSON: {0}")]
+    #[error("the file is no JSON: {0}")]
     Json(#[from] serde_json::Error),
     #[error(transparent)]
     Dir(#[from] DataDirError),

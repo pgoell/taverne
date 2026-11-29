@@ -1,9 +1,12 @@
 use std::sync::Arc;
 
 use crate::api::error::Error;
+use crate::provider::key::{Key, Source};
+use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Chats;
 use crate::store::data_dir::DataDir;
 use crate::store::settings::file::Settings;
+use crate::store::settings::secrets::{OPENROUTER, Secrets};
 
 /// What every route works on: the data folder it reads and writes, and the API
 /// root the model list comes from, which a test points at a server of its own.
@@ -55,5 +58,18 @@ impl Shared {
         let answer = change(&mut settings)?;
         settings.save(&self.data)?;
         Ok(answer)
+    }
+
+    /// The keys of the data folder's `secrets.json`.
+    pub(crate) fn secrets(&self) -> Result<Secrets, Error> {
+        Ok(Secrets::read(&self.data)?)
+    }
+
+    /// The OpenRouter key in use and where it came from: the
+    /// [`KEY_VAR`] environment variable when it holds one, else the active
+    /// key of `secrets.json`.
+    pub(crate) fn openrouter_key(&self) -> Result<Option<(Key, Source)>, Error> {
+        let secrets = self.secrets()?;
+        Ok(Key::pick(KEY_VAR, secrets.active(OPENROUTER)))
     }
 }

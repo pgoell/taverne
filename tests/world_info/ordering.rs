@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 use taverne::prompt::world_info::activation::Settings;
-use taverne::prompt::world_info::book::Group;
+use taverne::prompt::world_info::book::{Book, Group};
 
 use crate::{activated, book, chat, named_book, settings, uids};
 
@@ -40,17 +40,29 @@ fn entries_of_one_order_keep_the_order_of_the_file() {
     assert_eq!(uids(&out.before), [6, 5]);
 }
 
-#[test]
-fn chat_lore_is_weighed_before_character_lore_and_that_before_global_lore() {
-    let books = [
+/// The three selections, each holding one entry, whose orders run the other
+/// way round so that a selection cannot be mistaken for an order.
+fn selections() -> [Book; 3] {
+    [
         named_book("world", Group::Global, &[standing(3, 999)]),
         named_book("chat", Group::Chat, &[standing(1, 1)]),
         named_book("card", Group::Character, &[standing(2, 500)]),
-    ];
+    ]
+}
 
-    let out = activated(&books, &chat(&["anything"]), &settings());
+#[test]
+fn chat_lore_is_weighed_before_character_lore_and_that_before_global_lore() {
+    let out = activated(&selections(), &chat(&["anything"]), &capped(10));
 
-    assert_eq!(uids(&out.before), [3, 2, 1]);
+    assert_eq!(uids(&out.before), [1]);
+    assert!(out.over_budget);
+}
+
+#[test]
+fn the_prompt_is_written_by_order_alone_whatever_the_selections_were() {
+    let out = activated(&selections(), &chat(&["anything"]), &settings());
+
+    assert_eq!(uids(&out.before), [1, 2, 3]);
 }
 
 #[test]
