@@ -9,9 +9,11 @@ use taverne::format::chat::Chat;
 use taverne::store::characters::Characters;
 use taverne::store::chats::{Activation, Chats, Folder, Groups, NewGroup};
 use taverne::store::data_dir::Kind;
+use taverne::store::index::vectors::Vectors;
 use tower::ServiceExt;
 
 use crate::chats::reply::fake::{Answer, Fake};
+use crate::chats::reply::vectors::{Embedder, MODEL as EMBED, SPACE};
 use crate::chats::reply::{MODEL, events, posted, quick, slow, streamed};
 use crate::{Fixture, ask};
 
@@ -399,11 +401,11 @@ async fn the_prompt_of_a_regenerate_leaves_the_whole_last_round_out() {
     assert_eq!(party.said().len(), 4, "the preview changes nothing");
 }
 
-#[tokio::test]
-async fn a_group_chat_keeps_one_vector_collection_whoever_speaks() {
-    use crate::chats::reply::vectors::{Embedder, MODEL as EMBED, SPACE};
-    use taverne::store::index::vectors::Vectors;
-    let (party, revision) = Party::new("group-vectors", Vec::new(), 5).await;
+/// A group chat of two messages with vector chat memory switched on, and an
+/// app that asks `embedder` for embeddings and for replies, which it has no
+/// route for.
+async fn remembering(label: &str) -> (Party, String, Embedder, Router) {
+    let (party, revision) = Party::new(label, Vec::new(), 5).await;
     let mut settings = party.fixture.settings();
     settings["extension_settings"]["vectors"] = json!({
         "source": "openrouter",
@@ -429,7 +431,7 @@ async fn a_group_chat_keeps_one_vector_collection_whoever_speaks() {
     let text: Vec<String> = lines.iter().map(ToString::to_string).collect();
     data.write(&path, &mut text.join("\n").as_bytes())
         .expect("the chat is written");
-    let revision = Chats::new(data.clone())
+    let revision = Chats::new(data)
         .open(Folder::Group, CHAT)
         .map_or(revision, |opened| opened.revision.to_string());
     let embedder = Embedder::start().await;
@@ -442,6 +444,12 @@ async fn a_group_chat_keeps_one_vector_collection_whoever_speaks() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    (party, revision, embedder, app)
+}
+
+#[tokio::test]
+async fn a_group_chat_keeps_one_vector_collection_whoever_speaks() {
+    let (party, revision, _embedder, app) = remembering("group-vectors").await;
 
     for member in ["Bob.png", "Cleo.png"] {
         let (status, body) = ask(
@@ -454,9 +462,35 @@ async fn a_group_chat_keeps_one_vector_collection_whoever_speaks() {
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 
-    let store = Vectors::new(&data);
+    let store = Vectors::new(&party.fixture.data());
     let count = |collection: &str| store.hashes(SPACE, collection).unwrap().len();
     assert_eq!(count(&format!("chat:/{CHAT}")), 2);
     assert_eq!(count(&format!("chat:Bob/{CHAT}")), 0);
     assert_eq!(count(&format!("chat:Cleo/{CHAT}")), 0);
+}
+
+/// The user's new message is embedded twice in a turn: once as the chat's
+/// newest message and once as the query. A second build of the same turn
+/// would ask for the query a third time.
+#[tokio::test]
+async fn a_group_reply_embeds_its_query_once() {
+    let (party, revision, embedder, app) = remembering("group-vectors-once").await;
+    let query = "Will it rain on the garden?";
+
+    let answer = app
+        .oneshot(posted(
+            &party.path(""),
+            &json!({"revision": revision, "text": query, "model": MODEL}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(answer.status(), StatusCode::OK);
+    let bytes = answer.into_body().collect().await.unwrap().to_bytes();
+    let events = events(std::str::from_utf8(&bytes).unwrap());
+
+    assert_eq!(named(&events, "speaker").len(), 1, "{events:?}");
+    assert_eq!(named(&events, "done")[0]["finish"], "failed", "{events:?}");
+    let embedded = embedder.taken();
+    let asked = embedded.iter().filter(|text| text.contains(query)).count();
+    assert_eq!(asked, 2, "{embedded:?}");
 }
