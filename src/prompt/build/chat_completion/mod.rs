@@ -412,11 +412,10 @@ impl Filling<'_, '_> {
                 break;
             }
             for message in std::iter::once(opening.clone()).chain(messages) {
-                if message.text.is_empty() {
-                    continue;
-                }
                 self.budget.take(message.tokens);
-                kept.push(message);
+                if !message.text.is_empty() {
+                    kept.push(message);
+                }
             }
         }
         self.slots[at] = kept;
