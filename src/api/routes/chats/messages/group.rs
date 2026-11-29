@@ -7,14 +7,12 @@ use super::{
     delete_in, edit_in, hide_in, pick_swipe_in,
 };
 use crate::api::error::{Code, Error, Failure, Json};
-use crate::api::routes::characters::groups::holding;
+use crate::api::routes::characters::groups::{GROUP, holding};
 use crate::api::routes::chats::CHAT;
 use crate::api::routes::chats::answer::{Asked, Rendered};
 use crate::api::routes::chats::files::Seen;
 use crate::api::state::Shared;
 use crate::store::chats::Folder;
-
-const GROUP: &str = "The group's id, which names its file.";
 
 /// Adds a message at the end of a group's chat. A member's message names the
 /// member's card file as its `avatar`.
