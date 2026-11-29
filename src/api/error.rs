@@ -9,6 +9,7 @@ use utoipa::ToSchema;
 use crate::provider::error::ProviderError;
 use crate::store::characters::CharacterError;
 use crate::store::characters::sites::SiteError;
+use crate::store::characters::stats::StatsError;
 use crate::store::chats::ChatError;
 use crate::store::data_dir::DataDirError;
 use crate::store::index::IndexError;
@@ -180,6 +181,15 @@ impl From<SiteError> for Error {
             }
         };
         Self::new(code, error.to_string())
+    }
+}
+
+impl From<StatsError> for Error {
+    fn from(error: StatsError) -> Self {
+        match error {
+            StatsError::Data(inside) => inside.into(),
+            StatsError::Io { .. } => failed(&error),
+        }
     }
 }
 

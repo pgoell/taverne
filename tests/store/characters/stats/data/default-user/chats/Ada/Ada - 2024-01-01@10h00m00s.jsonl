@@ -1,0 +1,10 @@
+{"user_name":"User","character_name":"Ada","create_date":"2024-01-01@10h00m00s","chat_metadata":{"integrity":"abc"}}
+{"name":"Ada","is_user":false,"is_system":false,"send_date":"2024-01-01T10:00:00.000Z","mes":"Hello there, traveller! It's a fine_day.","extra":{}}
+{"name":"User","is_user":true,"is_system":false,"send_date":"2024-01-01T10:00:05.250Z","mes":"Hi Ada, héllo wörld 42.","extra":{}}
+{"name":"Ada","is_user":false,"send_date":"2024-01-01T10:00:09.000Z","gen_started":"2024-01-01T10:00:08.000Z","gen_finished":"2024-01-01T10:00:09.500Z","mes":"Second swipe text here","swipe_id":1,"swipes":["First swipe text","Second swipe text here","third one"],"swipe_info":[{"gen_started":"2024-01-01T10:00:06.000Z","gen_finished":"2024-01-01T10:00:07.000Z"},{"gen_started":"2024-01-01T10:00:08.000Z","gen_finished":"2024-01-01T10:00:09.500Z"},{"gen_started":"2024-01-01T10:00:10.000Z","gen_finished":"2024-01-01T10:00:12.125Z"}]}
+{"name":"Ada","is_user":false,"send_date":"2024-01-01T10:01:00.000Z","gen_started":"2024-01-01T10:00:50.000Z","gen_finished":"2024-01-01T10:01:00.000Z","mes":"An older reply without swipe info","swipes":["An older reply without swipe info","Another take"]}
+{"name":"Ada","is_user":false,"mes":42}
+not json at all
+{"name":"Ada","is_user":false,"mes":"half a face: \ud83d and more words"}
+{"name":"Ada","is_user":false,"mes":"broken swipes","swipes":["broken swipes","fine words",7,"never counted"]}
+{"name":"Ada","is_user":true,"send_date":"2024-01-01T10:03:00Z","mes":"","swipes":[]}

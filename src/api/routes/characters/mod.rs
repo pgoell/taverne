@@ -6,3 +6,8 @@ pub mod cards;
 pub mod imports;
 /// The pictures: in full, as a thumbnail, replaced, and exported as a PNG or JSON card.
 pub mod pictures;
+/// How much each character was chatted with, and working it out again.
+pub mod stats;
+/// The tags of the character list, which characters and groups carry them,
+/// and which tags are folders.
+pub mod tags;

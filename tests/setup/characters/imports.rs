@@ -77,6 +77,23 @@ async fn imports_a_v1_json_card_as_sillytavern_converts_it() {
         "a V1 import keeps only what SillyTavern copies"
     );
     assert!(card.unknown["create_date"].is_string());
+    let settings = fixture.settings();
+    let ids = settings["tag_map"]["Ada1.png"]
+        .as_array()
+        .expect("the card's tags");
+    let names: Vec<&str> = ids
+        .iter()
+        .map(|id| {
+            let tag = settings["tags"]
+                .as_array()
+                .expect("the tag list")
+                .iter()
+                .find(|tag| tag["id"] == *id)
+                .expect("a tag of the list");
+            tag["name"].as_str().expect("a name")
+        })
+        .collect();
+    assert_eq!(names, ["math", "engines"]);
 }
 
 #[tokio::test]

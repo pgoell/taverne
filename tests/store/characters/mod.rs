@@ -10,7 +10,7 @@ use taverne::store::data_dir::{DataDir, DataDirError, Kind};
 
 use crate::{Scratch, names};
 
-const PIXEL: &[u8] = include_bytes!("../card/pixel.png");
+const PIXEL: &[u8] = include_bytes!("../../card/pixel.png");
 
 const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
@@ -352,3 +352,5 @@ fn shape_of(text: &str) -> String {
         .map(|letter| if letter.is_ascii_digit() { 'd' } else { letter })
         .collect()
 }
+
+mod stats;

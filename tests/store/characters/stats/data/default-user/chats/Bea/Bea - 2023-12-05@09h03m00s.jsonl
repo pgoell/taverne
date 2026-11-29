@@ -1,0 +1,4 @@
+{"user_name":"User","character_name":"Bea","create_date":"2024-01-01@10h00m00s","chat_metadata":{"integrity":"abc"}}
+{"name":"User","is_user":true,"send_date":"December 5, 2023 9:03am","mes":"Morning, Bea."}
+{"name":"Bea","is_user":false,"send_date":"December 5, 2023 9:04am","gen_started":"2023-12-05T09:03:30.000Z","gen_finished":"2023-12-05T09:04:00.000Z","mes":"Morning to you too.","swipes":["Morning to you too."],"swipe_info":[{"gen_started":"2023-12-05T09:03:30.000Z","gen_finished":"2023-12-05T09:04:00.000Z"}]}
+{"name":"User","is_user":true,"send_date":"Sent October 19, 2023 2:20pm","mes":"An older date, later in the file."}

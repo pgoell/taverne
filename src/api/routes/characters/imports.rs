@@ -1,6 +1,7 @@
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
+use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::Value;
 use utoipa::ToSchema;
@@ -11,6 +12,8 @@ use super::cards::{Shown, cards};
 use super::pictures::LARGEST_PICTURE;
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
+use crate::store::characters::Character;
+use crate::store::settings::tags;
 
 const DEFAULT_USER: &str = "User";
 
@@ -31,7 +34,7 @@ pub struct Linked {
 /// A CharX archive's sprites, backgrounds and other pictures go where
 /// SillyTavern files them; a BYAF archive's scenarios become chats, spoken in
 /// by the persona the settings name, and its other pictures and backgrounds
-/// are kept. An archive that unpacks outside its folder or past 256 MB is
+/// are kept. The card's tags join the tag list and are given to it. An archive that unpacks outside its folder or past 256 MB is
 /// refused.
 #[utoipa::path(
     post,
@@ -48,6 +51,7 @@ async fn import(
     body: Bytes,
 ) -> Result<(StatusCode, axum::Json<Shown>), Error> {
     let made = cards(&shared).import_file(&body, &user(&shared))?;
+    add_tags(&shared, &made)?;
     Ok((StatusCode::CREATED, axum::Json(Shown::of(&made))))
 }
 
@@ -72,6 +76,7 @@ async fn import_url(
 ) -> Result<(StatusCode, axum::Json<Shown>), Error> {
     let file = shared.sites().card(&linked.url).await?;
     let made = cards(&shared).import_file(&file, &user(&shared))?;
+    add_tags(&shared, &made)?;
     Ok((StatusCode::CREATED, axum::Json(Shown::of(&made))))
 }
 
@@ -117,6 +122,32 @@ async fn world(
     Path(card): Path<String>,
 ) -> Result<axum::Json<Shown>, Error> {
     Ok(axum::Json(Shown::of(&cards(&shared).import_world(&card)?)))
+}
+
+/// Puts the card's tags into the tag list, making the ones it lacks, and
+/// gives them to the new character, as SillyTavern's `importTags` does with
+/// its tag import set to all. A data folder without settings keeps no tag
+/// list, so it is left alone.
+fn add_tags(shared: &Shared, made: &Character) -> Result<(), Error> {
+    let names: Vec<&str> = made
+        .card
+        .tags
+        .iter()
+        .map(|name| name.trim())
+        .filter(|name| !name.is_empty())
+        .collect();
+    if names.is_empty() || !shared.data().settings().is_file() {
+        return Ok(());
+    }
+    let key = vec![tags::character_key(&made.stem)];
+    let now = Timestamp::now().as_millisecond();
+    shared.change_settings(|settings| {
+        for name in names {
+            let tag = tags::create(settings, name, now);
+            tags::assign(settings, &tag.id, &key);
+        }
+        Ok(())
+    })
 }
 
 fn user(shared: &Shared) -> String {
