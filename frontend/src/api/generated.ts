@@ -4763,7 +4763,8 @@ readonly "listQuickReplySets": {
 * One quick reply set, as its file holds it.
 * 
 * Every key of the file comes back, in the order the file has them, so that a
-* client can send it back unchanged.
+* client can send it back unchanged. A set SillyTavern wrote before its quick
+* reply rewrite comes back migrated, as SillyTavern itself reads it.
 */
 readonly "readQuickReplySet": {
     <Config extends OperationConfig | undefined = undefined>(name: (typeof ReadQuickReplySetPathParams.Encoded)["name"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadQuickReplySet200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadQuickReplySet404", ReadQuickReplySet404>, R>;

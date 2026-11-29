@@ -316,3 +316,27 @@ async fn naming_a_chat_that_is_not_there_answers_not_found() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"]["code"], "not_found");
 }
+
+#[tokio::test]
+async fn a_set_from_before_the_rewrite_reads_migrated() {
+    let fixture = Fixture::new("qr-v1");
+    let file = named(&fixture.data(), Kind::QuickReplies, "Old.json");
+    std::fs::create_dir_all(file.parent().expect("a folder")).expect("the folder");
+    std::fs::write(
+        &file,
+        json!({
+            "name": "Old",
+            "quickReplySlots": [{"mes": "/echo hi", "label": "Hi", "enabled": true}],
+        })
+        .to_string(),
+    )
+    .expect("the old set");
+
+    let (status, body) = get(fixture.app(), "/api/quick-replies/sets/Old").await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["version"], 2);
+    assert_eq!(body["qrList"][0]["label"], "Hi");
+    assert_eq!(body["qrList"][0]["message"], "/echo hi");
+    assert!(body.get("quickReplySlots").is_none());
+}

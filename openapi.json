@@ -6021,7 +6021,7 @@
           "quick-replies"
         ],
         "summary": "One quick reply set, as its file holds it.",
-        "description": "Every key of the file comes back, in the order the file has them, so that a\nclient can send it back unchanged.",
+        "description": "Every key of the file comes back, in the order the file has them, so that a\nclient can send it back unchanged. A set SillyTavern wrote before its quick\nreply rewrite comes back migrated, as SillyTavern itself reads it.",
         "operationId": "readQuickReplySet",
         "parameters": [
           {

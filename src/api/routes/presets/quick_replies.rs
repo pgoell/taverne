@@ -8,6 +8,7 @@ use utoipa_axum::routes;
 
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
+use crate::format::quick_reply::Set;
 use crate::store::data_dir::Kind;
 use crate::store::presets::folder::Folder;
 use crate::store::settings::file::Settings;
@@ -91,7 +92,8 @@ async fn list(State(shared): State<Shared>) -> Result<axum::Json<Listed>, Error>
 /// One quick reply set, as its file holds it.
 ///
 /// Every key of the file comes back, in the order the file has them, so that a
-/// client can send it back unchanged.
+/// client can send it back unchanged. A set SillyTavern wrote before its quick
+/// reply rewrite comes back migrated, as SillyTavern itself reads it.
 #[utoipa::path(
     get,
     path = "/quick-replies/sets/{name}",
@@ -107,7 +109,8 @@ async fn read(
     State(shared): State<Shared>,
     Path(name): Path<String>,
 ) -> Result<axum::Json<Map<String, Value>>, Error> {
-    Ok(axum::Json(sets(&shared).read(&name)?))
+    let fields = sets(&shared).read(&name)?;
+    Ok(axum::Json(Set::from_fields(&fields).to_fields()))
 }
 
 /// Writes a quick reply set, over a set of that name if there is one.
