@@ -362,6 +362,7 @@ impl Rounds {
             }
         };
         turn.gen_id = Some(round_id);
+        turn.attach(&self.line.shared).await;
         let speaker = Speaker {
             member: member.to_owned(),
             name: turn.character.clone(),
@@ -531,7 +532,7 @@ async fn prompt(
         speaker: member.strip_suffix(".png").unwrap_or(&member).to_owned(),
         ensemble: Some(ensemble),
     };
-    let turn = turn::prepare(
+    let mut turn = turn::prepare(
         &shared,
         &cast,
         &chat,
@@ -540,6 +541,7 @@ async fn prompt(
         asked.asked.kind,
         asked.asked.model,
     )?;
+    turn.attach(&shared).await;
     Ok(Rendered(
         StatusCode::OK,
         GroupPrompt {

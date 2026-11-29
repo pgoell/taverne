@@ -1,4 +1,4 @@
-use crate::provider::backend::{Model, Price};
+use crate::provider::backend::{Inputs, Model, Price};
 use crate::provider::error::ProviderError;
 
 #[derive(serde::Deserialize)]
@@ -13,6 +13,13 @@ struct Entry {
     name: String,
     context_length: Option<u32>,
     pricing: Pricing,
+    architecture: Architecture,
+}
+
+#[derive(Default, serde::Deserialize)]
+#[serde(default)]
+struct Architecture {
+    input_modalities: Vec<String>,
 }
 
 #[derive(Default, serde::Deserialize)]
@@ -33,6 +40,8 @@ pub(crate) fn parse(body: &str) -> Result<Vec<Model>, ProviderError> {
 }
 
 fn model(entry: Entry) -> Model {
+    let modalities = entry.architecture.input_modalities;
+    let takes = |name: &str| modalities.iter().any(|found| found == name);
     Model {
         id: entry.id,
         name: entry.name,
@@ -40,6 +49,11 @@ fn model(entry: Entry) -> Model {
         price: Price {
             prompt: dollars(entry.pricing.prompt.as_deref()),
             completion: dollars(entry.pricing.completion.as_deref()),
+        },
+        inputs: Inputs {
+            image: takes("image"),
+            video: takes("video"),
+            audio: takes("audio"),
         },
     }
 }

@@ -17,6 +17,7 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .merge(files::routes())
         .merge(forks::routes())
         .merge(messages::routes())
+        .merge(messages::attachments::routes())
         .merge(metadata::routes())
         .merge(reply::routes())
 }

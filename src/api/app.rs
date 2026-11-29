@@ -70,6 +70,8 @@ async fn health() -> axum::Json<Health> {
         (name = "groups", description = "The groups of characters and their chats. \
             A group's chats lie in one folder with every other group's, and each \
             is named in the `chats` of the group it belongs to."),
+        (name = "attachments", description = "The pictures, videos, sounds and files messages carry, \
+            at the URL a message's `extra` names each by."),
         (name = "personas", description = "The personas the user writes as."),
         (name = "backgrounds", description = "The pictures a chat is shown on."),
         (name = "presets", description = "The chat completion presets."),

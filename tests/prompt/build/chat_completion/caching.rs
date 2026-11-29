@@ -116,13 +116,13 @@ fn turn(preset: &Preset, settings: &Settings, turn: usize) -> Vec<Message> {
 fn sent(messages: &[Message]) -> Vec<backend::Message> {
     messages
         .iter()
-        .map(|message| backend::Message {
-            role: match message.role {
+        .map(|message| {
+            let role = match message.role {
                 Role::System => backend::Role::System,
                 Role::User => backend::Role::User,
                 Role::Assistant => backend::Role::Assistant,
-            },
-            content: message.text.clone(),
+            };
+            backend::Message::text(role, message.text.clone())
         })
         .collect()
 }

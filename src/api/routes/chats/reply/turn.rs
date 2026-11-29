@@ -8,7 +8,8 @@ use std::sync::LazyLock;
 use serde_json::Value;
 
 use super::Kind;
-use super::preset::{builder_settings, effort, preset_fields, sampling, text_of};
+use super::media::{self, LeftOut, Pending};
+use super::preset::{Inlining, builder_settings, effort, preset_fields, sampling, text_of};
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
 use crate::format::card::Card;
@@ -229,6 +230,10 @@ pub(super) struct Turn {
     pub split: Option<Split>,
     /// The reasoning of the message a continuing turn adds to.
     pub earlier: Option<Reasoning>,
+    /// The attachments the prompt goes without.
+    pub left_out: Vec<LeftOut>,
+    pending: Vec<Pending>,
+    inlining: Inlining,
     scripts: Scripts,
     context: Context,
 }
@@ -244,6 +249,20 @@ impl Turn {
             &self.context,
             &mut self.variables,
         )
+    }
+
+    /// Sends the media of the prompt's messages with them, where the preset
+    /// and the model allow it.
+    pub async fn attach(&mut self, shared: &Shared) {
+        let pending = std::mem::take(&mut self.pending);
+        media::attach(
+            shared,
+            pending,
+            self.inlining,
+            &mut self.request,
+            &mut self.left_out,
+        )
+        .await;
     }
 
     /// The breakpoints the request carries.
@@ -400,6 +419,8 @@ pub(super) fn prepare(
         scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
     let continuing = matches!(plan, Plan::Continue(_));
     let rewritten = scripts.prompt_chat(&prompted, continuing, &context, &mut variables);
+    let mut left_out = Vec::new();
+    let rewritten = media::with_files(shared, &rewritten, &mut left_out);
     let reasoned = Reasoned {
         settings: &thinking,
         scripts: &scripts,
@@ -464,6 +485,7 @@ pub(super) fn prepare(
             &model,
         ));
     }
+    let pending = media::pending(&prompt, &prompted);
     let request = Request {
         sampling: sampling(&preset),
         reasoning: effort(&fields),
@@ -483,6 +505,9 @@ pub(super) fn prepare(
         user,
         split,
         earlier,
+        left_out,
+        pending,
+        inlining: Inlining::of(&fields),
         scripts,
         context,
     })
@@ -592,13 +617,13 @@ impl Lore<'_> {
 fn sent(prompt: &[Message]) -> Vec<backend::Message> {
     prompt
         .iter()
-        .map(|message| backend::Message {
-            role: match message.role {
+        .map(|message| {
+            let role = match message.role {
                 Role::System => backend::Role::System,
                 Role::User => backend::Role::User,
                 Role::Assistant => backend::Role::Assistant,
-            },
-            content: message.text.clone(),
+            };
+            backend::Message::text(role, message.text.clone())
         })
         .collect()
 }

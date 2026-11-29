@@ -12,10 +12,7 @@ use crate::fake::{Answer, Fake, data, drain};
 const DONE: &str = "data: [DONE]\n\n";
 
 fn message(role: Role, content: &str) -> Message {
-    Message {
-        role,
-        content: content.to_owned(),
-    }
+    Message::text(role, content)
 }
 
 /// A system prompt of two messages and a history that ends on a reply the

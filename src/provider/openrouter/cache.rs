@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::provider::backend::{Caching, Lifetime, Message, Role};
+use crate::provider::backend::{Caching, Detail, Lifetime, Medium, Message, Role};
 
 /// The models OpenRouter passes `cache_control` on to. Others cache a stable
 /// prefix by themselves, or not at all, and are sent no breakpoint.
@@ -68,7 +68,10 @@ fn at_depth(messages: &[Message], depth: usize) -> Vec<usize> {
     out
 }
 
-/// A message as the request body carries it.
+/// A message as the request body carries it: its text alone, or a list of
+/// parts when it carries media or a breakpoint, the text first as
+/// SillyTavern's `Message.addImage` in `public/scripts/openai.js` puts it.
+/// <https://openrouter.ai/docs/features/multimodal/overview>
 #[derive(serde::Serialize)]
 pub(crate) struct Sent<'a> {
     role: Role,
@@ -79,15 +82,39 @@ pub(crate) struct Sent<'a> {
 #[serde(untagged)]
 enum Content<'a> {
     Plain(&'a str),
-    Marked([Part<'a>; 1]),
+    Parts(Vec<Part<'a>>),
 }
 
 #[derive(serde::Serialize)]
-struct Part<'a> {
-    #[serde(rename = "type")]
-    kind: &'static str,
-    text: &'a str,
-    cache_control: Control,
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Part<'a> {
+    Text {
+        text: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cache_control: Option<Control>,
+    },
+    ImageUrl {
+        image_url: Url<'a>,
+    },
+    VideoUrl {
+        video_url: Url<'a>,
+    },
+    InputAudio {
+        input_audio: Audio<'a>,
+    },
+}
+
+#[derive(serde::Serialize)]
+struct Url<'a> {
+    url: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detail: Option<Detail>,
+}
+
+#[derive(serde::Serialize)]
+struct Audio<'a> {
+    data: &'a str,
+    format: &'a str,
 }
 
 #[derive(serde::Serialize)]
@@ -107,20 +134,44 @@ pub(crate) fn sent<'a>(model: &str, messages: &'a [Message], caching: &Caching) 
     messages
         .iter()
         .enumerate()
-        .map(|(index, message)| Sent {
-            role: message.role,
-            content: if marked.contains(&index) {
-                Content::Marked([Part {
-                    kind: "text",
-                    text: &message.content,
-                    cache_control: Control {
-                        kind: "ephemeral",
-                        ttl: caching.lifetime,
-                    },
-                }])
-            } else {
-                Content::Plain(&message.content)
-            },
+        .map(|(index, message)| {
+            let mark = marked.contains(&index);
+            Sent {
+                role: message.role,
+                content: if !mark && message.media.is_empty() {
+                    Content::Plain(&message.content)
+                } else {
+                    let text = Part::Text {
+                        text: &message.content,
+                        cache_control: mark.then_some(Control {
+                            kind: "ephemeral",
+                            ttl: caching.lifetime,
+                        }),
+                    };
+                    Content::Parts(
+                        std::iter::once(text)
+                            .chain(message.media.iter().map(part))
+                            .collect(),
+                    )
+                },
+            }
         })
         .collect()
+}
+
+fn part(medium: &Medium) -> Part<'_> {
+    match medium {
+        Medium::Image { url, detail } => Part::ImageUrl {
+            image_url: Url {
+                url,
+                detail: Some(*detail),
+            },
+        },
+        Medium::Video { url } => Part::VideoUrl {
+            video_url: Url { url, detail: None },
+        },
+        Medium::Audio { data, format } => Part::InputAudio {
+            input_audio: Audio { data, format },
+        },
+    }
 }
