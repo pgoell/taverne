@@ -1,6 +1,9 @@
+use std::cell::RefCell;
+
 use super::handlebars::{Scope, Template};
 use super::preset::Position;
 use crate::prompt::macros::context::Context;
+use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine;
 
 /// The story string's parameters that the macro [`Context`] does not already
@@ -70,6 +73,7 @@ impl Story {
     ///
     /// ```
     /// use taverne::prompt::macros::context::Context;
+    /// use taverne::prompt::macros::context::variables::Variables;
     /// use taverne::prompt::template::context::handlebars::Template;
     /// use taverne::prompt::template::context::preset::Position;
     /// use taverne::prompt::template::context::story::{Ending, Story};
@@ -83,12 +87,24 @@ impl Story {
     /// let template = Template::parse("{{#if description}}{{description}}{{/if}}{{trim}}").unwrap();
     /// let story = Story::default();
     /// let ending = Ending::of(Position::InPrompt, true);
-    /// assert_eq!(story.render(&template, &context, ending), "Ada's friend\n");
+    /// let mut variables = Variables::default();
+    /// assert_eq!(
+    ///     story.render(&template, &context, &mut variables, ending),
+    ///     "Ada's friend\n",
+    /// );
     /// ```
-    pub fn render(&self, template: &Template, context: &Context, ending: Ending) -> String {
-        let params = Params::new(self, context);
-        let written = template.render(&params);
-        let resolved = engine::evaluate(&written, context);
+    pub fn render(
+        &self,
+        template: &Template,
+        context: &Context,
+        variables: &mut Variables,
+        ending: Ending,
+    ) -> String {
+        let written = {
+            let params = Params::new(self, context, variables);
+            template.render(&params)
+        };
+        let resolved = engine::evaluate(&written, context, variables);
         let mut out = resolved.trim_start_matches('\n').to_owned();
         if ending == Ending::Newline && !out.is_empty() && !out.ends_with('\n') {
             out.push('\n');
@@ -104,18 +120,27 @@ impl Story {
 struct Params<'a> {
     bound: Vec<(&'static str, String)>,
     context: &'a Context,
+    /// Behind a cell because [`Scope::unbound`] resolves a name through
+    /// `&self`, while the macro it resolves may write a variable.
+    variables: RefCell<&'a mut Variables>,
 }
 
 impl<'a> Params<'a> {
-    fn new(story: &Story, context: &'a Context) -> Self {
-        let examples = resolved(&context.mes_examples, context);
+    fn new(story: &Story, context: &'a Context, variables: &'a mut Variables) -> Self {
+        let examples = resolved(&context.mes_examples, context, variables);
         Self {
             bound: vec![
-                ("description", resolved(&context.description, context)),
-                ("personality", resolved(&context.personality, context)),
-                ("persona", resolved(&context.persona, context)),
-                ("scenario", resolved(&context.scenario, context)),
-                ("system", resolved(&story.system, context)),
+                (
+                    "description",
+                    resolved(&context.description, context, variables),
+                ),
+                (
+                    "personality",
+                    resolved(&context.personality, context, variables),
+                ),
+                ("persona", resolved(&context.persona, context, variables)),
+                ("scenario", resolved(&context.scenario, context, variables)),
+                ("system", resolved(&story.system, context, variables)),
                 ("char", context.char.clone()),
                 ("user", context.user.clone()),
                 ("wiBefore", story.wi_before.clone()),
@@ -128,6 +153,7 @@ impl<'a> Params<'a> {
                 ("mesExamplesRaw", examples),
             ],
             context,
+            variables: RefCell::new(variables),
         }
     }
 }
@@ -141,10 +167,11 @@ impl Scope for Params<'_> {
     }
 
     fn unbound(&self, name: &str) -> String {
-        engine::evaluate(&format!("{{{{{name}}}}}"), self.context)
+        let mut variables = self.variables.borrow_mut();
+        engine::evaluate(&format!("{{{{{name}}}}}"), self.context, &mut variables)
     }
 }
 
-fn resolved(text: &str, context: &Context) -> String {
-    engine::evaluate(text, context).replace('\r', "")
+fn resolved(text: &str, context: &Context, variables: &mut Variables) -> String {
+    engine::evaluate(text, context, variables).replace('\r', "")
 }

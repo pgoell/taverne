@@ -1,6 +1,6 @@
 use std::fs;
 
-use serde_json::json;
+use serde_json::{Map, json};
 use taverne::store::settings::file::{Settings, SettingsError};
 
 use super::{STORED, Scratch, stored};
@@ -69,4 +69,43 @@ fn refuses_settings_that_are_no_object() {
         Settings::parse("{\"user_avatar\":"),
         Err(SettingsError::Json(_))
     ));
+}
+
+#[test]
+fn reads_the_variables_every_chat_shares() {
+    let settings = stored();
+
+    let variables = settings.variables().expect("the fixture holds variables");
+
+    assert_eq!(variables.get("mood").expect("mood"), "calm");
+    assert_eq!(variables.get("turns").expect("turns"), &json!(2));
+}
+
+#[test]
+fn writes_the_variables_back_and_leaves_every_other_key() {
+    let mut settings = stored();
+    let mut variables = settings.variables().cloned().expect("the variables");
+    variables.insert("mood".to_owned(), json!("warm"));
+
+    settings.set_variables(&variables);
+
+    assert_eq!(
+        settings.render(),
+        STORED.replace("\"mood\": \"calm\"", "\"mood\": \"warm\"")
+    );
+}
+
+#[test]
+fn settings_without_variables_hold_none_until_they_are_written() {
+    let mut settings = Settings::parse("{}").expect("empty settings parse");
+    assert!(settings.variables().is_none());
+
+    let mut variables = Map::new();
+    variables.insert("mood".to_owned(), json!("warm"));
+    settings.set_variables(&variables);
+
+    assert_eq!(
+        settings.render(),
+        "{\n    \"extension_settings\": {\n        \"variables\": {\n            \"global\": {\n                \"mood\": \"warm\"\n            }\n        }\n    }\n}"
+    );
 }

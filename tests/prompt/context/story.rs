@@ -1,5 +1,6 @@
 use serde_json::Value;
 use taverne::prompt::macros::context::Context;
+use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::template::context::handlebars::Template;
 use taverne::prompt::template::context::preset::{Position, Preset};
 use taverne::prompt::template::context::story::{Ending, Story};
@@ -55,7 +56,12 @@ fn the_rendered_story_strings_match_the_ones_recorded_from_sillytavern() {
         for name in names {
             let want = read(&format!("golden/{name}-{fields}.txt"));
             let template = Template::parse(&source(name)).unwrap();
-            let got = story.render(&template, &context, Ending::of(Position::InPrompt, true));
+            let got = story.render(
+                &template,
+                &context,
+                &mut Variables::default(),
+                Ending::of(Position::InPrompt, true),
+            );
             if got != want {
                 wrong.push(format!(
                     "{name}, {fields} fields\n  want {want:?}\n  got  {got:?}"
@@ -97,7 +103,12 @@ fn every_shipped_story_string_renders_as_sillytavern_renders_it() {
             let want = want.as_str().unwrap();
             let preset = Preset::parse(&read(&format!("presets/{name}"))).unwrap();
             let template = Template::parse(&preset.settings().story_string).unwrap();
-            let got = story.render(&template, &context, Ending::of(Position::InPrompt, true));
+            let got = story.render(
+                &template,
+                &context,
+                &mut Variables::default(),
+                Ending::of(Position::InPrompt, true),
+            );
             (got != want).then(|| format!("{name}\n  want {want:?}\n  got  {got:?}"))
         })
         .collect();
@@ -124,7 +135,12 @@ fn the_three_passes_run_in_order() {
     )
     .unwrap();
 
-    let got = story.render(&template, &context, Ending::of(Position::InPrompt, true));
+    let got = story.render(
+        &template,
+        &context,
+        &mut Variables::default(),
+        Ending::of(Position::InPrompt, true),
+    );
 
     assert_eq!(
         got,
@@ -138,6 +154,7 @@ fn an_empty_story_string_gets_no_newline() {
     let got = Story::default().render(
         &template,
         &Context::default(),
+        &mut Variables::default(),
         Ending::of(Position::InPrompt, true),
     );
     assert_eq!(got, "");
@@ -152,7 +169,7 @@ fn the_leading_newlines_go_and_a_single_trailing_one_stays() {
     let template = Template::parse("\n\n\n{{description}}\n").unwrap();
     let ending = Ending::of(Position::InPrompt, true);
     assert_eq!(
-        Story::default().render(&template, &context, ending),
+        Story::default().render(&template, &context, &mut Variables::default(), ending),
         "A tinkerer.\n"
     );
 }
@@ -183,11 +200,16 @@ fn the_ending_follows_the_position_and_instruct_mode() {
     let template = Template::parse("{{description}}").unwrap();
     let story = Story::default();
     assert_eq!(
-        story.render(&template, &context, Ending::Newline),
+        story.render(
+            &template,
+            &context,
+            &mut Variables::default(),
+            Ending::Newline
+        ),
         "A tinkerer.\n"
     );
     assert_eq!(
-        story.render(&template, &context, Ending::AsIs),
+        story.render(&template, &context, &mut Variables::default(), Ending::AsIs),
         "A tinkerer."
     );
 }
@@ -202,7 +224,7 @@ fn a_name_the_parameters_carry_never_reaches_the_macro_engine() {
     let story = Story::default();
     let template = Template::parse("[{{wiBefore}}][{{charVersion}}]").unwrap();
     assert_eq!(
-        story.render(&template, &context, Ending::AsIs),
+        story.render(&template, &context, &mut Variables::default(), Ending::AsIs),
         "[][]",
         "an empty parameter stays empty, and an empty macro resolves to nothing"
     );
@@ -212,7 +234,12 @@ fn a_name_the_parameters_carry_never_reaches_the_macro_engine() {
         ..context
     };
     assert_eq!(
-        story.render(&template, &versioned, Ending::AsIs),
+        story.render(
+            &template,
+            &versioned,
+            &mut Variables::default(),
+            Ending::AsIs
+        ),
         "[][2.1]",
         "{{charVersion}} is no story string parameter, so the macro engine answers it"
     );

@@ -1,3 +1,6 @@
+/// The two stores the `{{setvar}}` family reads and writes.
+pub mod variables;
+
 use crate::prompt::template::instruct::Instruct;
 
 /// A chat message, holding the fields the macros read from SillyTavern's

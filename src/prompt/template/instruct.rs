@@ -1,6 +1,7 @@
 use serde_json::{Map, Value};
 
 use crate::prompt::macros::context::Context;
+use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine::evaluate;
 
 /// The name SillyTavern puts in for `{{name}}` when a message has no author,
@@ -231,10 +232,12 @@ impl Instruct {
 
     /// `line` wrapped in this template's sequences, as SillyTavern's
     /// `formatInstructModeChat` writes it. `context` holds the persona and
-    /// character names and the values the sequences' macros read.
+    /// character names and the values the sequences' macros read, and
+    /// `variables` the stores they read and write.
     ///
     /// ```
     /// use taverne::prompt::macros::context::Context;
+    /// use taverne::prompt::macros::context::variables::Variables;
     /// use taverne::prompt::template::instruct::{Instruct, Line, Role, Turn};
     ///
     /// let chatml = serde_json::json!({
@@ -259,11 +262,11 @@ impl Instruct {
     ///     many_authors: false,
     /// };
     /// assert_eq!(
-    ///     template.format(&line, &context),
+    ///     template.format(&line, &context, &mut Variables::default()),
     ///     "<|im_start|>Bob\nHello.<|im_end|>\n",
     /// );
     /// ```
-    pub fn format(&self, line: &Line<'_>, context: &Context) -> String {
+    pub fn format(&self, line: &Line<'_>, context: &Context, variables: &mut Variables) -> String {
         let mut prefix = self.prefix(line).to_owned();
         let mut suffix = self.suffix(line).to_owned();
         if self.r#macro {
@@ -272,8 +275,8 @@ impl Instruct {
             } else {
                 line.name
             };
-            prefix = replace_name(&evaluate(&prefix, context), name);
-            suffix = replace_name(&evaluate(&suffix, context), name);
+            prefix = replace_name(&evaluate(&prefix, context, variables), name);
+            suffix = replace_name(&evaluate(&suffix, context, variables), name);
         }
         if suffix.is_empty() && self.wrap {
             suffix = "\n".to_owned();
@@ -300,7 +303,7 @@ impl Instruct {
     ///
     /// The chat start and example separator SillyTavern adds here come from the
     /// context template, which issue #37 covers.
-    pub fn stop_sequences(&self, context: &Context) -> Vec<String> {
+    pub fn stop_sequences(&self, context: &Context, variables: &mut Variables) -> Vec<String> {
         let mut parts = vec![self.stop_sequence.clone()];
         if self.sequences_as_stop_strings {
             parts.extend([
@@ -329,7 +332,7 @@ impl Instruct {
                 line.to_owned()
             };
             found.push(if self.r#macro {
-                evaluate(&wrapped, context)
+                evaluate(&wrapped, context, variables)
             } else {
                 wrapped
             });
