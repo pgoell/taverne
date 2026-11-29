@@ -81,8 +81,8 @@ fn service(slug: &str) -> Result<Service, Error> {
 }
 
 fn shown_of(secrets: &Secrets, service: Service) -> Shown {
-    let entries = secrets.list(service.name());
-    let found = picked(service, secrets.active(service.name()));
+    let entries = secrets.list(&service.name());
+    let found = picked(service, secrets.active(&service.name()));
     Shown {
         hint: found.as_ref().map(|(key, _)| key.hint()),
         origin: found.map(|(_, source)| match source {
@@ -181,7 +181,7 @@ async fn set(
         .filter(|label| !label.is_empty())
         .unwrap_or(LABEL);
     let mut secrets = shared.secrets()?;
-    secrets.add(service.name(), key, label);
+    secrets.add(&service.name(), key, label);
     secrets.save(shared.data())?;
     shown(&shared, service)
 }
@@ -207,7 +207,7 @@ async fn clear(
 ) -> Result<axum::Json<Shown>, Error> {
     let service = service(&provider)?;
     let mut secrets = shared.secrets()?;
-    if secrets.remove_active(service.name()) {
+    if secrets.remove_active(&service.name()) {
         secrets.save(shared.data())?;
     }
     shown(&shared, service)
@@ -234,7 +234,7 @@ async fn pick(
 ) -> Result<axum::Json<Shown>, Error> {
     let service = service(&provider)?;
     let mut secrets = shared.secrets()?;
-    if !secrets.select(service.name(), &id) {
+    if !secrets.select(&service.name(), &id) {
         return Err(no_key(&id));
     }
     secrets.save(shared.data())?;
@@ -263,7 +263,7 @@ async fn remove(
 ) -> Result<axum::Json<Shown>, Error> {
     let service = service(&provider)?;
     let mut secrets = shared.secrets()?;
-    if !secrets.remove(service.name(), &id) {
+    if !secrets.remove(&service.name(), &id) {
         return Err(no_key(&id));
     }
     secrets.save(shared.data())?;

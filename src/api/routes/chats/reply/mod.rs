@@ -33,6 +33,7 @@ use crate::provider::backend::Usage;
 use crate::provider::error::ProviderError;
 use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Revision;
+use crate::store::settings::secrets::Service;
 use media::LeftOut;
 
 /// What the reply does.
@@ -384,7 +385,7 @@ async fn reply(
         key,
     };
     let (key, _) = shared
-        .openrouter_key()?
+        .key(Service::OpenRouter)?
         .ok_or_else(|| ProviderError::NoKey {
             var: KEY_VAR.to_owned(),
         })?;

@@ -72,6 +72,14 @@ impl Target {
         }
     }
 
+    /// The `main_api` of `mode` when no provider is named.
+    pub fn main_api_of(mode: Mode) -> &'static str {
+        match mode {
+            Mode::Cc => CHAT_COMPLETION,
+            Mode::Tc => TEXT_COMPLETION,
+        }
+    }
+
     /// The `main_api` that selects it.
     pub fn main_api(&self) -> &'static str {
         match self {

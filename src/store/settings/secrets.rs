@@ -77,24 +77,10 @@ impl Service {
         Self::ALL.into_iter().find(|service| service.slug() == slug)
     }
 
-    /// The name the provider's keys sit under in `secrets.json`.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::OpenRouter => OPENROUTER,
-            Self::OpenAi => "api_key_openai",
-            Self::Claude => "api_key_claude",
-            Self::MakerSuite => "api_key_makersuite",
-            Self::MistralAi => "api_key_mistralai",
-            Self::Cohere => "api_key_cohere",
-            Self::Perplexity => "api_key_perplexity",
-            Self::Groq => "api_key_groq",
-            Self::DeepSeek => "api_key_deepseek",
-            Self::XAi => "api_key_xai",
-            Self::Custom => "api_key_custom",
-            Self::Vllm => "api_key_vllm",
-            Self::NovelAi => "api_key_novel",
-            Self::Horde => "api_key_horde",
-        }
+    /// The name the provider's keys sit under in `secrets.json`,
+    /// `api_key_` and its slug.
+    pub fn name(self) -> String {
+        format!("api_key_{}", self.slug())
     }
 
     /// The environment variable whose key overrides the stored one, for the

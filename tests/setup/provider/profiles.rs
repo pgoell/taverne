@@ -351,3 +351,24 @@ async fn a_setting_the_profile_excludes_is_left_as_it_was() {
     assert!(settings["oai_settings"]["openrouter_model"].is_null());
     assert_eq!(settings["oai_settings"]["preset_settings_openai"], "Terse");
 }
+
+#[tokio::test]
+async fn a_profile_naming_no_provider_still_applies_its_preset_on_a_fresh_folder() {
+    let fixture = stocked("profiles-unplaced");
+    std::fs::remove_file(fixture.data().settings()).unwrap();
+    let (_, made) = post(
+        &fixture,
+        "/api/profiles",
+        json!({"name": "P", "mode": "cc", "preset": "Terse", "model": "x/nowhere"}),
+    )
+    .await;
+
+    let path = format!("/api/profiles/{}/apply", made["id"].as_str().unwrap());
+    let (status, applied) = post(&fixture, &path, json!({})).await;
+
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let settings = fixture.settings();
+    assert_eq!(settings["main_api"], "openai");
+    assert_eq!(settings["oai_settings"]["preset_settings_openai"], "Terse");
+    assert_eq!(applied["skipped"].as_array().unwrap().len(), 1, "{applied}");
+}

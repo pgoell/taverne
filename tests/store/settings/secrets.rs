@@ -140,7 +140,7 @@ fn reads_and_migrates_the_flat_file_of_an_older_sillytavern() {
 #[test]
 fn keys_are_listed_picked_and_removed_by_id() {
     let mut secrets = Secrets::parse(r#"{"api_key_claude": "sk-ant-flat"}"#).expect("parses");
-    let claude = Service::Claude.name();
+    let claude = &Service::Claude.name();
     secrets.add(claude, "sk-ant-new", "taverne");
 
     let listed = secrets.list(claude);
@@ -173,6 +173,6 @@ fn a_plain_string_key_is_listed_under_its_name_and_can_be_removed() {
 fn every_provider_has_its_sillytavern_name() {
     for service in Service::ALL {
         assert_eq!(Service::from_slug(service.slug()), Some(service));
-        assert!(service.name().starts_with("api_key_"));
+        assert!(&service.name().starts_with("api_key_"));
     }
 }

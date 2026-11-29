@@ -44,14 +44,15 @@ pub fn apply(
         .as_deref()
         .map(|api| Target::of(api, profile.mode))
         .or_else(|| Target::current(settings, profile.mode));
-    if let Some(target) = &target {
-        settings.set(&MAIN_API, Value::from(target.main_api()));
-    }
+    let main_api = target
+        .as_ref()
+        .map_or_else(|| Target::main_api_of(profile.mode), Target::main_api);
+    settings.set(&MAIN_API, Value::from(main_api));
     match &target {
         Some(Target::Chat(source)) => apply_chat(profile, source, data, settings, &mut skipped),
         Some(Target::Text(kind)) => apply_text(profile, kind, data, settings, &mut skipped),
         Some(Target::Own(main)) => apply_own(profile, main, data, settings, &mut skipped),
-        None => {}
+        None => apply_unplaced(profile, data, settings, &mut skipped),
     }
     let mut template = |name: &Option<String>, kind, key, state: &Option<String>| {
         if let Some(name) = name {
@@ -101,7 +102,7 @@ pub fn apply(
     }
     if let Some(id) = &profile.secret_id {
         let service = target.as_ref().and_then(Target::service);
-        if !service.is_some_and(|service| secrets.select(service.name(), id)) {
+        if !service.is_some_and(|service| secrets.select(&service.name(), id)) {
             skipped.push(format!("secret-id: no key {id:?} for this provider"));
         }
     }
@@ -173,6 +174,39 @@ fn apply_text(
         Kind::TextGenSettings,
         &TC_PRESET,
     );
+}
+
+/// A profile that names no provider while the settings name none either: the
+/// mode's preset still applies, and a model or address has nowhere to go.
+fn apply_unplaced(
+    profile: &Profile,
+    data: &DataDir,
+    settings: &mut Settings,
+    skipped: &mut Skipped,
+) {
+    match profile.mode {
+        Mode::Cc => preset(
+            profile,
+            data,
+            settings,
+            skipped,
+            Kind::OpenAiSettings,
+            &CC_PRESET,
+        ),
+        Mode::Tc => preset(
+            profile,
+            data,
+            settings,
+            skipped,
+            Kind::TextGenSettings,
+            &TC_PRESET,
+        ),
+    }
+    for (key, value) in [("model", &profile.model), ("api-url", &profile.api_url)] {
+        if value.is_some() {
+            skipped.push(format!("{key}: no provider is named to set it for"));
+        }
+    }
 }
 
 /// KoboldAI, the Horde and NovelAI, which keep presets of their own and no
@@ -259,7 +293,7 @@ pub fn capture(settings: &Settings, secrets: &Secrets, mode: Mode, name: &str) -
         .and_then(Target::service)
         .and_then(|service| {
             secrets
-                .list(service.name())
+                .list(&service.name())
                 .into_iter()
                 .find(|entry| entry.active)
         })

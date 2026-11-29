@@ -87,9 +87,11 @@ impl Shared {
     /// The models the provider offers, read afresh, and kept to answer
     /// [`Self::inputs`] with.
     pub(crate) async fn fetch_models(&self) -> Result<Vec<Model>, Error> {
-        let (key, _) = self.openrouter_key()?.ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
+        let (key, _) = self
+            .key(Service::OpenRouter)?
+            .ok_or_else(|| ProviderError::NoKey {
+                var: KEY_VAR.to_owned(),
+            })?;
         let found = Client::new(key, self.models()).models().await?;
         let mut kept = self.inputs.lock().unwrap_or_else(PoisonError::into_inner);
         kept.clear();
@@ -136,12 +138,7 @@ impl Shared {
     /// `secrets.json`.
     pub(crate) fn key(&self, service: Service) -> Result<Option<(Key, Source)>, Error> {
         let secrets = self.secrets()?;
-        Ok(picked(service, secrets.active(service.name())))
-    }
-
-    /// The OpenRouter key in use and where it came from.
-    pub(crate) fn openrouter_key(&self) -> Result<Option<(Key, Source)>, Error> {
-        self.key(Service::OpenRouter)
+        Ok(picked(service, secrets.active(&service.name())))
     }
 }
 
