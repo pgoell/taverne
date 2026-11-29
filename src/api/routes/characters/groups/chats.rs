@@ -17,6 +17,7 @@ use crate::api::routes::chats::now;
 use crate::api::state::Shared;
 use crate::format::card::Card;
 use crate::format::chat::{Chat, NewMessage, Speaker, Timestamp};
+use crate::script::quick_replies::triggers;
 use crate::store::characters::Characters;
 use crate::store::chats::{Folder, Group, Groups, Overwrite};
 use crate::store::settings::file::Settings;
@@ -189,6 +190,7 @@ async fn create(
         .chats()
         .save(Folder::Group, &name, &fresh, Overwrite::Forced, now)?;
     let revision = shared.chats().open(Folder::Group, &name)?.revision;
+    triggers::new_chat(&shared, None, &name).await;
     Ok(Rendered(
         StatusCode::CREATED,
         Named {

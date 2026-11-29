@@ -29,17 +29,18 @@ use super::{CARD, CHAT, now};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::{Replies, Shared};
 use crate::format::chat::{self, Chat, NewMessage, Speaker};
-use crate::prompt::build::chat_completion::message::{Message, Source};
 use crate::prompt::build::chat_completion::request::prefix::Break;
 use crate::provider::backend::Usage;
 use crate::provider::error::ProviderError;
 use crate::provider::openrouter::client::KEY_VAR;
+use crate::script::quick_replies::triggers;
 use crate::store::chats::Revision;
 use crate::store::settings::secrets::Service;
 use media::LeftOut;
 pub(crate) use run::ask::{Answered, Asking, generate, interrupt};
 pub(crate) use run::raw::{Bare, bare};
 use turn::cast::{Cast, Home};
+use turn::shown::{Origin, Prompt};
 use turn::tools::Called;
 
 /// What the reply does.
@@ -101,118 +102,6 @@ pub struct Asked {
     /// What the user's new message carries besides its text, for `send`.
     #[serde(default)]
     pub attachments: Attached,
-}
-
-/// The prompt a reply would be asked with, as the provider would get it.
-#[derive(Debug, Serialize, ToSchema)]
-#[schema(as = reply::Prompt)]
-pub struct Prompt {
-    pub model: String,
-    pub messages: Vec<Shown>,
-    /// What the prompt costs against the preset's budget.
-    pub tokens: usize,
-    /// The preset prompt the budget ran out on, when it did. The prompt holds
-    /// what fitted before it.
-    pub exceeded: Option<String>,
-    /// The attachments the prompt goes without, and why.
-    pub left_out: Vec<LeftOut>,
-}
-
-/// One message of the prompt and what put it there.
-#[derive(Debug, Serialize, ToSchema)]
-#[schema(as = reply::Shown)]
-pub struct Shown {
-    /// `system`, `user` or `assistant`.
-    pub role: String,
-    /// The name a dialogue example carries, which the provider is not sent.
-    pub name: Option<String>,
-    pub content: String,
-    pub source: Origin,
-    pub tokens: usize,
-}
-
-/// What put a message in the prompt.
-#[derive(Debug, Serialize, ToSchema)]
-#[schema(as = reply::Origin)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Origin {
-    /// A prompt or marker of the preset, by its identifier.
-    Prompt {
-        identifier: String,
-    },
-    NewChat,
-    NewExampleChat,
-    /// One message of a block of the card's dialogue examples.
-    Example {
-        block: usize,
-        message: usize,
-    },
-    /// A message of the chat, by its index.
-    ChatMessage {
-        index: usize,
-    },
-    /// Texts injected `depth` messages from the end of the chat.
-    AtDepth {
-        depth: i64,
-        parts: Vec<String>,
-    },
-    EmptyUserMessage,
-    ContinueNudge,
-    /// The message to continue, by its index, sent last.
-    ContinuePrefill {
-        index: usize,
-    },
-    AssistantPrefill,
-    /// The instruction of a `quiet` reply.
-    QuietPrompt,
-    /// The tool calls the chat's message keeps, by its index.
-    ToolCalls {
-        index: usize,
-    },
-    /// The result of one of them.
-    ToolResult {
-        index: usize,
-    },
-}
-
-impl Origin {
-    fn of(source: &Source) -> Self {
-        match source {
-            Source::Prompt(identifier) => Self::Prompt {
-                identifier: identifier.clone(),
-            },
-            Source::NewChat => Self::NewChat,
-            Source::NewExampleChat => Self::NewExampleChat,
-            Source::Example { block, message } => Self::Example {
-                block: *block,
-                message: *message,
-            },
-            Source::ChatMessage(index) => Self::ChatMessage { index: *index },
-            Source::AtDepth { depth, parts } => Self::AtDepth {
-                depth: *depth,
-                parts: parts.clone(),
-            },
-            Source::EmptyUserMessage => Self::EmptyUserMessage,
-            Source::ContinueNudge => Self::ContinueNudge,
-            Source::ContinuePrefill(index) => Self::ContinuePrefill { index: *index },
-            Source::AssistantPrefill => Self::AssistantPrefill,
-            Source::QuietPrompt => Self::QuietPrompt,
-            Source::ToolCalls(index) => Self::ToolCalls { index: *index },
-            Source::ToolResult(index) => Self::ToolResult { index: *index },
-        }
-    }
-}
-
-impl Shown {
-    fn of(message: &Message) -> Self {
-        Self {
-            role: message.role.as_str().to_owned(),
-            name: message.name.clone(),
-            content: message.text.clone(),
-            source: Origin::of(&message.source),
-            tokens: message.tokens,
-        }
-    }
 }
 
 /// The `saved` event: the user's message is in the chat.
@@ -461,6 +350,7 @@ async fn reply(
         .ok_or_else(|| ProviderError::NoKey {
             var: KEY_VAR.to_owned(),
         })?;
+    triggers::before_generation(&shared, Some(&card), &chat).await;
     let cast = Cast {
         speaker: card,
         ensemble: None,
@@ -479,7 +369,9 @@ async fn reply(
         turn.user.take(),
         Revision::new(asked.revision),
         &out,
-    )?;
+    )
+    .await?;
+    triggers::world_info(&shared, home.card(), &chat, &turn.automations).await;
     let reply = run::Reply {
         shared,
         home,
@@ -561,21 +453,14 @@ async fn prompt(
     Ok(Rendered(StatusCode::OK, Prompt::of(turn)))
 }
 
-impl Prompt {
-    fn of(turn: turn::Turn) -> Self {
-        Self {
-            model: turn.request.model.clone(),
-            tokens: turn.prompt.iter().map(|message| message.tokens).sum(),
-            messages: turn.prompt.iter().map(Shown::of).collect(),
-            exceeded: turn.exceeded,
-            left_out: turn.left_out,
-        }
-    }
-}
-
 /// Saves the user's new message, if any, against `revision`, tells the
-/// reader with a `saved` event, and answers the chat's revision after it.
-fn save_user(
+/// reader with a `saved` event, runs the quick replies of `executeOnUser`,
+/// and answers the chat's revision after it.
+///
+/// Every reply route reaches this one place with the user's message, so this
+/// is where SillyTavern's `USER_MESSAGE_RENDERED` happens: the message is in
+/// the chat and the reply is still to come.
+async fn save_user(
     shared: &Shared,
     home: &Home,
     chat: &str,
@@ -597,6 +482,7 @@ fn save_user(
     })
     .event();
     let _fresh = out.try_send(event);
+    triggers::user_message(shared, home.card(), chat).await;
     Ok(saved)
 }
 

@@ -2099,6 +2099,58 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/opened": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Tells the server that a client opened this chat, and runs what that asks\nfor.",
+        "description": "A client calls this each time it opens a chat. It runs the quick replies\nof `executeOnChatChange`, which is what SillyTavern's `CHAT_CHANGED`\nstands for, and before them, on the first chat any client opens, those of\n`executeOnStartup`: a server has no chat of its own to run a startup\nscript in, and most of what one does needs a chat.\n\nA run has no client, so its output is dropped and a command that would\nask the client for something reads empty rather than waiting. `ran` names\nthe quick replies that had a script to run.",
+        "operationId": "chatOpened",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The quick replies that ran.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/script.Opened"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card or chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/persona": {
       "put": {
         "tags": [
@@ -10271,6 +10323,22 @@
               "type": "string"
             },
             "description": "The values it takes, for an argument that takes a fixed set, and empty\nfor one that takes any value."
+          }
+        }
+      },
+      "script.Opened": {
+        "type": "object",
+        "description": "What opening a chat ran.",
+        "required": [
+          "ran"
+        ],
+        "properties": {
+          "ran": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The quick replies that ran, each as `Set.Label`."
           }
         }
       },

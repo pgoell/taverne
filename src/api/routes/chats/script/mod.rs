@@ -4,6 +4,8 @@
 mod answers;
 /// The command registry a command input completes against.
 mod commands;
+/// The quick replies opening a chat runs.
+mod opened;
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -294,6 +296,7 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .routes(routes!(run))
         .merge(answers::routes())
         .merge(commands::routes())
+        .merge(opened::routes())
 }
 
 /// What a chat's one script run is held under, which both the run and the

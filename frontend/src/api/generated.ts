@@ -137,6 +137,10 @@ export type Chats_Renamed = { readonly "name": string, readonly "revision": stri
 
 export const Chats_Renamed = Schema.StructWithRest(Schema.Struct({ "name": Schema.String, "revision": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A new name for a chat.", "identifier": "chats.Renamed" })
 
+export type Script_Opened = { readonly "ran": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
+
+export const Script_Opened = Schema.StructWithRest(Schema.Struct({ "ran": Schema.Array(Schema.String).annotate({ "description": "The quick replies that ran, each as `Set.Label`." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "What opening a chat ran.", "identifier": "script.Opened" })
+
 export type Chats_Locked = { readonly "avatar"?: string | null } & { readonly [x: string]: Schema.Json }
 
 export const Chats_Locked = Schema.StructWithRest(Schema.Struct({ "avatar": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The avatar of a persona, or nothing to leave the chat to the default\npersona." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Which persona a chat is written with.", "identifier": "chats.Locked" })
@@ -944,6 +948,18 @@ export const RenameChat404 = Failure
 export type RenameChat409 = Failure
 
 export const RenameChat409 = Failure
+
+export type ChatOpenedPathParams = { readonly "card": string, readonly "chat": string }
+
+export const ChatOpenedPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
+
+export type ChatOpened200 = Script_Opened
+
+export const ChatOpened200 = Script_Opened
+
+export type ChatOpened404 = Failure
+
+export const ChatOpened404 = Failure
 
 export type LockChatPersonaPathParams = { readonly "card": string, readonly "chat": string }
 
@@ -2730,6 +2746,15 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "chatOpened": (card, chat, options: Parameters<TaverneApi["chatOpened"]>[2]) => __makePathRequest(HttpClientRequest.post, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/opened").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ChatOpened200),
+      "404": decodeError("ChatOpened404", ChatOpened404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "lockChatPersona": (card, chat, options: Parameters<TaverneApi["lockChatPersona"]>[2]) => __makePathRequest(HttpClientRequest.put, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/persona").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
@@ -4109,6 +4134,24 @@ readonly "addSwipe": {
 readonly "renameChat": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof RenameChatPathParams.Encoded)["card"], chat: (typeof RenameChatPathParams.Encoded)["chat"], options: { readonly payload: typeof RenameChatRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<RenameChat200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RenameChat400", RenameChat400> | TaverneApiError<"RenameChat404", RenameChat404> | TaverneApiError<"RenameChat409", RenameChat409>, R>;
     <Config extends OperationConfig | undefined = undefined>(card: (typeof RenameChatPathParams.Encoded)["card"], chat: (typeof RenameChatPathParams.Encoded)["chat"], options: { readonly payload: typeof RenameChatRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<RenameChat200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RenameChat400", RenameChat400> | TaverneApiError<"RenameChat404", RenameChat404> | TaverneApiError<"RenameChat409", RenameChat409>, R>;
+  }
+  /**
+* Tells the server that a client opened this chat, and runs what that asks
+* for.
+* 
+* A client calls this each time it opens a chat. It runs the quick replies
+* of `executeOnChatChange`, which is what SillyTavern's `CHAT_CHANGED`
+* stands for, and before them, on the first chat any client opens, those of
+* `executeOnStartup`: a server has no chat of its own to run a startup
+* script in, and most of what one does needs a chat.
+* 
+* A run has no client, so its output is dropped and a command that would
+* ask the client for something reads empty rather than waiting. `ran` names
+* the quick replies that had a script to run.
+*/
+readonly "chatOpened": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ChatOpenedPathParams.Encoded)["card"], chat: (typeof ChatOpenedPathParams.Encoded)["chat"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ChatOpened200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChatOpened404", ChatOpened404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ChatOpenedPathParams.Encoded)["card"], chat: (typeof ChatOpenedPathParams.Encoded)["chat"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ChatOpened200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChatOpened404", ChatOpened404>, R>;
   }
   /**
 * Locks a persona to one chat.

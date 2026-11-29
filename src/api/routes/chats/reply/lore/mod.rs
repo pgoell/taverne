@@ -122,3 +122,56 @@ impl Lore<'_> {
 pub(in crate::api::routes::chats::reply) fn timers(header: &Value) -> Option<Value> {
     Some(header["chat_metadata"][TIMERS].clone()).filter(|timers| !timers.is_null())
 }
+
+/// The automation ids of the entries the scan activated, each once and in the
+/// order they went into the prompt.
+///
+/// SillyTavern emits `WORLD_INFO_ACTIVATED` with the activated entries and
+/// `AutoExecuteHandler.handleWIActivation` runs the quick replies whose
+/// `automationId` is among theirs
+/// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/extensions/quick-reply/src/AutoExecuteHandler.js#L85>).
+pub(in crate::api::routes::chats::reply) fn automations(
+    books: &[Book],
+    found: &Activated,
+) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
+    for (book, uid) in places(found) {
+        let Some(id) = books
+            .iter()
+            .filter(|held| held.name == book)
+            .flat_map(|held| &held.entries)
+            .find(|entry| entry.uid == uid)
+            .map(|entry| entry.automation_id.clone())
+            .filter(|id| !id.is_empty())
+        else {
+            continue;
+        };
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+/// Which book and entry each activated entry is, wherever in the prompt it
+/// went.
+fn places(found: &Activated) -> Vec<(String, i64)> {
+    let grouped = found
+        .at_depth
+        .iter()
+        .flat_map(|group| &group.entries)
+        .chain(found.outlets.iter().flat_map(|outlet| &outlet.entries));
+    [
+        &found.before,
+        &found.after,
+        &found.an_top,
+        &found.an_bottom,
+        &found.em_top,
+        &found.em_bottom,
+    ]
+    .into_iter()
+    .flatten()
+    .chain(grouped)
+    .map(|active| (active.book.clone(), active.uid))
+    .collect()
+}

@@ -57,16 +57,31 @@ The fields are on `QuickReply`
 and the prevention stack before it runs anything
 (`AutoExecuteHandler.js:16`).
 
-| Trigger | Field | When taverne fires it |
+| Trigger | Field | Where taverne fires it |
 | --- | --- | --- |
-| Startup | `executeOnStartup` | Once, when the server has read the data folder. |
-| User message | `executeOnUser` | After a user message is in the chat. |
-| AI message | `executeOnAi` | After a reply is in the chat. |
-| Chat change | `executeOnChatChange` | When the open chat changes. |
-| Group member draft | `executeOnGroupMemberDraft` | When a group reply has picked its speaker and before its turn is built. |
-| New chat | `executeOnNewChat` | When a chat is created. |
-| Before generation | `executeBeforeGeneration` | Before a prompt is built, so the script can still change it. |
-| World info automation | `automationId` | When an activated entry carries a matching `automationId` (`AutoExecuteHandler.js:85`). |
+| Startup | `executeOnStartup` | The first chat any client opens, in `chats/script/opened.rs`. |
+| User message | `executeOnUser` | `chats/reply/mod.rs::save_user`, the one place every reply route saves the user's message. |
+| AI message | `executeOnAi` | `chats/reply/run/mod.rs::run`, once the reply is in the chat. |
+| Chat change | `executeOnChatChange` | `chats/script/opened.rs`, the route a client reports an open chat with. |
+| Group member draft | `executeOnGroupMemberDraft` | `chats/reply/group/mod.rs::answer`, once the round has named the speaker. |
+| New chat | `executeOnNewChat` | `chats/files/mod.rs::create` and `characters/groups/chats.rs::create`. |
+| Before generation | `executeBeforeGeneration` | The top of the reply route, and of a group's `answer`, before the prompt is built. |
+| World info automation | `automationId` | The reply route, over the ids `Turn::automations` carries (`AutoExecuteHandler.js:85`). |
+
+Startup runs on the first chat a client opens rather than when the process
+starts: a script's commands work on a chat, and a server holds no open chat of
+its own. The same route carries the chat change, so a client reports both with
+one call, `POST /characters/{card}/chats/{chat}/opened`, which answers the
+quick replies that ran as `Set.Label`. A group chat has no such route, as the
+chat routes a script runs in are a card's.
+
+The world info ids are collected while the prompt is built, in
+`chats/reply/lore/mod.rs::automations`, and fired by the route rather than by the
+builder, so the dry run behind `/reply/prompt` previews a prompt and runs
+nothing. `executeBeforeGeneration` runs before the chat is read for the
+prompt, so what it writes is in that prompt; a script of its own that writes
+to the chat moves the revision on, and the send that carries a stale one is
+refused with a conflict.
 
 Six of the eight are server events already. A message landing, a chat being
 created, a reply starting and a world info entry activating all happen inside
@@ -96,6 +111,30 @@ alongside serializing runs.
 Arguments reach a Quick Reply three ways. `/qr` passes them, `/run` passes them
 to a Quick Reply by name, and `/import` copies closures out of another Quick
 Reply into the current scope, which is how a set ships a library of functions.
+
+A trigger's run has no client watching it: its output is dropped, a command
+that would ask the client for something reads the empty string at once rather
+than waiting for an answer that cannot come, and a run that fails is logged
+and leaves the next one to run, as `performAutoExecute` does with its `catch`.
+
+Two things a browser does that a server cannot, which the commands and the
+triggers alike settle this way:
+
+- A Quick Reply whose `message` is no script, or whose set carries
+  `disableSend`, goes into the chat input box in SillyTavern. The input box is
+  the client's, so a trigger skips such a Quick Reply and `/qr` and `/run`
+  refuse one.
+- A set or a Quick Reply a command does not find leaves SillyTavern showing a
+  toast and the command answering the empty string, which is what a command
+  answers here. An argument SillyTavern's parser refuses before the command
+  runs still refuses the run.
+
+Three deviations the commands make on purpose. `/qr` also takes a label or a
+`Set.Label`, because a client knows the button it drew by its label while the
+number the lists' order gives it moves as the lists change. `/qr-update`
+leaves `automationId` alone where the call left it out, rather than wiping it
+as `updateQuickReply` does. `/qr-set-create` and `/qr-set-update` keep the
+`name=` SillyTavern reads although it declares no such argument.
 
 ## What the frontend owns
 

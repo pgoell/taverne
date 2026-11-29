@@ -14,6 +14,7 @@ use super::messages::filling::{Filling, Place};
 use super::{CARD, CHAT, now};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
+use crate::script::quick_replies::triggers;
 use crate::store::characters::Characters;
 use crate::store::chats::{ChatInfo, Opened, Revision, Start, humanized};
 use crate::store::index::{Hit, Owner, Recent};
@@ -316,6 +317,7 @@ async fn create(
     .chat()?;
     Filling::new(&shared.settings()?, Some(&found.card), &fresh, &name).fill_greeting(&mut fresh);
     let (name, revision) = shared.chats().create(&card, &name, &fresh)?;
+    triggers::new_chat(&shared, Some(&card), &name).await;
     Ok(Rendered(
         StatusCode::CREATED,
         Named {
