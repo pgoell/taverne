@@ -2,7 +2,7 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
-use crate::store::chats::Group;
+use crate::store::chats::{Group, Groups};
 use crate::store::settings::file::Settings;
 use crate::store::settings::tags;
 
@@ -45,4 +45,11 @@ fn in_group(group: &Group, chat: &str) -> Result<(), Error> {
         Code::NotFound,
         format!("the group {:?} has no chat {chat:?}", group.id()),
     ))
+}
+
+/// The group `id`, once it is known to name `chat`.
+pub(crate) fn holding(shared: &Shared, id: &str, chat: &str) -> Result<Group, Error> {
+    let group = Groups::new(shared.data().clone()).get(id)?;
+    in_group(&group, chat)?;
+    Ok(group)
 }
