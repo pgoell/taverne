@@ -15,7 +15,7 @@ use super::data_dir::{DataDir, DataDirError, Kind};
 
 /// Bumped whenever [`SCHEMA`] changes; an index of another version is thrown
 /// away and built again from the files.
-const VERSION: i64 = 2;
+const VERSION: i64 = 3;
 
 const SCHEMA: &str = "
     CREATE TABLE card (
@@ -73,6 +73,14 @@ pub struct CardEntry {
     pub modified: Timestamp,
     /// The PNG's length in bytes.
     pub size: u64,
+}
+
+/// A chat of any card, as [`Index::recent`] lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recent {
+    /// The stem of the card the chat belongs to.
+    pub card: String,
+    pub chat: ChatInfo,
 }
 
 /// Whom a chat belongs to.
@@ -180,6 +188,25 @@ impl Index {
                  WHERE in_group = 0 AND card = ?1 ORDER BY file",
             )?;
             let rows = query.query_map([&card], chat_info)?;
+            Ok(rows.collect::<Result<_, _>>()?)
+        })
+    }
+
+    /// The chats of every card, the one whose file changed last first, at
+    /// most `limit` of them. Group chats are not among them.
+    pub fn recent(&self, limit: usize) -> Result<Vec<Recent>, IndexError> {
+        self.with(|db, data| {
+            refresh::chats(db, data)?;
+            let mut query = db.prepare_cached(
+                "SELECT file, file_size, items, mes, last_mes, card FROM chat
+                 WHERE in_group = 0 ORDER BY modified DESC, id DESC LIMIT ?1",
+            )?;
+            let rows = query.query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+                Ok(Recent {
+                    card: row.get(5)?,
+                    chat: chat_info(row)?,
+                })
+            })?;
             Ok(rows.collect::<Result<_, _>>()?)
         })
     }

@@ -127,7 +127,7 @@ impl Secrets {
 }
 
 /// A random version 4 UUID, the kind of id SillyTavern gives an entry.
-fn id() -> String {
+pub(crate) fn id() -> String {
     let mut bytes = [0u8; 16];
     getrandom::getrandom(&mut bytes).expect("the system has a random source");
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
