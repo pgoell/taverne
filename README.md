@@ -32,6 +32,12 @@ Unset, taverne reads `data` in the working directory, SillyTavern's own default.
 
 taverne serves the one user `default-user`, as SillyTavern does with accounts turned off.
 
+taverne keeps an index of the cards and chats, for listing and searching them
+without opening every file, at `_taverne/index.sqlite` in that folder, beside
+`default-user` rather than in it. SillyTavern never reads it. The files stay the
+truth: each query first reads again any file whose last change or length moved,
+and deleting `_taverne` at any time only costs a rebuild on the next start.
+
 To see what taverne makes of a real folder, check it:
 
 ```sh

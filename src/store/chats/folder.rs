@@ -80,7 +80,7 @@ impl Chats {
     pub fn list(&self, card: &str) -> Result<Vec<ChatInfo>, ChatError> {
         let mut found = Vec::new();
         for path in self.data.chats(card)? {
-            match info::of(&path) {
+            match ChatInfo::read(&path) {
                 Ok(info) => found.push(info),
                 Err(source) if source.kind() == io::ErrorKind::NotFound => (),
                 Err(source) => return Err(ChatError::Io { path, source }),
