@@ -42,6 +42,7 @@ pub struct Linked {
 #[utoipa::path(
     get,
     path = "/worlds",
+    operation_id = "listWorlds",
     tag = "worlds",
     responses((status = OK, description = "The lorebooks.", body = Listed)),
 )]
@@ -59,6 +60,7 @@ async fn list(State(shared): State<Shared>) -> Result<axum::Json<Listed>, Error>
 #[utoipa::path(
     get,
     path = "/worlds/{name}",
+    operation_id = "readWorld",
     tag = "worlds",
     params(("name" = String, Path, description = "The lorebook's name.")),
     responses(
@@ -82,6 +84,7 @@ async fn read(
 #[utoipa::path(
     put,
     path = "/worlds/{name}",
+    operation_id = "saveWorld",
     tag = "worlds",
     params(("name" = String, Path, description = "The lorebook's name.")),
     request_body = HashMap<String, Value>,
@@ -109,6 +112,7 @@ async fn save(
 #[utoipa::path(
     put,
     path = "/worlds/global",
+    operation_id = "pickGlobalWorlds",
     tag = "worlds",
     request_body = Global,
     responses((status = NO_CONTENT, description = "The lorebooks are picked.")),
@@ -132,6 +136,7 @@ async fn pick_global(
 #[utoipa::path(
     put,
     path = "/characters/{card}/world",
+    operation_id = "linkCharacterWorld",
     tag = "worlds",
     params(("card" = String, Path, description = "The card's file name without `.png`.")),
     request_body = Linked,

@@ -11,7 +11,7 @@ use tracing::warn;
 
 use super::turn::cast::Home;
 use super::turn::{Plan, Turn};
-use super::{CacheBreak, Done, Ended, Piece, Shared, Used, event};
+use super::{CacheBreak, Done, Ended, Piece, Shared, Streamed, Used};
 use crate::api::error::Error;
 use crate::api::routes::chats::now;
 use crate::format::chat::{Chat, NewMessage, Speaker};
@@ -103,8 +103,12 @@ impl Reply {
             }
         };
         done.usage = billed.map(Used::of);
-        let _gone = self.out.send(event("done", &done)).await;
-        done
+        let sent = Streamed::Done(Box::new(done));
+        let _gone = self.out.send(sent.event()).await;
+        let Streamed::Done(done) = sent else {
+            unreachable!("sent is the Done built above")
+        };
+        *done
     }
 
     /// Where this prompt stops starting with the one the chat sent last,
@@ -209,7 +213,8 @@ impl Reply {
                     if let Some((_, ended)) = &mut arrived.thought {
                         ended.get_or_insert_with(Instant::now);
                     }
-                    self.pass("text", &text).await;
+                    self.pass(Streamed::Text(Piece { text: text.clone() }))
+                        .await;
                     arrived.text.push_str(&text);
                 }
                 Part::Reasoning(text) if !text.is_empty() => {
@@ -217,7 +222,8 @@ impl Reply {
                         .thought
                         .get_or_insert_with(|| (Instant::now(), None));
                     arrived.kind.get_or_insert(Kind::Parsed);
-                    self.pass("reasoning", &text).await;
+                    self.pass(Streamed::Reasoning(Piece { text: text.clone() }))
+                        .await;
                     arrived.reasoning.push_str(&text);
                 }
                 Part::Text(_) | Part::Reasoning(_) => {}
@@ -225,11 +231,8 @@ impl Reply {
         }
     }
 
-    async fn pass(&self, name: &str, text: &str) {
-        let piece = Piece {
-            text: text.to_owned(),
-        };
-        let _gone = self.out.send(event(name, &piece)).await;
+    async fn pass(&self, piece: Streamed) {
+        let _gone = self.out.send(piece.event()).await;
     }
 
     /// Writes what arrived into the chat, with the variables and the world

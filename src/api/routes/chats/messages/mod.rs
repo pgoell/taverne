@@ -115,6 +115,7 @@ fn found(done: bool, index: usize) -> Result<(), ChatError> {
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/messages",
+    operation_id = "appendMessage",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT)),
     request_body = Posted,
@@ -167,6 +168,7 @@ fn append_to(
 #[utoipa::path(
     put,
     path = "/characters/{card}/chats/{chat}/messages/{index}",
+    operation_id = "editMessage",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT), ("index" = usize, Path, description = INDEX)),
     request_body = Edited,
@@ -201,6 +203,7 @@ fn edit_in(
 #[utoipa::path(
     delete,
     path = "/characters/{card}/chats/{chat}/messages/{index}",
+    operation_id = "deleteMessage",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT), ("index" = usize, Path, description = INDEX), Seen),
     responses(
@@ -237,6 +240,7 @@ fn delete_in(
 #[utoipa::path(
     put,
     path = "/characters/{card}/chats/{chat}/messages/{index}/hidden",
+    operation_id = "hideMessage",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT), ("index" = usize, Path, description = INDEX)),
     request_body = Hidden,
@@ -272,6 +276,7 @@ fn hide_in(
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/messages/{index}/swipes",
+    operation_id = "addSwipe",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT), ("index" = usize, Path, description = INDEX)),
     request_body = Swiped,
@@ -315,6 +320,7 @@ fn add_swipe_in(
 #[utoipa::path(
     put,
     path = "/characters/{card}/chats/{chat}/messages/{index}/swipe",
+    operation_id = "pickSwipe",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT), ("index" = usize, Path, description = INDEX)),
     request_body = Picked,

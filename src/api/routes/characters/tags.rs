@@ -185,6 +185,7 @@ fn missing() -> Error {
 #[utoipa::path(
     get,
     path = "/tags",
+    operation_id = "listTags",
     tag = "tags",
     responses((status = OK, description = "The tags.", body = Vec<Shown>)),
 )]
@@ -207,6 +208,7 @@ async fn list(State(shared): State<Shared>) -> Result<axum::Json<Vec<Shown>>, Er
 #[utoipa::path(
     post,
     path = "/tags",
+    operation_id = "createTag",
     tag = "tags",
     request_body = New,
     responses(
@@ -240,6 +242,7 @@ async fn create(
 #[utoipa::path(
     patch,
     path = "/tags/{id}",
+    operation_id = "changeTag",
     tag = "tags",
     params(("id" = String, Path, description = "The tag's id.")),
     request_body = Changed,
@@ -272,6 +275,7 @@ async fn change(
 #[utoipa::path(
     delete,
     path = "/tags/{id}",
+    operation_id = "deleteTag",
     tag = "tags",
     params(("id" = String, Path, description = "The tag's id."), Removal),
     responses(
@@ -309,6 +313,7 @@ async fn delete(
 #[utoipa::path(
     post,
     path = "/tags/{id}/assign",
+    operation_id = "assignTag",
     tag = "tags",
     params(("id" = String, Path, description = "The tag's id.")),
     request_body = Members,
@@ -333,6 +338,7 @@ async fn assign(
 #[utoipa::path(
     post,
     path = "/tags/{id}/unassign",
+    operation_id = "unassignTag",
     tag = "tags",
     params(("id" = String, Path, description = "The tag's id.")),
     request_body = Members,

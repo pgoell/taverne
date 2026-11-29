@@ -86,6 +86,7 @@ impl Default for Changed {
 #[utoipa::path(
     get,
     path = "/presets/chat-completion",
+    operation_id = "listPresets",
     tag = "presets",
     responses((status = OK, description = "The presets.", body = Listed)),
 )]
@@ -103,6 +104,7 @@ async fn list(State(shared): State<Shared>) -> Result<axum::Json<Listed>, Error>
 #[utoipa::path(
     get,
     path = "/presets/chat-completion/{name}",
+    operation_id = "readPreset",
     tag = "presets",
     params(("name" = String, Path, description = "The preset's name.")),
     responses(
@@ -126,6 +128,7 @@ async fn read(
 #[utoipa::path(
     put,
     path = "/presets/chat-completion/{name}",
+    operation_id = "savePreset",
     tag = "presets",
     params(("name" = String, Path, description = "The preset's name.")),
     request_body = HashMap<String, Value>,
@@ -153,6 +156,7 @@ async fn save(
 #[utoipa::path(
     delete,
     path = "/presets/chat-completion/{name}",
+    operation_id = "deletePreset",
     tag = "presets",
     params(("name" = String, Path, description = "The preset's name.")),
     responses(
@@ -172,6 +176,7 @@ async fn delete(
 #[utoipa::path(
     put,
     path = "/presets/chat-completion/active",
+    operation_id = "pickActivePreset",
     tag = "presets",
     request_body = Picked,
     responses(
@@ -199,6 +204,7 @@ async fn pick_active(
 #[utoipa::path(
     put,
     path = "/presets/chat-completion/{name}/prompts/{identifier}",
+    operation_id = "changePresetPrompt",
     tag = "presets",
     params(
         ("name" = String, Path, description = "The preset's name."),
@@ -241,6 +247,7 @@ async fn change_prompt(
 #[utoipa::path(
     put,
     path = "/presets/chat-completion/{name}/order",
+    operation_id = "setPromptOrder",
     tag = "presets",
     params(("name" = String, Path, description = "The preset's name.")),
     request_body = Ordered,

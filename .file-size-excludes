@@ -7,6 +7,8 @@ openapi.json
 # SillyTavern's own default settings with a fixture's patch merged in, written
 # by tests/prompt/text_completion/golden/record.mjs
 tests/prompt/text_completion/golden/*/settings.json
+# written by mise run fe:client from openapi.json, checked by its drift test
+frontend/src/api/generated.ts
 # SillyTavern's own default settings with a fixture's patch merged in, written
 # by tests/prompt/build/group/golden/record.mjs
 tests/prompt/build/group/golden/*/settings.json
