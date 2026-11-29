@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use serde_json::{Value as Json, json};
 use taverne::script::quick_replies::triggers;
+use taverne::store::chats::{Folder, Revision};
 
 use crate::{CARD, CHAT, EVERY_FIELD, Scene, wrote};
 
@@ -63,19 +64,39 @@ fn each_trigger_runs_the_replies_marked_for_it_alone() {
         ),
         (
             "executeOnUser",
-            scene.block(triggers::user_message(state, Some(CARD), CHAT)),
+            scene.block(triggers::user_message(
+                state,
+                Some(CARD),
+                CHAT,
+                &mut Revision::new(String::new()),
+            )),
         ),
         (
             "executeOnAi",
-            scene.block(triggers::ai_message(state, Some(CARD), CHAT)),
+            scene.block(triggers::ai_message(
+                state,
+                Some(CARD),
+                CHAT,
+                &mut Revision::new(String::new()),
+            )),
         ),
         (
             "executeOnNewChat",
-            scene.block(triggers::new_chat(state, Some(CARD), CHAT)),
+            scene.block(triggers::new_chat(
+                state,
+                Some(CARD),
+                CHAT,
+                &mut Revision::new(String::new()),
+            )),
         ),
         (
             "executeBeforeGeneration",
-            scene.block(triggers::before_generation(state, Some(CARD), CHAT)),
+            scene.block(triggers::before_generation(
+                state,
+                Some(CARD),
+                CHAT,
+                &mut Revision::new(String::new()),
+            )),
         ),
         (
             "executeOnStartup",
@@ -187,7 +208,11 @@ fn a_group_round_runs_the_replies_marked_for_a_member_draft() {
     scene.enable();
     scene.global(&["Auto"]);
 
-    let ran = scene.block(triggers::group_member_draft(scene.state(), &chat));
+    let ran = scene.block(triggers::group_member_draft(
+        scene.state(),
+        &chat,
+        &mut Revision::new(String::new()),
+    ));
 
     assert_eq!(ran, ["Auto.Draft"]);
 }
@@ -210,6 +235,7 @@ fn an_activated_world_info_entry_runs_the_reply_of_its_automation_id() {
         Some(CARD),
         CHAT,
         &["launch".to_owned()],
+        &mut Revision::new(String::new()),
     ));
 
     assert_eq!(ran, ["Lore.Launch pad"]);
@@ -231,7 +257,13 @@ fn an_automation_id_no_entry_activated_runs_nothing() {
 
     assert!(
         scene
-            .block(triggers::world_info(state, Some(CARD), CHAT, &[]))
+            .block(triggers::world_info(
+                state,
+                Some(CARD),
+                CHAT,
+                &[],
+                &mut Revision::new(String::new())
+            ))
             .is_empty()
     );
     assert!(
@@ -240,7 +272,8 @@ fn an_automation_id_no_entry_activated_runs_nothing() {
                 state,
                 Some(CARD),
                 CHAT,
-                &["other".to_owned()]
+                &["other".to_owned()],
+                &mut Revision::new(String::new()),
             ))
             .is_empty()
     );
@@ -255,14 +288,19 @@ fn a_quick_reply_that_prevents_them_holds_off_a_trigger_meanwhile() {
     let (slow, meanwhile) = scene.block(async {
         tokio::join!(triggers::chat_changed(state, Some(CARD), CHAT), async {
             tokio::time::sleep(Duration::from_millis(60)).await;
-            triggers::user_message(state, Some(CARD), CHAT).await
+            triggers::user_message(state, Some(CARD), CHAT, &mut Revision::new(String::new())).await
         })
     });
 
     assert_eq!(slow, ["Auto.Slow"]);
     assert!(meanwhile.is_empty(), "{meanwhile:?}");
     assert_eq!(
-        scene.block(triggers::user_message(state, Some(CARD), CHAT)),
+        scene.block(triggers::user_message(
+            state,
+            Some(CARD),
+            CHAT,
+            &mut Revision::new(String::new())
+        )),
         ["Auto.Quick"]
     );
 }
@@ -276,7 +314,7 @@ fn a_quick_reply_that_prevents_nothing_leaves_a_trigger_alone() {
     let (slow, meanwhile) = scene.block(async {
         tokio::join!(triggers::chat_changed(state, Some(CARD), CHAT), async {
             tokio::time::sleep(Duration::from_millis(60)).await;
-            triggers::user_message(state, Some(CARD), CHAT).await
+            triggers::user_message(state, Some(CARD), CHAT, &mut Revision::new(String::new())).await
         })
     });
 
@@ -339,4 +377,32 @@ fn held(scene: &Scene, prevent: bool) {
     );
     scene.enable();
     scene.global(&["Auto"]);
+}
+
+#[test]
+fn a_trigger_that_wrote_the_chat_hands_back_the_revision_after_it() {
+    let scene = Scene::new("triggers-revision");
+    one_each(&scene);
+    let state = scene.state();
+    let before = state
+        .chats()
+        .open(Folder::Card(CARD), CHAT)
+        .expect("the chat")
+        .revision;
+    let mut revision = before.clone();
+
+    scene.block(triggers::user_message(
+        state,
+        Some(CARD),
+        CHAT,
+        &mut revision,
+    ));
+
+    let after = state
+        .chats()
+        .open(Folder::Card(CARD), CHAT)
+        .expect("the chat")
+        .revision;
+    assert_ne!(before, after, "the quick reply wrote the chat");
+    assert_eq!(revision, after);
 }

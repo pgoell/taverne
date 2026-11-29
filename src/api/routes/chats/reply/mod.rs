@@ -272,20 +272,26 @@ fn key_of(card: &str, chat: &str) -> String {
 
 /// The chat at the client's revision, and the user's new message when `asked`
 /// sends one.
-fn opened(
-    shared: &Shared,
-    home: &Home,
-    chat: &str,
-    asked: &Asked,
-) -> Result<(Chat, Option<NewMessage>), Error> {
+/// The chat, when the file still is at `revision`.
+fn current(shared: &Shared, home: &Home, chat: &str, revision: &Revision) -> Result<Chat, Error> {
     let opened = shared.chats().open(home.folder(), chat)?;
-    if opened.revision.as_str() != asked.revision {
+    if opened.revision != *revision {
         return Err(Error::new(
             Code::Conflict,
             "the chat changed since that revision; read it again",
         ));
     }
-    let held = opened.chat;
+    Ok(opened.chat)
+}
+
+fn opened(
+    shared: &Shared,
+    home: &Home,
+    chat: &str,
+    asked: &Asked,
+    revision: &Revision,
+) -> Result<(Chat, Option<NewMessage>), Error> {
+    let held = current(shared, home, chat, revision)?;
     if matches!(asked.kind, Kind::Quiet) && asked.text.trim().is_empty() {
         return Err(Error::new(
             Code::BadRequest,
@@ -350,28 +356,29 @@ async fn reply(
         .ok_or_else(|| ProviderError::NoKey {
             var: KEY_VAR.to_owned(),
         })?;
-    triggers::before_generation(&shared, Some(&card), &chat).await;
+    let mut revision = Revision::new(asked.revision.clone());
+    current(&shared, &Home::Card(card.clone()), &chat, &revision)?;
+    triggers::before_generation(&shared, Some(&card), &chat, &mut revision).await;
     let cast = Cast {
         speaker: card,
         ensemble: None,
         home: None,
     };
     let home = cast.home();
-    let (held, sent) = opened(&shared, &home, &chat, &asked)?;
+    let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
     let mut turn =
         turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
     turn.ready(&shared).await;
     let (out, events) = mpsc::channel(64);
-    let revision = save_user(
+    let mut revision = save_user(&shared, &home, &chat, turn.user.take(), revision, &out).await?;
+    triggers::world_info(
         &shared,
-        &home,
+        home.card(),
         &chat,
-        turn.user.take(),
-        Revision::new(asked.revision),
-        &out,
+        &turn.automations,
+        &mut revision,
     )
-    .await?;
-    triggers::world_info(&shared, home.card(), &chat, &turn.automations).await;
+    .await;
     let reply = run::Reply {
         shared,
         home,
@@ -446,7 +453,13 @@ async fn prompt(
         ensemble: None,
         home: None,
     };
-    let (held, sent) = opened(&shared, &cast.home(), &chat, &asked)?;
+    let (held, sent) = opened(
+        &shared,
+        &cast.home(),
+        &chat,
+        &asked,
+        &Revision::new(asked.revision.clone()),
+    )?;
     let mut turn =
         turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
     turn.ready(&shared).await;
@@ -471,18 +484,19 @@ async fn save_user(
     let Some(message) = message else {
         return Ok(revision);
     };
-    let (index, saved) = shared
-        .chats()
-        .change(home.folder(), chat, &revision, now(), |chat| {
-            Ok(chat.append(message))
-        })?;
+    let (index, mut saved) =
+        shared
+            .chats()
+            .change(home.folder(), chat, &revision, now(), |chat| {
+                Ok(chat.append(message))
+            })?;
     let event = Streamed::Saved(Saved {
         revision: saved.to_string(),
         index,
     })
     .event();
     let _fresh = out.try_send(event);
-    triggers::user_message(shared, home.card(), chat).await;
+    triggers::user_message(shared, home.card(), chat, &mut saved).await;
     Ok(saved)
 }
 

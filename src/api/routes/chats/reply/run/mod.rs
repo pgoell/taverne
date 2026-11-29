@@ -120,7 +120,9 @@ impl Reply {
                 card: self.home.card().map(str::to_owned),
                 chat: self.chat.clone(),
             });
-            triggers::ai_message(&self.shared, self.home.card(), &self.chat).await;
+            let mut revision = Revision::new(done.revision.clone());
+            triggers::ai_message(&self.shared, self.home.card(), &self.chat, &mut revision).await;
+            done.revision = revision.to_string();
         }
         let sent = Streamed::Done(Box::new(done));
         let _gone = self.out.send(sent.event()).await;

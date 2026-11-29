@@ -6,6 +6,7 @@ use axum::Router;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use taverne::format::chat::{Chat, Header};
+use taverne::store::chats::Revision;
 use taverne::store::data_dir::Kind;
 
 use http_body_util::BodyExt;
@@ -104,14 +105,42 @@ impl Scene {
         .await
     }
 
-    /// The chat's own variables, as the file holds them.
-    fn variables(&self) -> Value {
+    /// Asks for a reply to `text`, and answers the events it streamed.
+    async fn reply(&self, text: &str) -> Vec<(String, Value)> {
+        let sent = json!({
+            "revision": self.revision,
+            "text": text,
+            "model": "openai/gpt-4o-mini",
+        });
+        let answer = self
+            .app
+            .clone()
+            .oneshot(posted(&route(BEA, &self.chat, "/reply"), &sent))
+            .await
+            .expect("an answer");
+        assert_eq!(answer.status(), StatusCode::OK);
+        let bytes = answer
+            .into_body()
+            .collect()
+            .await
+            .expect("a body")
+            .to_bytes();
+        events(std::str::from_utf8(&bytes).expect("utf-8"))
+    }
+
+    /// The chat file as it is now.
+    fn text(&self) -> String {
         let path = self
             .fixture
             .data()
             .file(Kind::Chats, &[BEA, &format!("{}.jsonl", self.chat)])
             .expect("a chat path");
-        Chat::parse(&self.fixture.text(&path))
+        self.fixture.text(&path)
+    }
+
+    /// The chat's own variables, as the file holds them.
+    fn variables(&self) -> Value {
+        Chat::parse(&self.text())
             .header()
             .and_then(Header::metadata)
             .and_then(|metadata| metadata.get("variables"))
@@ -213,26 +242,46 @@ async fn a_world_info_entry_that_activates_runs_the_quick_reply_of_its_automatio
     data.write(&data.settings(), &mut settings.to_string().as_bytes())
         .expect("the settings are written");
 
-    let sent = json!({
-        "revision": scene.revision,
-        "text": "Tell me about the castle.",
-        "model": "openai/gpt-4o-mini",
-    });
-    let answer = scene
-        .app
-        .clone()
-        .oneshot(posted(&route(BEA, &scene.chat, "/reply"), &sent))
-        .await
-        .expect("an answer");
-    assert_eq!(answer.status(), StatusCode::OK);
-    let bytes = answer
-        .into_body()
-        .collect()
-        .await
-        .expect("a body")
-        .to_bytes();
-    let streamed = events(std::str::from_utf8(&bytes).expect("utf-8"));
+    let streamed = scene.reply("Tell me about the castle.").await;
 
-    assert!(!streamed.is_empty(), "the reply streamed nothing");
     assert_eq!(scene.settled("automated").await["automated"], json!("yes"));
+    saved_after_them(&scene, &streamed);
+}
+
+#[tokio::test]
+async fn a_reply_whose_quick_replies_write_the_chat_still_saves() {
+    let scene = Scene::replying(
+        "qr-writing-triggers",
+        json!([
+            reply(1, "before", json!({"executeBeforeGeneration": true})),
+            reply(2, "user", json!({"executeOnUser": true})),
+            reply(3, "ai", json!({"executeOnAi": true})),
+        ]),
+    )
+    .await;
+
+    let streamed = scene.reply("Hi.").await;
+
+    let variables = scene.settled("ai").await;
+    for key in ["before", "user", "ai"] {
+        assert_eq!(variables[key], json!("yes"), "{key}: {variables}");
+    }
+    saved_after_them(&scene, &streamed);
+}
+
+/// The reply ended without an error, its text is in the chat, and the
+/// revision `done` hands back is the file's, so the next edit is not refused.
+fn saved_after_them(scene: &Scene, streamed: &[(String, Value)]) {
+    let (_, done) = streamed
+        .iter()
+        .find(|(name, _)| name == "done")
+        .expect("a done event");
+    assert_eq!(done["error"], Value::Null, "{done}");
+    let text = scene.text();
+    assert!(text.contains("Hello."), "the reply was not saved: {text}");
+    assert_eq!(
+        done["revision"],
+        Revision::of(text.as_bytes()).as_str(),
+        "{done}"
+    );
 }

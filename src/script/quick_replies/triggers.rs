@@ -13,6 +13,11 @@
 //! the browser for something is answered empty, so one cannot hold a chat.
 //! A run that fails is logged and the next one still runs, which is what
 //! `performAutoExecute` does with its `catch`.
+//!
+//! A trigger fired in the middle of a write takes the revision the caller
+//! holds and moves it to the chat's revision after the runs, since a quick
+//! reply that writes the chat changes it and the caller's next write would
+//! be refused as stale.
 
 use tracing::warn;
 
@@ -20,6 +25,7 @@ use super::run;
 use super::sets::{self, Found, Trigger};
 use crate::api::state::Shared;
 use crate::script::run::Site;
+use crate::store::chats::{Folder, Revision};
 
 /// Runs the quick replies of `executeOnStartup`, once per server.
 ///
@@ -41,31 +47,70 @@ pub async fn chat_changed(state: &Shared, card: Option<&str>, chat: &str) -> Vec
 }
 
 /// Runs the quick replies of `executeOnNewChat`, when a chat is created.
-pub async fn new_chat(state: &Shared, card: Option<&str>, chat: &str) -> Vec<String> {
-    fire(state, &site(card, chat), Trigger::NewChat).await
+pub async fn new_chat(
+    state: &Shared,
+    card: Option<&str>,
+    chat: &str,
+    revision: &mut Revision,
+) -> Vec<String> {
+    let site = site(card, chat);
+    let ran = fire(state, &site, Trigger::NewChat).await;
+    moved(state, &site, &ran, revision);
+    ran
 }
 
 /// Runs the quick replies of `executeOnUser`, once the user's message is in
 /// the chat.
-pub async fn user_message(state: &Shared, card: Option<&str>, chat: &str) -> Vec<String> {
-    fire(state, &site(card, chat), Trigger::User).await
+pub async fn user_message(
+    state: &Shared,
+    card: Option<&str>,
+    chat: &str,
+    revision: &mut Revision,
+) -> Vec<String> {
+    let site = site(card, chat);
+    let ran = fire(state, &site, Trigger::User).await;
+    moved(state, &site, &ran, revision);
+    ran
 }
 
 /// Runs the quick replies of `executeOnAi`, once a reply is in the chat.
-pub async fn ai_message(state: &Shared, card: Option<&str>, chat: &str) -> Vec<String> {
-    fire(state, &site(card, chat), Trigger::Ai).await
+pub async fn ai_message(
+    state: &Shared,
+    card: Option<&str>,
+    chat: &str,
+    revision: &mut Revision,
+) -> Vec<String> {
+    let site = site(card, chat);
+    let ran = fire(state, &site, Trigger::Ai).await;
+    moved(state, &site, &ran, revision);
+    ran
 }
 
 /// Runs the quick replies of `executeBeforeGeneration`, before the prompt of
 /// a reply is built, so that what one writes is in that prompt.
-pub async fn before_generation(state: &Shared, card: Option<&str>, chat: &str) -> Vec<String> {
-    fire(state, &site(card, chat), Trigger::BeforeGeneration).await
+pub async fn before_generation(
+    state: &Shared,
+    card: Option<&str>,
+    chat: &str,
+    revision: &mut Revision,
+) -> Vec<String> {
+    let site = site(card, chat);
+    let ran = fire(state, &site, Trigger::BeforeGeneration).await;
+    moved(state, &site, &ran, revision);
+    ran
 }
 
 /// Runs the quick replies of `executeOnGroupMemberDraft`, once a group's
 /// round has picked the member who answers next.
-pub async fn group_member_draft(state: &Shared, chat: &str) -> Vec<String> {
-    fire(state, &site(None, chat), Trigger::GroupMemberDraft).await
+pub async fn group_member_draft(
+    state: &Shared,
+    chat: &str,
+    revision: &mut Revision,
+) -> Vec<String> {
+    let site = site(None, chat);
+    let ran = fire(state, &site, Trigger::GroupMemberDraft).await;
+    moved(state, &site, &ran, revision);
+    ran
 }
 
 /// Runs the quick replies whose `automationId` an activated world info entry
@@ -75,18 +120,21 @@ pub async fn world_info(
     card: Option<&str>,
     chat: &str,
     ids: &[String],
+    revision: &mut Revision,
 ) -> Vec<String> {
     let site = site(card, chat);
     if ids.is_empty() || !allowed(state, &site) {
         return Vec::new();
     }
-    match sets::automated(state, &site, ids) {
+    let ran = match sets::automated(state, &site, ids) {
         Ok(found) => ran(state, &site, found).await,
         Err(error) => {
             warn!(error = %error, "the quick reply sets of an automation id");
             Vec::new()
         }
-    }
+    };
+    moved(state, &site, &ran, revision);
+    ran
 }
 
 /// The chat a trigger fires in: a card's chat, or a group chat, which has no
@@ -95,6 +143,19 @@ fn site(card: Option<&str>, chat: &str) -> Site {
     Site {
         card: card.map(str::to_owned),
         chat: chat.to_owned(),
+    }
+}
+
+/// Moves `revision` to the chat's revision when a quick reply ran, as one
+/// may have written the chat.
+fn moved(state: &Shared, site: &Site, ran: &[String], revision: &mut Revision) {
+    if ran.is_empty() {
+        return;
+    }
+    let folder = site.card.as_deref().map_or(Folder::Group, Folder::Card);
+    match state.chats().open(folder, &site.chat) {
+        Ok(opened) => *revision = opened.revision,
+        Err(error) => warn!(error = %error, "the chat after its quick replies"),
     }
 }
 

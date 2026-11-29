@@ -256,7 +256,7 @@ impl Rounds {
         round_id: i64,
         ready: Option<turn::Turn>,
     ) -> bool {
-        triggers::before_generation(&self.line.shared, None, &self.chat).await;
+        triggers::before_generation(&self.line.shared, None, &self.chat, &mut self.revision).await;
         let prepared = match ready {
             Some(turn) => Ok(turn),
             None => self.prepare(stem, kind).await,
@@ -285,8 +285,15 @@ impl Rounds {
             .out
             .send(GroupEvent::Speaker(speaker).event())
             .await;
-        triggers::group_member_draft(&self.line.shared, &self.chat).await;
-        triggers::world_info(&self.line.shared, None, &self.chat, &turn.automations).await;
+        triggers::group_member_draft(&self.line.shared, &self.chat, &mut self.revision).await;
+        triggers::world_info(
+            &self.line.shared,
+            None,
+            &self.chat,
+            &turn.automations,
+            &mut self.revision,
+        )
+        .await;
         let done = self.line.answer(turn, &self.revision).await;
         self.revision = Revision::new(done.revision.clone());
         matches!(done.finish, Ended::Stopped | Ended::Failed) || self.line.is_gone()
@@ -382,7 +389,13 @@ async fn reply(
             var: KEY_VAR.to_owned(),
         })?;
     let ensemble = ensemble(&shared, &group, &chat)?;
-    let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
+    let (held, sent) = opened(
+        &shared,
+        &Home::Group,
+        &chat,
+        &asked.asked,
+        &Revision::new(asked.asked.revision.clone()),
+    )?;
     let first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
     let (out, events) = mpsc::channel(64);
     let mut revision = Revision::new(asked.asked.revision.clone());
@@ -468,7 +481,13 @@ async fn prompt(
     Json(asked): Json<GroupAsked>,
 ) -> Result<Rendered<GroupPrompt>, Error> {
     let ensemble = ensemble(&shared, &group, &chat)?;
-    let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
+    let (held, sent) = opened(
+        &shared,
+        &Home::Group,
+        &chat,
+        &asked.asked,
+        &Revision::new(asked.asked.revision.clone()),
+    )?;
     let first = first_turn(&shared, &ensemble, &chat, held, sent, &asked).await?;
     let (Some(member), Some(mut turn)) = (first.members.into_iter().next(), first.turn) else {
         return Err(Error::new(

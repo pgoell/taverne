@@ -189,8 +189,8 @@ async fn create(
     shared
         .chats()
         .save(Folder::Group, &name, &fresh, Overwrite::Forced, now)?;
-    let revision = shared.chats().open(Folder::Group, &name)?.revision;
-    triggers::new_chat(&shared, None, &name).await;
+    let mut revision = shared.chats().open(Folder::Group, &name)?.revision;
+    triggers::new_chat(&shared, None, &name, &mut revision).await;
     Ok(Rendered(
         StatusCode::CREATED,
         Named {

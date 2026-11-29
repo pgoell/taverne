@@ -316,8 +316,8 @@ async fn create(
     }
     .chat()?;
     Filling::new(&shared.settings()?, Some(&found.card), &fresh, &name).fill_greeting(&mut fresh);
-    let (name, revision) = shared.chats().create(&card, &name, &fresh)?;
-    triggers::new_chat(&shared, Some(&card), &name).await;
+    let (name, mut revision) = shared.chats().create(&card, &name, &fresh)?;
+    triggers::new_chat(&shared, Some(&card), &name, &mut revision).await;
     Ok(Rendered(
         StatusCode::CREATED,
         Named {
