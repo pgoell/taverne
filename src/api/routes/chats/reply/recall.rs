@@ -4,6 +4,7 @@
 
 use crate::api::state::Shared;
 use crate::format::chat::{Chat, Header};
+use crate::prompt::injection::vectors::bank;
 use crate::prompt::injection::vectors::recall::{Asked, Memory, Recalled, chat_collection};
 use crate::prompt::injection::vectors::settings::{self as vectors, Source};
 use crate::prompt::world_info::book::Book;
@@ -49,7 +50,7 @@ pub(super) async fn recall(
         }
     };
     let metadata = chat.header().and_then(Header::metadata);
-    let bank = vectors::data_bank(settings, &format!("{card}.png"), metadata);
+    let bank = bank::data_bank(settings, &format!("{card}.png"), metadata);
     let collection = chat_collection(card, chat_id);
     let memory = Memory {
         settings: &read,
@@ -78,7 +79,7 @@ fn embeddings(shared: &Shared, source: &Source) -> Result<Embeddings, String> {
                 .openrouter_key()
                 .map_err(|error| error.to_string())?
                 .ok_or("no OpenRouter key is set")?;
-            Ok(Embeddings::new(shared.models(), Some(key), model))
+            Ok(Embeddings::new(shared.models(), Some(key), model).on_openrouter())
         }
         Source::OpenAi { model, url } => {
             let (key, _) = Key::pick(OPENAI_KEY_VAR, secrets.active(OPENAI_SECRET))

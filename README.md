@@ -87,6 +87,12 @@ with `DELETE`; no answer carries the key back, only a hint such as
 The server reads the key on each request to the provider, so a new key takes
 effect without a restart.
 
+Vector storage embeds through the source its settings name
+(`GET /api/vectors/settings`): OpenRouter with the key above, OpenAI with
+`OPENAI_API_KEY` or the stored `api_key_openai`, vLLM with the stored
+`api_key_vllm`. The embeddings live in `_taverne/vectors.sqlite`, which, like
+the index, can be deleted at any time and is rebuilt on the next turn.
+
 **What it logs.** `RUST_LOG` sets the level, `info` when it is unset. Each
 request leaves one line with its method, path, status and how long it took. No
 line carries a body, so nothing a card or a chat says reaches the log.

@@ -12,11 +12,10 @@ use utoipa_axum::routes;
 
 use crate::api::error::{Code, Error, Failure};
 use crate::api::routes::chats::answer::Asked;
+use crate::api::routes::provider::data_bank::forget_chunks;
 use crate::api::state::Shared;
 use crate::format::chat::{Attachments, File, Media, MediaKind};
-use crate::prompt::injection::vectors::recall::file_collection;
 use crate::store::data_dir::attachments::{AttachmentError, Attachments as Store, LARGEST_MEDIA};
-use crate::store::index::vectors::Vectors;
 
 /// A picture, video or sound as a message's `extra.media` holds it.
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
@@ -290,7 +289,7 @@ async fn delete_file(
     Path(name): Path<String>,
 ) -> Result<StatusCode, Error> {
     store(&shared).delete(&format!("user/files/{name}"))?;
-    Vectors::new(shared.data()).purge(&file_collection(&format!("/user/files/{name}")))?;
+    forget_chunks(&shared, &format!("/user/files/{name}"));
     Ok(StatusCode::NO_CONTENT)
 }
 

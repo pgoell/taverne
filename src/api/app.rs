@@ -85,6 +85,8 @@ async fn health() -> axum::Json<Health> {
         (name = "worlds", description = "The lorebooks, and what each is linked to."),
         (name = "models", description = "The models a chat can be sent to."),
         (name = "keys", description = "The provider API key, set and never read back."),
+        (name = "vectors", description = "Vector storage: its settings, and the Data Bank files \
+            whose chunks chats draw on."),
     ),
 )]
 struct Description;
@@ -110,6 +112,8 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::backgrounds::routes())
         .merge(routes::provider::models::routes())
         .merge(routes::provider::keys::routes())
+        .merge(routes::provider::vectors::routes())
+        .merge(routes::provider::data_bank::routes())
 }
 
 static DOCUMENT: LazyLock<String> = LazyLock::new(|| {
