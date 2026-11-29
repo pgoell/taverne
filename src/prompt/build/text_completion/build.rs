@@ -9,14 +9,14 @@
 
 use serde_json::Value;
 
-use crate::format::card::{Card, DepthPrompt};
+use crate::format::card::Card;
 use crate::format::chat::Chat;
 use crate::prompt::build::text_completion::examples;
 use crate::prompt::build::text_completion::history::{self, Frame};
 use crate::prompt::build::text_completion::options::{Examples, Kind, Options};
 use crate::prompt::build::text_completion::reply;
 use crate::prompt::injection::note::{CharaNote, Note};
-use crate::prompt::injection::prompts::Place;
+use crate::prompt::injection::prompts::{Place, Prompts};
 use crate::prompt::injection::sources::Sources;
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
@@ -106,10 +106,20 @@ pub fn build(
     count: &dyn Fn(&str) -> usize,
 ) -> Result<Prompt, TemplateError> {
     let template = Template::parse(&options.context.story_string)?;
+    let context = Context {
+        instruct: options.instruct.clone(),
+        system_prompt: options
+            .system_prompt
+            .as_ref()
+            .map(|found| found.content.clone()),
+        chat_start: options.context.chat_start.clone(),
+        example_separator: options.context.example_separator.clone(),
+        ..context.clone()
+    };
     let mut turn = Builder {
         inputs,
         options,
-        context,
+        context: &context,
         variables,
     };
     Ok(turn.build(&template, count))
@@ -155,7 +165,7 @@ impl Builder<'_, '_> {
             blocks = examples::wrapped(&blocks, template, &separator, self.context, self.variables);
         }
 
-        let mut prompts = self.sources().gather();
+        let mut prompts = self.prompts();
         let system = self.system();
         let story = Story {
             system,
@@ -223,9 +233,12 @@ impl Builder<'_, '_> {
             padding: self.options.token_padding,
             budget: self.options.budget(),
         };
-        let parts = history::assemble(&frame, chat, count);
+        let mut parts = history::assemble(&frame, chat, count);
+        for part in &mut parts {
+            part.text.retain(|character| character != '\r');
+        }
+        parts.retain(|part| !part.text.is_empty());
         let mut text: String = parts.iter().map(|part| part.text.as_str()).collect();
-        text = text.replace('\r', "");
         if self.options.collapse_newlines {
             text = collapse(&text);
         }
@@ -314,17 +327,29 @@ impl Builder<'_, '_> {
         out.replace('\r', "")
     }
 
-    fn sources(&self) -> SourcesOwned<'_> {
+    /// The extension prompts this turn raises, with the card's depth prompt
+    /// trimmed and its newlines collapsed when the options say so.
+    fn prompts(&self) -> Prompts {
         let card = &self.inputs.card.extensions.depth_prompt;
         let mut depth_prompt = card.clone();
         depth_prompt.prompt = card.prompt.trim().to_owned();
         if self.options.collapse_newlines {
             depth_prompt.prompt = collapse(&depth_prompt.prompt);
         }
-        SourcesOwned {
-            builder: self,
-            depth_prompt,
+        let inputs = self.inputs;
+        Sources {
+            note: inputs.note,
+            chara_note: inputs.chara_note,
+            depth_prompt: Some(&depth_prompt),
+            persona: inputs.persona,
+            world_info: inputs.world_info,
+            user_messages: inputs
+                .chat
+                .messages()
+                .filter(|message| message.speaker().is_user())
+                .count(),
         }
+        .gather()
     }
 
     /// The system prompt the story string's `{{system}}` reads: the card's
@@ -413,32 +438,6 @@ impl Builder<'_, '_> {
             ));
         }
         out
-    }
-}
-
-/// The injection step's sources, holding the depth prompt the builder
-/// trimmed so that [`Sources`] can borrow it.
-struct SourcesOwned<'b> {
-    builder: &'b Builder<'b, 'b>,
-    depth_prompt: DepthPrompt,
-}
-
-impl SourcesOwned<'_> {
-    fn gather(&self) -> crate::prompt::injection::prompts::Prompts {
-        let inputs = self.builder.inputs;
-        Sources {
-            note: inputs.note,
-            chara_note: inputs.chara_note,
-            depth_prompt: Some(&self.depth_prompt),
-            persona: inputs.persona,
-            world_info: inputs.world_info,
-            user_messages: inputs
-                .chat
-                .messages()
-                .filter(|message| message.speaker().is_user())
-                .count(),
-        }
-        .gather()
     }
 }
 

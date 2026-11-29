@@ -37,9 +37,9 @@ pub fn guesstimate(text: &str) -> usize {
     (text.len() * 100).div_ceil(335)
 }
 
-/// The macro context of a turn, with what the options decide filled over it.
-pub fn context(card: &Card, persona: Option<&Persona>, chat: &Chat, options: &Options) -> Context {
-    let base = Inputs {
+/// The macro context of a turn, as the shared context step reads it.
+pub fn context(card: &Card, persona: Option<&Persona>, chat: &Chat) -> Context {
+    Inputs {
         card: Some(card),
         persona,
         chat: Some(chat),
@@ -49,17 +49,7 @@ pub fn context(card: &Card, persona: Option<&Persona>, chat: &Chat, options: &Op
         model: "fake-model",
         input: "",
     }
-    .context();
-    Context {
-        instruct: options.instruct.clone(),
-        system_prompt: options
-            .system_prompt
-            .as_ref()
-            .map(|found| found.content.clone()),
-        chat_start: options.context.chat_start.clone(),
-        example_separator: options.context.example_separator.clone(),
-        ..base
-    }
+    .context()
 }
 
 /// One recorded fixture's inputs, read as a caller reads them.
@@ -95,7 +85,7 @@ impl Fixture {
     }
 
     pub fn context(&self) -> Context {
-        context(&self.card, self.persona.as_ref(), &self.chat, &self.options)
+        context(&self.card, self.persona.as_ref(), &self.chat)
     }
 
     /// The prompt for a turn of `kind`, with no world info.

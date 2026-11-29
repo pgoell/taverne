@@ -32,7 +32,7 @@ fn run(fixture: &str, case: &str) -> Outcome {
         ..
     } = Fixture::read(fixture);
     let at = |file: &str| format!("golden/{fixture}/{file}");
-    let context = context(&card, persona.as_ref(), &chat, &options);
+    let context = context(&card, persona.as_ref(), &chat);
     let mut variables = Variables::default();
     let world_info = patch["world"].as_str().map(|name| {
         let book = Book::read(name, Group::Global, &json(&at("world.json")));

@@ -249,3 +249,14 @@ fn a_macro_that_sets_a_variable_reaches_the_chat_file() {
     let mut again = Variables::new(plain.chat.header().unwrap().variables(), None);
     assert_eq!(evaluate("{{getvar::visits}}", &context, &mut again), "3");
 }
+
+#[test]
+fn carriage_returns_leave_the_parts_as_well_as_the_prompt() {
+    let mut plain = Fixture::read("plain");
+    let last = plain.chat.len() - 1;
+    assert!(plain.chat.edit(last, "Line one.\r\nLine two."));
+    let prompt = plain.prompt(Kind::Normal);
+    assert!(prompt.text.contains("Line one.\nLine two."));
+    let joined: String = prompt.parts.iter().map(|part| part.text.as_str()).collect();
+    assert_eq!(joined, prompt.text);
+}
