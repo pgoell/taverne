@@ -15,9 +15,8 @@ use crate::{Fixture, ask};
 mod caching;
 mod fake;
 mod kinds;
-mod media;
+mod inputs;
 mod reasoning;
-mod vectors;
 
 use fake::{Answer, Fake, data, reply};
 

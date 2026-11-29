@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use taverne::store::index::vectors::Vectors;
 use tokio::net::TcpListener;
 
-use super::posted;
+use super::super::posted;
 use crate::chats::attachments::upload;
 use crate::chats::{BEA, bea, route, start};
 use crate::{Fixture, ask, delete};
