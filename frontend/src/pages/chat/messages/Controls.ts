@@ -2,6 +2,7 @@ import { Component, Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 import { Effect } from "effect";
 import {
+  BookmarkPlus,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -79,6 +80,7 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls) => {
       IconButton(h, Pencil, "Edit", ChatPageMessage.ClickedEdit({ index, text: message.mes })),
       IconButton(h, Copy, "Copy", ChatPageMessage.ClickedCopy({ text: shownText(message) })),
       IconButton(h, GitBranch, "Branch from here", ChatPageMessage.ClickedBranch({ index })),
+      IconButton(h, BookmarkPlus, "Checkpoint here", ChatPageMessage.ClickedCheckpoint({ index })),
       IconButton(
         h,
         hidden ? Eye : EyeOff,

@@ -6,6 +6,7 @@ import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { AppRoute } from "../../routes.ts";
 import { ChatPageMessage } from "./actions.ts";
+import { ChatMenuButton } from "./menu/ChatMenu.ts";
 
 /** The look of the one main button on a page. */
 export const primaryButton =
@@ -22,6 +23,7 @@ export const Header = (
     readonly total: number;
     readonly inspecting: boolean;
     readonly about: boolean;
+    readonly menu: boolean;
   },
 ) =>
   h.header
@@ -102,6 +104,7 @@ export const Header = (
           cn("hidden rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground sm:inline"),
         )
         .children(`${options.total} ${options.total === 1 ? "message" : "messages"}`),
+      ChatMenuButton(h, options.menu),
     );
 
 /** The box a person writes the next message in, which turns into Stop while a reply streams. */

@@ -17,6 +17,7 @@ import {
   type AskedKind,
   BranchChat,
   ChatPageMessage,
+  CheckpointChat,
   CopyText,
   CreateChat,
   DeleteMessage,
@@ -29,11 +30,14 @@ import {
 } from "./actions.ts";
 import { CharacterPanel } from "./CharacterPanel.ts";
 import { Composer, Header, NoChats } from "./ChatFrame.ts";
+import { ChatBackground } from "./menu/BackgroundPicker.ts";
+import { lockedBackground } from "./menu/background.ts";
+import { ChatMenu } from "./menu/ChatMenu.ts";
 import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
 import { Message, type ChatPage as Page } from "./messages/Message.ts";
 import { MessageView } from "./messages/MessageView.ts";
+import { UndoBar } from "./messages/UndoBar.ts";
 import { PromptPanel } from "./PromptPanel.ts";
-import { UndoBar } from "./UndoBar.ts";
 
 const Reply = Schema.Struct({
   at: Schema.NullOr(Schema.Number),
@@ -76,6 +80,8 @@ const ChatPageModel = Schema.Struct({
   deleting: Schema.NullOr(Schema.Struct({ index: Schema.Number, token: Schema.Number })),
   inspecting: Schema.Boolean,
   about: Schema.Boolean,
+  menu: Schema.Boolean,
+  picking: Schema.Boolean,
 });
 type ChatPageModel = typeof ChatPageModel.Type;
 
@@ -128,7 +134,14 @@ const ChatPageDef = Html.component({
       },
     },
   },
-  restore: (model) => ({ ...model, reply: null, editing: null, deleting: null }),
+  restore: (model) => ({
+    ...model,
+    reply: null,
+    editing: null,
+    deleting: null,
+    menu: false,
+    picking: false,
+  }),
 });
 
 type State = {
@@ -337,7 +350,9 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const controls = controlsOf(model, page);
   const failed = AsyncResult.isFailure(h.queries.page) || AsyncResult.isFailure(h.queries.chats);
   const noChat = AsyncResult.isSuccess(h.queries.chats) && chat === undefined;
+  const locked = lockedBackground(page?.header);
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
+    ...ChatBackground(h, { card, chat, locked, picking: model.picking }),
     h.main.class(cn(glass, "relative flex min-w-0 flex-1 flex-col overflow-hidden")).children(
       Header(h, {
         card,
@@ -347,6 +362,7 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         total,
         inspecting: model.inspecting,
         about: model.about,
+        menu: model.menu,
       }),
       failed
         ? h.p
@@ -377,6 +393,7 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         streaming: streaming(model),
         ready: page !== undefined && model.deleting === null,
       }),
+      ChatMenu(h, { card, chat, open: model.menu }),
     ),
     model.inspecting
       ? PromptPanel(h, h.queries.prompt, total)
@@ -397,6 +414,8 @@ export const ChatPageNoDeps = ChatPageDef.make({
     deleting: null,
     inspecting: false,
     about: false,
+    menu: false,
+    picking: false,
   }),
   update: {
     UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
@@ -449,6 +468,17 @@ export const ChatPageNoDeps = ChatPageDef.make({
         ? $.model
         : $.run(BranchChat.make({ ...open, index }));
     },
+    ClickedCheckpoint: ($, { index }) => {
+      const open = target($);
+      return open === undefined || $.model.deleting !== null
+        ? $.model
+        : $.run(CheckpointChat.make({ ...open, index }));
+    },
+    ClickedMenu: ($) => $.evolve({ menu: (open) => !open }),
+    ClosedMenu: ($) => $.evolve({ menu: false }),
+    ClickedExport: ($) => $.evolve({ menu: false }),
+    ClickedBackgrounds: ($) => $.evolve({ menu: false, picking: true }),
+    ClosedBackgrounds: ($) => $.evolve({ picking: false }),
     ClickedHide: ($, { index, hidden }) => {
       const open = target($);
       return open === undefined || $.model.deleting !== null
@@ -495,6 +525,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
         !replying($.model.reply, open.page) &&
         $.model.editing === null &&
         $.model.deleting === null &&
+        !$.model.picking &&
         HtmlSubscription.onDocument(
           "keydown",
           ({ key, editable, ctrl, meta, alt, defaultPrevented }) => {
@@ -524,6 +555,7 @@ export const ChatPage = ChatPageNoDeps.pipe(
       StopReply.layer,
       CreateChat.layer,
       BranchChat.layer,
+      CheckpointChat.layer,
       EditMessage.layer,
       HideMessage.layer,
       DeleteMessage.layer,

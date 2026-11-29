@@ -28,6 +28,12 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   CancelledEdit: {},
   ClickedCopy: { text: Schema.String },
   ClickedBranch: { index: Schema.Number },
+  ClickedCheckpoint: { index: Schema.Number },
+  ClickedMenu: {},
+  ClosedMenu: {},
+  ClickedExport: {},
+  ClickedBackgrounds: {},
+  ClosedBackgrounds: {},
   ClickedHide: { index: Schema.Number, hidden: Schema.Boolean },
   ClickedDelete: { index: Schema.Number },
   ClickedUndo: {},
@@ -135,6 +141,25 @@ export class BranchChat extends Command.Service<BranchChat>()("chat/BranchChat",
       const taverne = yield* Taverne;
       return ({ card, chat, revision, index }) =>
         withReason(taverne.branchChat(card, chat, index, { payload: { revision } })).pipe(
+          Effect.match({
+            onSuccess: ({ name }) => ChatPageMessage.OpenedChat({ chat: name }),
+            onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
+          }),
+        );
+    }),
+  );
+}
+
+export class CheckpointChat extends Command.Service<CheckpointChat>()("chat/CheckpointChat", {
+  args: Change,
+  success: ChatPageMessage,
+  invalidates: () => [ChatsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ card, chat, revision, index }) =>
+        withReason(taverne.checkpointChat(card, chat, index, { payload: { revision } })).pipe(
           Effect.match({
             onSuccess: ({ name }) => ChatPageMessage.OpenedChat({ chat: name }),
             onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
