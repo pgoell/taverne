@@ -25,18 +25,15 @@ use streamed::{GroupEvent, GroupStreamed};
 use super::run::Reply;
 use super::turn;
 use super::turn::cast::{Cast, Ensemble, Home};
-use super::{Asked, Ended, Kind, Prompt, Slot, opened, save_user};
+use super::{Asked, Ended, Kind, Prompt, Slot, key_for, opened, save_user};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::routes::characters::groups::{GROUP, holding};
 use crate::api::routes::chats::answer::Rendered;
 use crate::api::routes::chats::{CHAT, now};
 use crate::api::state::Shared;
 use crate::format::chat::NewMessage;
-use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
-use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Revision;
-use crate::store::settings::secrets::Service;
 
 mod pick;
 mod streamed;
@@ -100,7 +97,7 @@ fn ensemble(shared: &Shared, id: &str, chat: &str) -> Result<Ensemble, Error> {
 struct Line {
     shared: Shared,
     chat: String,
-    key: Key,
+    key: Option<Key>,
     stop: Arc<tokio::sync::Notify>,
     slot: String,
     out: mpsc::Sender<Event>,
@@ -366,14 +363,13 @@ async fn reply(
         replies: Arc::clone(shared.replies()),
         key,
     };
-    let (api_key, _) = shared
-        .key(Service::OpenRouter)?
-        .ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
     let ensemble = ensemble(&shared, &group, &chat)?;
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
     let first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
+    let api_key = match &first.turn {
+        Some(turn) => key_for(&shared, turn)?,
+        None => None,
+    };
     let (out, events) = mpsc::channel(64);
     let mut revision = Revision::new(asked.asked.revision.clone());
     let mut kind = asked.asked.kind;

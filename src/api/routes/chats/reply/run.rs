@@ -9,8 +9,9 @@ use serde_json::{Map, Value};
 use tokio::sync::{Notify, mpsc};
 use tracing::warn;
 
+use super::turn::Turn;
 use super::turn::cast::Home;
-use super::turn::{Plan, Turn};
+use super::turn::plan::Plan;
 use super::{CacheBreak, Done, Ended, Piece, Shared, Streamed, Used};
 use crate::api::error::Error;
 use crate::api::routes::chats::now;
@@ -19,10 +20,10 @@ use crate::prompt::build::chat_completion::request::prefix::broken;
 use crate::prompt::build::reasoning::split::{Piece as Part, Split};
 use crate::prompt::build::reasoning::stored::{Kind, Reasoning};
 use crate::prompt::regex::script::Placement;
-use crate::provider::backend::{Backend, Event, Finish, ToolCall, Usage};
+use crate::provider::backend::{Backend, Event, Events, Finish, ToolCall, Usage};
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
-use crate::provider::openrouter::client::Client;
+use crate::provider::openrouter::client::{Client, KEY_VAR};
 use crate::store::chats::{ChatError, Revision};
 use crate::store::data_dir::changes::Change;
 use crate::store::settings::file::Settings;
@@ -39,7 +40,8 @@ pub(super) struct Reply {
     /// The chat's revision once the user's message, if any, is saved.
     pub revision: Revision,
     pub turn: Turn,
-    pub key: Key,
+    /// The OpenRouter key, which a text completion turn goes without.
+    pub key: Option<Key>,
     pub stop: Arc<Notify>,
     /// The chat's key among the replies under way.
     pub slot: String,
@@ -92,6 +94,7 @@ impl Reply {
                 }),
                 (earlier, now) => now.or(earlier),
             };
+            arrived.text = self.turn.cleaned(&arrived.text);
             arrived.text = self.turn.received(&arrived.text, self.turn.output);
             if !arrived.reasoning.is_empty() {
                 arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
@@ -141,9 +144,8 @@ impl Reply {
     /// apart.
     async fn receive(&self, mut split: Option<Split>) -> Arrived {
         let mut arrived = Arrived::default();
-        let client = Client::new(self.key.clone(), self.shared.models());
         let asked = tokio::select! {
-            asked = client.reply(&self.turn.request) => asked,
+            asked = self.ask() => asked,
             () = self.stop.notified() => {
                 arrived.stopped = true;
                 return arrived;
@@ -190,6 +192,19 @@ impl Reply {
             self.take(split.finish(), &mut arrived).await;
         }
         arrived
+    }
+
+    /// Asks the text completion server or OpenRouter for the reply.
+    async fn ask(&self) -> Result<Events, ProviderError> {
+        if let Some(text) = &self.turn.text {
+            return text.ask().await;
+        }
+        let key = self.key.clone().ok_or_else(|| ProviderError::NoKey {
+            var: KEY_VAR.to_owned(),
+        })?;
+        Client::new(key, self.shared.models())
+            .reply(&self.turn.request)
+            .await
     }
 
     /// Passes `event` on and keeps it.
@@ -451,7 +466,12 @@ impl Reply {
     /// billed for. A continued message's new reasoning follows what it held.
     pub(super) fn extra(&self, arrived: &Arrived) -> Map<String, Value> {
         let mut extra = Map::new();
-        extra.insert("api".to_owned(), "openrouter".into());
+        let api = self
+            .turn
+            .text
+            .as_ref()
+            .map_or("openrouter", |text| text.server.api.as_str());
+        extra.insert("api".to_owned(), api.into());
         extra.insert("model".to_owned(), self.turn.request.model.clone().into());
         if let Some(round) = self.turn.gen_id {
             extra.insert("gen_id".to_owned(), round.into());

@@ -11,7 +11,8 @@ use utoipa::ToSchema;
 
 use super::super::Streamed;
 use super::super::run::{Arrived, Reply};
-use super::{Plan, random};
+use super::plan::Plan;
+use super::random;
 use crate::api::error::Error;
 use crate::api::routes::chats::now;
 use crate::prompt::build::chat_completion::request::processing::{PromptNames, process};
