@@ -25,8 +25,8 @@ fn a_model_without_a_tokenizer_is_estimated_from_its_bytes() {
     let counter = TokenCounter::new();
     assert_eq!(HELLO.len(), 13);
     assert_eq!(counter.count("anthropic/claude-sonnet-4", HELLO), 5);
-    assert_eq!(CJK.len(), 21);
-    assert_eq!(counter.count("anthropic/claude-sonnet-4", CJK), 7);
+    assert_eq!(CJK.chars().count(), 7);
+    assert_eq!(counter.count("anthropic/claude-sonnet-4", CJK), 11);
 }
 
 #[test]
@@ -89,4 +89,69 @@ fn the_estimate_leaves_room_the_real_count_does_not_need() {
     let counter = TokenCounter::new();
     let prose = "The prompt builder has to decide how much history still fits.";
     assert!(counter.count("anthropic/claude-sonnet-4", prose) > counter.count("gpt-4o", prose));
+}
+
+/// Everyday prose in each script, each one where SillyTavern's byte rate came
+/// out under `cl100k_base`.
+const SCRIPTS: [(&str, &str); 6] = [
+    (
+        "Japanese",
+        "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。",
+    ),
+    (
+        "Chinese",
+        "她推开酒馆的门，壁炉里的火光照亮了她疲惫的脸。老板抬起头，笑着问道：“还是老样子吗？”她点了点头，在角落里坐下。",
+    ),
+    (
+        "Korean",
+        "나는 어제 친구와 함께 도서관에 갔다. 우리는 오랫동안 책을 읽고 이야기를 나누었다. 밖에는 비가 내리고 있었지만 안은 따뜻하고 조용했다.",
+    ),
+    (
+        "Greek",
+        "Άνοιξε την πόρτα της ταβέρνας και μπήκε μέσα. Ο ιδιοκτήτης σήκωσε το βλέμμα και χαμογέλασε.",
+    ),
+    (
+        "Hindi",
+        "उसने सराय का दरवाज़ा खोला और अंदर चली गई। मालिक ने ऊपर देखा और मुस्कुराया।",
+    ),
+    ("emoji", "😀😃😄😁😆😅🤣😂🙂🙃😉😊😇🥰😍🤩😘😗😚😙"),
+];
+
+#[test]
+fn the_estimate_covers_both_gpt_tokenizers_beyond_latin_text() {
+    let counter = TokenCounter::new();
+    for (script, text) in SCRIPTS {
+        let estimated = counter.count("anthropic/claude-sonnet-4", text);
+        let cl100k = counter.count("openai/gpt-4", text);
+        let o200k = counter.count("openai/gpt-4o", text);
+        assert!(
+            estimated >= cl100k && estimated >= o200k,
+            "{script}: estimated {estimated}, cl100k {cl100k}, o200k {o200k}"
+        );
+    }
+}
+
+#[test]
+fn a_japanese_sample_pins_its_estimate_above_cl100k() {
+    let counter = TokenCounter::new();
+    let (_, japanese) = SCRIPTS[0];
+    assert_eq!((japanese.len() * 110).div_ceil(335), 68);
+    assert_eq!(counter.count("openai/gpt-4", japanese), 78);
+    assert_eq!(counter.count("anthropic/claude-sonnet-4", japanese), 104);
+}
+
+#[test]
+fn latin_text_keeps_sillytaverns_byte_rate() {
+    let counter = TokenCounter::new();
+    let french =
+        "Elle poussa la porte de l'auberge et entra. « Comme d'habitude ? » Elle hocha la tête.";
+    let german = "Sie öffnete die Tür der Schänke und trat ein. Der Wirt blickte auf und lächelte.";
+    for text in [french, german] {
+        let sillytavern = (text.len() * 110).div_ceil(335);
+        assert_eq!(
+            counter.count("anthropic/claude-sonnet-4", text),
+            sillytavern,
+            "{text}"
+        );
+    }
 }

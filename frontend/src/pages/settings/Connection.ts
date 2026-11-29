@@ -7,7 +7,7 @@ import type { Keys_Provider, Models_Shown } from "../../api/generated.ts";
 import { Taverne, withReason } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
-import { ListKeys } from "../../queries/settings/ListKeys.ts";
+import { ListKeys, openRouterOf } from "../../queries/settings/ListKeys.ts";
 import { ListModels } from "../../queries/settings/ListModels.ts";
 import { ListPresets } from "../../queries/settings/ListPresets.ts";
 import { Preset, ReadPreset } from "../../queries/settings/ReadPreset.ts";
@@ -212,7 +212,7 @@ const view = ConnectionDef.fragment((h, model: typeof ConnectionModel.Type) => {
   return h.div
     .class(cn("flex flex-col gap-4"))
     .children(
-      KeyPanel(h, model, orUndefined(h.queries.keys)),
+      KeyPanel(h, model, openRouterOf(orUndefined(h.queries.keys))),
       Note(h, model.status),
       Note(h, model.error, "error"),
       ModelPanel(h, model.filter, h.queries.models, current),

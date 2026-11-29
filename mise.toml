@@ -5,7 +5,7 @@ python    = "3.14"
 rust      = { version = "1.100", components = "rustfmt,clippy" }
 cargo-deny = "latest"
 "aqua:nextest-rs/nextest/cargo-nextest" = "latest"
-"ubi:bnjbvr/cargo-machete" = "latest"
+"github:bnjbvr/cargo-machete" = "latest"
 bun       = "latest"
 lefthook  = "latest"
 cocogitto = "latest"
@@ -35,6 +35,10 @@ arg "<folder>" help="The data folder, the one that holds default-user"
 flag "--names" help="Name the files that failed"
 '''
 run = 'cargo run -q --release -- check "$usage_folder" ${usage_names:+--names}'
+
+[tasks."cache:real"]
+description = "Three real replies through OpenRouter showing cached tokens from turn two (needs OPENROUTER_API_KEY)"
+run = "scripts/real-cache-run"
 
 [tasks.lint]
 description = "Format-check, clippy, dependency checks, biome, tsc and the class lint"
