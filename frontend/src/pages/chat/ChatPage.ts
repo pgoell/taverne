@@ -75,6 +75,7 @@ const ChatPageModel = Schema.Struct({
   editing: Schema.NullOr(Schema.Struct({ index: Schema.Number, text: Schema.String })),
   deleting: Schema.NullOr(Schema.Struct({ index: Schema.Number, token: Schema.Number })),
   inspecting: Schema.Boolean,
+  about: Schema.Boolean,
 });
 type ChatPageModel = typeof ChatPageModel.Type;
 
@@ -345,6 +346,7 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         chats,
         total,
         inspecting: model.inspecting,
+        about: model.about,
       }),
       failed
         ? h.p
@@ -378,7 +380,7 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
     ),
     model.inspecting
       ? PromptPanel(h, h.queries.prompt, total)
-      : CharacterPanel(h, { card, character, messages: total }),
+      : CharacterPanel(h, { card, character, messages: total, open: model.about }),
   );
 });
 
@@ -394,6 +396,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     editing: null,
     deleting: null,
     inspecting: false,
+    about: false,
   }),
   update: {
     UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
@@ -404,7 +407,8 @@ export const ChatPageNoDeps = ChatPageDef.make({
       return open === undefined ? $.model : $.run(StopReply.make(open));
     },
     ClickedNewChat: ($) => $.run(CreateChat.make({ card: $.props.card })),
-    ClickedInspect: ($) => $.evolve({ inspecting: (on) => !on }),
+    ClickedInspect: ($) => $.evolve({ inspecting: (on) => !on, about: () => false }),
+    ClickedAbout: ($) => $.evolve({ about: (on) => !on, inspecting: () => false }),
     PickedChat: ($, { chat }) => $.run(openChat($.props.card, chat)),
     SavedMessage: ($) => $.model,
     ReceivedText: ($, { text }) =>

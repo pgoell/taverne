@@ -119,7 +119,7 @@ const CharacterCard = <M>(h: Html.H<M>, character: Characters_Entry, recent: str
       h.a
         .class(
           cn(
-            "absolute top-2.5 left-2.5 flex size-7 items-center justify-center rounded-full bg-black/45 text-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/70",
+            "absolute top-2.5 left-2.5 flex size-7 items-center justify-center rounded-full bg-black/45 text-foreground transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/70",
           ),
         )
         .attrs({

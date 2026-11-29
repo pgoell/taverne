@@ -1,9 +1,10 @@
 import type { Html } from "@effect/ui/html";
-import { ScrollText, SendHorizontal, Square } from "lucide";
+import { Info, ScrollText, SendHorizontal, Square } from "lucide";
 import type { Chats_Summary } from "../../api/generated.ts";
 import { thumbnailUrl } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
+import { AppRoute } from "../../routes.ts";
 import { ChatPageMessage } from "./actions.ts";
 
 /** The look of the one main button on a page. */
@@ -20,15 +21,24 @@ export const Header = (
     readonly chats: ReadonlyArray<Chats_Summary>;
     readonly total: number;
     readonly inspecting: boolean;
+    readonly about: boolean;
   },
 ) =>
   h.header
     .class(cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:gap-3 sm:px-5"))
     .children(
-      h.img
-        .class(cn("size-8 rounded-full object-cover ring-2 ring-border"))
-        .attrs({ src: thumbnailUrl(options.card), alt: "" }),
-      h.h1.class(cn("hidden font-semibold sm:block")).children(options.name),
+      h.a
+        .class(cn("flex shrink-0 items-center gap-3 rounded-full hover:text-primary"))
+        .attrs({
+          href: AppRoute.print(AppRoute.Character({ params: { card: options.card } })),
+          title: `Edit ${options.name}`,
+        })
+        .children(
+          h.img
+            .class(cn("size-8 rounded-full object-cover ring-2 ring-border"))
+            .attrs({ src: thumbnailUrl(options.card), alt: `Edit ${options.name}` }),
+          h.h1.class(cn("hidden font-semibold sm:block")).children(options.name),
+        ),
       options.chats.length > 0 &&
         h.select
           .class(
@@ -68,6 +78,24 @@ export const Header = (
         .children(
           Icon(h, ScrollText, "size-3.5"),
           h.span.class(cn("hidden sm:inline")).children("Prompt"),
+        ),
+      h.button
+        .class(
+          cn(
+            "flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground xl:hidden",
+            options.about && "bg-accent text-foreground",
+          ),
+        )
+        .attrs({
+          type: "button",
+          "aria-label": "About",
+          "aria-pressed": options.about ? "true" : "false",
+          title: "The character's description, tags and lorebook",
+        })
+        .on("click", ChatPageMessage.ClickedAbout())
+        .children(
+          Icon(h, Info, "size-3.5"),
+          h.span.class(cn("hidden sm:inline")).children("About"),
         ),
       h.span
         .class(
