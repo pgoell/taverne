@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 use super::data_dir::{DataDir, DataDirError, Kind};
-use crate::card::{self, Card, CardError};
+use crate::format::card::{self, Card, CardError};
 
 /// The picture a card created without one gets. SillyTavern puts
 /// `public/img/ai4.png` in that card; taverne carries its own so that a new

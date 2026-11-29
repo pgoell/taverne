@@ -1,9 +1,9 @@
 use serde_json::{Map, Value};
 
-use crate::chat::date::Timestamp;
-use crate::chat::escape;
-use crate::chat::message::{self, Message, NewMessage};
-use crate::chat::swipe;
+use crate::format::chat::date::Timestamp;
+use crate::format::chat::escape;
+use crate::format::chat::message::{self, Message, NewMessage};
+use crate::format::chat::swipe;
 
 /// Reads a `.jsonl` chat: the header line, then one message per line. As in
 /// SillyTavern, a line that is not JSON, or is an empty value, is dropped. A
@@ -11,7 +11,7 @@ use crate::chat::swipe;
 ///
 /// ```
 /// let stored = r#"{"mes":"\ud83d"}"#;
-/// assert_eq!(taverne::chat::render(&taverne::chat::parse(stored)), stored);
+/// assert_eq!(taverne::format::chat::render(&taverne::format::chat::parse(stored)), stored);
 /// ```
 pub fn parse(text: &str) -> Vec<Value> {
     text.split('\n')

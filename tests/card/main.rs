@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use taverne::card::{self, Card, CardError, DepthPrompt};
+use taverne::format::card::{self, Card, CardError, DepthPrompt};
 
 const PIXEL: &[u8] = include_bytes!("pixel.png");
 

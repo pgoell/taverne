@@ -1,5 +1,5 @@
 use serde_json::Value;
-use taverne::chat;
+use taverne::format::chat;
 use taverne::store::data_dir::Kind;
 use taverne::store::personas::{self, Persona, Position, Role};
 

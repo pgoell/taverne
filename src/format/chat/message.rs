@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use crate::chat::date::{self, SendDate, Timestamp};
+use crate::format::chat::date::{self, SendDate, Timestamp};
 
 /// Whether a value counts as true in JavaScript, which is how SillyTavern reads
 /// the flags on a message.
@@ -74,7 +74,7 @@ impl<'a> Message<'a> {
     /// The text shown for the message: `mes`.
     ///
     /// A chat that held a lone surrogate escape carries it in the private form
-    /// [`crate::chat::parse`] gave it, which only [`crate::chat::render`] turns
+    /// [`crate::format::chat::parse`] gave it, which only [`crate::format::chat::render`] turns
     /// back into an escape. Rust has no `str` for a lone surrogate, so that form
     /// is what a reader sees.
     #[must_use]

@@ -1,7 +1,7 @@
 use serde_json::{Map, Value};
 
-use crate::chat::date::Timestamp;
-use crate::chat::message::is_truthy;
+use crate::format::chat::date::Timestamp;
+use crate::format::chat::message::is_truthy;
 
 /// The keys a `SwipeInfo` carries over from the message it belongs to, in the
 /// order `public/script.js` writes them.

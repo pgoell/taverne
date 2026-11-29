@@ -11,7 +11,7 @@ use std::{fs, result};
 use serde_json::Value;
 
 use super::data_dir::{DataDir, DataDirError, Kind};
-use crate::card::Card;
+use crate::format::card::Card;
 use crate::prompt::world_info::book::{Book, Group};
 
 /// Why a lorebook could not be read.
