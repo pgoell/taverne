@@ -34,6 +34,7 @@ use crate::prompt::build::reasoning::history::{self, Turn as Reasoned};
 use crate::prompt::build::reasoning::split::Split;
 use crate::prompt::build::reasoning::stored::Reasoning;
 use crate::prompt::build::reasoning::template::Settings as Thinking;
+use crate::prompt::build::text_completion::reply::clean_group_turn;
 use crate::prompt::build::tools::set::Tools;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
@@ -182,6 +183,15 @@ impl Turn {
         let Processed { messages, origins } = process(messages, self.builder.processing, &names);
         self.request.messages = messages;
         self.origins = Some(origins);
+    }
+
+    /// The reply as the chat keeps it: a group member's without the lines
+    /// that open as another member's turn or with the member's own name.
+    pub fn kept(&self, reply: &str) -> String {
+        if self.members.is_empty() {
+            return reply.to_owned();
+        }
+        clean_group_turn(reply, &self.character, &self.members)
     }
 
     /// The deepest breakpoint the request carries, as an index into

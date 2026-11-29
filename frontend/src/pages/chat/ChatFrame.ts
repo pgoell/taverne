@@ -1,10 +1,19 @@
 import type { Html } from "@effect/ui/html";
-import { Check, Info, Pencil, Plus, ScrollText, SendHorizontal, Square, Trash2 } from "lucide";
+import {
+  Check,
+  Info,
+  Pencil,
+  Plus,
+  Repeat,
+  ScrollText,
+  SendHorizontal,
+  Square,
+  Trash2,
+} from "lucide";
 import type { Chats_Summary } from "../../api/generated.ts";
 import { thumbnailUrl } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
-import { AppRoute } from "../../routes.ts";
 import { ChatPageMessage } from "./actions.ts";
 import { FocusAtEnd } from "./messages/Controls.ts";
 
@@ -85,8 +94,11 @@ const NameForm = (h: Html.H<ChatPageMessage>, name: string) =>
 export const Header = (
   h: Html.H<ChatPageMessage>,
   options: {
-    readonly card: string;
+    /** The card stems of who the chat is with: the character, or a group's members. */
+    readonly pictures: ReadonlyArray<string>;
     readonly name: string;
+    /** The page that edits the character or the group. */
+    readonly edit: string;
     readonly chat: string | undefined;
     readonly chats: ReadonlyArray<Chats_Summary>;
     readonly total: number;
@@ -94,6 +106,8 @@ export const Header = (
     readonly about: boolean;
     readonly renaming: string | null;
     readonly confirmingDelete: boolean;
+    /** Whether a group's auto mode runs, or null in a character's chat, which has none. */
+    readonly auto: boolean | null;
   },
 ) =>
   h.header
@@ -101,14 +115,19 @@ export const Header = (
     .children(
       h.a
         .class(cn("flex shrink-0 items-center gap-3 rounded-full hover:text-primary"))
-        .attrs({
-          href: AppRoute.print(AppRoute.Character({ params: { card: options.card } })),
-          title: `Edit ${options.name}`,
-        })
+        .attrs({ href: options.edit, title: `Edit ${options.name}` })
         .children(
-          h.img
-            .class(cn("size-8 rounded-full object-cover ring-2 ring-border"))
-            .attrs({ src: thumbnailUrl(options.card), alt: `Edit ${options.name}` }),
+          h.span
+            .class(cn("flex -space-x-3"))
+            .children(
+              ...options.pictures
+                .slice(0, 4)
+                .map((card) =>
+                  h.img
+                    .class(cn("size-8 rounded-full object-cover ring-2 ring-border"))
+                    .attrs({ src: thumbnailUrl(card), alt: "" }),
+                ),
+            ),
           h.h1.class(cn("hidden font-semibold sm:block")).children(options.name),
         ),
       options.chats.length > 0 &&
@@ -123,6 +142,20 @@ export const Header = (
           Icon(h, Plus, "size-3.5"),
           h.span.class(cn("hidden sm:inline")).children("New chat"),
         ),
+      options.auto !== null &&
+        h.button
+          .class(cn(headerButton, options.auto && "bg-primary/20 text-foreground"))
+          .attrs({
+            type: "button",
+            "aria-label": "Auto mode",
+            "aria-pressed": options.auto ? "true" : "false",
+            title: "Let the members keep talking among themselves",
+          })
+          .on("click", ChatPageMessage.ClickedAuto())
+          .children(
+            Icon(h, Repeat, cn("size-3.5", options.auto && "animate-spin [animation-duration:3s]")),
+            h.span.class(cn("hidden sm:inline")).children("Auto"),
+          ),
       h.button
         .class(
           cn(
@@ -152,7 +185,10 @@ export const Header = (
           type: "button",
           "aria-label": "About",
           "aria-pressed": options.about ? "true" : "false",
-          title: "The character's description, tags and lorebook",
+          title:
+            options.auto === null
+              ? "The character's description, tags and lorebook"
+              : "The group's members",
         })
         .on("click", ChatPageMessage.ClickedAbout())
         .children(
@@ -226,12 +262,12 @@ export const Composer = (
             .children(Icon(h, SendHorizontal)),
     );
 
-/** What a character's page shows before it has any chat. */
+/** What a chat page shows before its character or group has any chat. */
 export const NoChats = (h: Html.H<ChatPageMessage>) =>
   h.div
     .class(cn("m-auto flex flex-col items-center gap-3"))
     .children(
-      h.p.class(cn("text-muted-foreground")).children("No chats with this character yet."),
+      h.p.class(cn("text-muted-foreground")).children("No chats here yet."),
       h.button
         .class(cn(primaryButton))
         .attr("type", "button")
