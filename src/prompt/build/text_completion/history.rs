@@ -391,12 +391,15 @@ impl Builder<'_, '_> {
         )
     }
 
-    /// `formatInstructModePrompt` for a one-on-one chat: the sequence that
-    /// opens the reply, with the bias after it.
+    /// `formatInstructModePrompt`: the sequence that opens the reply, with the
+    /// bias after it. A group names the speaker under [`Names::Force`] too.
     pub(crate) fn reply_sequence(&mut self, instruct: &Instruct, name: &str, bias: &str) -> String {
         let impersonate = self.inputs.kind == Kind::Impersonate;
         let quiet = matches!(self.inputs.kind, Kind::Quiet(_));
-        let names = !quiet && !name.is_empty() && instruct.names_behavior == Names::Always;
+        let names = !quiet
+            && !name.is_empty()
+            && (instruct.names_behavior == Names::Always
+                || (self.inputs.group.is_some() && instruct.names_behavior == Names::Force));
         let sequence = if impersonate {
             first_set(&instruct.last_input_sequence, &instruct.input_sequence)
         } else if quiet {

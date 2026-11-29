@@ -2,6 +2,7 @@
 //! the keys: who embeds, where the store and the files are, and what the chat
 //! draws on.
 
+use crate::api::routes::chats::reply::turn::cast::Home;
 use crate::api::state::Shared;
 use crate::format::chat::{Chat, Header};
 use crate::prompt::injection::vectors::bank;
@@ -18,14 +19,14 @@ use crate::store::settings::secrets::Service;
 /// name another endpoint.
 const OPENAI: &str = "https://api.openai.com/v1";
 
-/// What the turn over `chat` of the card `card` recalls. Retrieval adds to a
+/// What the turn over `chat`, which lies at `home`, recalls. Retrieval adds to a
 /// prompt that is whole without it, so when it fails, for want of a key or
 /// because the provider or the store did, the turn goes on without it and the
 /// reason is logged, as SillyTavern goes on after its toast.
-pub(super) async fn recall(
+pub(in crate::api::routes::chats::reply) async fn recall(
     shared: &Shared,
     settings: &Settings,
-    card: &str,
+    home: &Home,
     chat_id: &str,
     chat: &Chat,
     books: &[Book],
@@ -42,7 +43,12 @@ pub(super) async fn recall(
         }
     };
     let metadata = chat.header().and_then(Header::metadata);
-    let bank = bank::data_bank(settings, &format!("{card}.png"), metadata);
+    let card = match home {
+        Home::Card(card) => Some(card.as_str()),
+        Home::Group => None,
+    };
+    let avatar = card.map(|card| format!("{card}.png"));
+    let bank = bank::data_bank(settings, avatar.as_deref(), metadata);
     let collection = chat_collection(card, chat_id);
     let memory = Memory {
         settings: &read,

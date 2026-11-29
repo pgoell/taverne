@@ -2,9 +2,9 @@ use std::collections::VecDeque;
 use std::pin::Pin;
 
 use futures_util::{Stream, StreamExt};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-use crate::provider::backend::{Event, Finish, Usage};
+use crate::provider::backend::{Event, Finish, ToolCall, Usage};
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
 
@@ -27,6 +27,7 @@ pub(crate) fn events(
         body: Box::pin(body),
         lines: Lines::new(),
         ready: VecDeque::new(),
+        calls: Vec::new(),
         deltas,
         model,
         key,
@@ -50,6 +51,8 @@ struct Reply {
     body: Body,
     lines: Lines,
     ready: VecDeque<Event>,
+    /// The tool calls so far, each as the deltas have built it up.
+    calls: Vec<Value>,
     deltas: Deltas,
     model: String,
     key: Key,
@@ -63,7 +66,8 @@ impl Reply {
                 return Some(Ok(event));
             }
             if self.done {
-                return None;
+                return (!self.calls.is_empty())
+                    .then(|| Ok(Event::ToolCalls(self.calls.drain(..).map(call).collect())));
             }
             if let Err(error) = self.step().await {
                 self.done = true;
@@ -110,6 +114,21 @@ impl Reply {
         }
         let choice = &chunk["choices"][0];
         (self.deltas)(choice, &mut self.ready);
+        if let Some(deltas) = choice["delta"]["tool_calls"].as_array() {
+            for (position, delta) in deltas.iter().enumerate() {
+                let index = delta["index"]
+                    .as_u64()
+                    .and_then(|index| usize::try_from(index).ok())
+                    .unwrap_or(position);
+                if index >= MAX_CALLS {
+                    continue;
+                }
+                if self.calls.len() <= index {
+                    self.calls.resize(index + 1, Value::Object(Map::new()));
+                }
+                apply(&mut self.calls[index], delta);
+            }
+        }
         if let Some(reason) = choice["finish_reason"].as_str() {
             self.ready.push_back(Event::Finish(finish(reason)));
         }
@@ -117,6 +136,51 @@ impl Reply {
             self.ready.push_back(Event::Usage(usage));
         }
         Ok(())
+    }
+}
+
+/// How many tool calls one reply may make, so that an index a server writes
+/// cannot make the list grow without end. A delta for a call past it is
+/// dropped.
+const MAX_CALLS: usize = 128;
+
+/// `applyToolCallDelta` of SillyTavern's `public/scripts/tool-calling.js`
+/// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/tool-calling.js>):
+/// a string adds to the string it lands on, an object merges into the object,
+/// and anything else takes the place of what was there.
+fn apply(target: &mut Value, delta: &Value) {
+    let (Value::Object(target), Value::Object(delta)) = (target, delta) else {
+        return;
+    };
+    for (key, value) in delta {
+        match (target.get_mut(key), value) {
+            (Some(Value::String(held)), Value::String(more)) => held.push_str(more),
+            (Some(held @ Value::Object(_)), Value::Object(_)) => apply(held, value),
+            (_, Value::Object(_)) => {
+                let mut fresh = Value::Object(Map::new());
+                apply(&mut fresh, value);
+                target.insert(key.clone(), fresh);
+            }
+            _ => {
+                target.insert(key.clone(), value.clone());
+            }
+        }
+    }
+}
+
+/// A call as the deltas built it. Arguments sent as an object rather than as
+/// the string the API documents are written out as JSON.
+fn call(built: Value) -> ToolCall {
+    let text = |field: &Value| field.as_str().unwrap_or_default().to_owned();
+    let arguments = &built["function"]["arguments"];
+    ToolCall {
+        id: text(&built["id"]),
+        name: text(&built["function"]["name"]),
+        arguments: match arguments {
+            Value::String(arguments) => arguments.clone(),
+            Value::Null => String::new(),
+            other => other.to_string(),
+        },
     }
 }
 

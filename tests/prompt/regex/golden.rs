@@ -115,7 +115,7 @@ fn prompt_only_scripts_change_the_prompt_and_leave_the_chat_file_alone() {
         injections: &Prompts::default(),
         settings: &Shape::default(),
         kind: Kind::Normal,
-        in_group: false,
+        group: None,
         context: &context,
         variables,
         counter: &TokenCounter::new(),

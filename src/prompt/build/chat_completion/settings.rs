@@ -174,6 +174,9 @@ pub struct Settings {
     /// many turns. Taverne's own; 1 cuts as SillyTavern does. Where stepping
     /// would cut every message, the history is cut as SillyTavern cuts it.
     pub history_step: usize,
+    /// `function_calling`: whether the model is offered tools, and the chat's
+    /// tool calls go back to it.
+    pub function_calling: bool,
 }
 
 impl Default for Settings {
@@ -209,6 +212,7 @@ impl Default for Settings {
             collapse_newlines: false,
             pin_examples: false,
             history_step: HISTORY_STEP,
+            function_calling: false,
         }
     }
 }
@@ -258,6 +262,7 @@ impl Settings {
             enable_web_search: flag(keys, "enable_web_search"),
             middle_out: middle_out(&text("openrouter_middleout", "on")),
             processing: processing(&text("custom_prompt_post_processing", "")),
+            function_calling: flag(keys, "function_calling"),
             ..fallback
         }
     }

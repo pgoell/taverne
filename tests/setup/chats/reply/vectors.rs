@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use taverne::store::index::vectors::Vectors;
 use tokio::net::TcpListener;
 
-use super::super::posted;
+use super::posted;
 use crate::chats::attachments::upload;
 use crate::chats::{BEA, bea, route, start};
 use crate::{Fixture, ask, delete};
@@ -24,19 +24,19 @@ const WORDS: [&str; 8] = [
     "sword", "dragon", "castle", "river", "bread", "storm", "music", "garden",
 ];
 
-const MODEL: &str = "fake/embed";
+pub(crate) const MODEL: &str = "fake/embed";
 
-const SPACE: &str = "openrouter:fake/embed";
+pub(crate) const SPACE: &str = "openrouter:fake/embed";
 
 /// An embeddings endpoint in OpenAI's shape that keeps every text it was asked
 /// to embed.
-struct Embedder {
-    base: String,
+pub(crate) struct Embedder {
+    pub(crate) base: String,
     asked: Arc<Mutex<Vec<String>>>,
 }
 
 impl Embedder {
-    async fn start() -> Self {
+    pub(crate) async fn start() -> Self {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let app = Router::new()
             .route("/api/v1/embeddings", post(embed))
@@ -48,7 +48,7 @@ impl Embedder {
     }
 
     /// The texts embedded since the last call.
-    fn taken(&self) -> Vec<String> {
+    pub(crate) fn taken(&self) -> Vec<String> {
         std::mem::take(&mut *self.asked.lock().unwrap())
     }
 }

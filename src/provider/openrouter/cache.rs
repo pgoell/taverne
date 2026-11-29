@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::provider::backend::{Caching, Detail, Lifetime, Medium, Message, Role};
+use crate::provider::backend::{Caching, Detail, Lifetime, Medium, Message, Role, ToolCall};
 
 /// The models OpenRouter passes `cache_control` on to. Others cache a stable
 /// prefix by themselves, or not at all, and are sent no breakpoint.
@@ -75,9 +75,41 @@ fn at_depth(messages: &[Message], depth: usize) -> Vec<usize> {
 #[derive(serde::Serialize)]
 pub(crate) struct Sent<'a> {
     role: Role,
-    content: Content<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    content: Option<Content<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<&'a str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    tool_calls: Vec<Called<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_call_id: Option<&'a str>,
+}
+
+/// A tool call as the request carries it back to the model.
+/// <https://openrouter.ai/docs/features/tool-calling>
+#[derive(serde::Serialize)]
+struct Called<'a> {
+    id: &'a str,
+    #[serde(rename = "type")]
+    kind: &'static str,
+    function: Function<'a>,
+}
+
+#[derive(serde::Serialize)]
+struct Function<'a> {
+    name: &'a str,
+    arguments: &'a str,
+}
+
+fn called(call: &ToolCall) -> Called<'_> {
+    Called {
+        id: &call.id,
+        kind: "function",
+        function: Function {
+            name: &call.name,
+            arguments: &call.arguments,
+        },
+    }
 }
 
 #[derive(serde::Serialize)]
@@ -138,25 +170,30 @@ pub(crate) fn sent<'a>(model: &str, messages: &'a [Message], caching: &Caching) 
         .enumerate()
         .map(|(index, message)| {
             let mark = marked.contains(&index);
+            let bare = message.content.is_empty() && !message.tool_calls.is_empty();
             Sent {
                 role: message.role,
                 name: message.name.as_deref(),
-                content: if !mark && message.media.is_empty() {
-                    Content::Plain(&message.content)
-                } else {
-                    let text = Part::Text {
-                        text: &message.content,
-                        cache_control: mark.then_some(Control {
-                            kind: "ephemeral",
-                            ttl: caching.lifetime,
-                        }),
-                    };
-                    Content::Parts(
-                        std::iter::once(text)
-                            .chain(message.media.iter().map(part))
-                            .collect(),
-                    )
-                },
+                tool_calls: message.tool_calls.iter().map(called).collect(),
+                tool_call_id: message.tool_call_id.as_deref(),
+                content: (!bare).then(|| {
+                    if !mark && message.media.is_empty() {
+                        Content::Plain(&message.content)
+                    } else {
+                        let text = Part::Text {
+                            text: &message.content,
+                            cache_control: mark.then_some(Control {
+                                kind: "ephemeral",
+                                ttl: caching.lifetime,
+                            }),
+                        };
+                        Content::Parts(
+                            std::iter::once(text)
+                                .chain(message.media.iter().map(part))
+                                .collect(),
+                        )
+                    }
+                }),
             }
         })
         .collect()

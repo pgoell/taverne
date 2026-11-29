@@ -1,6 +1,7 @@
 //! One message of a chat completion request, where it came from, and the
 //! budget it is weighed against.
 
+use crate::prompt::build::tools::stored::Invocation;
 use crate::prompt::tokens::TokenCounter;
 
 /// `tokensPerMessage` of `/api/tokenizers/openai/count` in SillyTavern's
@@ -29,6 +30,8 @@ pub enum Role {
     System,
     User,
     Assistant,
+    /// The result of a tool call.
+    Tool,
 }
 
 impl Role {
@@ -48,6 +51,7 @@ impl Role {
             Self::System => "system",
             Self::User => "user",
             Self::Assistant => "assistant",
+            Self::Tool => "tool",
         }
     }
 
@@ -68,7 +72,7 @@ impl Role {
     pub(super) fn injected(self) -> crate::store::settings::personas::Role {
         use crate::store::settings::personas::Role as Injected;
         match self {
-            Self::System => Injected::System,
+            Self::System | Self::Tool => Injected::System,
             Self::User => Injected::User,
             Self::Assistant => Injected::Assistant,
         }
@@ -120,6 +124,10 @@ pub enum Source {
     AssistantPrefill,
     /// A quiet turn's instruction, the last message before any prefill.
     QuietPrompt,
+    /// The tool calls a message of the chat keeps, by its index.
+    ToolCalls(usize),
+    /// The result of one of them.
+    ToolResult(usize),
 }
 
 /// One message of the request.
@@ -132,6 +140,11 @@ pub struct Message {
     pub source: Source,
     /// What it costs against the budget.
     pub tokens: usize,
+    /// The tools an assistant message called, with their results until
+    /// [`Message::expanded`] moves those into messages of their own.
+    pub calls: Vec<Invocation>,
+    /// The call a tool message answers.
+    pub call_id: Option<String>,
 }
 
 impl Message {
@@ -149,7 +162,54 @@ impl Message {
             name: None,
             text,
             source,
+            calls: Vec::new(),
+            call_id: None,
         }
+    }
+
+    /// The tool calls the chat message at `index` keeps, as one message that
+    /// costs what the calls and their results will cost once
+    /// [`Message::expanded`], so that the history keeps all or none of them.
+    pub(super) fn invoked(
+        calls: Vec<Invocation>,
+        index: usize,
+        counter: &TokenCounter,
+        model: &str,
+    ) -> Self {
+        let mut message = Self::new(
+            Role::Assistant,
+            String::new(),
+            Source::ToolCalls(index),
+            counter,
+            model,
+        );
+        message.tokens = calls_cost(&calls, counter, model)
+            + calls
+                .iter()
+                .map(|call| cost(Role::Tool, &call.result, None, counter, model))
+                .sum::<usize>();
+        message.calls = calls;
+        message
+    }
+
+    /// A message of tool calls as the request sends it: the calls, then each
+    /// result in a tool message of its own. Any other message stays as it
+    /// is.
+    pub(super) fn expanded(self, counter: &TokenCounter, model: &str) -> Vec<Self> {
+        let Source::ToolCalls(index) = self.source else {
+            return vec![self];
+        };
+        let results = self.calls.iter().map(|call| {
+            let text = call.sent_result().to_owned();
+            let mut result = Self::new(Role::Tool, text, Source::ToolResult(index), counter, model);
+            result.call_id = Some(call.id.clone());
+            result
+        });
+        let results: Vec<Self> = results.collect();
+        let tokens = calls_cost(&self.calls, counter, model);
+        std::iter::once(Self { tokens, ..self })
+            .chain(results)
+            .collect()
     }
 
     /// A message that carries a `name`, which costs the name's own tokens even
@@ -169,8 +229,26 @@ impl Message {
             name: Some(name.to_owned()),
             text,
             source,
+            calls: Vec::new(),
+            call_id: None,
         }
     }
+}
+
+/// What the calls of an assistant message cost, counted as their JSON.
+fn calls_cost(calls: &[Invocation], counter: &TokenCounter, model: &str) -> usize {
+    let sent: Vec<_> = calls
+        .iter()
+        .map(|call| {
+            serde_json::json!({
+                "id": call.id,
+                "type": "function",
+                "function": {"name": call.name, "arguments": call.parameters},
+            })
+        })
+        .collect();
+    let json = serde_json::to_string(&sent).unwrap_or_default();
+    cost(Role::Assistant, &json, None, counter, model)
 }
 
 /// What one message costs: the tokenizer's count of its role, its text and its

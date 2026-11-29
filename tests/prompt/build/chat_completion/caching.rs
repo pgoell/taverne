@@ -108,7 +108,7 @@ fn turn(preset: &Preset, settings: &Settings, turn: usize) -> Vec<Message> {
         injections: &Prompts::default(),
         settings,
         kind: Kind::Normal,
-        in_group: false,
+        group: None,
         context: &inputs.context(),
         variables: inputs.variables(None),
         counter: &counter,
@@ -124,6 +124,7 @@ fn sent(messages: &[Message]) -> Vec<backend::Message> {
                 Role::System => backend::Role::System,
                 Role::User => backend::Role::User,
                 Role::Assistant => backend::Role::Assistant,
+                Role::Tool => backend::Role::Tool,
             };
             backend::Message::text(role, message.text.clone())
         })

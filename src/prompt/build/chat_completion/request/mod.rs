@@ -24,6 +24,7 @@ use serde_json::Value;
 
 use super::message::{Message, Role};
 use super::settings::{Bias, Effort, Settings, Verbosity};
+use crate::prompt::build::tools::stored::Invocation;
 use crate::prompt::tokens::TokenCounter;
 use crate::provider::backend;
 use crate::store::presets::chat_completion::Preset;
@@ -83,10 +84,13 @@ fn wire(message: &Message) -> backend::Message {
             Role::System => backend::Role::System,
             Role::User => backend::Role::User,
             Role::Assistant => backend::Role::Assistant,
+            Role::Tool => backend::Role::Tool,
         },
         content: message.text.clone(),
         name: message.name.clone(),
         media: Vec::new(),
+        tool_calls: message.calls.iter().map(Invocation::call).collect(),
+        tool_call_id: message.call_id.clone(),
     }
 }
 

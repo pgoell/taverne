@@ -7,6 +7,9 @@
 //! `tokenHandler` are stubbed there, and the cases name a model taverne has
 //! no tokenizer for so that both sides count alike.
 
+mod caching;
+mod variables;
+
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
@@ -241,7 +244,7 @@ fn built(label: &str) -> Vec<Message> {
             Some("quiet") => Kind::Quiet(case["quiet_prompt"].as_str().expect("an instruction")),
             _ => Kind::Normal,
         },
-        in_group: false,
+        group: None,
         context: &context,
         variables: context_variables(),
         counter: &counter,
@@ -417,5 +420,7 @@ fn label(message: &Message) -> String {
         Source::ContinuePrefill(index) => format!("continued {index}"),
         Source::AssistantPrefill => "assistant prefill".to_owned(),
         Source::QuietPrompt => "quiet prompt".to_owned(),
+        Source::ToolCalls(index) => format!("tool calls {index}"),
+        Source::ToolResult(index) => format!("tool result {index}"),
     }
 }

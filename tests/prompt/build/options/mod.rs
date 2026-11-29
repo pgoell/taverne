@@ -114,6 +114,9 @@ impl Case {
         if let Some(group) = self.group {
             group.clone_into(&mut context.group);
         }
+        let members: Option<Vec<String>> = self
+            .group
+            .map(|group| group.split(", ").map(str::to_owned).collect());
         build(Request {
             preset: &self.preset,
             chat: &self.chat,
@@ -122,7 +125,7 @@ impl Case {
             injections: &Prompts::default(),
             settings: &self.settings,
             kind: self.kind,
-            in_group: self.group.is_some(),
+            group: members.as_deref(),
             context: &context,
             variables: inputs.variables(None),
             counter: &counter,

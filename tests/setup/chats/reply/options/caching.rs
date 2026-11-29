@@ -2,12 +2,12 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use taverne::store::data_dir::Kind;
 
-use super::{CLAUDE, Scene, done, quick, three_answers, three_turns};
+use super::super::{CLAUDE, Scene, done, quick, three_answers, three_turns};
 use crate::ask;
 
 /// Sets the preset's `custom_prompt_post_processing`, and gives its
 /// auxiliary prompt a text, so that three system messages lead the prompt.
-pub(super) fn post_process(scene: &Scene, mode: &str) {
+pub(in super::super) fn post_process(scene: &Scene, mode: &str) {
     let path = scene
         .fixture
         .data()

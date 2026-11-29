@@ -59,6 +59,9 @@ pub struct Options {
     pub allow_name1_display: bool,
     /// Whether a reply keeps the character's name in front of a line.
     pub allow_name2_display: bool,
+    /// Whether a group reply keeps what it wrote past another member's name,
+    /// which `cleanGroupMessage` otherwise cuts off.
+    pub disable_group_trimming: bool,
     /// Tokens added to every count of the whole prompt, a margin for a
     /// tokenizer that counts differently from the model's.
     pub token_padding: usize,
@@ -114,6 +117,7 @@ impl Options {
             trim_spaces: flag("trim_spaces", true),
             allow_name1_display: flag("allow_name1_display", false),
             allow_name2_display: flag("allow_name2_display", false),
+            disable_group_trimming: flag("disable_group_trimming", false),
             token_padding: count(power("token_padding"), 64),
             max_context: count(settings.at(&["max_context"]), 4096),
             reply_length: count(settings.at(&["amount_gen"]), 80),

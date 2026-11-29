@@ -129,6 +129,14 @@ impl<'a> Message<'a> {
         self.0.get("original_avatar").and_then(Value::as_str)
     }
 
+    /// Whether the message shows a picture of its own, `force_avatar`, which
+    /// a group chat and `/sendas` set, and which makes SillyTavern write the
+    /// speaker's name into the prompt.
+    #[must_use]
+    pub fn forces_avatar(&self) -> bool {
+        self.flag("force_avatar")
+    }
+
     /// `extra`, the open bag of data SillyTavern hangs off a message.
     #[must_use]
     pub fn extra(&self) -> Option<&'a Map<String, Value>> {
@@ -167,7 +175,15 @@ pub struct NewMessage {
     /// `force_avatar` and `original_avatar` SillyTavern's `saveReply` sets in a
     /// group chat.
     pub avatar: Option<String>,
+    /// Whether SillyTavern itself sends it, under its own name and picture.
+    system: bool,
 }
+
+/// `systemUserName` of SillyTavern's `public/script.js`.
+const SYSTEM_NAME: &str = "SillyTavern System";
+
+/// `system_avatar` of the same file.
+const SYSTEM_AVATAR: &str = "img/five.png";
 
 impl NewMessage {
     /// A message that goes into the prompt and carries no `extra`.
@@ -180,6 +196,18 @@ impl NewMessage {
             text,
             extra: Map::new(),
             avatar: None,
+            system: false,
+        }
+    }
+
+    /// A message SillyTavern sends under its own name, which stays out of the
+    /// prompt.
+    #[must_use]
+    pub fn system(text: String, sent_at: Timestamp) -> Self {
+        Self {
+            hidden: true,
+            system: true,
+            ..Self::new(Speaker::Character(SYSTEM_NAME.to_owned()), text, sent_at)
         }
     }
 
@@ -199,6 +227,12 @@ impl NewMessage {
         fields.insert("send_date".to_owned(), Value::String(self.sent_at.to_iso()));
         fields.insert("mes".to_owned(), Value::String(self.text));
         fields.insert("extra".to_owned(), Value::Object(self.extra));
+        if self.system {
+            fields.insert(
+                "force_avatar".to_owned(),
+                Value::String(SYSTEM_AVATAR.to_owned()),
+            );
+        }
         if let Some(avatar) = self.avatar {
             fields.insert(
                 "force_avatar".to_owned(),

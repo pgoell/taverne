@@ -74,6 +74,7 @@ fn a_quiet_reply_keeps_its_unfinished_sentence() {
             &mut Variables::default(),
             kind,
             &[],
+            None,
         )
     };
 
