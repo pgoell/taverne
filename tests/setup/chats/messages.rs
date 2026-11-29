@@ -1,5 +1,6 @@
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use taverne::format::chat::Chat;
 use taverne::store::data_dir::Kind;
 
 use super::{BEA, bea, raw, revision_of, route, said, start};
@@ -235,9 +236,17 @@ async fn a_greeting_picked_on_the_first_message_and_what_the_user_writes_have_th
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{picked}");
-    let greeting = &page(&fixture, &chat).await["messages"][0];
-    assert_eq!(greeting["mes"], "Hello, Ada Lovelace.");
-    assert_eq!(greeting["swipes"][2], "Oh, it's you.");
+    let stored = |fixture: &Fixture| {
+        let path = fixture
+            .data()
+            .file(Kind::Chats, &[BEA, &format!("{chat}.jsonl")])
+            .unwrap();
+        Chat::parse(&fixture.text(&path))
+    };
+    let file = stored(&fixture);
+    let greeting = file.message(0).unwrap();
+    assert_eq!(greeting.text(), "Hello, Ada Lovelace.");
+    assert_eq!(greeting.swipe(2), Some("Oh, it's you."));
 
     let (status, sent) = post(
         &fixture,
@@ -246,17 +255,19 @@ async fn a_greeting_picked_on_the_first_message_and_what_the_user_writes_have_th
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{sent}");
+    assert_eq!(stored(&fixture).message(1).unwrap().text(), "Hi, Bea.");
     let (status, edited) = put(
         fixture.app(),
-        &route(BEA, &chat, "/messages/0"),
-        json!({"revision": sent["revision"], "text": "Bye, {{user}}."}),
+        &route(BEA, &chat, "/messages/1"),
+        json!({"revision": sent["revision"], "text": "Bye, {{char}}. I am {{user}}."}),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{edited}");
 
-    let messages = &page(&fixture, &chat).await["messages"];
-    assert_eq!(messages[0]["mes"], "Bye, Ada Lovelace.");
-    assert_eq!(messages[1]["mes"], "Hi, Bea.");
+    assert_eq!(
+        stored(&fixture).message(1).unwrap().text(),
+        "Bye, Bea. I am Ada Lovelace."
+    );
 }
 
 /// A chat SillyTavern wrote holds escapes `serde_json` refuses. A change
