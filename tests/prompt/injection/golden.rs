@@ -11,6 +11,7 @@ use taverne::prompt::injection::prompts::{
     AUTHORS_NOTE, DEPTH_PROMPT, Message, PERSONA_DESCRIPTION, Place, Prompts, splice,
 };
 use taverne::prompt::injection::sources::Sources;
+use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::template::instruct::{Instruct, Role as Speaks, Turn};
 use taverne::prompt::world_info::activation::{Activated, Active, DepthGroup};
 use taverne::prompt::world_info::book;
@@ -126,7 +127,13 @@ fn the_sources_raise_the_prompts_the_goldens_were_recorded_from() {
 /// into the message list and the builder sends role and content.
 #[test]
 fn the_chat_completion_messages_match_the_ones_recorded_from_sillytavern() {
-    let spliced = splice(&recorded(), &chat(), &context(), false);
+    let spliced = splice(
+        &recorded(),
+        &chat(),
+        &context(),
+        &mut Variables::new(None, None),
+        false,
+    );
     let got: Vec<Value> = spliced
         .iter()
         .map(|message| {
@@ -157,10 +164,22 @@ fn the_chat_completion_messages_match_the_ones_recorded_from_sillytavern() {
 #[test]
 fn the_text_completion_prompt_matches_the_one_recorded_from_sillytavern() {
     let template = Instruct::from_value(&cases()["instruct"]);
-    let got: String = splice(&recorded(), &chat(), &context(), false)
-        .iter()
-        .map(|message| template.format(&message.line(Turn::Middle, false), &context()))
-        .collect();
+    let got: String = splice(
+        &recorded(),
+        &chat(),
+        &context(),
+        &mut Variables::new(None, None),
+        false,
+    )
+    .iter()
+    .map(|message| {
+        template.format(
+            &message.line(Turn::Middle, false),
+            &context(),
+            &mut Variables::new(None, None),
+        )
+    })
+    .collect();
     assert_eq!(got, read("golden/text-completion.txt"));
 }
 
@@ -188,8 +207,8 @@ fn the_story_string_anchors_match_the_ones_recorded_from_sillytavern() {
         }
         let got = json!({
             "label": one["label"],
-            "before": raised.text(Place::BeforePrompt, &context()),
-            "after": raised.text(Place::InPrompt, &context()),
+            "before": raised.text(Place::BeforePrompt, &context(), &mut Variables::new(None, None)),
+            "after": raised.text(Place::InPrompt, &context(), &mut Variables::new(None, None)),
         });
         if &got != recorded {
             wrong.push(format!("want {recorded}, got {got}"));

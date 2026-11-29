@@ -17,6 +17,7 @@
 //! both ends, so such a prompt leaves nothing behind at all.
 
 use crate::prompt::macros::context::Context;
+use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine::evaluate;
 use crate::prompt::template::instruct::{self, Line, Turn};
 use crate::store::personas::Role;
@@ -141,17 +142,24 @@ impl Prompts {
     /// resolved, as `getExtensionPrompt` answers it for [`Place::InPrompt`]
     /// and [`Place::BeforePrompt`]: the story string's `anchorAfter` and
     /// `anchorBefore`.
-    pub fn text(&self, place: Place, context: &Context) -> String {
-        self.joined(|prompt| prompt.place == place, context)
+    pub fn text(&self, place: Place, context: &Context, variables: &mut Variables) -> String {
+        self.joined(|prompt| prompt.place == place, context, variables)
     }
 
     /// The text of every [`Place::InChat`] prompt that goes in `depth`
     /// messages from the end of the chat as `role`, joined by key and with its
     /// macros resolved.
-    pub fn at_depth(&self, depth: i64, role: Role, context: &Context) -> String {
+    pub fn at_depth(
+        &self,
+        depth: i64,
+        role: Role,
+        context: &Context,
+        variables: &mut Variables,
+    ) -> String {
         self.joined(
             |prompt| prompt.place == Place::InChat && prompt.depth == depth && prompt.role == role,
             context,
+            variables,
         )
     }
 
@@ -167,7 +175,12 @@ impl Prompts {
             .max()
     }
 
-    fn joined(&self, wanted: impl Fn(&Prompt) -> bool, context: &Context) -> String {
+    fn joined(
+        &self,
+        wanted: impl Fn(&Prompt) -> bool,
+        context: &Context,
+        variables: &mut Variables,
+    ) -> String {
         let joined = self
             .raised
             .iter()
@@ -175,7 +188,7 @@ impl Prompts {
             .map(|prompt| prompt.text.trim())
             .collect::<Vec<_>>()
             .join(SEPARATOR);
-        evaluate(joined.trim(), context)
+        evaluate(joined.trim(), context, variables)
     }
 }
 
@@ -222,6 +235,7 @@ pub fn splice(
     prompts: &Prompts,
     chat: &[Message],
     context: &Context,
+    variables: &mut Variables,
     continuing: bool,
 ) -> Vec<Message> {
     let mut newest_first: Vec<Message> = chat.iter().rev().cloned().collect();
@@ -231,7 +245,7 @@ pub fn splice(
     };
     let mut inserted = 0;
     for depth in 0..=deepest {
-        let block = block(prompts, depth, context);
+        let block = block(prompts, depth, context, variables);
         if block.is_empty() {
             continue;
         }
@@ -250,7 +264,12 @@ pub fn splice(
 /// The messages one depth contributes, in the order `doChatInject` pushes
 /// them: system, then user, then assistant. The chat is newest first while
 /// they are spliced in, so reversing it puts the system one last.
-fn block(prompts: &Prompts, depth: i64, context: &Context) -> Vec<Message> {
+fn block(
+    prompts: &Prompts,
+    depth: i64,
+    context: &Context,
+    variables: &mut Variables,
+) -> Vec<Message> {
     let roles = [
         (Role::System, instruct::Role::System),
         (Role::User, instruct::Role::User),
@@ -259,7 +278,7 @@ fn block(prompts: &Prompts, depth: i64, context: &Context) -> Vec<Message> {
     roles
         .into_iter()
         .filter_map(|(role, speaks_as)| {
-            let text = prompts.at_depth(depth, role, context);
+            let text = prompts.at_depth(depth, role, context, variables);
             (!text.is_empty()).then(|| Message {
                 role: speaks_as,
                 name: author(speaks_as, context).to_owned(),

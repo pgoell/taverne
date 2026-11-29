@@ -4,6 +4,7 @@ use taverne::prompt::injection::prompts::{
     AUTHORS_NOTE, DEPTH_PROMPT, Message, PERSONA_DESCRIPTION, Place, Prompts, splice,
 };
 use taverne::prompt::injection::sources::Sources;
+use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::template::instruct::Role as Speaks;
 use taverne::prompt::world_info::activation::{Activated, Active, DepthGroup};
 use taverne::prompt::world_info::book;
@@ -58,10 +59,16 @@ fn chat() -> Vec<Message> {
 
 /// The texts of a spliced chat, so a case reads as the order it expects.
 fn texts(prompts: &Prompts) -> Vec<String> {
-    splice(prompts, &chat(), &context(), false)
-        .into_iter()
-        .map(|message| message.text)
-        .collect()
+    splice(
+        prompts,
+        &chat(),
+        &context(),
+        &mut Variables::new(None, None),
+        false,
+    )
+    .into_iter()
+    .map(|message| message.text)
+    .collect()
 }
 
 #[test]
@@ -78,9 +85,13 @@ fn the_note_goes_only_where_its_position_says() {
         let note = note(place, 1, Role::System);
         let raised = sources(&note, None).gather();
         let found = [
-            raised.text(Place::BeforePrompt, &context()),
-            raised.text(Place::InPrompt, &context()),
-            raised.at_depth(1, Role::System, &context()),
+            raised.text(
+                Place::BeforePrompt,
+                &context(),
+                &mut Variables::new(None, None),
+            ),
+            raised.text(Place::InPrompt, &context(), &mut Variables::new(None, None)),
+            raised.at_depth(1, Role::System, &context(), &mut Variables::new(None, None)),
         ];
         let want = match place {
             Place::BeforePrompt => [note.text.as_str(), "", ""],
@@ -169,7 +180,7 @@ fn the_author_s_note_sorts_above_the_other_prompts_at_one_depth() {
     raised.set(DEPTH_PROMPT, "the card", Place::InChat, 1, Role::System);
     raised.set(AUTHORS_NOTE, "the note", Place::InChat, 1, Role::System);
     assert_eq!(
-        raised.at_depth(1, Role::System, &context()),
+        raised.at_depth(1, Role::System, &context(), &mut Variables::new(None, None)),
         "the note\nthe card\nthe persona\nthe lore"
     );
 }
@@ -189,9 +200,12 @@ fn the_persona_description_wraps_the_note_at_the_top_and_at_the_bottom() {
     let top = persona("Ada surveys.", Position::TopAuthorsNote, 2, Role::System);
     let bottom = persona("Ada surveys.", Position::BottomAuthorsNote, 2, Role::System);
     let text = |who: &Persona| {
-        sources(&note, Some(who))
-            .gather()
-            .at_depth(1, Role::System, &context())
+        sources(&note, Some(who)).gather().at_depth(
+            1,
+            Role::System,
+            &context(),
+            &mut Variables::new(None, None),
+        )
     };
     assert_eq!(text(&top), "Ada surveys.\nStay in the hall.");
     assert_eq!(text(&bottom), "Stay in the hall.\nAda surveys.");
@@ -202,7 +216,10 @@ fn the_persona_description_goes_in_at_its_own_depth_and_role() {
     let note = note(Place::None, 4, Role::System);
     let who = persona("Ada surveys.", Position::AtDepth, 2, Role::User);
     let raised = sources(&note, Some(&who)).gather();
-    assert_eq!(raised.at_depth(2, Role::User, &context()), "Ada surveys.");
+    assert_eq!(
+        raised.at_depth(2, Role::User, &context(), &mut Variables::new(None, None)),
+        "Ada surveys."
+    );
     assert_eq!(
         texts(&raised),
         ["one", "two", "Ada surveys.", "three", "four"]
@@ -238,7 +255,7 @@ fn the_world_info_entries_around_the_note_wrap_its_text() {
     }
     .gather();
     assert_eq!(
-        raised.at_depth(1, Role::System, &context()),
+        raised.at_depth(1, Role::System, &context(), &mut Variables::new(None, None)),
         "above one\nabove two\nStay in the hall.\nbelow"
     );
 }
@@ -260,7 +277,12 @@ fn the_world_info_entries_at_a_depth_go_in_as_their_own_prompt() {
     }
     .gather();
     assert_eq!(
-        raised.at_depth(2, Role::Assistant, &context()),
+        raised.at_depth(
+            2,
+            Role::Assistant,
+            &context(),
+            &mut Variables::new(None, None)
+        ),
         "the hall is flooded\nthe gate is shut"
     );
 }
@@ -308,7 +330,7 @@ fn the_cards_depth_prompt_goes_in_as_the_role_it_names() {
             ..sources(&note, None)
         }
         .gather();
-        let found = raised.at_depth(3, role, &context());
+        let found = raised.at_depth(3, role, &context(), &mut Variables::new(None, None));
         if found != "Zoe never lies." {
             wrong.push(format!("{name:?} as {role:?}: got {found:?}"));
         }
@@ -338,7 +360,7 @@ fn the_characters_note_is_folded_in_before_the_wrappers_go_around_it() {
     }
     .gather();
     assert_eq!(
-        raised.at_depth(1, Role::System, &context()),
+        raised.at_depth(1, Role::System, &context(), &mut Variables::new(None, None)),
         "Ada surveys.\nStay in the hall.\nSigned, Zoe.\nbelow"
     );
 }
@@ -355,7 +377,7 @@ fn the_macros_of_a_raised_prompt_resolve_when_it_is_read() {
         Some("{{user}} waits for {{char}}.")
     );
     assert_eq!(
-        raised.at_depth(1, Role::System, &context()),
+        raised.at_depth(1, Role::System, &context(), &mut Variables::new(None, None)),
         "Ada waits for Zoe."
     );
 }
@@ -367,10 +389,16 @@ fn a_continued_message_pushes_a_depth_of_zero_up_by_one() {
     let mut note = note(Place::InChat, 0, Role::System);
     note.text = "note".to_owned();
     let raised = sources(&note, None).gather();
-    let texts: Vec<String> = splice(&raised, &chat(), &context(), true)
-        .into_iter()
-        .map(|message| message.text)
-        .collect();
+    let texts: Vec<String> = splice(
+        &raised,
+        &chat(),
+        &context(),
+        &mut Variables::new(None, None),
+        true,
+    )
+    .into_iter()
+    .map(|message| message.text)
+    .collect();
     assert_eq!(texts, ["one", "two", "three", "note", "four"]);
 }
 
@@ -378,9 +406,15 @@ fn a_continued_message_pushes_a_depth_of_zero_up_by_one() {
 fn an_injected_message_says_so_and_the_chats_own_do_not() {
     let note = note(Place::InChat, 1, Role::System);
     let raised = sources(&note, None).gather();
-    let injected: Vec<bool> = splice(&raised, &chat(), &context(), false)
-        .into_iter()
-        .map(|message| message.injected)
-        .collect();
+    let injected: Vec<bool> = splice(
+        &raised,
+        &chat(),
+        &context(),
+        &mut Variables::new(None, None),
+        false,
+    )
+    .into_iter()
+    .map(|message| message.injected)
+    .collect();
     assert_eq!(injected, [false, false, false, true, false]);
 }
