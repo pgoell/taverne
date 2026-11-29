@@ -55,12 +55,12 @@ impl Shown {
     }
 }
 
-/// The models OpenRouter offers, in the order it lists them.
+/// The models the connected provider offers, in the order it lists them.
 ///
 /// The list comes from the provider on every request, because it changes
 /// without taverne being told. A provider that fails or turns the request down
-/// answers [`crate::api::error::Code::Upstream`], and a server with no API key,
-/// set through `PUT /api/keys/openrouter` or in its environment, answers
+/// answers [`crate::api::error::Code::Upstream`], and a server with no API key
+/// for it, set through `PUT /api/keys/{provider}` or in its environment, answers
 /// [`crate::api::error::Code::Internal`] saying where to set one.
 #[utoipa::path(
     get,

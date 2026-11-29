@@ -27,7 +27,7 @@
 //! OpenRouter's, which [`request`] makes.
 
 mod collection;
-mod examples;
+pub(crate) mod examples;
 mod history;
 /// One message of the request, where it came from, and what it costs.
 pub mod message;

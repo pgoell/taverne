@@ -1,9 +1,9 @@
 use serde_json::json;
 
 use taverne::provider::backend::Backend;
+use taverne::provider::chat::openrouter::client::{BASE, Client};
 use taverne::provider::error::ProviderError;
 use taverne::provider::key::Key;
-use taverne::provider::openrouter::client::{BASE, Client};
 
 use crate::fake::{Answer, Fake};
 

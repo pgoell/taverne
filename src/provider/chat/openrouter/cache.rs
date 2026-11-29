@@ -34,7 +34,8 @@ pub fn breakpoints(messages: &[Message], caching: &Caching) -> BTreeSet<usize> {
         }
     }
     if let Some(depth) = caching.at_depth {
-        out.extend(at_depth(messages, depth));
+        let roles: Vec<Role> = messages.iter().map(|message| message.role).collect();
+        out.extend(at_depth(&roles, depth));
     }
     out
 }
@@ -43,17 +44,17 @@ pub fn breakpoints(messages: &[Message], caching: &Caching) -> BTreeSet<usize> {
 /// newest message of the `depth`th run of one role and of the `depth + 2`th.
 /// A turn adds a user message and a reply, so the deeper mark lands where this
 /// turn's shallower one did, and the next request reads what this one wrote.
-fn at_depth(messages: &[Message], depth: usize) -> Vec<usize> {
+pub(crate) fn at_depth(roles: &[Role], depth: usize) -> Vec<usize> {
     let mut out = Vec::new();
     let mut runs = 0;
     let mut previous = None;
-    let newest_first = messages
+    let newest_first = roles
         .iter()
         .enumerate()
         .rev()
-        .skip_while(|(_, message)| message.role == Role::Assistant);
-    for (index, message) in newest_first {
-        if previous == Some(message.role) {
+        .skip_while(|(_, role)| **role == Role::Assistant);
+    for (index, role) in newest_first {
+        if previous == Some(*role) {
             continue;
         }
         if runs == depth || runs == depth + 2 {
@@ -63,7 +64,7 @@ fn at_depth(messages: &[Message], depth: usize) -> Vec<usize> {
             break;
         }
         runs += 1;
-        previous = Some(message.role);
+        previous = Some(*role);
     }
     out
 }

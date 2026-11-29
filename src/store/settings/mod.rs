@@ -11,6 +11,9 @@ pub mod profiles;
 /// SillyTavern's `secrets.json`, which keeps the provider API keys.
 pub mod secrets;
 
+/// The chat completion provider the settings connect to, and its model.
+pub mod source;
+
 /// The tags of the character list, which character or group carries which,
 /// and which tags are folders.
 pub mod tags;

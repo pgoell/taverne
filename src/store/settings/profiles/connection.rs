@@ -6,6 +6,7 @@ use crate::store::settings::file::Settings;
 use crate::store::settings::profiles::profile::{Mode, Profile, Profiles};
 use crate::store::settings::profiles::target::Target;
 use crate::store::settings::secrets::{Secrets, Service};
+use crate::store::settings::source::model_key;
 
 const MAIN_API: [&str; 1] = ["main_api"];
 const SOURCE: [&str; 2] = ["oai_settings", "chat_completion_source"];
@@ -129,7 +130,7 @@ fn apply_chat(
     settings.set(&SOURCE, Value::from(source));
     if let Some(model) = &profile.model {
         settings.set(
-            &["oai_settings", &chat_model_key(source)],
+            &["oai_settings", &model_key(source)],
             Value::from(model.as_str()),
         );
     }
@@ -272,7 +273,7 @@ pub fn capture(settings: &Settings, secrets: &Secrets, mode: Mode, name: &str) -
     let target = Target::current(settings, mode);
     let (model, preset, api_url) = match &target {
         Some(Target::Chat(source)) => (
-            text(&["oai_settings", &chat_model_key(source)]),
+            text(&["oai_settings", &model_key(source)]),
             text(&CC_PRESET),
             (source == Service::Custom.slug())
                 .then(|| text(&CUSTOM_URL))
@@ -317,15 +318,6 @@ pub fn capture(settings: &Settings, secrets: &Secrets, mode: Mode, name: &str) -
         stop_strings: text(&[POWER_USER, "custom_stopping_strings"]),
         prompt_post_processing: text(&POST_PROCESSING).filter(|_| mode == Mode::Cc),
         ..Profile::default()
-    }
-}
-
-/// The `oai_settings` key the model of chat completion source `api` sits
-/// under, `{source}_model` but for Google AI Studio's.
-fn chat_model_key(api: &str) -> String {
-    match api {
-        "makersuite" => "google_model".to_owned(),
-        api => format!("{api}_model"),
     }
 }
 

@@ -209,6 +209,18 @@ export type Chats_Found = { readonly "card"?: string | null, readonly "chat": st
 
 export const Chats_Found = Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card whose chat it is, for a character's chat." })), "chat": Schema.String, "group": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The id of the group whose chat it is, for a group chat." })), "message": Schema.Number.annotate({ "description": "The message's index in the chat, as the message routes take it." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "text": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A message that matched a search.", "identifier": "chats.Found" })
 
+export type Connection_Offered = { readonly "id": string, readonly "name": string } & { readonly [x: string]: Schema.Json }
+
+export const Connection_Offered = Schema.StructWithRest(Schema.Struct({ "id": Schema.String.annotate({ "description": "The name requests and keys go by." }), "name": Schema.String.annotate({ "description": "The name to show a person." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A provider replies can come from.", "identifier": "connection.Offered" })
+
+export type Connection_Shown = { readonly "model"?: string | null, readonly "provider": string, readonly "providers": globalThis.ReadonlyArray<Connection_Offered>, readonly "url"?: string | null } & { readonly [x: string]: Schema.Json }
+
+export const Connection_Shown = Schema.StructWithRest(Schema.Struct({ "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The model the settings keep for the provider, if any." })), "provider": Schema.String.annotate({ "description": "The provider, as SillyTavern's `chat_completion_source` names it:\n`openrouter`, `claude`, `makersuite` ..." }), "providers": Schema.Array(Connection_Offered).annotate({ "description": "Every provider replies can come from, in the order to offer them." }), "url": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "A custom server's URL, for the `custom` provider." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The chat completion provider replies come from, and the model kept for it.", "identifier": "connection.Shown" })
+
+export type Connection_Chosen = { readonly "model"?: string | null, readonly "provider": string, readonly "url"?: string | null } & { readonly [x: string]: Schema.Json }
+
+export const Connection_Chosen = Schema.StructWithRest(Schema.Struct({ "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The model to keep for it. Left out, the model it kept before stays." })), "provider": Schema.String, "url": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "A custom server's URL. Left out, the URL kept before stays." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The provider to send replies to from now on.", "identifier": "connection.Chosen" })
+
 export type Data_bank_Switched = { readonly "disabled": boolean, readonly "url": string } & { readonly [x: string]: Schema.Json }
 
 export const Data_bank_Switched = Schema.StructWithRest(Schema.Struct({ "disabled": Schema.Boolean, "url": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A file switched off or back on.", "identifier": "data_bank.Switched" })
@@ -1160,6 +1172,26 @@ export const SearchChatsParams = Schema.Struct({ "q": Schema.String, "limit": Sc
 export type SearchChats200 = globalThis.ReadonlyArray<Chats_Found>
 
 export const SearchChats200 = Schema.Array(Chats_Found)
+
+export type ReadConnection200 = Connection_Shown
+
+export const ReadConnection200 = Connection_Shown
+
+export type ReadConnection400 = Failure
+
+export const ReadConnection400 = Failure
+
+export type ChooseConnectionRequestJson = Connection_Chosen
+
+export const ChooseConnectionRequestJson = Connection_Chosen
+
+export type ChooseConnection200 = Connection_Shown
+
+export const ChooseConnection200 = Connection_Shown
+
+export type ChooseConnection400 = Failure
+
+export const ChooseConnection400 = Failure
 
 export type ListGlobalDataBank200 = globalThis.ReadonlyArray<Data_bank_Listed>
 
@@ -2730,6 +2762,21 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "readConnection": (options: Parameters<TaverneApi["readConnection"]>[0]) => HttpClientRequest.get("/api/connection").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ReadConnection200),
+      "400": decodeError("ReadConnection400", ReadConnection400),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "chooseConnection": (options: Parameters<TaverneApi["chooseConnection"]>[0]) => HttpClientRequest.put("/api/connection").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ChooseConnection200),
+      "400": decodeError("ChooseConnection400", ChooseConnection400),
+      orElse: unexpectedStatus
+    }))
+    ),
     "listGlobalDataBank": (options: Parameters<TaverneApi["listGlobalDataBank"]>[0]) => HttpClientRequest.get("/api/data-bank").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListGlobalDataBank200),
@@ -3965,6 +4012,21 @@ readonly "searchChats": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly params: typeof SearchChatsParams.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SearchChats200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* The provider replies come from.
+*/
+readonly "readConnection": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadConnection200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadConnection400", ReadConnection400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ReadConnection200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadConnection400", ReadConnection400>, R>;
+  }
+  /**
+* Sends replies to another provider, as SillyTavern's API picker does: the
+* settings' `chat_completion_source` and the model kept for it.
+*/
+readonly "chooseConnection": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChooseConnectionRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChooseConnection200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChooseConnection400", ChooseConnection400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChooseConnectionRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChooseConnection200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChooseConnection400", ChooseConnection400>, R>;
+  }
+  /**
 * The global files of the Data Bank, which every chat draws on.
 */
 readonly "listGlobalDataBank": {
@@ -4268,12 +4330,12 @@ readonly "pickKey": {
     <Config extends OperationConfig | undefined = undefined>(provider: (typeof PickKeyPathParams.Encoded)["provider"], id: (typeof PickKeyPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<PickKey200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"PickKey404", PickKey404>, R>;
   }
   /**
-* The models OpenRouter offers, in the order it lists them.
+* The models the connected provider offers, in the order it lists them.
 * 
 * The list comes from the provider on every request, because it changes
 * without taverne being told. A provider that fails or turns the request down
-* answers [`crate::api::error::Code::Upstream`], and a server with no API key,
-* set through `PUT /api/keys/openrouter` or in its environment, answers
+* answers [`crate::api::error::Code::Upstream`], and a server with no API key
+* for it, set through `PUT /api/keys/{provider}` or in its environment, answers
 * [`crate::api::error::Code::Internal`] saying where to set one.
 */
 readonly "listModels": {

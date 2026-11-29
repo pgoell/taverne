@@ -9,7 +9,7 @@ use crate::prompt::injection::vectors::bank;
 use crate::prompt::injection::vectors::recall::{Asked, Memory, Recalled, chat_collection};
 use crate::prompt::injection::vectors::settings::{self as vectors, Source};
 use crate::prompt::world_info::book::Book;
-use crate::provider::openrouter::embeddings::Embeddings;
+use crate::provider::chat::openrouter::embeddings::Embeddings;
 use crate::store::data_dir::attachments::Attachments;
 use crate::store::index::vectors::Vectors;
 use crate::store::settings::file::Settings;

@@ -2,19 +2,23 @@ import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Check, KeyRound } from "lucide";
-import type { Keys_Provider, Models_Shown } from "../../api/generated.ts";
+import { Check, KeyRound, Server } from "lucide";
+import type { Connection_Shown, Keys_Provider, Models_Shown } from "../../api/generated.ts";
 import { Taverne, withReason } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { ListKeys } from "../../queries/settings/ListKeys.ts";
 import { ListModels } from "../../queries/settings/ListModels.ts";
 import { ListPresets } from "../../queries/settings/ListPresets.ts";
-import { Preset, ReadPreset } from "../../queries/settings/ReadPreset.ts";
+import { ReadConnection } from "../../queries/settings/ReadConnection.ts";
+import { ReadPreset } from "../../queries/settings/ReadPreset.ts";
 import { SettingsTag } from "../../queries/tags.ts";
 import { input, Note, Panel, saveButton } from "./Panel.ts";
 
 const ConnectionMessage = UiSchema.TaggedEnum({
+  PickedProvider: { id: Schema.String },
+  UpdatedUrl: { text: Schema.String },
+  SubmittedUrl: {},
   UpdatedKey: { text: Schema.String },
   SubmittedKey: {},
   UpdatedFilter: { text: Schema.String },
@@ -33,34 +37,45 @@ const saved = <A, E, R>(call: Effect.Effect<A, E, R>, what: string) =>
   );
 
 class AddKey extends Command.Service<AddKey>()("settings/AddKey", {
-  args: { key: Schema.String },
+  args: { provider: Schema.String, key: Schema.String },
   success: ConnectionMessage,
   invalidates: () => [SettingsTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ key }) =>
+      return ({ provider, key }) =>
         saved(
-          taverne.addKey("openrouter", { payload: { key, label: "taverne" } }),
+          taverne.addKey(provider, { payload: { key, label: "taverne" } }),
           "The key is saved.",
         );
     }),
   );
 }
 
-class SaveModel extends Command.Service<SaveModel>()("settings/SaveModel", {
-  args: { name: Schema.String, preset: Preset, model: Schema.String },
+class Choose extends Command.Service<Choose>()("settings/ChooseConnection", {
+  args: {
+    provider: Schema.String,
+    model: Schema.optional(Schema.String),
+    url: Schema.optional(Schema.String),
+    what: Schema.String,
+  },
   success: ConnectionMessage,
   invalidates: () => [SettingsTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ name, preset, model }) =>
+      return ({ provider, model, url, what }) =>
         saved(
-          taverne.savePreset(name, { payload: { ...preset, openrouter_model: model } }),
-          `Replies now come from ${model}.`,
+          taverne.chooseConnection({
+            payload: {
+              provider,
+              ...(model === undefined ? {} : { model }),
+              ...(url === undefined ? {} : { url }),
+            },
+          }),
+          what,
         );
     }),
   );
@@ -68,10 +83,12 @@ class SaveModel extends Command.Service<SaveModel>()("settings/SaveModel", {
 
 const ConnectionModel = Schema.Struct({
   key: Schema.String,
+  url: Schema.optional(Schema.String),
   filter: Schema.String,
   status: Schema.String,
   error: Schema.String,
 });
+type ConnectionModel = typeof ConnectionModel.Type;
 
 const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
   AsyncResult.getOrElse(result, () => undefined);
@@ -81,6 +98,7 @@ const ConnectionDef = Html.component({
   model: ConnectionModel,
   message: ConnectionMessage,
   queries: {
+    connection: { query: ReadConnection, args: () => ({}) },
     keys: { query: ListKeys, args: () => ({}) },
     models: { query: ListModels, args: () => ({}) },
     presets: { query: ListPresets, args: () => ({}) },
@@ -96,25 +114,92 @@ const ConnectionDef = Html.component({
 
 type H = Html.H<ConnectionMessage>;
 
-const keyStatus = (provider: Keys_Provider | null | undefined): string => {
-  if (provider === undefined) return "Checking…";
-  const active = provider?.keys.find((key) => key.active);
+/** Where each provider hands out keys, and what its keys start with. */
+const keyHelp: Record<string, { where: string; looks: string }> = {
+  openrouter: { where: "openrouter.ai/keys", looks: "sk-or-…" },
+  openai: { where: "platform.openai.com/api-keys", looks: "sk-…" },
+  claude: { where: "console.anthropic.com", looks: "sk-ant-…" },
+  makersuite: { where: "aistudio.google.com/apikey", looks: "AIza…" },
+  mistralai: { where: "console.mistral.ai", looks: "" },
+  cohere: { where: "dashboard.cohere.com/api-keys", looks: "" },
+  perplexity: { where: "perplexity.ai/settings/api", looks: "pplx-…" },
+  groq: { where: "console.groq.com/keys", looks: "gsk_…" },
+  deepseek: { where: "platform.deepseek.com/api_keys", looks: "sk-…" },
+  xai: { where: "console.x.ai", looks: "xai-…" },
+};
+
+const nameOf = (connection: Connection_Shown | undefined, id: string) =>
+  connection?.providers.find((offered) => offered.id === id)?.name ?? id;
+
+/** The `oai_settings` and preset key the model of a source sits under. */
+const modelKey = (provider: string) =>
+  provider === "makersuite" ? "google_model" : `${provider}_model`;
+
+const keyStatus = (provider: string, keys: Keys_Provider | undefined | null): string => {
+  if (keys === undefined) return "Checking…";
+  const active = keys?.keys.find((key) => key.active);
   const shown = active?.hint.replaceAll("*", "") ?? "";
   if (active !== undefined)
     return shown === "" ? "A key is in use." : `A key ending ${shown} is in use.`;
-  if (provider?.origin === "environment") return "The server's environment holds the key.";
-  return "No key yet. Make one at openrouter.ai/keys and paste it here.";
+  if (keys?.origin === "environment") return "The server's environment holds the key.";
+  if (provider === "custom") return "No key. Most servers on your own machine need none.";
+  const where = keyHelp[provider]?.where;
+  return where === undefined
+    ? "No key yet."
+    : `No key yet. Make one at ${where} and paste it here.`;
 };
+
+const ProviderPanel = (h: H, model: ConnectionModel, connection: Connection_Shown | undefined) =>
+  Panel(
+    h,
+    "Provider",
+    "Where replies come from. Each provider keeps its own key and model.",
+  ).children(
+    h.select
+      .class(cn(input, "px-2"))
+      .attr("aria-label", "Provider")
+      .disabled(connection === undefined)
+      .value(connection?.provider ?? "")
+      .on("change", ({ value }) => ConnectionMessage.PickedProvider({ id: value }))
+      .children(
+        ...(connection?.providers ?? []).map((offered) =>
+          h.option.attr("value", offered.id).children(offered.name),
+        ),
+      ),
+    connection?.provider === "custom" &&
+      h.form
+        .class(cn("flex gap-2"))
+        .on("submit", ConnectionMessage.SubmittedUrl())
+        .children(
+          h.input
+            .class(cn(input, "font-mono"))
+            .attrs({
+              type: "url",
+              "aria-label": "Server URL",
+              placeholder: "http://localhost:5000/v1",
+              autocomplete: "off",
+            })
+            .value(model.url ?? connection.url ?? "")
+            .on("input", ({ value }) => ConnectionMessage.UpdatedUrl({ text: value })),
+          h.button
+            .class(saveButton)
+            .attr("type", "submit")
+            .disabled((model.url ?? "").trim() === "")
+            .children(Icon(h, Server, "size-4"), "Save URL"),
+        ),
+  );
 
 const KeyPanel = (
   h: H,
-  model: typeof ConnectionModel.Type,
-  provider: Keys_Provider | null | undefined,
+  model: ConnectionModel,
+  provider: string,
+  name: string,
+  keys: Keys_Provider | undefined | null,
 ) =>
-  Panel(h, "OpenRouter key", "Every reply is asked from OpenRouter with this key.").children(
+  Panel(h, `${name} key`, `Replies from ${name} are asked with this key.`).children(
     h.p
       .class(cn("flex items-center gap-2 text-sm"))
-      .children(Icon(h, KeyRound, "size-4 text-muted-foreground"), keyStatus(provider)),
+      .children(Icon(h, KeyRound, "size-4 text-muted-foreground"), keyStatus(provider, keys)),
     h.form
       .class(cn("flex gap-2"))
       .on("submit", ConnectionMessage.SubmittedKey())
@@ -123,8 +208,8 @@ const KeyPanel = (
           .class(cn(input, "font-mono"))
           .attrs({
             type: "password",
-            "aria-label": "New OpenRouter key",
-            placeholder: "sk-or-…",
+            "aria-label": `New ${name} key`,
+            placeholder: keyHelp[provider]?.looks || "Paste the key",
             autocomplete: "off",
           })
           .value(model.key)
@@ -138,10 +223,24 @@ const KeyPanel = (
   );
 
 const perMillion = (price: number) =>
-  price === 0 ? "free" : `$${(price * 1_000_000).toFixed(price * 1_000_000 < 1 ? 2 : 1)}`;
+  price === 0 ? "" : `$${(price * 1_000_000).toFixed(price * 1_000_000 < 1 ? 2 : 1)}`;
 
 const contextOf = (tokens: number) =>
-  tokens >= 1_000_000 ? `${Math.round(tokens / 100_000) / 10}M` : `${Math.round(tokens / 1000)}k`;
+  tokens === 0
+    ? ""
+    : tokens >= 1_000_000
+      ? `${Math.round(tokens / 100_000) / 10}M`
+      : `${Math.round(tokens / 1000)}k`;
+
+const detailsOf = (model: Models_Shown) => {
+  const prompt = perMillion(model.prompt_price);
+  const completion = perMillion(model.completion_price);
+  const prices =
+    prompt === "" && completion === ""
+      ? ""
+      : `${prompt || "free"} in · ${completion || "free"} out`;
+  return [contextOf(model.context_length), prices].filter((part) => part !== "").join(" · ");
+};
 
 const ModelRow = (h: H, model: Models_Shown, chosen: boolean) =>
   h.button
@@ -162,9 +261,7 @@ const ModelRow = (h: H, model: Models_Shown, chosen: boolean) =>
         ),
       h.span
         .class(cn("shrink-0 text-right text-xs text-muted-foreground tabular-nums"))
-        .children(
-          `${contextOf(model.context_length)} · ${perMillion(model.prompt_price)} in · ${perMillion(model.completion_price)} out`,
-        ),
+        .children(detailsOf(model)),
       h.span
         .class(cn("flex size-5 shrink-0 items-center justify-center text-primary"))
         .children(chosen && Icon(h, Check, "size-4")),
@@ -181,9 +278,12 @@ const ModelPanel = (
   filter: string,
   models: AsyncResult.AsyncResult<ReadonlyArray<Models_Shown>, string>,
   current: string,
+  name: string,
 ) => {
   const all = AsyncResult.getOrElse(models, () => []);
   const shown = all.filter(matches(filter)).slice(0, 80);
+  const typed = filter.trim();
+  const offerTyped = typed !== "" && !all.some((model) => model.id === typed);
   return Panel(
     h,
     "Model",
@@ -194,47 +294,84 @@ const ModelPanel = (
       .attrs({
         type: "search",
         "aria-label": "Find a model",
-        placeholder: `Find among ${all.length} models…`,
+        placeholder:
+          all.length === 0 ? "Type a model id…" : `Find among ${all.length} models, or type an id…`,
       })
       .value(filter)
       .on("input", ({ value }) => ConnectionMessage.UpdatedFilter({ text: value })),
-    AsyncResult.isFailure(models)
-      ? Note(h, "OpenRouter did not list its models. Check the key above.", "error")
-      : h.div
-          .class(cn("-mx-2 flex max-h-[26rem] flex-col gap-0.5 overflow-y-auto px-2"))
-          .children(...shown.map((model) => ModelRow(h, model, model.id === current))),
+    AsyncResult.isFailure(models) &&
+      Note(h, `${name} did not list its models. Check the key above, or type a model id.`, "error"),
+    offerTyped &&
+      h.button
+        .class(cn(saveButton, "self-start"))
+        .attr("type", "button")
+        .on("click", ConnectionMessage.PickedModel({ id: typed }))
+        .children(`Use ${typed}`),
+    h.div
+      .class(cn("-mx-2 flex max-h-[26rem] flex-col gap-0.5 overflow-y-auto px-2"))
+      .children(...shown.map((model) => ModelRow(h, model, model.id === current))),
   );
 };
 
-const view = ConnectionDef.fragment((h, model: typeof ConnectionModel.Type) => {
+const view = ConnectionDef.fragment((h, model: ConnectionModel) => {
+  const connection = orUndefined(h.queries.connection);
+  const provider = connection?.provider ?? "openrouter";
+  const name = nameOf(connection, provider);
+  const keys = orUndefined(h.queries.keys);
   const preset = orUndefined(h.queries.preset);
-  const current = typeof preset?.openrouter_model === "string" ? preset.openrouter_model : "";
+  const fromPreset = preset?.[modelKey(provider)];
+  const current = connection?.model ?? (typeof fromPreset === "string" ? fromPreset : "");
   return h.div
     .class(cn("flex flex-col gap-4"))
     .children(
-      KeyPanel(h, model, orUndefined(h.queries.keys)),
+      ProviderPanel(h, model, connection),
+      KeyPanel(
+        h,
+        model,
+        provider,
+        name,
+        keys === undefined
+          ? undefined
+          : (keys.find((entry) => entry.provider === provider) ?? null),
+      ),
       Note(h, model.status),
       Note(h, model.error, "error"),
-      ModelPanel(h, model.filter, h.queries.models, current),
+      ModelPanel(h, model.filter, h.queries.models, current, name),
     );
 });
 
 const ConnectionNoDepsInner = ConnectionDef.make({
   init: () => ({ key: "", filter: "", status: "", error: "" }),
   update: {
+    PickedProvider: ($, { id }) => {
+      const connection = orUndefined($.queries.connection);
+      return $.evolve({ key: "", filter: "", url: undefined, status: "", error: "" }).run(
+        Choose.make({ provider: id, what: `Replies now come from ${nameOf(connection, id)}.` }),
+      );
+    },
+    UpdatedUrl: ($, { text }) => $.evolve({ url: text }),
+    SubmittedUrl: ($) => {
+      const url = ($.model.url ?? "").trim();
+      return url === ""
+        ? $.model
+        : $.evolve({ status: "", error: "" }).run(
+            Choose.make({ provider: "custom", url, what: "The server URL is saved." }),
+          );
+    },
     UpdatedKey: ($, { text }) => $.evolve({ key: text }),
     SubmittedKey: ($) => {
       const key = $.model.key.trim();
+      const provider = orUndefined($.queries.connection)?.provider ?? "openrouter";
       return key === ""
         ? $.model
-        : $.evolve({ key: "", status: "", error: "" }).run(AddKey.make({ key }));
+        : $.evolve({ key: "", status: "", error: "" }).run(AddKey.make({ provider, key }));
     },
     UpdatedFilter: ($, { text }) => $.evolve({ filter: text }),
     PickedModel: ($, { id }) => {
-      const name = orUndefined($.queries.presets)?.active;
-      const preset = orUndefined($.queries.preset);
-      if (name === undefined || name === null || preset === undefined) return $.model;
-      return $.evolve({ status: "", error: "" }).run(SaveModel.make({ name, preset, model: id }));
+      const provider = orUndefined($.queries.connection)?.provider ?? "openrouter";
+      return $.evolve({ status: "", error: "" }).run(
+        Choose.make({ provider, model: id, what: `Replies now come from ${id}.` }),
+      );
     },
     SucceededSave: ($, { what }) => $.evolve({ status: what, error: "" }),
     FailedSave: ($, { reason }) => $.evolve({ status: "", error: reason }),
@@ -242,18 +379,19 @@ const ConnectionNoDepsInner = ConnectionDef.make({
   view,
 });
 
-/** The settings tab for the OpenRouter key and the model replies come from. */
+/** The settings tab for the provider replies come from, its key and its model. */
 export const ConnectionNoDeps = ConnectionNoDepsInner;
 
 export const Connection = ConnectionNoDeps.pipe(
   Component.provide(
     Layer.mergeAll(
+      ReadConnection.layer,
       ListKeys.layer,
       ListModels.layer,
       ListPresets.layer,
       ReadPreset.layer,
       AddKey.layer,
-      SaveModel.layer,
+      Choose.layer,
     ).pipe(Layer.provide(Taverne.layer())),
   ),
 );

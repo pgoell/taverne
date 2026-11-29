@@ -32,11 +32,8 @@ use crate::api::routes::chats::answer::Rendered;
 use crate::api::routes::chats::{CHAT, now};
 use crate::api::state::Shared;
 use crate::format::chat::NewMessage;
-use crate::provider::error::ProviderError;
-use crate::provider::key::Key;
-use crate::provider::openrouter::client::KEY_VAR;
+use crate::provider::chat::connect::Client;
 use crate::store::chats::Revision;
-use crate::store::settings::secrets::Service;
 
 mod pick;
 mod streamed;
@@ -100,7 +97,7 @@ fn ensemble(shared: &Shared, id: &str, chat: &str) -> Result<Ensemble, Error> {
 struct Line {
     shared: Shared,
     chat: String,
-    key: Key,
+    client: Client,
     stop: Arc<tokio::sync::Notify>,
     slot: String,
     out: mpsc::Sender<Event>,
@@ -122,7 +119,7 @@ impl Line {
             chat: self.chat.clone(),
             revision: revision.clone(),
             turn,
-            key: self.key.clone(),
+            client: self.client.clone(),
             stop: Arc::clone(&self.stop),
             slot,
             out: self.out.clone(),
@@ -366,11 +363,7 @@ async fn reply(
         replies: Arc::clone(shared.replies()),
         key,
     };
-    let (api_key, _) = shared
-        .key(Service::OpenRouter)?
-        .ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
+    let client = shared.connect(&shared.settings()?)?.client;
     let ensemble = ensemble(&shared, &group, &chat)?;
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
     let first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
@@ -385,7 +378,7 @@ async fn reply(
         line: Line {
             shared,
             chat: chat.clone(),
-            key: api_key,
+            client,
             stop,
             slot: slot.key().to_owned(),
             out,

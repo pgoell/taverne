@@ -3197,6 +3197,76 @@
         }
       }
     },
+    "/api/connection": {
+      "get": {
+        "tags": [
+          "connection"
+        ],
+        "summary": "The provider replies come from.",
+        "operationId": "readConnection",
+        "responses": {
+          "200": {
+            "description": "The connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connection.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The settings name a source taverne does not send to.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "connection"
+        ],
+        "summary": "Sends replies to another provider, as SillyTavern's API picker does: the\nsettings' `chat_completion_source` and the model kept for it.",
+        "operationId": "chooseConnection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/connection.Chosen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The connection as kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connection.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such chat completion provider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/data-bank": {
       "get": {
         "tags": [
@@ -4878,8 +4948,8 @@
         "tags": [
           "models"
         ],
-        "summary": "The models OpenRouter offers, in the order it lists them.",
-        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A provider that fails or turns the request down\nanswers [`crate::api::error::Code::Upstream`], and a server with no API key,\nset through `PUT /api/keys/openrouter` or in its environment, answers\n[`crate::api::error::Code::Internal`] saying where to set one.",
+        "summary": "The models the connected provider offers, in the order it lists them.",
+        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A provider that fails or turns the request down\nanswers [`crate::api::error::Code::Upstream`], and a server with no API key\nfor it, set through `PUT /api/keys/{provider}` or in its environment, answers\n[`crate::api::error::Code::Internal`] saying where to set one.",
         "operationId": "listModels",
         "responses": {
           "200": {
@@ -7633,6 +7703,85 @@
           }
         }
       },
+      "connection.Chosen": {
+        "type": "object",
+        "description": "The provider to send replies to from now on.",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model to keep for it. Left out, the model it kept before stays."
+          },
+          "provider": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A custom server's URL. Left out, the URL kept before stays."
+          }
+        }
+      },
+      "connection.Offered": {
+        "type": "object",
+        "description": "A provider replies can come from.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The name requests and keys go by."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name to show a person."
+          }
+        }
+      },
+      "connection.Shown": {
+        "type": "object",
+        "description": "The chat completion provider replies come from, and the model kept for it.",
+        "required": [
+          "provider",
+          "providers"
+        ],
+        "properties": {
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model the settings keep for the provider, if any."
+          },
+          "provider": {
+            "type": "string",
+            "description": "The provider, as SillyTavern's `chat_completion_source` names it:\n`openrouter`, `claude`, `makersuite` ..."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/connection.Offered"
+            },
+            "description": "Every provider replies can come from, in the order to offer them."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A custom server's URL, for the `custom` provider."
+          }
+        }
+      },
       "data_bank.File": {
         "type": "object",
         "description": "A file of the Data Bank, as SillyTavern lists it and as\n`POST /api/user/files` answers it.",
@@ -9899,6 +10048,10 @@
     {
       "name": "worlds",
       "description": "The lorebooks, and what each is linked to."
+    },
+    {
+      "name": "connection",
+      "description": "The chat completion provider replies come from."
     },
     {
       "name": "models",

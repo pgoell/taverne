@@ -197,9 +197,11 @@ impl Turn {
     /// [`Turn::prompt`]: the newest built message the cached prefix holds,
     /// which post-processing may have merged into fewer messages.
     pub fn deepest_breakpoint(&self) -> Option<usize> {
-        let deepest =
-            *crate::provider::openrouter::cache::breakpoints(&self.request.messages, &CACHING)
-                .last()?;
+        let deepest = *crate::provider::chat::openrouter::cache::breakpoints(
+            &self.request.messages,
+            &CACHING,
+        )
+        .last()?;
         match &self.origins {
             Some(origins) => origins
                 .get(..=deepest)?

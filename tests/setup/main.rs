@@ -13,6 +13,7 @@ use taverne::api::app::router;
 use taverne::api::guard::Hosts;
 use taverne::api::state::Shared;
 use taverne::format::card::Card;
+use taverne::provider::chat::connect::Api;
 use taverne::store::characters::Characters;
 use taverne::store::characters::sites::Sites;
 use taverne::store::data_dir::{DataDir, Kind};
@@ -138,6 +139,14 @@ impl Fixture {
     /// The whole app over this folder, asking `models` for the model list.
     pub fn app_asking(&self, models: &str) -> Router {
         router(Shared::new(self.data(), models), Hosts::default())
+    }
+
+    /// The whole app over this folder, sending requests for `api` to `base`.
+    pub fn app_sending(&self, api: Api, base: &str) -> Router {
+        router(
+            Shared::new(self.data(), "http://127.0.0.1:1/api/v1").with_base(api, base),
+            Hosts::default(),
+        )
     }
 
     /// The whole app over this folder, fetching cards from `sites`.

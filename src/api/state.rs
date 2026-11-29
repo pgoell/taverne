@@ -3,12 +3,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::Notify;
 
-use crate::api::error::Error;
+use crate::api::error::{Code, Error};
 use crate::prompt::build::chat_completion::message::Message;
 use crate::provider::backend::{Backend, Inputs, Model};
+use crate::provider::chat::compatible::Dialect;
+use crate::provider::chat::connect::{Api, Client};
 use crate::provider::error::ProviderError;
 use crate::provider::key::{Key, Source};
-use crate::provider::openrouter::client::{Client, KEY_VAR};
 use crate::store::characters::sites::Sites;
 use crate::store::chats::Chats;
 use crate::store::data_dir::DataDir;
@@ -16,6 +17,7 @@ use crate::store::data_dir::changes::Changes;
 use crate::store::index::Index;
 use crate::store::settings::file::Settings;
 use crate::store::settings::secrets::{Secrets, Service};
+use crate::store::settings::source::Source as Connection;
 
 /// What every route works on: the data folder it reads and writes, and the API
 /// root the model list comes from, which a test points at a server of its own.
@@ -27,13 +29,24 @@ pub struct Shared {
     models: String,
     replies: Arc<Replies>,
     sites: Arc<Sites>,
-    inputs: Arc<Mutex<HashMap<String, Inputs>>>,
+    inputs: Arc<Mutex<Kept>>,
     changes: Changes,
+    bases: Arc<HashMap<Api, String>>,
+}
+
+/// What the models of the provider whose list was read last take besides
+/// text.
+type Kept = (Option<Service>, HashMap<String, Inputs>);
+
+/// A client for the provider the settings connect to.
+pub(crate) struct Connected {
+    pub client: Client,
+    pub service: Service,
 }
 
 impl Shared {
     /// `models` is the provider's API root, OpenRouter's
-    /// [`crate::provider::openrouter::client::BASE`] for the real one.
+    /// [`crate::provider::chat::openrouter::client::BASE`] for the real one.
     pub fn new(data: DataDir, models: impl Into<String>) -> Self {
         Self {
             chats: Arc::new(Chats::new(data.clone())),
@@ -44,7 +57,16 @@ impl Shared {
             models: models.into(),
             sites: Arc::default(),
             inputs: Arc::default(),
+            bases: Arc::default(),
         }
+    }
+
+    /// The same state, sending requests for `api` to `base`, which a test
+    /// points at a server of its own.
+    #[must_use]
+    pub fn with_base(mut self, api: Api, base: impl Into<String>) -> Self {
+        Arc::make_mut(&mut self.bases).insert(api, base.into());
+        self
     }
 
     /// The same state, fetching cards from `sites`, which a test points at a
@@ -92,28 +114,72 @@ impl Shared {
         &self.models
     }
 
-    /// The models the provider offers, read afresh, and kept to answer
-    /// [`Self::inputs`] with.
+    /// A client for the provider the settings connect to, with the key in
+    /// use for it.
+    pub(crate) fn connect(&self, settings: &Settings) -> Result<Connected, Error> {
+        let source = Connection::read(settings).map_err(|slug| {
+            Error::new(
+                Code::BadRequest,
+                format!("taverne cannot send to the chat completion source {slug:?}: pick another provider"),
+            )
+        })?;
+        let api = api_of(source.service);
+        let key = match self.key(source.service)? {
+            Some((key, _)) => key,
+            None if !api.needs_key() => Key::new(""),
+            None => {
+                return Err(match source.service.var() {
+                    Some(var) => ProviderError::NoKey {
+                        var: var.to_owned(),
+                    },
+                    None => ProviderError::NoProviderKey {
+                        provider: source.service.slug().to_owned(),
+                    },
+                }
+                .into());
+            }
+        };
+        let base = match (self.bases.get(&api), api) {
+            (Some(base), _) => base.clone(),
+            (None, Api::OpenRouter) => self.models.clone(),
+            (None, Api::Compatible(Dialect::Custom)) => source.url.clone().ok_or_else(|| {
+                Error::new(
+                    Code::BadRequest,
+                    "no custom server URL is set: give one in the connection settings",
+                )
+            })?,
+            (None, api) => api.base().to_owned(),
+        };
+        Ok(Connected {
+            client: Client::new(api, key, base),
+            service: source.service,
+        })
+    }
+
+    /// The models the connected provider offers, read afresh, and kept to
+    /// answer [`Self::inputs`] with.
     pub(crate) async fn fetch_models(&self) -> Result<Vec<Model>, Error> {
-        let (key, _) = self
-            .key(Service::OpenRouter)?
-            .ok_or_else(|| ProviderError::NoKey {
-                var: KEY_VAR.to_owned(),
-            })?;
-        let found = Client::new(key, self.models()).models().await?;
+        let connected = self.connect(&self.settings()?)?;
+        let found = connected.client.models().await?;
         let mut kept = self.inputs.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.clear();
-        kept.extend(found.iter().map(|model| (model.id.clone(), model.inputs)));
+        kept.0 = Some(connected.service);
+        kept.1.clear();
+        kept.1
+            .extend(found.iter().map(|model| (model.id.clone(), model.inputs)));
         Ok(found)
     }
 
     /// What `model` takes besides text, from the model list this server read
-    /// last, which it reads once when it has read none. A model the list does
-    /// not name takes text alone.
+    /// last of the connected provider, which it reads once when it has read
+    /// none. A model the list does not name takes text alone.
     pub(crate) async fn inputs(&self, model: &str) -> Result<Inputs, Error> {
+        let service = Connection::read(&self.settings()?)
+            .ok()
+            .map(|source| source.service);
         let known = {
             let kept = self.inputs.lock().unwrap_or_else(PoisonError::into_inner);
-            (!kept.is_empty()).then(|| kept.get(model).copied().unwrap_or_default())
+            (kept.0.is_some() && kept.0 == service)
+                .then(|| kept.1.get(model).copied().unwrap_or_default())
         };
         if let Some(inputs) = known {
             return Ok(inputs);
@@ -148,6 +214,23 @@ impl Shared {
     pub(crate) fn key(&self, service: Service) -> Result<Option<(Key, Source)>, Error> {
         let secrets = self.secrets()?;
         Ok(picked(service, secrets.active(&service.name())))
+    }
+}
+
+/// The client API a chat completion provider speaks.
+fn api_of(service: Service) -> Api {
+    match service {
+        Service::Claude => Api::Claude,
+        Service::MakerSuite => Api::Gemini,
+        Service::OpenAi => Api::Compatible(Dialect::OpenAi),
+        Service::MistralAi => Api::Compatible(Dialect::Mistral),
+        Service::Cohere => Api::Compatible(Dialect::Cohere),
+        Service::Perplexity => Api::Compatible(Dialect::Perplexity),
+        Service::Groq => Api::Compatible(Dialect::Groq),
+        Service::DeepSeek => Api::Compatible(Dialect::DeepSeek),
+        Service::XAi => Api::Compatible(Dialect::XAi),
+        Service::Custom => Api::Compatible(Dialect::Custom),
+        Service::OpenRouter | Service::Vllm | Service::NovelAi | Service::Horde => Api::OpenRouter,
     }
 }
 

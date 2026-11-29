@@ -3,7 +3,12 @@ import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { FileUp, KeyRound, Pencil, Plus, Star } from "lucide";
-import type { Characters_Entry, Chats_RecentChat } from "../api/generated.ts";
+import type {
+  Characters_Entry,
+  Chats_RecentChat,
+  Connection_Shown,
+  Keys_Provider,
+} from "../api/generated.ts";
 import { pictureUrl, Taverne, uploadOf, withReason } from "../api/Taverne.ts";
 import { ago } from "../components/ago.ts";
 import { Snippet } from "../components/Snippet.ts";
@@ -12,7 +17,8 @@ import { glass } from "../components/ui/glass.ts";
 import { Icon } from "../components/ui/Icon.ts";
 import { ListCharacters } from "../queries/characters/ListCharacters.ts";
 import { RecentChats } from "../queries/chats/RecentChats.ts";
-import { ListKeys } from "../queries/settings/ListKeys.ts";
+import { ListKeys, reachable } from "../queries/settings/ListKeys.ts";
+import { ReadConnection } from "../queries/settings/ReadConnection.ts";
 import { CharactersTag } from "../queries/tags.ts";
 import { AppRoute, chatUrl } from "../routes.ts";
 
@@ -179,7 +185,7 @@ const smallButton = cn(
   "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
 );
 
-const KeyBanner = <M>(h: Html.H<M>) =>
+const KeyBanner = <M>(h: Html.H<M>, provider: string) =>
   h.section
     .class(
       cn(
@@ -192,7 +198,7 @@ const KeyBanner = <M>(h: Html.H<M>) =>
       h.p
         .class(cn("min-w-0 flex-1 text-sm"))
         .children(
-          h.span.class(cn("font-semibold")).children("Add an OpenRouter key to start chatting. "),
+          h.span.class(cn("font-semibold")).children(`Add a ${provider} key to start chatting. `),
           h.span
             .class(cn("text-muted-foreground"))
             .children("Characters only answer once taverne can reach a model."),
@@ -203,6 +209,17 @@ const KeyBanner = <M>(h: Html.H<M>) =>
         .children("Add key"),
     );
 
+/** The name of the connected provider when it has no key to send with, once both are known. */
+const missingKey = (
+  keys: AsyncResult.AsyncResult<ReadonlyArray<Keys_Provider>, string>,
+  connection: AsyncResult.AsyncResult<Connection_Shown, string>,
+): string | undefined => {
+  if (!AsyncResult.isSuccess(keys) || !AsyncResult.isSuccess(connection)) return undefined;
+  const { provider, providers } = connection.value;
+  if (reachable(keys.value, provider)) return undefined;
+  return providers.find(({ id }) => id === provider)?.name ?? provider;
+};
+
 const HomeDef = Html.component({
   name: "Home",
   model: HomeModel,
@@ -210,20 +227,20 @@ const HomeDef = Html.component({
   queries: {
     characters: { query: ListCharacters, args: () => ({}) },
     recent: { query: RecentChats, args: () => ({}) },
-    key: { query: ListKeys, args: () => ({}) },
+    keys: { query: ListKeys, args: () => ({}) },
+    connection: { query: ReadConnection, args: () => ({}) },
   },
 });
 
 const view = HomeDef.fragment((h, model: HomeModel) => {
+  const missing = missingKey(h.queries.keys, h.queries.connection);
   const recent = AsyncResult.getOrElse(h.queries.recent, () => []);
   const latest = recent[0];
   const last = lastChats(recent);
   return h.main
     .class(cn(glass, "flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-4 sm:gap-7 sm:p-7"))
     .children(
-      AsyncResult.isSuccess(h.queries.key) &&
-        (h.queries.key.value === null || h.queries.key.value.origin == null) &&
-        KeyBanner(h),
+      missing !== undefined && KeyBanner(h, missing),
       latest !== undefined && Hero(h, latest),
       AsyncResult.match(h.queries.characters, {
         onInitial: () => h.p.class(cn("text-muted-foreground")).children("Loading characters…"),
@@ -308,8 +325,12 @@ export const HomeNoDeps = HomeDef.make({
 
 export const Home = HomeNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(ListCharacters.layer, RecentChats.layer, ListKeys.layer, ImportCard.layer).pipe(
-      Layer.provide(Taverne.layer()),
-    ),
+    Layer.mergeAll(
+      ListCharacters.layer,
+      RecentChats.layer,
+      ListKeys.layer,
+      ReadConnection.layer,
+      ImportCard.layer,
+    ).pipe(Layer.provide(Taverne.layer())),
   ),
 );

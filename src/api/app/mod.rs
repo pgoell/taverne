@@ -138,6 +138,7 @@ fn event(note: &Note) -> Event {
         (name = "backgrounds", description = "The pictures a chat is shown on."),
         (name = "presets", description = "The chat completion presets."),
         (name = "worlds", description = "The lorebooks, and what each is linked to."),
+        (name = "connection", description = "The chat completion provider replies come from."),
         (name = "models", description = "The models a chat can be sent to."),
         (name = "keys", description = "The provider API key, set and never read back."),
         (name = "vectors", description = "Vector storage: its settings, and the Data Bank files \
@@ -167,6 +168,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::worlds::routes())
         .merge(routes::chats::routes())
         .merge(routes::backgrounds::routes())
+        .merge(routes::provider::connection::routes())
         .merge(routes::provider::models::routes())
         .merge(routes::provider::keys::routes())
         .merge(routes::provider::vectors::routes())

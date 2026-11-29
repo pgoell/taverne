@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 
+use crate::provider::chat::openrouter::client::REFERER;
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
-use crate::provider::openrouter::client::REFERER;
 
 /// How many texts one request embeds at most. OpenAI takes up to 2048 inputs
 /// a request; a smaller batch keeps each request well under any provider's

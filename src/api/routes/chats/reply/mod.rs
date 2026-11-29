@@ -31,10 +31,7 @@ use crate::format::chat::{self, Chat, NewMessage, Speaker};
 use crate::prompt::build::chat_completion::message::{Message, Source};
 use crate::prompt::build::chat_completion::request::prefix::Break;
 use crate::provider::backend::Usage;
-use crate::provider::error::ProviderError;
-use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Revision;
-use crate::store::settings::secrets::Service;
 use media::LeftOut;
 use turn::cast::{Cast, Home};
 use turn::tools::Called;
@@ -453,11 +450,7 @@ async fn reply(
         replies: Arc::clone(shared.replies()),
         key,
     };
-    let (key, _) = shared
-        .key(Service::OpenRouter)?
-        .ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
+    let client = shared.connect(&shared.settings()?)?.client;
     let cast = Cast {
         speaker: card,
         ensemble: None,
@@ -482,7 +475,7 @@ async fn reply(
         chat,
         revision,
         turn,
-        key,
+        client,
         stop,
         slot: slot.key().to_owned(),
         out,

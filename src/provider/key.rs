@@ -72,6 +72,17 @@ impl Key {
         format!("{}{end}", "*".repeat(MASK_LENGTH - MASK_SHOWN))
     }
 
+    /// Whether there is no key at all, as for a local server that wants none.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The secret itself, for a provider that takes it in a header of its
+    /// own rather than in `Authorization`.
+    pub(crate) fn secret(&self) -> &str {
+        &self.0
+    }
+
     /// The `Authorization` header's value.
     pub(crate) fn bearer(&self) -> String {
         format!("Bearer {}", self.0)

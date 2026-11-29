@@ -1,3 +1,5 @@
+/// The chat completion provider replies come from.
+pub mod connection;
 /// The Data Bank: the files chats draw on, global, per character and per
 /// chat.
 pub mod data_bank;

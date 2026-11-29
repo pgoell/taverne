@@ -245,7 +245,9 @@ impl From<ProviderError> for Error {
     /// has the key taken out of it already.
     fn from(error: ProviderError) -> Self {
         match error {
-            ProviderError::NoKey { .. } => Self::new(Code::Internal, error.to_string()),
+            ProviderError::NoKey { .. } | ProviderError::NoProviderKey { .. } => {
+                Self::new(Code::Internal, error.to_string())
+            }
             _ => Self::new(Code::Upstream, error.to_string()),
         }
     }
