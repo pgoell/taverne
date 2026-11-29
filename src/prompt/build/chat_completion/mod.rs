@@ -276,9 +276,7 @@ impl Filling<'_, '_> {
         Ok(())
     }
 
-    /// The control prompts, which go after everything else: the
-    /// impersonation prompt on the persona's turn, and a quiet turn's
-    /// instruction, last of all.
+    /// The control prompts, which go after everything else.
     fn control(&mut self) -> Vec<Message> {
         match self.request.kind {
             Kind::Impersonate => self.prompt_message(IMPERSONATE).into_iter().collect(),
