@@ -1,3 +1,5 @@
+use taverne::prompt::macros::context::variables::Variables;
+
 use crate::{context, preset, report};
 
 /// One recorded stop string list: the preset, the keys written over it, and
@@ -16,7 +18,8 @@ fn stop_strings_come_out_as_sillytavern_wrote_them() {
     let wrong: Vec<String> = CASES
         .iter()
         .filter_map(|case| {
-            let got = preset(case.preset, case.patch).stop_sequences(&context);
+            let got =
+                preset(case.preset, case.patch).stop_sequences(&context, &mut Variables::default());
             (got != case.want).then(|| {
                 format!(
                     "{} ({}{})\n  want {:?}\n  got  {:?}",

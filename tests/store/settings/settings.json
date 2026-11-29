@@ -135,6 +135,12 @@
             "chara": [],
             "wiAddition": []
         },
+        "variables": {
+            "global": {
+                "mood": "calm",
+                "turns": 2
+            }
+        },
         "disabledExtensions": [
             "quick-reply"
         ]

@@ -1,3 +1,4 @@
+use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::macros::engine::evaluate;
 use taverne::prompt::template::instruct::Instruct;
 
@@ -40,7 +41,7 @@ fn check(rows: &[(&str, &str)], template: Option<Instruct>) {
     let wrong: Vec<String> = rows
         .iter()
         .filter_map(|&(input, want)| {
-            let got = evaluate(input, &context);
+            let got = evaluate(input, &context, &mut Variables::default());
             (got != want).then(|| format!("  {input}\n  want {want:?}\n  got  {got:?}"))
         })
         .collect();
@@ -112,7 +113,15 @@ fn the_system_prompt_macros_read_the_system_prompt() {
         "{{instructSystemPrompt}}",
         "{{defaultSystemPrompt}}",
     ] {
-        assert_eq!(evaluate(input, &set), "Be brief.", "{input}");
-        assert_eq!(evaluate(input, &unset), "", "{input} with none set");
+        assert_eq!(
+            evaluate(input, &set, &mut Variables::default()),
+            "Be brief.",
+            "{input}"
+        );
+        assert_eq!(
+            evaluate(input, &unset, &mut Variables::default()),
+            "",
+            "{input} with none set"
+        );
     }
 }

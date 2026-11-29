@@ -1,0 +1,89 @@
+{
+    "name1": "Ada",
+    "name2": "Zoe",
+    "instruct": {
+        "input_sequence": "<|im_start|>user",
+        "input_suffix": "<|im_end|>\n",
+        "output_sequence": "<|im_start|>assistant",
+        "output_suffix": "<|im_end|>\n",
+        "system_sequence": "<|im_start|>system",
+        "system_suffix": "<|im_end|>\n",
+        "wrap": true,
+        "macro": true,
+        "names_behavior": "always",
+        "system_same_as_user": false
+    },
+    "chat": [
+        { "name": "Zoe", "is_user": false, "mes": "The gate stands open." },
+        { "name": "Ada", "is_user": true, "mes": "I step through it." },
+        { "name": "Zoe", "is_user": false, "mes": "Dust lifts from the floor." },
+        { "name": "Ada", "is_user": true, "mes": "What is in the hall?" }
+    ],
+    "prompts": {
+        "2_floating_prompt": {
+            "value": "Lore above.\nKeep {{user}} guessing.\nSigned, Zoe.\nLore below.",
+            "position": 1,
+            "depth": 1,
+            "role": 0
+        },
+        "DEPTH_PROMPT": {
+            "value": "Zoe never lies.",
+            "position": 1,
+            "depth": 2,
+            "role": 2
+        },
+        "PERSONA_DESCRIPTION": {
+            "value": "{{user}} is a surveyor.",
+            "position": 1,
+            "depth": 1,
+            "role": 1
+        },
+        "customDepthWI_1_0": {
+            "value": "The hall is flooded.",
+            "position": 1,
+            "depth": 1,
+            "role": 0
+        }
+    },
+    "anchors": [
+        {
+            "label": "above-the-story-string",
+            "prompts": {
+                "2_floating_prompt": {
+                    "value": "Keep {{user}} guessing.",
+                    "position": 2,
+                    "depth": 4,
+                    "role": 0
+                }
+            }
+        },
+        {
+            "label": "below-the-story-string",
+            "prompts": {
+                "2_floating_prompt": {
+                    "value": "Keep {{user}} guessing.",
+                    "position": 0,
+                    "depth": 4,
+                    "role": 0
+                }
+            }
+        },
+        {
+            "label": "below-the-story-string-with-another-extension",
+            "prompts": {
+                "3_vectors": {
+                    "value": "  Zoe remembers the gate.  ",
+                    "position": 0,
+                    "depth": 4,
+                    "role": 0
+                },
+                "2_floating_prompt": {
+                    "value": "Keep {{user}} guessing.",
+                    "position": 0,
+                    "depth": 4,
+                    "role": 0
+                }
+            }
+        }
+    ]
+}
