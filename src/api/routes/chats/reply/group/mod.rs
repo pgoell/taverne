@@ -20,13 +20,14 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use pick::{Choice, First, drop_last_round, first_turn, picked};
+use streamed::GroupStreamed;
 
 use super::run::Reply;
 use super::turn;
 use super::turn::cast::{Cast, Ensemble, Home};
 use super::{Asked, Ended, Kind, Prompt, Slot, event, opened, save_user};
 use crate::api::error::{Code, Error, Failure, Json};
-use crate::api::routes::characters::groups::holding;
+use crate::api::routes::characters::groups::{GROUP, holding};
 use crate::api::routes::chats::answer::Rendered;
 use crate::api::routes::chats::{CHAT, now};
 use crate::api::state::Shared;
@@ -38,8 +39,7 @@ use crate::store::chats::Revision;
 use crate::store::settings::secrets::Service;
 
 mod pick;
-
-const GROUP: &str = "The group's id.";
+mod streamed;
 
 /// A round of replies to ask a group for.
 #[derive(Debug, Deserialize, ToSchema)]
@@ -342,7 +342,7 @@ impl Rounds {
     params(("group" = String, Path, description = GROUP), ("chat" = String, Path, description = CHAT)),
     request_body = GroupAsked,
     responses(
-        (status = OK, description = "The replies, as server-sent events.", content_type = "text/event-stream", body = String),
+        (status = OK, description = "The replies, as server-sent events.", content_type = "text/event-stream", body = GroupStreamed),
         (status = BAD_REQUEST, description = "No model or preset is chosen, or the chat has no message to swipe or continue.", body = Failure),
         (status = NOT_FOUND, description = "No such group or chat.", body = Failure),
         (status = CONFLICT, description = "The chat changed since that revision, or a reply to it is under way.", body = Failure),

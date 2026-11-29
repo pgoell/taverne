@@ -317,9 +317,13 @@ pub struct Done {
 }
 
 /// A server-sent event, its data written through [`chat::render`] so a lone
-/// surrogate escape reaches the client as SillyTavern wrote it.
+/// surrogate escape reaches the client as SillyTavern wrote it. An object's
+/// `type` is the event's name.
 fn event(name: &str, data: &impl Serialize) -> Event {
-    let value = serde_json::to_value(data).unwrap_or(Value::Null);
+    let mut value = serde_json::to_value(data).unwrap_or(Value::Null);
+    if let Value::Object(fields) = &mut value {
+        fields.insert("type".to_owned(), Value::from(name));
+    }
     Event::default().event(name).data(chat::render(&[value]))
 }
 

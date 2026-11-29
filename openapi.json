@@ -4347,7 +4347,7 @@
           {
             "name": "group",
             "in": "path",
-            "description": "The group's id.",
+            "description": "The group's id, which names its file.",
             "required": true,
             "schema": {
               "type": "string"
@@ -4379,7 +4379,7 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/reply.GroupStreamed"
                 }
               }
             }
@@ -4426,7 +4426,7 @@
           {
             "name": "group",
             "in": "path",
-            "description": "The group's id.",
+            "description": "The group's id, which names its file.",
             "required": true,
             "schema": {
               "type": "string"
@@ -4470,7 +4470,7 @@
           {
             "name": "group",
             "in": "path",
-            "description": "The group's id.",
+            "description": "The group's id, which names its file.",
             "required": true,
             "schema": {
               "type": "string"
@@ -8172,6 +8172,183 @@
           }
         }
       },
+      "reply.CacheBreak": {
+        "type": "object",
+        "description": "Where the prompt stopped starting with the one the chat sent last, ahead\nof the deepest cache breakpoint, so the provider could not read the whole\ncached prefix back.",
+        "required": [
+          "at",
+          "was"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "description": "The index of the first message that differs.",
+            "minimum": 0
+          },
+          "now": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/reply.Origin",
+                "description": "What put it there now, nothing when the prompt ends sooner."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "was": {
+            "$ref": "#/components/schemas/reply.Origin",
+            "description": "What put the message there in the earlier prompt."
+          }
+        }
+      },
+      "reply.Called": {
+        "type": "object",
+        "description": "The `tools` event: the calls of one round ran and went into the chat.",
+        "required": [
+          "revision",
+          "index",
+          "message",
+          "failed"
+        ],
+        "properties": {
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/reply.Failed"
+            },
+            "description": "The calls that failed. The model was sent each failure as the call's\nresult."
+          },
+          "index": {
+            "type": "integer",
+            "description": "The index of the message that keeps the calls.",
+            "minimum": 0
+          },
+          "message": {
+            "type": "object",
+            "description": "That message as the chat file holds it."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The chat's revision now."
+          }
+        }
+      },
+      "reply.Done": {
+        "type": "object",
+        "description": "The `done` event, which ends the stream: the chat as the reply left it.",
+        "required": [
+          "revision",
+          "finish",
+          "left_out"
+        ],
+        "properties": {
+          "cache_break": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/reply.CacheBreak"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Error",
+                "description": "What went wrong, with the provider or with saving. What arrived before\nit is saved all the same."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finish": {
+            "$ref": "#/components/schemas/reply.Ended"
+          },
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The index of the message the reply went into, nothing when no text\narrived and the chat is as it was.",
+            "minimum": 0
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/reply.LeftOut"
+            },
+            "description": "The attachments the prompt went without, and why."
+          },
+          "message": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The message as the chat file now holds it."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The chat's revision now, which the next change sends."
+          },
+          "swipe": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The swipe the reply became, for `swipe`.",
+            "minimum": 0
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The finished text of an `impersonate` or `quiet` reply, which the chat\ndoes not keep."
+          },
+          "usage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/reply.Used",
+                "description": "The tokens of every request the reply made, its tool rounds summed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "reply.Ended": {
+        "type": "string",
+        "description": "Why a reply ended.",
+        "enum": [
+          "stop",
+          "length",
+          "refused",
+          "stopped",
+          "failed"
+        ]
+      },
+      "reply.Failed": {
+        "type": "object",
+        "description": "A call that failed.",
+        "required": [
+          "id",
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "The call's id."
+          }
+        }
+      },
       "reply.GroupAsked": {
         "allOf": [
           {
@@ -8215,6 +8392,179 @@
           }
         ],
         "description": "The prompt one member of a group would be asked with."
+      },
+      "reply.GroupStreamed": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/reply.Saved"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "saved"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/reply.Speaker"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "speaker"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/reply.Piece"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "text"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/reply.Piece"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "reasoning"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/reply.Called"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "tools"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/reply.Done"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "done"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/reply.Round"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "round"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Error"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "failed"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "One event of a group's reply stream, as the event's data. Its `type` is the event's name."
       },
       "reply.Kind": {
         "type": "string",
@@ -8491,6 +8841,18 @@
         ],
         "description": "What put a message in the prompt."
       },
+      "reply.Piece": {
+        "type": "object",
+        "description": "A `text` or `reasoning` event: the next piece of the reply.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "reply.Prompt": {
         "type": "object",
         "description": "The prompt a reply would be asked with, as the provider would get it.",
@@ -8531,6 +8893,43 @@
           }
         }
       },
+      "reply.Round": {
+        "type": "object",
+        "description": "The `round` event: every member the round picked has answered.",
+        "required": [
+          "revision",
+          "members"
+        ],
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The members who answered, by card file, in order."
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
+      "reply.Saved": {
+        "type": "object",
+        "description": "The `saved` event: the user's message is in the chat.",
+        "required": [
+          "revision",
+          "index"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
       "reply.Shown": {
         "type": "object",
         "description": "One message of the prompt and what put it there.",
@@ -8560,6 +8959,51 @@
           },
           "tokens": {
             "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "reply.Speaker": {
+        "type": "object",
+        "description": "The `speaker` event: the member whose reply the next events carry.",
+        "required": [
+          "member",
+          "name"
+        ],
+        "properties": {
+          "member": {
+            "type": "string",
+            "description": "The member's card file."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "reply.Used": {
+        "type": "object",
+        "description": "The tokens a reply was billed for.",
+        "required": [
+          "prompt",
+          "cached",
+          "completion"
+        ],
+        "properties": {
+          "cached": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The tokens of the prompt read from the provider's cache.",
+            "minimum": 0
+          },
+          "completion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "prompt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every token of the prompt, cached or not.",
             "minimum": 0
           }
         }
