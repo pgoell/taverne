@@ -1,5 +1,5 @@
 import type { Html } from "@effect/ui/html";
-import { ScrollText, SendHorizontal, Square } from "lucide";
+import { Repeat, ScrollText, SendHorizontal, Square } from "lucide";
 import type { Chats_Summary } from "../../api/generated.ts";
 import { thumbnailUrl } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
@@ -14,20 +14,31 @@ export const primaryButton =
 export const Header = (
   h: Html.H<ChatPageMessage>,
   options: {
-    readonly card: string;
+    /** The card stems of who the chat is with: the character, or a group's members. */
+    readonly pictures: ReadonlyArray<string>;
     readonly name: string;
     readonly chat: string | undefined;
     readonly chats: ReadonlyArray<Chats_Summary>;
     readonly total: number;
     readonly inspecting: boolean;
+    /** Whether a group's auto mode runs, or null in a character's chat, which has none. */
+    readonly auto: boolean | null;
   },
 ) =>
   h.header
     .class(cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:gap-3 sm:px-5"))
     .children(
-      h.img
-        .class(cn("size-8 rounded-full object-cover ring-2 ring-border"))
-        .attrs({ src: thumbnailUrl(options.card), alt: "" }),
+      h.div
+        .class(cn("flex shrink-0 -space-x-3"))
+        .children(
+          ...options.pictures
+            .slice(0, 4)
+            .map((card) =>
+              h.img
+                .class(cn("size-8 rounded-full object-cover ring-2 ring-border"))
+                .attrs({ src: thumbnailUrl(card), alt: "" }),
+            ),
+        ),
       h.h1.class(cn("hidden font-semibold sm:block")).children(options.name),
       options.chats.length > 0 &&
         h.select
@@ -51,6 +62,25 @@ export const Header = (
         .attr("type", "button")
         .on("click", ChatPageMessage.ClickedNewChat())
         .children("New chat"),
+      options.auto !== null &&
+        h.button
+          .class(
+            cn(
+              "flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              options.auto && "bg-primary/20 text-foreground",
+            ),
+          )
+          .attrs({
+            type: "button",
+            "aria-label": "Auto mode",
+            "aria-pressed": options.auto ? "true" : "false",
+            title: "Let the members keep talking among themselves",
+          })
+          .on("click", ChatPageMessage.ClickedAuto())
+          .children(
+            Icon(h, Repeat, cn("size-3.5", options.auto && "animate-spin [animation-duration:3s]")),
+            h.span.class(cn("hidden sm:inline")).children("Auto"),
+          ),
       h.button
         .class(
           cn(
@@ -134,12 +164,12 @@ export const Composer = (
             .children(Icon(h, SendHorizontal)),
     );
 
-/** What a character's page shows before it has any chat. */
+/** What a chat page shows before its character or group has any chat. */
 export const NoChats = (h: Html.H<ChatPageMessage>) =>
   h.div
     .class(cn("m-auto flex flex-col items-center gap-3"))
     .children(
-      h.p.class(cn("text-muted-foreground")).children("No chats with this character yet."),
+      h.p.class(cn("text-muted-foreground")).children("No chats here yet."),
       h.button
         .class(cn(primaryButton))
         .attr("type", "button")

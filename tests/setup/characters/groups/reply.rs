@@ -275,6 +275,29 @@ async fn three_members_answer_in_turn_with_the_group_prompt() {
 }
 
 #[tokio::test]
+async fn a_member_keeps_no_name_of_their_own_and_no_other_members_line() {
+    let answers = vec![
+        quick(&["Dot: One.\nDot: Two."], 0),
+        quick(&["Bob: Three.\nCleo: Four."], 0),
+        quick(&["Five."], 0),
+    ];
+    let (party, revision) = Party::new("group-names", answers, 5).await;
+
+    party
+        .reply(json!({"revision": revision, "text": "Hello, all.", "model": MODEL}))
+        .await;
+
+    assert_eq!(
+        party.said()[1..],
+        [
+            ("Dot".to_owned(), "One.\nTwo.".to_owned()),
+            ("Bob".to_owned(), "Three.".to_owned()),
+            ("Cleo".to_owned(), "Five.".to_owned()),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn a_stop_in_the_middle_of_the_round_ends_it_there() {
     let answers = vec![quick(&["One."], 0), slow(), quick(&["Three."], 0)];
     let (party, revision) = Party::new("group-stop", answers, 5).await;

@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { stemOf } from "../../../queries/chats/Owner.ts";
 
 /**
  * The part of a SillyTavern chat message the chat view draws. A file holds
@@ -13,6 +14,7 @@ export const Message = Schema.Struct({
   send_date: Schema.optionalKey(Schema.Json),
   swipes: Schema.optionalKey(Schema.Array(Schema.String)),
   swipe_id: Schema.optionalKey(Schema.Number),
+  original_avatar: Schema.optionalKey(Schema.String),
   extra: Schema.optionalKey(
     Schema.Struct({
       reasoning: Schema.optionalKey(Schema.String),
@@ -20,6 +22,7 @@ export const Message = Schema.Struct({
       display_text: Schema.optionalKey(Schema.String),
       token_count: Schema.optionalKey(Schema.Number),
       type: Schema.optionalKey(Schema.String),
+      gen_id: Schema.optionalKey(Schema.Json),
     }),
   ),
 });
@@ -46,3 +49,9 @@ export const sentAt = (message: Message): string => {
     ? ""
     : new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 };
+
+/** The card stem of the character who wrote a message in a group's chat, when it names one. */
+export const authorOf = (message: Message): string | undefined =>
+  message.original_avatar === undefined || message.original_avatar === ""
+    ? undefined
+    : stemOf(message.original_avatar);

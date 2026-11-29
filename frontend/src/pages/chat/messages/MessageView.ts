@@ -5,7 +5,7 @@ import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import type { ChatPageMessage } from "../actions.ts";
 import { actionable, type Controls, Editor, type Shown, Swipes, Toolbar } from "./Controls.ts";
-import { type Message, sentAt, shownText } from "./Message.ts";
+import { authorOf, type Message, sentAt, shownText } from "./Message.ts";
 import { Prose } from "./Prose.ts";
 
 type H = Html.H<ChatPageMessage>;
@@ -61,8 +61,20 @@ const editingText = (shown: Shown, controls: Controls) =>
     ? controls.editing.text
     : undefined;
 
-const CharacterMessage = (h: H, card: string, shown: Shown, controls: Controls) => {
+const Initials = (h: H, name: string, className: string) =>
+  h.div
+    .class(
+      cn(
+        "flex size-[38px] shrink-0 items-center justify-center rounded-full text-sm font-semibold ring-2 ring-border",
+        className,
+      ),
+    )
+    .attr("aria-hidden", "true")
+    .children(initials(name));
+
+const CharacterMessage = (h: H, portrait: string | undefined, shown: Shown, controls: Controls) => {
   const { message, streaming } = shown;
+  const card = authorOf(message) ?? portrait;
   const text = shownText(message);
   const edited = editingText(shown, controls);
   const hidden = message.is_system === true;
@@ -72,7 +84,7 @@ const CharacterMessage = (h: H, card: string, shown: Shown, controls: Controls) 
       h.header
         .class(cn("mb-2 flex items-center gap-2.5"))
         .children(
-          Avatar(h, card),
+          card === undefined ? Initials(h, message.name, "bg-muted") : Avatar(h, card),
           h.div.children(
             h.div
               .class(cn("flex items-center gap-2 font-semibold"))
@@ -97,13 +109,14 @@ const CharacterMessage = (h: H, card: string, shown: Shown, controls: Controls) 
           ),
         )
         .children(
-          h.div
-            .class(
-              cn(
-                "mask-fade-left pointer-events-none absolute inset-y-0 right-0 w-44 bg-cover bg-[center_20%] bg-(image:--picture) opacity-25 sm:w-72 sm:opacity-95",
-              ),
-            )
-            .style({ "--picture": `url("${pictureUrl(card)}")` }),
+          card !== undefined &&
+            h.div
+              .class(
+                cn(
+                  "mask-fade-left pointer-events-none absolute inset-y-0 right-0 w-44 bg-cover bg-[center_20%] bg-(image:--picture) opacity-25 sm:w-72 sm:opacity-95",
+                ),
+              )
+              .style({ "--picture": `url("${pictureUrl(card)}")` }),
           h.div
             .class(cn("relative"))
             .children(
@@ -132,14 +145,7 @@ const UserMessage = (h: H, shown: Shown, controls: Controls) => {
       ),
     )
     .children(
-      h.div
-        .class(
-          cn(
-            "flex size-[38px] shrink-0 items-center justify-center rounded-full bg-primary/25 text-sm font-semibold ring-2 ring-border",
-          ),
-        )
-        .attr("aria-hidden", "true")
-        .children(initials(shown.message.name)),
+      Initials(h, shown.message.name, "bg-primary/25"),
       h.div
         .class(
           cn(
@@ -166,10 +172,19 @@ const SystemMessage = (h: H, shown: Shown) =>
     .class(cn("mx-auto max-w-[80%] text-center text-sm text-muted-foreground"))
     .children(Prose(h, shownText(shown.message)));
 
-/** One message of the chat: the character's on an Echo card with its portrait, the user's as a bubble. */
-export const MessageView = (h: H, card: string, shown: Shown, controls: Controls) =>
+/**
+ * One message of the chat: a character's on an Echo card with its portrait,
+ * the user's as a bubble. A group's message shows the member who wrote it,
+ * any other `portrait`.
+ */
+export const MessageView = (
+  h: H,
+  portrait: string | undefined,
+  shown: Shown,
+  controls: Controls,
+) =>
   shown.message.extra?.type === "narrator"
     ? SystemMessage(h, shown)
     : shown.message.is_user === true
       ? UserMessage(h, shown, controls)
-      : CharacterMessage(h, card, shown, controls);
+      : CharacterMessage(h, portrait, shown, controls);

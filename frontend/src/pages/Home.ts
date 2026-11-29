@@ -2,7 +2,7 @@ import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { FileUp, KeyRound, Pencil, Plus, Star } from "lucide";
+import { FileUp, KeyRound, Pencil, Plus, Star, Users } from "lucide";
 import type { Characters_Entry, Chats_RecentChat } from "../api/generated.ts";
 import { pictureUrl, Taverne, uploadOf, withReason } from "../api/Taverne.ts";
 import { ago } from "../components/ago.ts";
@@ -11,10 +11,12 @@ import { cn } from "../components/ui/cn.ts";
 import { glass } from "../components/ui/glass.ts";
 import { Icon } from "../components/ui/Icon.ts";
 import { ListCharacters } from "../queries/characters/ListCharacters.ts";
+import { stemOf } from "../queries/chats/Owner.ts";
 import { RecentChats } from "../queries/chats/RecentChats.ts";
+import { type Group, ListGroups } from "../queries/groups/ListGroups.ts";
 import { ListKeys } from "../queries/settings/ListKeys.ts";
 import { CharactersTag } from "../queries/tags.ts";
-import { AppRoute, chatUrl } from "../routes.ts";
+import { AppRoute, chatUrl, groupChatUrl } from "../routes.ts";
 
 const Filter = Schema.Union([
   Schema.TaggedStruct("All", {}),
@@ -151,6 +153,82 @@ const CharacterCard = <M>(h: Html.H<M>, character: Characters_Entry, recent: str
         ),
     );
 
+const GroupCard = <M>(h: Html.H<M>, group: Group) =>
+  h.div
+    .class(
+      cn(
+        "group relative aspect-[2/3] overflow-hidden rounded-xl border border-border bg-muted transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-xl hover:shadow-black/40",
+      ),
+    )
+    .children(
+      h.div
+        .class(cn("absolute inset-0 grid grid-cols-2 grid-rows-2 gap-px"))
+        .children(
+          ...group.members
+            .slice(0, 4)
+            .map((file, at, shown) =>
+              h.div
+                .class(
+                  cn(
+                    "bg-cover bg-[center_20%] bg-(image:--picture)",
+                    shown.length === 1 && "col-span-2 row-span-2",
+                    shown.length === 2 && "row-span-2",
+                    shown.length === 3 && at === 0 && "row-span-2",
+                  ),
+                )
+                .style(picture(stemOf(file))),
+            ),
+        ),
+      h.a
+        .class(cn("absolute inset-0"))
+        .attrs({ href: groupChatUrl(group.id), "aria-label": `Chat with ${group.name}` }),
+      h.a
+        .class(
+          cn(
+            "absolute top-2.5 left-2.5 flex size-7 items-center justify-center rounded-full bg-black/45 text-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/70",
+          ),
+        )
+        .attrs({
+          href: AppRoute.print(AppRoute.Group({ params: { group: group.id } })),
+          "aria-label": `Edit ${group.name}`,
+          title: "Edit",
+        })
+        .children(Icon(h, Pencil, "size-3.5")),
+      h.span
+        .class(
+          cn(
+            "pointer-events-none absolute top-2.5 right-2.5 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-xs",
+          ),
+        )
+        .children(Icon(h, Users, "size-3"), String(group.members.length)),
+      h.div
+        .class(
+          cn(
+            "pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-b from-transparent to-background/95 px-3 pt-12 pb-3",
+          ),
+        )
+        .children(
+          h.span.class(cn("block truncate font-serif text-lg")).children(group.name),
+          h.span
+            .class(cn("block truncate text-xs text-muted-foreground"))
+            .children(group.lastChat === null ? "Group" : `Chatted ${ago(group.lastChat)}`),
+        ),
+    );
+
+const Groups = <M>(h: Html.H<M>, groups: ReadonlyArray<Group>) =>
+  h.section.children(
+    h.div.class(cn("mb-3 flex flex-wrap items-center gap-2")).children(
+      h.h2.class(cn("text-base font-semibold")).children("Groups"),
+      h.span.class(cn("text-sm text-muted-foreground")).children(String(groups.length)),
+      h.a
+        .class(smallButton)
+        .attr("href", AppRoute.print(AppRoute.NewGroup()))
+        .children(Icon(h, Plus, "size-3.5"), "New group"),
+    ),
+    groups.length > 0 &&
+      h.div.class(cn(grid)).children(...groups.map((group) => GroupCard(h, group))),
+  );
+
 const filters = (characters: ReadonlyArray<Characters_Entry>): ReadonlyArray<Filter> => [
   { _tag: "All" },
   { _tag: "Favourites" },
@@ -174,6 +252,10 @@ const lastChats = (chats: ReadonlyArray<Chats_RecentChat>): ReadonlyMap<string, 
   for (const chat of chats) if (!last.has(chat.card)) last.set(chat.card, ago(chat.last_date));
   return last;
 };
+
+const grid = cn(
+  "grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:gap-4",
+);
 
 const smallButton = cn(
   "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
@@ -211,6 +293,7 @@ const HomeDef = Html.component({
     characters: { query: ListCharacters, args: () => ({}) },
     recent: { query: RecentChats, args: () => ({}) },
     key: { query: ListKeys, args: () => ({}) },
+    groups: { query: ListGroups, args: () => ({}) },
   },
 });
 
@@ -274,11 +357,7 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
               ),
             ),
             h.div
-              .class(
-                cn(
-                  "grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:gap-4",
-                ),
-              )
+              .class(grid)
               .children(
                 ...characters
                   .filter(keep(model.filter))
@@ -286,6 +365,11 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
               ),
           ),
       }),
+      AsyncResult.isSuccess(h.queries.characters) &&
+        Groups(
+          h,
+          AsyncResult.getOrElse(h.queries.groups, () => []),
+        ),
     );
 });
 
@@ -308,8 +392,12 @@ export const HomeNoDeps = HomeDef.make({
 
 export const Home = HomeNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(ListCharacters.layer, RecentChats.layer, ListKeys.layer, ImportCard.layer).pipe(
-      Layer.provide(Taverne.layer()),
-    ),
+    Layer.mergeAll(
+      ListCharacters.layer,
+      RecentChats.layer,
+      ListKeys.layer,
+      ListGroups.layer,
+      ImportCard.layer,
+    ).pipe(Layer.provide(Taverne.layer())),
   ),
 );
