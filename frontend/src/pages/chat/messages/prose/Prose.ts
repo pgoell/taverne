@@ -4,7 +4,8 @@ import DOMPurify from "dompurify";
 import { Effect, Schema, Stream } from "effect";
 import type { StateCore, Token } from "markdown-it";
 import MarkdownIt from "markdown-it";
-import { cn } from "../../../components/ui/cn.ts";
+import { cn } from "../../../../components/ui/cn.ts";
+import { keepMadeUpTags } from "./tags.ts";
 
 const quotes = /("|“|”)/;
 
@@ -40,17 +41,36 @@ const markDialogue = (state: StateCore) => {
   }
 };
 
-const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true });
+const markdown = new MarkdownIt({ html: true, linkify: true, breaks: true });
 markdown.core.ruler.push("dialogue", (state) => {
   markDialogue(state);
 });
 
 /**
- * A message's Markdown as safe HTML: raw HTML in the text is shown as text,
- * and `"speech"` is wrapped in `<q>` so the theme can colour it.
+ * markdown-it reads a tag name as letters, digits and `-` only, as CommonMark
+ * says (https://spec.commonmark.org/0.31.2/#tag-name), so it would show
+ * `<internal_states>` as text where SillyTavern's showdown keeps it as HTML.
+ */
+const underscore = "-u005f-";
+const spellTags = (text: string) =>
+  text.replace(/<(\/?)([A-Za-z][\w-]*)/g, (tag, slash: string, name: string) =>
+    name.includes("_") ? `<${slash}${name.replaceAll("_", underscore)}` : tag,
+  );
+const respellTags = (html: string) => html.replaceAll(underscore, "_");
+
+const purify = DOMPurify(globalThis.window);
+keepMadeUpTags(purify);
+
+/**
+ * A message's Markdown and HTML as safe HTML, as SillyTavern shows it:
+ * scripts, handlers and comments go, `<details>`, `<font>` and made-up tags
+ * stay, and `"speech"` is wrapped in `<q>` so the theme can colour it.
  */
 export const toHtml = (text: string): string =>
-  DOMPurify.sanitize(markdown.render(text), { ALLOWED_ATTR: ["href", "title", "class"] });
+  purify.sanitize(respellTags(markdown.render(spellTags(text))), {
+    ALLOWED_ATTR: ["href", "title", "class", "color", "open"],
+    FORBID_TAGS: ["style", "img", "video", "audio", "source", "picture"],
+  });
 
 const RenderProse = Mount.make(
   "RenderProse",

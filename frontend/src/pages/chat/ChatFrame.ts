@@ -24,6 +24,13 @@ import { type Reply, streaming } from "./messages/Pending.ts";
 export const primaryButton =
   "inline-flex h-9 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50";
 
+/**
+ * SillyTavern's "Send on Enter: Auto": a phone or tablet keyboard's Enter
+ * starts a new line and only the Send button sends.
+ */
+const touchFirst = () =>
+  globalThis.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
+
 const headerButton =
   "flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
 
@@ -242,7 +249,9 @@ export const Composer = (
         .on(
           "keydown",
           ({ key, shift, composing }) =>
-            key === "Enter" && !shift && !composing ? ChatPageMessage.SubmittedDraft() : undefined,
+            key === "Enter" && !shift && !composing && !touchFirst()
+              ? ChatPageMessage.SubmittedDraft()
+              : undefined,
           { preventDefault: true },
         ),
       AutoNarration(h, arrived(options.reply)),
