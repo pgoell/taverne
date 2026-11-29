@@ -1,3 +1,6 @@
+mod import;
+/// Card sites a character is imported from by its URL.
+pub mod sites;
 /// How much each character was chatted with, as SillyTavern keeps it in
 /// `stats.json`, and working it out again from the chats.
 pub mod stats;
@@ -12,6 +15,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 use super::data_dir::{DataDir, DataDirError, Kind};
+use super::worlds::WorldsError;
 use crate::format::card::{self, Card, CardError};
 
 /// The picture a card created without one gets. SillyTavern puts
@@ -30,7 +34,7 @@ pub enum CharacterError {
     Missing(String),
     /// The PNG the caller handed in is no PNG, or holds no card where one was
     /// asked for.
-    #[error("the picture given: {0}")]
+    #[error("the file given: {0}")]
     Given(CardError),
     #[error("{}: {source}", path.display())]
     Thumbnail {
@@ -39,6 +43,10 @@ pub enum CharacterError {
     },
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
+    #[error("the card {0:?} embeds no lorebook")]
+    NoBook(String),
+    #[error(transparent)]
+    World(#[from] WorldsError),
 }
 
 /// What [`Characters::delete`] does with the character's chats.
@@ -172,6 +180,37 @@ impl Characters {
         card.extensions.fav = false;
         card.unknown.remove("chat");
         png_of(&png, &card, &path)
+    }
+
+    /// `<stem>.png`'s card as SillyTavern's JSON export hands it out: no
+    /// favourite, no `chat`, indented by four spaces.
+    pub fn export_json(&self, stem: &str) -> Result<String, CharacterError> {
+        Ok(card::to_json(&self.read(stem)?.card))
+    }
+
+    /// Copies `<stem>.png`, card and all, as SillyTavern's `/duplicate` does
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/characters.js#L1601>):
+    /// a stem that ends in `_<number>` is copied to the next number, any
+    /// other to `<stem>_1`, counting up past the files the folder holds. The
+    /// chats stay with the original.
+    pub fn duplicate(&self, stem: &str) -> Result<Character, CharacterError> {
+        let png = self.png(stem)?;
+        let path = self.picture(stem)?;
+        let card = card_of(&png, &path)?;
+        let (base, mut turn) = match stem.rsplit_once('_') {
+            Some((base, number)) => match number.parse::<u64>() {
+                Ok(found) => (base, found + 1),
+                Err(_) => (stem, 1),
+            },
+            None => (stem, 1),
+        };
+        let mut copy = format!("{base}_{turn}");
+        while self.picture(&copy)?.exists() {
+            turn += 1;
+            copy = format!("{base}_{turn}");
+        }
+        self.store(&self.picture(&copy)?, &png)?;
+        Ok(Character { stem: copy, card })
     }
 
     /// Renames the character of `<stem>.png` to `name`: the card goes into a

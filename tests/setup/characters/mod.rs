@@ -15,6 +15,9 @@ use tower::ServiceExt;
 
 use crate::{CARD, Fixture, ask, delete, get, named};
 
+mod imports;
+mod sites;
+
 /// Sends `body` as `kind`, and reads the answer as bytes, headers and all.
 async fn send(
     app: Router,
@@ -447,6 +450,10 @@ fn the_document_describes_every_character_route() {
         ("/api/characters/{card}/picture", "put"),
         ("/api/characters/{card}/thumbnail", "get"),
         ("/api/characters/{card}/export", "get"),
+        ("/api/characters/import", "post"),
+        ("/api/characters/import-url", "post"),
+        ("/api/characters/{card}/duplicate", "post"),
+        ("/api/characters/{card}/world", "post"),
     ] {
         assert!(
             paths[path][method].is_object(),

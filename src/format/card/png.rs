@@ -2,25 +2,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::Value;
 
-use super::Card;
+use super::{Card, CardError};
 
 const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
-
-#[derive(Debug, thiserror::Error)]
-pub enum CardError {
-    #[error("not a PNG file")]
-    NotPng,
-    #[error("the PNG ends inside a chunk")]
-    Truncated,
-    #[error("a PNG chunk fails its checksum")]
-    Checksum,
-    #[error("the PNG holds no character card")]
-    NoCard,
-    #[error("the card is not base64: {0}")]
-    Base64(#[from] base64::DecodeError),
-    #[error("the card is not JSON: {0}")]
-    Json(#[from] serde_json::Error),
-}
 
 struct Chunk<'a> {
     kind: [u8; 4],

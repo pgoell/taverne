@@ -87,6 +87,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .routes(routes!(health))
         .merge(routes::characters::cards::routes())
         .merge(routes::characters::pictures::routes())
+        .merge(routes::characters::imports::routes())
         .merge(routes::characters::tags::routes())
         .merge(routes::characters::stats::routes())
         .merge(routes::personas::routes())
