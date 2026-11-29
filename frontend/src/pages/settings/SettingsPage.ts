@@ -22,14 +22,18 @@ const sections: ReadonlyArray<{
 export const SettingsPage = <M>(h: Html.H<M>, current: SettingsSection) =>
   h.main.class(cn(glass, "flex min-w-0 flex-1 flex-col overflow-hidden")).children(
     h.header
-      .class(cn("flex h-14 shrink-0 items-center gap-1 border-b border-border px-5"))
+      .class(
+        cn(
+          "flex h-14 shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-3 sm:px-5",
+        ),
+      )
       .children(
-        h.h1.class(cn("mr-4 font-serif text-lg")).children("Settings"),
+        h.h1.class(cn("mr-4 hidden font-serif text-lg sm:block")).children("Settings"),
         ...sections.map(({ section, label, icon }) =>
           h.a
             .class(
               cn(
-                "inline-flex h-8 items-center gap-2 rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                "inline-flex h-8 shrink-0 items-center gap-2 rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
                 section === current && "bg-accent text-foreground",
               ),
             )
@@ -44,7 +48,7 @@ export const SettingsPage = <M>(h: Html.H<M>, current: SettingsSection) =>
       .class(cn("flex-1 overflow-y-auto"))
       .children(
         h.div
-          .class(cn("mx-auto max-w-3xl px-6 py-6"))
+          .class(cn("mx-auto max-w-3xl p-3 sm:p-6"))
           .children(
             current === "connection"
               ? Connection(h, { key: "connection" })

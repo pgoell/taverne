@@ -9,6 +9,7 @@ export class ListWorlds extends Query.Service<ListWorlds>()("queries/ListWorlds"
   success: Worlds_Listed,
   error: Schema.String,
   staleTime: "30 seconds",
+  refetchInterval: "30 seconds",
   tags: [WorldsTag],
 }) {
   static readonly layer = this.toLayer(

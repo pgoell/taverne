@@ -92,7 +92,7 @@ const CharacterMessage = (h: H, card: string, shown: Shown, controls: Controls) 
       h.div
         .class(
           cn(
-            "relative min-h-32 overflow-hidden rounded-xl border border-border bg-glass-strong py-5 pr-52 pl-5 transition-opacity",
+            "relative min-h-32 overflow-hidden rounded-xl border border-border bg-glass-strong p-4 transition-opacity sm:py-5 sm:pr-52 sm:pl-5",
             hidden && "opacity-55",
           ),
         )
@@ -100,7 +100,7 @@ const CharacterMessage = (h: H, card: string, shown: Shown, controls: Controls) 
           h.div
             .class(
               cn(
-                "mask-fade-left pointer-events-none absolute inset-y-0 right-0 w-72 bg-cover bg-[center_20%] bg-(image:--picture) opacity-95",
+                "mask-fade-left pointer-events-none absolute inset-y-0 right-0 w-44 bg-cover bg-[center_20%] bg-(image:--picture) opacity-25 sm:w-72 sm:opacity-95",
               ),
             )
             .style({ "--picture": `url("${pictureUrl(card)}")` }),
@@ -127,8 +127,8 @@ const UserMessage = (h: H, shown: Shown, controls: Controls) => {
   return h.article
     .class(
       cn(
-        "group flex flex-row-reverse items-start gap-3 self-end",
-        edited === undefined ? "max-w-[75%]" : "w-[75%]",
+        "group flex flex-row-reverse flex-wrap items-start gap-x-3 gap-y-1 self-end",
+        edited === undefined ? "max-w-[92%] sm:max-w-[75%]" : "w-[92%] sm:w-[75%]",
       ),
     )
     .children(
@@ -143,7 +143,7 @@ const UserMessage = (h: H, shown: Shown, controls: Controls) => {
       h.div
         .class(
           cn(
-            "min-w-0 flex-1 rounded-xl border border-primary/20 bg-primary/10 px-4 py-3 transition-opacity",
+            "min-w-0 flex-1 basis-48 rounded-xl border border-primary/20 bg-primary/10 px-4 py-3 transition-opacity",
             hidden && "opacity-55",
           ),
         )
@@ -155,7 +155,9 @@ const UserMessage = (h: H, shown: Shown, controls: Controls) => {
           edited !== undefined && Editor(h, edited),
         ),
       actionable(shown, controls) &&
-        h.div.class(cn("self-center")).children(Toolbar(h, shown, controls)),
+        h.div
+          .class(cn("flex w-full justify-end pr-12 sm:w-auto sm:self-center sm:pr-0"))
+          .children(Toolbar(h, shown, controls)),
     );
 };
 

@@ -9,6 +9,7 @@ import { glass } from "../../components/ui/glass.ts";
 import { ReadCharacter } from "../../queries/characters/ReadCharacter.ts";
 import { ListChats } from "../../queries/chats/ListChats.ts";
 import { ReadChat } from "../../queries/chats/ReadChat.ts";
+import { ReadPrompt } from "../../queries/chats/ReadPrompt.ts";
 import { AppRoute } from "../../routes.ts";
 import {
   type AskedKind,
@@ -25,10 +26,11 @@ import {
   WaitForUndo,
 } from "./actions.ts";
 import { CharacterPanel } from "./CharacterPanel.ts";
-import { Composer, Header, primaryButton } from "./ChatFrame.ts";
+import { Composer, Header, NoChats } from "./ChatFrame.ts";
 import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
 import { Message, type ChatPage as Page } from "./messages/Message.ts";
 import { MessageView } from "./messages/MessageView.ts";
+import { PromptPanel } from "./PromptPanel.ts";
 import { UndoBar } from "./UndoBar.ts";
 
 const Reply = Schema.Struct({
@@ -69,7 +71,8 @@ const ChatPageModel = Schema.Struct({
   reply: Schema.NullOr(Reply),
   notice: Schema.String,
   editing: Schema.NullOr(Schema.Struct({ index: Schema.Number, text: Schema.String })),
-  deleting: Schema.NullOr(Schema.Number),
+  deleting: Schema.NullOr(Schema.Struct({ index: Schema.Number, token: Schema.Number })),
+  inspecting: Schema.Boolean,
 });
 type ChatPageModel = typeof ChatPageModel.Type;
 
@@ -92,6 +95,20 @@ const ChatPageDef = Html.component({
           AsyncResult.getOrElse(queries.chats, () => []),
         );
         return chat === undefined ? undefined : { card: props.card, chat };
+      },
+    },
+    prompt: {
+      query: ReadPrompt,
+      debounce: "400 millis",
+      args: ({ props, queries, model }) => {
+        const chat = chatName(
+          props.chat,
+          AsyncResult.getOrElse(queries.chats, () => []),
+        );
+        const page = AsyncResult.getOrElse(queries.page, () => undefined);
+        return !model.inspecting || model.reply !== null || chat === undefined || page === undefined
+          ? undefined
+          : { card: props.card, chat, revision: page.revision, text: model.draft };
       },
     },
   },
@@ -164,7 +181,13 @@ const placed = (kind: AskedKind, page: Page, name: string) => {
 const submittedDraft = ChatPageDef.update("SubmittedDraft", ($) => {
   const open = target($);
   const text = $.model.draft.trim();
-  if (open === undefined || streaming($.model) || $.model.editing !== null) return $.model;
+  if (
+    open === undefined ||
+    streaming($.model) ||
+    $.model.editing !== null ||
+    $.model.deleting !== null
+  )
+    return $.model;
   const name = orUndefined($.queries.character)?.name ?? $.props.card;
   return $.evolve({
     draft: "",
@@ -181,7 +204,13 @@ const submittedDraft = ChatPageDef.update("SubmittedDraft", ($) => {
 
 const askedReply = ChatPageDef.update("AskedReply", ($, { kind }) => {
   const open = target($);
-  if (open === undefined || streaming($.model) || $.model.editing !== null) return $.model;
+  if (
+    open === undefined ||
+    streaming($.model) ||
+    $.model.editing !== null ||
+    $.model.deleting !== null
+  )
+    return $.model;
   const name = orUndefined($.queries.character)?.name ?? $.props.card;
   const where = placed(kind, open.page, name);
   if (where === undefined) return $.model;
@@ -247,69 +276,83 @@ const sizeOf = (shown: ReadonlyArray<Shown>) =>
     shown.length,
   );
 
+const controlsOf = (model: ChatPageModel, page: Page | undefined): Controls => ({
+  busy: replying(model.reply, page) || model.deleting !== null,
+  last: (page?.total ?? 0) - 1,
+  editing: model.editing,
+});
+
 const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const card = h.props.card;
   const chats = AsyncResult.getOrElse(h.queries.chats, () => []);
   const chat = chatName(h.props.chat, chats);
   const page = orUndefined(h.queries.page);
   const character = orUndefined(h.queries.character);
-  const shown = shownMessages(page, model.reply, model.deleting);
-  const controls: Controls = {
-    busy: replying(model.reply, page),
-    last: (page?.total ?? 0) - 1,
-    editing: model.editing,
-  };
+  const name = character?.name ?? card;
+  const total = page?.total ?? 0;
+  const shown = shownMessages(page, model.reply, model.deleting?.index ?? null);
+  const controls = controlsOf(model, page);
+  const failed = AsyncResult.isFailure(h.queries.page) || AsyncResult.isFailure(h.queries.chats);
+  const noChat = AsyncResult.isSuccess(h.queries.chats) && chat === undefined;
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
     h.main.class(cn(glass, "relative flex min-w-0 flex-1 flex-col overflow-hidden")).children(
-      Header(h, { card, name: character?.name ?? card, chat, chats, total: page?.total ?? 0 }),
-      AsyncResult.isFailure(h.queries.page) || AsyncResult.isFailure(h.queries.chats)
+      Header(h, {
+        card,
+        name,
+        chat,
+        chats,
+        total,
+        inspecting: model.inspecting,
+      }),
+      failed
         ? h.p
             .class(cn("m-auto text-destructive"))
             .attr("role", "alert")
             .children("This chat could not be read.")
-        : AsyncResult.isSuccess(h.queries.chats) && chat === undefined
-          ? h.div
-              .class(cn("m-auto flex flex-col items-center gap-3"))
-              .children(
-                h.p
-                  .class(cn("text-muted-foreground"))
-                  .children("No chats with this character yet."),
-                h.button
-                  .class(cn(primaryButton))
-                  .attr("type", "button")
-                  .on("click", ChatPageMessage.ClickedNewChat())
-                  .children("Start a chat"),
-              )
+        : noChat
+          ? NoChats(h)
           : h.div
               .class(cn("flex-1 overflow-y-auto"))
               .onMount(ScrollToEnd({ size: sizeOf(shown) }))
               .children(
                 h.div
-                  .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-7 py-6"))
+                  .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))
                   .children(...shown.map((message) => MessageView(h, card, message, controls))),
               ),
       model.deleting !== null && UndoBar(h),
       model.notice !== "" &&
         h.p
-          .class(cn("mx-5 mb-2 rounded-md bg-destructive/15 px-3 py-2 text-sm text-destructive"))
+          .class(
+            cn("mx-2 mb-2 rounded-md bg-destructive/15 px-3 py-2 text-sm text-destructive sm:mx-5"),
+          )
           .attr("role", "alert")
           .children(model.notice),
       Composer(h, {
-        name: character?.name ?? card,
+        name,
         draft: model.draft,
         streaming: streaming(model),
-        ready: page !== undefined,
+        ready: page !== undefined && model.deleting === null,
       }),
     ),
-    CharacterPanel(h, { card, character, messages: page?.total ?? 0 }),
+    model.inspecting
+      ? PromptPanel(h, h.queries.prompt, total)
+      : CharacterPanel(h, { card, character, messages: total }),
   );
 });
 
 const openChat = (card: string, chat: string) =>
   Router.push(AppRoute, AppRoute.Chat({ params: { card }, search: { chat } })).pipe(Command.asNoop);
 
-const ChatPageNoDepsInner = ChatPageDef.make({
-  init: () => ({ draft: "", reply: null, notice: "", editing: null, deleting: null }),
+/** A chat with one character: its messages on Echo cards, the composer, and the character beside them. */
+export const ChatPageNoDeps = ChatPageDef.make({
+  init: () => ({
+    draft: "",
+    reply: null,
+    notice: "",
+    editing: null,
+    deleting: null,
+    inspecting: false,
+  }),
   update: {
     UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
     SubmittedDraft: submittedDraft,
@@ -319,6 +362,7 @@ const ChatPageNoDepsInner = ChatPageDef.make({
       return open === undefined ? $.model : $.run(StopReply.make(open));
     },
     ClickedNewChat: ($) => $.run(CreateChat.make({ card: $.props.card })),
+    ClickedInspect: ($) => $.evolve({ inspecting: (on) => !on }),
     PickedChat: ($, { chat }) => $.run(openChat($.props.card, chat)),
     SavedMessage: ($) => $.model,
     ReceivedText: ($, { text }) =>
@@ -338,7 +382,7 @@ const ChatPageNoDepsInner = ChatPageDef.make({
       }),
     FailedReply: ($, { reason }) => $.evolve({ reply: null, notice: reason }),
     ClickedEdit: ($, { index, text }) =>
-      replying($.model.reply, orUndefined($.queries.page))
+      replying($.model.reply, orUndefined($.queries.page)) || $.model.deleting !== null
         ? $.model
         : $.evolve({ editing: { index, text } }),
     UpdatedEdit: ($, { text }) =>
@@ -355,28 +399,34 @@ const ChatPageNoDepsInner = ChatPageDef.make({
     ClickedCopy: ($, { text }) => $.run(CopyText.make({ text })),
     ClickedBranch: ($, { index }) => {
       const open = target($);
-      return open === undefined ? $.model : $.run(BranchChat.make({ ...open, index }));
+      return open === undefined || $.model.deleting !== null
+        ? $.model
+        : $.run(BranchChat.make({ ...open, index }));
     },
     ClickedHide: ($, { index, hidden }) => {
       const open = target($);
-      return open === undefined ? $.model : $.run(HideMessage.make({ ...open, index, hidden }));
+      return open === undefined || $.model.deleting !== null
+        ? $.model
+        : $.run(HideMessage.make({ ...open, index, hidden }));
     },
     ClickedDelete: ($, { index }) => {
       const open = target($);
-      const pending = $.model.deleting;
-      if (open === undefined || replying($.model.reply, open.page)) return $.model;
-      if (pending === null) {
-        return $.evolve({ deleting: index }).run(WaitForUndo.make({ index }));
-      }
-      const next = index > pending ? index - 1 : index;
-      return $.evolve({ deleting: next })
-        .run(DeleteMessage.make({ ...open, index: pending }))
-        .run(WaitForUndo.make({ index: next }));
+      if (open === undefined || replying($.model.reply, open.page) || $.model.deleting !== null)
+        return $.model;
+      const token = Date.now();
+      return $.evolve({ deleting: { index, token } }).run(WaitForUndo.make({ index, token }));
     },
     ClickedUndo: ($) => $.evolve({ deleting: null }),
-    CompletedWaitForUndo: ($, { index }) => {
+    ClickedDeleteNow: ($) => {
       const open = target($);
-      if (open === undefined || $.model.deleting !== index) return $.model;
+      const pending = $.model.deleting;
+      return open === undefined || pending === null
+        ? $.model
+        : $.evolve({ deleting: null }).run(DeleteMessage.make({ ...open, index: pending.index }));
+    },
+    CompletedWaitForUndo: ($, { index, token }) => {
+      const open = target($);
+      if (open === undefined || $.model.deleting?.token !== token) return $.model;
       return $.evolve({ deleting: null }).run(DeleteMessage.make({ ...open, index }));
     },
     PickedSwipe: ($, { index, swipe }) => {
@@ -398,6 +448,7 @@ const ChatPageNoDepsInner = ChatPageDef.make({
         last.is_user !== true &&
         !replying($.model.reply, open.page) &&
         $.model.editing === null &&
+        $.model.deleting === null &&
         HtmlSubscription.onDocument(
           "keydown",
           ({ key, editable, ctrl, meta, alt, defaultPrevented }) => {
@@ -416,15 +467,13 @@ const ChatPageNoDepsInner = ChatPageDef.make({
   view,
 });
 
-/** A chat with one character: its messages on Echo cards, the composer, and the character beside them. */
-export const ChatPageNoDeps = ChatPageNoDepsInner;
-
 export const ChatPage = ChatPageNoDeps.pipe(
   Component.provide(
     Layer.mergeAll(
       ListChats.layer,
       ReadCharacter.layer,
       ReadChat.layer,
+      ReadPrompt.layer,
       StreamReply.layer,
       StopReply.layer,
       CreateChat.layer,

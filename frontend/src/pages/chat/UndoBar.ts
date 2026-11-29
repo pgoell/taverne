@@ -1,10 +1,10 @@
 import type { Html } from "@effect/ui/html";
-import { Undo2 } from "lucide";
+import { Undo2, X } from "lucide";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { ChatPageMessage } from "./actions.ts";
 
-/** The note that a message is about to be deleted, with the button that keeps it. */
+/** The note that a message is about to be deleted, with buttons to keep it or delete it at once. */
 export const UndoBar = (h: Html.H<ChatPageMessage>) =>
   h.div
     .class(
@@ -24,4 +24,13 @@ export const UndoBar = (h: Html.H<ChatPageMessage>) =>
         .attr("type", "button")
         .on("click", ChatPageMessage.ClickedUndo())
         .children(Icon(h, Undo2, "size-3.5"), "Undo"),
+      h.button
+        .class(
+          cn(
+            "flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+          ),
+        )
+        .attrs({ type: "button", "aria-label": "Delete now", title: "Delete now" })
+        .on("click", ChatPageMessage.ClickedDeleteNow())
+        .children(Icon(h, X, "size-3.5")),
     );
