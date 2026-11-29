@@ -9,6 +9,9 @@ use taverne::store::data_dir::Kind;
 
 use crate::{CARD, Fixture, ask, delete, fetch, get, named, picture, send, size};
 
+mod imports;
+mod sites;
+
 /// A PNG card another tool wrote: a V3 card with keys taverne does not know,
 /// at the top and in `data`, marked as a favourite.
 fn foreign_card() -> Vec<u8> {
@@ -487,6 +490,10 @@ fn the_document_describes_every_character_route() {
         ("/api/characters/{card}/picture", "put"),
         ("/api/characters/{card}/thumbnail", "get"),
         ("/api/characters/{card}/export", "get"),
+        ("/api/characters/import", "post"),
+        ("/api/characters/import-url", "post"),
+        ("/api/characters/{card}/duplicate", "post"),
+        ("/api/characters/{card}/world", "post"),
     ] {
         assert!(
             paths[path][method].is_object(),
@@ -494,3 +501,5 @@ fn the_document_describes_every_character_route() {
         );
     }
 }
+
+mod organise;

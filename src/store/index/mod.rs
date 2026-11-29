@@ -15,7 +15,7 @@ use super::data_dir::{DataDir, DataDirError, Kind};
 
 /// Bumped whenever [`SCHEMA`] changes; an index of another version is thrown
 /// away and built again from the files.
-const VERSION: i64 = 2;
+const VERSION: i64 = 4;
 
 const SCHEMA: &str = "
     CREATE TABLE card (
@@ -24,6 +24,7 @@ const SCHEMA: &str = "
         size INTEGER NOT NULL,
         name TEXT,
         tags TEXT,
+        fav INTEGER NOT NULL DEFAULT 0,
         create_date TEXT
     );
     CREATE TABLE chat (
@@ -67,12 +68,22 @@ pub struct CardEntry {
     pub stem: String,
     pub name: String,
     pub tags: Vec<String>,
+    /// Whether the card is a favourite.
+    pub fav: bool,
     /// The card's `create_date`, in whichever form the card holds it.
     pub create_date: Option<Value>,
     /// The PNG's last change.
     pub modified: Timestamp,
     /// The PNG's length in bytes.
     pub size: u64,
+}
+
+/// A chat of any card, as [`Index::recent`] lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recent {
+    /// The stem of the card the chat belongs to.
+    pub card: String,
+    pub chat: ChatInfo,
 }
 
 /// Whom a chat belongs to.
@@ -150,7 +161,7 @@ impl Index {
         self.with(|db, data| {
             refresh::cards(db, data)?;
             let mut query = db.prepare_cached(
-                "SELECT file, name, tags, create_date, modified, size FROM card
+                "SELECT file, name, tags, fav, create_date, modified, size FROM card
                  WHERE name IS NOT NULL ORDER BY file",
             )?;
             let rows = query.query_map([], |row| {
@@ -158,10 +169,11 @@ impl Index {
                     stem: stem(&row.get::<_, String>(0)?, ".png"),
                     name: row.get(1)?,
                     tags: json(row.get::<_, Option<String>>(2)?).unwrap_or_default(),
-                    create_date: json(row.get::<_, Option<String>>(3)?),
-                    modified: Timestamp::from_nanosecond(row.get::<_, i64>(4)?.into())
+                    fav: row.get(3)?,
+                    create_date: json(row.get::<_, Option<String>>(4)?),
+                    modified: Timestamp::from_nanosecond(row.get::<_, i64>(5)?.into())
                         .unwrap_or_default(),
-                    size: u64::try_from(row.get::<_, i64>(5)?).unwrap_or_default(),
+                    size: u64::try_from(row.get::<_, i64>(6)?).unwrap_or_default(),
                 })
             })?;
             Ok(rows.collect::<Result<_, _>>()?)
@@ -180,6 +192,25 @@ impl Index {
                  WHERE in_group = 0 AND card = ?1 ORDER BY file",
             )?;
             let rows = query.query_map([&card], chat_info)?;
+            Ok(rows.collect::<Result<_, _>>()?)
+        })
+    }
+
+    /// The chats of every card, the one whose file changed last first, at
+    /// most `limit` of them. Group chats are not among them.
+    pub fn recent(&self, limit: usize) -> Result<Vec<Recent>, IndexError> {
+        self.with(|db, data| {
+            refresh::chats(db, data)?;
+            let mut query = db.prepare_cached(
+                "SELECT file, file_size, items, mes, last_mes, card FROM chat
+                 WHERE in_group = 0 ORDER BY modified DESC, id DESC LIMIT ?1",
+            )?;
+            let rows = query.query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+                Ok(Recent {
+                    card: row.get(5)?,
+                    chat: chat_info(row)?,
+                })
+            })?;
             Ok(rows.collect::<Result<_, _>>()?)
         })
     }

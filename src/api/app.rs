@@ -62,7 +62,11 @@ async fn health() -> axum::Json<Health> {
     components(schemas(Failure)),
     tags(
         (name = "server", description = "The server itself."),
-        (name = "characters", description = "The characters, their cards and pictures."),
+        (name = "characters", description = "The characters, their cards and pictures, and how much each was chatted with."),
+        (name = "tags", description = "The tags and tag folders of the character list."),
+        (name = "chats", description = "The chats of each card, and their messages. \
+            Every change names the revision the chat was read at, and a chat \
+            that changed since answers `conflict`."),
         (name = "personas", description = "The personas the user writes as."),
         (name = "backgrounds", description = "The pictures a chat is shown on."),
         (name = "presets", description = "The chat completion presets."),
@@ -84,11 +88,14 @@ fn under_api() -> OpenApiRouter<Shared> {
         .routes(routes!(health))
         .merge(routes::characters::cards::routes())
         .merge(routes::characters::pictures::routes())
+        .merge(routes::characters::imports::routes())
+        .merge(routes::characters::tags::routes())
+        .merge(routes::characters::stats::routes())
         .merge(routes::personas::routes())
         .merge(routes::presets::routes())
         .merge(routes::worlds::routes())
-        .merge(routes::chats::setup::routes())
-        .merge(routes::chats::backgrounds::routes())
+        .merge(routes::chats::routes())
+        .merge(routes::backgrounds::routes())
         .merge(routes::provider::models::routes())
         .merge(routes::provider::keys::routes())
 }

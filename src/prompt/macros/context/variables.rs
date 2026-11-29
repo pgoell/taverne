@@ -22,6 +22,13 @@ const WHOLE: f64 = 9_007_199_254_740_992.0;
 /// stopping here keeps one macro from asking the server for gigabytes.
 const MAX_PLACES: usize = 1 << 16;
 
+/// The longest value, in bytes as it is written to the chat file, that a macro
+/// may store. SillyTavern has no limit, but `{{addvar::a::{{getvar::a}}}}`
+/// doubles a value on each call, so a card repeating it could otherwise grow
+/// one value past the server's memory. A write that would pass this is
+/// dropped and the name keeps what it held.
+pub const MAX_VALUE_BYTES: usize = 1 << 20;
+
 /// The variables a preset or a card keeps state in, both stores at once.
 ///
 /// The caller fills it from the chat file and from `settings.json`, hands it to
@@ -92,6 +99,13 @@ impl Variables {
     }
 
     fn write(&mut self, scope: Scope, name: &str, value: Value) {
+        let size = match &value {
+            Value::String(text) => text.len(),
+            value => value.to_string().len(),
+        };
+        if size > MAX_VALUE_BYTES {
+            return;
+        }
         self.store_mut(scope).insert(name.to_owned(), value);
     }
 

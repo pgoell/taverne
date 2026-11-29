@@ -13,6 +13,7 @@ use taverne::api::app::router;
 use taverne::api::state::Shared;
 use taverne::format::card::Card;
 use taverne::store::characters::Characters;
+use taverne::store::characters::sites::Sites;
 use taverne::store::data_dir::{DataDir, Kind};
 use tower::ServiceExt;
 
@@ -136,6 +137,11 @@ impl Fixture {
     /// The whole app over this folder, asking `models` for the model list.
     pub fn app_asking(&self, models: &str) -> Router {
         router(Shared::new(self.data(), models))
+    }
+
+    /// The whole app over this folder, fetching cards from `sites`.
+    pub fn app_fetching(&self, sites: Sites) -> Router {
+        router(Shared::new(self.data(), "http://127.0.0.1:1/api/v1").with_sites(sites))
     }
 
     /// The text of a file under the user folder, as it now stands.

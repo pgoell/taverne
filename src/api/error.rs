@@ -9,6 +9,8 @@ use utoipa::ToSchema;
 use crate::format::picture::PictureError;
 use crate::provider::error::ProviderError;
 use crate::store::characters::CharacterError;
+use crate::store::characters::sites::SiteError;
+use crate::store::characters::stats::StatsError;
 use crate::store::chats::ChatError;
 use crate::store::data_dir::DataDirError;
 use crate::store::index::IndexError;
@@ -30,8 +32,10 @@ pub enum Code {
     BadRequest,
     /// No route answers there, or what the route named is not there.
     NotFound,
-    /// What the request would make is already there, such as a file of the
-    /// name it asked for.
+    /// What the request would change has changed since the client read it,
+    /// so reading it again gives what the change should be made against; or
+    /// what it would make is already there, such as a file of the name it
+    /// asked for.
     Conflict,
     /// The server failed at its own job, and nothing the client sent explains
     /// it.
@@ -123,11 +127,26 @@ impl From<ChatError> for Error {
             ChatError::Missing(_) => {
                 Self::new(Code::NotFound, "no chat of that name for that card")
             }
-            ChatError::NoHeader(_) | ChatError::Taken(_) | ChatError::Integrity(_) => {
-                Self::new(Code::BadRequest, error.to_string())
+            ChatError::NoMessage(_) => Self::new(Code::NotFound, error.to_string()),
+            ChatError::Integrity(_) | ChatError::Stale(_) => {
+                Self::new(Code::Conflict, error.to_string())
             }
+            ChatError::NoHeader(_)
+            | ChatError::Taken(_)
+            | ChatError::NoSwipe(_)
+            | ChatError::NoGreeting(_)
+            | ChatError::Import(_) => Self::new(Code::BadRequest, error.to_string()),
             ChatError::Data(inside) => inside.into(),
             ChatError::Io { .. } => failed(&error),
+        }
+    }
+}
+
+impl From<IndexError> for Error {
+    fn from(error: IndexError) -> Self {
+        match error {
+            IndexError::Data(inside) => inside.into(),
+            _ => failed(&error),
         }
     }
 }
@@ -148,9 +167,12 @@ impl From<CharacterError> for Error {
     fn from(error: CharacterError) -> Self {
         match error {
             CharacterError::Missing(_) => Self::new(Code::NotFound, error.to_string()),
-            CharacterError::Given(_) => Self::new(Code::BadRequest, error.to_string()),
+            CharacterError::Given(_) | CharacterError::NoBook(_) => {
+                Self::new(Code::BadRequest, error.to_string())
+            }
             CharacterError::Data(inside) => inside.into(),
             CharacterError::Pictures(inside) => inside.into(),
+            CharacterError::World(inside) => inside.into(),
             _ => failed(&error),
         }
     }
@@ -175,11 +197,23 @@ impl From<PictureError> for Error {
     }
 }
 
-impl From<IndexError> for Error {
-    fn from(error: IndexError) -> Self {
+impl From<SiteError> for Error {
+    fn from(error: SiteError) -> Self {
+        let code = match error {
+            SiteError::Upstream { .. } => Code::Upstream,
+            SiteError::NotUrl(_) | SiteError::Refused(_) | SiteError::NoCharacter(_) => {
+                Code::BadRequest
+            }
+        };
+        Self::new(code, error.to_string())
+    }
+}
+
+impl From<StatsError> for Error {
+    fn from(error: StatsError) -> Self {
         match error {
-            IndexError::Data(inside) => inside.into(),
-            _ => failed(&error),
+            StatsError::Data(inside) => inside.into(),
+            StatsError::Io { .. } => failed(&error),
         }
     }
 }

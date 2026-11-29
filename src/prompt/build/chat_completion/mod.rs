@@ -31,6 +31,8 @@ mod examples;
 mod history;
 /// One message of the request, where it came from, and what it costs.
 pub mod message;
+/// Where a prompt stops starting with the one the turn before sent.
+pub mod prefix;
 
 use collection::{AUTHORS_NOTE_PROMPT, Beside, Collection, resolved_fields};
 use message::{Budget, Message, Role, Source};
@@ -59,6 +61,10 @@ const PERSONALITY_FORMAT: &str = "{{personality}}";
 
 /// `{{scenario}}`, its `default_scenario_format`.
 const SCENARIO_FORMAT: &str = "{{scenario}}";
+
+/// Ten messages are five turns, the start of the history moving once in that
+/// many.
+const HISTORY_STEP: usize = 10;
 
 /// The tokens `populateChatCompletion` holds back for the `<|start|>assistant`
 /// the reply is primed with.
@@ -91,7 +97,8 @@ const ENHANCE_DEFINITIONS: &str = "enhanceDefinitions";
 
 /// The settings a chat completion prompt is shaped by, outside the preset's
 /// own prompts: `oai_settings` of `public/scripts/openai.js` and the
-/// `power_user` keys that reach this path. Every default is SillyTavern's.
+/// `power_user` keys that reach this path. Every default but
+/// [`Settings::history_step`] is SillyTavern's.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Settings {
     /// `wi_format`: the world info entries in a wrapper, `{0}` standing for
@@ -121,6 +128,11 @@ pub struct Settings {
     /// `power_user.pin_examples`: whether the dialogue examples are weighed
     /// against the budget before the chat history rather than after it.
     pub pin_examples: bool,
+    /// How many messages the history is cut by at a time when it does not fit
+    /// whole, so that its start, and the cached prefix up to it, stays put for
+    /// many turns. Taverne's own; 1 cuts as SillyTavern does. Where stepping
+    /// would cut every message, the history is cut as SillyTavern cuts it.
+    pub history_step: usize,
 }
 
 impl Default for Settings {
@@ -136,6 +148,7 @@ impl Default for Settings {
             prefer_character_jailbreak: true,
             collapse_newlines: false,
             pin_examples: false,
+            history_step: HISTORY_STEP,
         }
     }
 }
@@ -357,6 +370,7 @@ impl Filling<'_, '_> {
         let mut kept = history::fitting(
             messages,
             &self.request.settings.send_if_empty,
+            self.request.settings.history_step,
             self.budget,
             self.request.counter,
             &model,

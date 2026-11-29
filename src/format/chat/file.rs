@@ -43,6 +43,12 @@ const METADATA: &str = "chat_metadata";
 pub struct Header<'a>(&'a Map<String, Value>);
 
 impl<'a> Header<'a> {
+    /// Every key of the line, as the file holds them.
+    #[must_use]
+    pub fn fields(self) -> &'a Map<String, Value> {
+        self.0
+    }
+
     /// `chat_metadata`, the chat's own open bag of data.
     #[must_use]
     pub fn metadata(self) -> Option<&'a Map<String, Value>> {
@@ -55,6 +61,16 @@ impl<'a> Header<'a> {
     pub fn variables(self) -> Option<&'a Map<String, Value>> {
         self.metadata()?.get("variables").and_then(Value::as_object)
     }
+}
+
+/// A chat forked from one message of another, which [`Chat::link`] records on
+/// that message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Link<'a> {
+    /// A copy SillyTavern opens at once, named `<chat> - Branch #<n>`.
+    Branch(&'a str),
+    /// A named copy SillyTavern stays out of, one per message.
+    Checkpoint(&'a str),
 }
 
 /// A chat: the header line, then the messages, as SillyTavern's `ChatFile`
@@ -73,7 +89,14 @@ impl Chat {
     /// `public/script.js` takes it.
     #[must_use]
     pub fn parse(text: &str) -> Self {
-        let mut lines = parse(text).into_iter();
+        Self::from_lines(parse(text))
+    }
+
+    /// A chat of `lines` as a file holds them: the header first, then the
+    /// messages.
+    #[must_use]
+    pub fn from_lines(lines: Vec<Value>) -> Self {
+        let mut lines = lines.into_iter();
         Self {
             header: lines.next(),
             messages: lines.collect(),
@@ -136,6 +159,13 @@ impl Chat {
         self.messages.get(index)?.as_object().map(Message::new)
     }
 
+    /// The message lines as the file holds them, every key in its place, with
+    /// the indices [`Chat::message`] takes.
+    #[must_use]
+    pub fn lines(&self) -> &[Value] {
+        &self.messages
+    }
+
     /// The messages in order, skipping any line that is not a JSON object,
     /// which SillyTavern would not have written. Indices from this iterator can
     /// differ from the ones [`Chat::message`] takes.
@@ -165,6 +195,17 @@ impl Chat {
             swipe::ensure(fields);
             swipe::set_shown_text(fields, text);
         }
+        true
+    }
+
+    /// Keeps a message out of the prompt, or lets it back in, by its
+    /// `is_system` flag, which is what SillyTavern's hide and unhide set.
+    #[must_use]
+    pub fn set_hidden(&mut self, index: usize, hidden: bool) -> bool {
+        let Some(fields) = self.fields_mut(index) else {
+            return false;
+        };
+        fields.insert("is_system".to_owned(), Value::Bool(hidden));
         true
     }
 
@@ -203,6 +244,25 @@ impl Chat {
         swipe::ensure(fields);
         swipe::sync_from_mes(fields, keep_text);
         swipe::sync_to_mes(fields, swipe)
+    }
+
+    /// Puts each of `fields` in a message's `extra`, over what it held under
+    /// the same key. Returns `false` when there is no such message.
+    #[must_use]
+    pub fn set_extra(&mut self, index: usize, fields: Map<String, Value>) -> bool {
+        let Some(message) = self.fields_mut(index) else {
+            return false;
+        };
+        let extra = message
+            .entry("extra")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !extra.is_object() {
+            *extra = Value::Object(Map::new());
+        }
+        if let Some(extra) = extra.as_object_mut() {
+            extra.extend(fields);
+        }
+        true
     }
 
     /// Puts `variables` in `chat_metadata.variables`, where SillyTavern saves
@@ -273,6 +333,84 @@ impl Chat {
             header: Some(Value::Object(header)),
             messages,
         }
+    }
+
+    /// The chat up to and including message `through`, as SillyTavern's
+    /// `saveChat` writes a branch or a checkpoint of it
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/bookmarks.js#L185>):
+    /// the header holds this chat's `chat_metadata` with `main_chat` and
+    /// `integrity` set, beside the `user_name` and `character_name` of
+    /// `unused` that `saveChat` writes. With a `swipe`, the last message shows
+    /// that swipe, as `getBranchChatSnapshot` picks it. Answers `None` when
+    /// there is no such message, or no such swipe.
+    #[must_use]
+    pub fn fork(
+        &self,
+        through: usize,
+        swipe: Option<usize>,
+        main_chat: &str,
+        integrity: &str,
+    ) -> Option<Self> {
+        let messages = self.messages.get(..=through)?.to_vec();
+        let mut metadata = self
+            .header()
+            .and_then(Header::metadata)
+            .cloned()
+            .unwrap_or_default();
+        metadata.insert("main_chat".to_owned(), Value::from(main_chat));
+        metadata.insert("integrity".to_owned(), Value::from(integrity));
+        let mut header = Map::new();
+        header.insert(METADATA.to_owned(), Value::Object(metadata));
+        header.insert("user_name".to_owned(), Value::from("unused"));
+        header.insert("character_name".to_owned(), Value::from("unused"));
+        let mut forked = Self {
+            header: Some(Value::Object(header)),
+            messages,
+        };
+        if let Some(swipe) = swipe
+            && !forked.pick_swipe(through, swipe)
+        {
+            return None;
+        }
+        Some(forked)
+    }
+
+    /// Records on message `index` the chat forked from it: a branch's name
+    /// goes last in `extra.branches`, and a checkpoint's name becomes
+    /// `extra.bookmark_link`, replacing an older one, as `createBranch` and
+    /// `createNewBookmark` record them. Answers `false` when there is no such
+    /// message.
+    #[must_use]
+    pub fn link(&mut self, index: usize, link: Link<'_>) -> bool {
+        let Some(fields) = self.fields_mut(index) else {
+            return false;
+        };
+        let extra = fields
+            .entry("extra")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !extra.is_object() {
+            *extra = Value::Object(Map::new());
+        }
+        let Value::Object(extra) = extra else {
+            return false;
+        };
+        match link {
+            Link::Branch(name) => {
+                let branches = extra
+                    .entry("branches")
+                    .or_insert_with(|| Value::Array(Vec::new()));
+                if !branches.is_array() {
+                    *branches = Value::Array(Vec::new());
+                }
+                if let Value::Array(names) = branches {
+                    names.push(Value::from(name));
+                }
+            }
+            Link::Checkpoint(name) => {
+                extra.insert("bookmark_link".to_owned(), Value::from(name));
+            }
+        }
+        true
     }
 
     /// `chat_metadata` to write into, made when the header carries none or

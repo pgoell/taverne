@@ -114,3 +114,26 @@ pub(crate) fn unmark(text: &str) -> String {
     }
     line
 }
+
+/// Text a chat holds, for a reader that takes characters rather than JSON: a
+/// lone surrogate becomes U+FFFD, which is what Node's UTF-8 encoder writes
+/// for one when SillyTavern exports a chat as text.
+#[must_use]
+pub fn readable(text: &str) -> String {
+    let marked: Vec<char> = text.chars().collect();
+    let mut plain = String::with_capacity(text.len());
+    let mut at = 0;
+    while at < marked.len() {
+        match marked.get(at..at + 2) {
+            Some(&[MARK, MARK]) => plain.push(MARK),
+            Some(&[MARK, held]) if surrogate_of(held).is_some() => plain.push('\u{FFFD}'),
+            _ => {
+                plain.push(marked[at]);
+                at += 1;
+                continue;
+            }
+        }
+        at += 2;
+    }
+    plain
+}

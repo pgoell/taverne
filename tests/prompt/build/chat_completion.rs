@@ -119,6 +119,7 @@ fn settings(fields: &Value) -> Settings {
             .unwrap_or_default(),
         collapse_newlines: fields["collapse_newlines"].as_bool().unwrap_or_default(),
         pin_examples: fields["pin_examples"].as_bool().unwrap_or_default(),
+        history_step: 1,
     }
 }
 
@@ -389,5 +390,6 @@ fn label(message: &Message) -> String {
         Source::ChatMessage(index) => format!("chat {index}"),
         Source::AtDepth { depth, parts } => format!("depth {depth} {}", parts.join("+")),
         Source::EmptyUserMessage => "empty user message".to_owned(),
+        Source::ContinueNudge => "continue nudge".to_owned(),
     }
 }

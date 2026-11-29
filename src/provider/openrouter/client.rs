@@ -3,11 +3,10 @@ use std::collections::VecDeque;
 use futures_util::StreamExt;
 use serde_json::Value;
 
-use crate::provider::backend::{
-    Backend, Effort, Event, Events, Message, Model, Request, Routing, Sampling,
-};
+use crate::provider::backend::{Backend, Effort, Event, Events, Model, Request, Routing, Sampling};
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
+use crate::provider::openrouter::cache::{self, Sent};
 use crate::provider::openrouter::models;
 use crate::provider::stream;
 
@@ -116,8 +115,9 @@ fn deltas(choice: &Value, ready: &mut VecDeque<Event>) {
 #[derive(serde::Serialize)]
 struct Wire<'a> {
     model: &'a str,
-    messages: &'a [Message],
+    messages: Vec<Sent<'a>>,
     stream: bool,
+    usage: Accounting,
     #[serde(flatten)]
     sampling: &'a Sampling,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -126,6 +126,14 @@ struct Wire<'a> {
     include_reasoning: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     provider: Option<&'a Routing>,
+}
+
+/// Asks for the token counts, the cached part of the prompt among them, in the
+/// last chunk of the reply.
+/// <https://openrouter.ai/docs/use-cases/usage-accounting>
+#[derive(serde::Serialize)]
+struct Accounting {
+    include: bool,
 }
 
 /// Asking for reasoning takes both fields, as SillyTavern sends them.
@@ -138,8 +146,9 @@ impl<'a> Wire<'a> {
     fn new(request: &'a Request) -> Self {
         Self {
             model: &request.model,
-            messages: &request.messages,
+            messages: cache::sent(&request.model, &request.messages, &request.caching),
             stream: true,
+            usage: Accounting { include: true },
             sampling: &request.sampling,
             reasoning: request.reasoning.map(|effort| Thinking { effort }),
             include_reasoning: request.reasoning.map(|_| true),

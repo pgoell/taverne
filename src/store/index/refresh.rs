@@ -50,8 +50,8 @@ pub(super) fn cards(db: &mut Connection, data: &DataDir) -> Result<(), IndexErro
         };
         let read = card::read(&raw).ok();
         tx.prepare_cached(
-            "INSERT OR REPLACE INTO card (file, modified, size, name, tags, create_date)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT OR REPLACE INTO card (file, modified, size, name, tags, fav, create_date)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         )?
         .execute(params![
             file.file,
@@ -59,6 +59,7 @@ pub(super) fn cards(db: &mut Connection, data: &DataDir) -> Result<(), IndexErro
             file.seen.1,
             read.as_ref().map(|card| &card.name),
             read.as_ref().map(|card| json(&card.tags)),
+            read.as_ref().is_some_and(|card| card.extensions.fav),
             read.as_ref()
                 .and_then(|card| card.unknown.get("create_date"))
                 .map(json),
@@ -149,8 +150,10 @@ fn store(tx: &Transaction<'_>, file: &Found) -> Result<(), IndexError> {
     let id = tx.last_insert_rowid();
     let chat = Chat::parse(&text);
     let mut add = tx.prepare_cached("INSERT INTO message (rowid, text) VALUES (?1, ?2)")?;
-    for (place, message) in (0..=u32::MAX).zip(chat.messages()) {
-        add.execute(params![id << 32 | i64::from(place), message.text()])?;
+    for (place, at) in (0..=u32::MAX).zip(0..chat.len()) {
+        if let Some(message) = chat.message(at) {
+            add.execute(params![id << 32 | i64::from(place), message.text()])?;
+        }
     }
     Ok(())
 }

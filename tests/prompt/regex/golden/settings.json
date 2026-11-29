@@ -1,0 +1,42 @@
+{
+    "extension_settings": {
+        "regex": [
+            {
+                "scriptName": "Asterisks out of the newest two messages",
+                "findRegex": "/\\*([^*]+)\\*/g",
+                "replaceString": "$1",
+                "placement": [1, 2],
+                "promptOnly": true,
+                "maxDepth": 1
+            },
+            {
+                "scriptName": "Notes out of the prompt",
+                "findRegex": "/\\s*<note>[\\s\\S]*?<\\/note>/g",
+                "replaceString": "",
+                "placement": [2],
+                "promptOnly": true
+            },
+            {
+                "scriptName": "Shouting, stored only",
+                "findRegex": "/hello/",
+                "replaceString": "HELLO",
+                "placement": [1]
+            },
+            {
+                "scriptName": "The character by title in world info",
+                "findRegex": "/{{char}}/g",
+                "replaceString": "the surveyor",
+                "placement": [5],
+                "promptOnly": true,
+                "substituteRegex": 1
+            },
+            {
+                "scriptName": "Entries marked DROP",
+                "findRegex": "/^DROP.*$/",
+                "replaceString": "",
+                "placement": [5],
+                "promptOnly": true
+            }
+        ]
+    }
+}
