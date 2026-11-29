@@ -5,7 +5,7 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::error::{Code, Error, Failure, Json};
+use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::prompt::injection::vectors::settings::view;
 
@@ -102,12 +102,8 @@ pub struct Vectors {
     pub max_entries: Option<u64>,
 }
 
-fn shown(shared: &Shared) -> Result<axum::Json<Vectors>, Error> {
-    let settings = shared.settings()?;
-    let view = Value::Object(view(&settings));
-    let shown = serde_json::from_value(view)
-        .map_err(|error| Error::new(Code::Internal, error.to_string()))?;
-    Ok(axum::Json(shown))
+fn shown(shared: &Shared) -> Result<axum::Json<Map<String, Value>>, Error> {
+    Ok(axum::Json(view(&shared.settings()?)))
 }
 
 /// The vector storage settings, each at SillyTavern's default where
@@ -118,7 +114,7 @@ fn shown(shared: &Shared) -> Result<axum::Json<Vectors>, Error> {
     tag = "vectors",
     responses((status = OK, description = "Every setting.", body = Vectors)),
 )]
-async fn show(State(shared): State<Shared>) -> Result<axum::Json<Vectors>, Error> {
+async fn show(State(shared): State<Shared>) -> Result<axum::Json<Map<String, Value>>, Error> {
     shown(&shared)
 }
 
@@ -139,7 +135,7 @@ async fn show(State(shared): State<Shared>) -> Result<axum::Json<Vectors>, Error
 async fn change(
     State(shared): State<Shared>,
     Json(changed): Json<Vectors>,
-) -> Result<axum::Json<Vectors>, Error> {
+) -> Result<axum::Json<Map<String, Value>>, Error> {
     let changed = match serde_json::to_value(changed) {
         Ok(Value::Object(fields)) => fields,
         _ => Map::new(),

@@ -64,6 +64,21 @@ async fn settings_read_at_their_defaults() {
 }
 
 #[tokio::test]
+async fn the_answer_names_each_setting_the_schema_names() {
+    let fixture = Fixture::new("vectors-settings-schema");
+    let (_, settings) = get(fixture.app(), "/api/vectors/settings").await;
+    let (_, document) = get(fixture.app(), "/api/openapi.json").await;
+
+    let schema = &document["components"]["schemas"]["vectors.Settings"]["properties"];
+    let mut named: Vec<&String> = schema.as_object().unwrap().keys().collect();
+    let mut answered: Vec<&String> = settings.as_object().unwrap().keys().collect();
+    named.sort();
+    answered.sort();
+
+    assert_eq!(answered, named);
+}
+
+#[tokio::test]
 async fn a_change_keeps_the_settings_it_does_not_name() {
     let fixture = Fixture::new("vectors-settings-change");
     let mut held = fixture.settings();
