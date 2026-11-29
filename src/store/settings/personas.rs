@@ -171,7 +171,7 @@ pub fn default(settings: &Settings) -> Option<Persona> {
 
 /// The persona a chat is written with: the one locked to the chat by its
 /// `chat_metadata.persona`, else the default one, else the selected one.
-/// `header` is the chat's first line, as [`crate::chat::parse`] reads it.
+/// `header` is the chat's first line, as [`crate::format::chat::parse`] reads it.
 pub fn for_chat(settings: &Settings, header: &Value) -> Option<Persona> {
     header
         .get("chat_metadata")

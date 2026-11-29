@@ -1,0 +1,5 @@
+{"user_name":"User","character_name":"Ada","create_date":"2026-01-05@09h03m07s042ms","chat_metadata":{"integrity":"8f14e45fceea167a","tainted":true}}
+{"name":"Ada","is_user":false,"is_system":false,"send_date":"2026-01-05T09:03:07.042Z","mes":"Hello there.","extra":{}}
+{"name":"User","is_user":true,"is_system":false,"send_date":"2026-01-05T09:04:11.500Z","mes":"Hi, Ada.\nHow are you?","extra":{}}
+{"name":"Ada","is_user":false,"is_system":true,"send_date":"2026-01-05T09:04:12.000Z","mes":"A note nobody prompts with.","extra":{}}
+{"name":"Ada","is_user":false,"is_system":false,"send_date":"2026-01-05T09:05:00.000Z","mes":"Raw text","extra":{"display_text":"Shown instead."}}

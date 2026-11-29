@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use taverne::chat::{Chat, Header};
+use taverne::format::chat::{Chat, Header};
 use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::macros::engine::evaluate;
 use taverne::store::settings::file::Settings;

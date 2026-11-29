@@ -1,7 +1,7 @@
 use axum::http::StatusCode;
 use serde_json::json;
-use taverne::store::personas;
 use taverne::store::settings::file::Settings;
+use taverne::store::settings::personas;
 
 use crate::{Fixture, delete, get, put};
 

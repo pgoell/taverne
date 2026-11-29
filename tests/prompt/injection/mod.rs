@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde_json::Value;
 use taverne::prompt::macros::context::Context;
-use taverne::store::personas::{Persona, Position, Role};
+use taverne::store::settings::personas::{Persona, Position, Role};
 
 mod golden;
 mod note;

@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, UNIX_EPOCH};
 
-use taverne::card::{self, Card};
+use taverne::format::card::{self, Card};
 use taverne::store::characters::{
     Character, CharacterError, Characters, Chats, humanized_time, iso_time,
 };

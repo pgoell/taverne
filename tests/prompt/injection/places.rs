@@ -1,4 +1,4 @@
-use taverne::card::DepthPrompt;
+use taverne::format::card::DepthPrompt;
 use taverne::prompt::injection::note::{CharaNote, CharaPlace, Note};
 use taverne::prompt::injection::prompts::{
     AUTHORS_NOTE, DEPTH_PROMPT, Message, PERSONA_DESCRIPTION, Place, Prompts, splice,
@@ -8,7 +8,7 @@ use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::template::instruct::Role as Speaks;
 use taverne::prompt::world_info::activation::{Activated, Active, DepthGroup};
 use taverne::prompt::world_info::book;
-use taverne::store::personas::{Persona, Position, Role};
+use taverne::store::settings::personas::{Persona, Position, Role};
 
 use super::{context, persona};
 

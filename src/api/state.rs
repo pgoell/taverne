@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use crate::api::error::Error;
+use crate::store::chats::Chats;
 use crate::store::data_dir::DataDir;
 use crate::store::settings::file::Settings;
 
@@ -7,6 +10,7 @@ use crate::store::settings::file::Settings;
 #[derive(Clone, Debug)]
 pub struct Shared {
     data: DataDir,
+    chats: Arc<Chats>,
     models: String,
 }
 
@@ -15,6 +19,7 @@ impl Shared {
     /// [`crate::provider::openrouter::client::BASE`] for the real one.
     pub fn new(data: DataDir, models: impl Into<String>) -> Self {
         Self {
+            chats: Arc::new(Chats::new(data.clone())),
             data,
             models: models.into(),
         }
@@ -22,6 +27,12 @@ impl Shared {
 
     pub fn data(&self) -> &DataDir {
         &self.data
+    }
+
+    /// The chats of the data folder, one store for every route, so that
+    /// backups are throttled across requests.
+    pub fn chats(&self) -> &Chats {
+        &self.chats
     }
 
     pub fn models(&self) -> &str {

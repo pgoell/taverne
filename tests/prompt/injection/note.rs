@@ -1,9 +1,9 @@
 use serde_json::{Map, Value, json};
-use taverne::chat::{Chat, Header, parse, render};
+use taverne::format::chat::{Chat, Header, parse, render};
 use taverne::prompt::injection::note::{CharaNote, CharaPlace, Note};
 use taverne::prompt::injection::prompts::Place;
-use taverne::store::personas::Role;
 use taverne::store::settings::file::Settings;
+use taverne::store::settings::personas::Role;
 
 /// A `settings.json` holding `extension_settings.note` and nothing else.
 fn settings(note: Value) -> Settings {

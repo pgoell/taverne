@@ -7,7 +7,7 @@
 //! `public/scripts/openai.js`
 //! (<https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/openai.js>).
 //!
-//! A prompt's role is [`crate::store::personas::Role`], which is SillyTavern's
+//! A prompt's role is [`crate::store::settings::personas::Role`], which is SillyTavern's
 //! `extension_prompt_roles`: the persona's description is one of these
 //! prompts, so both read the one enum.
 //!
@@ -20,7 +20,7 @@ use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine::evaluate;
 use crate::prompt::template::instruct::{self, Line, Turn};
-use crate::store::personas::Role;
+use crate::store::settings::personas::Role;
 
 /// `MAX_INJECTION_DEPTH`: how deep `doChatInject` looks. A prompt below it is
 /// never asked for, so it never goes in.

@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use taverne::card::{self, Card};
+use taverne::format::card::{self, Card};
 use taverne::store::data_dir::{DataDir, Kind};
 
 use crate::Scratch;

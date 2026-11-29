@@ -10,14 +10,14 @@
 //! sit around the note, and `addPersonaDescriptionExtensionPrompt` wraps that
 //! in the persona's description and raises the rest.
 
-use crate::card::DepthPrompt;
+use crate::format::card::DepthPrompt;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::prompts::{
     AUTHORS_NOTE, DEPTH_PROMPT, PERSONA_DESCRIPTION, Place, Prompts,
 };
 use crate::prompt::world_info::activation::{Activated, Active};
 use crate::prompt::world_info::book;
-use crate::store::personas::{Persona, Position, Role};
+use crate::store::settings::personas::{Persona, Position, Role};
 
 /// Everything the injection pass reads.
 pub struct Sources<'a> {

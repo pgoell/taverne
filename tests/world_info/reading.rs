@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
-use taverne::card::{Card, Extensions};
+use taverne::format::card::{Card, Extensions};
 use taverne::prompt::world_info::activation::Settings;
 use taverne::prompt::world_info::book::{Book, Entry, Feature, Group, Logic, Place, Role};
 use taverne::store::data_dir::{DataDir, Kind};

@@ -4,8 +4,8 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::card::{self, CardError};
-use crate::chat;
+use crate::format::card::{self, CardError};
+use crate::format::chat;
 use crate::store::data_dir::{DataDir, Kind};
 
 /// What the files of a kind hold, and so what reading one proves.

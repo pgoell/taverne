@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use taverne::store::data_dir::DataDir;
 
 mod characters;
+mod chats;
 mod check;
 mod data_dir;
 mod settings;

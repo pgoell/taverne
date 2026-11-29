@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 
 use crate::provider::error::ProviderError;
 use crate::store::characters::CharacterError;
+use crate::store::chats::ChatError;
 use crate::store::data_dir::DataDirError;
 use crate::store::presets::folder::PresetError;
 use crate::store::settings::file::SettingsError;
@@ -105,6 +106,21 @@ impl From<PresetError> for Error {
             }
             PresetError::Data(inside) => inside.into(),
             _ => failed(&error),
+        }
+    }
+}
+
+impl From<ChatError> for Error {
+    fn from(error: ChatError) -> Self {
+        match error {
+            ChatError::Missing(_) => {
+                Self::new(Code::NotFound, "no chat of that name for that card")
+            }
+            ChatError::NoHeader(_) | ChatError::Taken(_) | ChatError::Integrity(_) => {
+                Self::new(Code::BadRequest, error.to_string())
+            }
+            ChatError::Data(inside) => inside.into(),
+            ChatError::Io { .. } => failed(&error),
         }
     }
 }

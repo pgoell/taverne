@@ -1,8 +1,8 @@
 use axum::http::StatusCode;
 use serde_json::json;
-use taverne::chat::{Chat, Header};
-use taverne::store::personas;
+use taverne::format::chat::{Chat, Header};
 use taverne::store::settings::file::Settings;
+use taverne::store::settings::personas;
 
 use crate::{CARD, CHAT_NAME, Fixture, put};
 
@@ -50,7 +50,7 @@ async fn the_locked_persona_is_the_one_the_chat_is_written_with() {
     let fixture = Fixture::new("chats-persona-wins");
     let settings = Settings::read(&fixture.data()).expect("the settings parse");
     let header = |fixture: &Fixture| {
-        taverne::chat::parse(&fixture.text(&fixture.chat()))
+        taverne::format::chat::parse(&fixture.text(&fixture.chat()))
             .into_iter()
             .next()
             .expect("a header line")

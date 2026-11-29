@@ -9,7 +9,7 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use taverne::api::app::router;
 use taverne::api::state::Shared;
-use taverne::card::Card;
+use taverne::format::card::Card;
 use taverne::store::characters::Characters;
 use taverne::store::data_dir::{DataDir, Kind};
 use tower::ServiceExt;

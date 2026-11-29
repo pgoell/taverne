@@ -6,4 +6,4 @@ mod swipe;
 
 pub use date::{DateForm, SendDate, Timestamp};
 pub use file::{Chat, Header, parse, render};
-pub use message::{Message, NewMessage, Speaker};
+pub use message::{Message, NewMessage, Speaker, is_truthy};

@@ -1,5 +1,5 @@
 use serde_json::{Map, json};
-use taverne::chat::{self, Chat, DateForm, NewMessage, Speaker, Timestamp};
+use taverne::format::chat::{self, Chat, DateForm, NewMessage, Speaker, Timestamp};
 
 const HEADER: &str = r#"{"user_name":"unused","character_name":"unused","chat_metadata":{"integrity":"abc","x-note":[1,2]}}"#;
 

@@ -8,7 +8,7 @@ use utoipa_axum::routes;
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::store::data_dir::Kind;
-use crate::store::personas::{self, Persona, Position, Role};
+use crate::store::settings::personas::{self, Persona, Position, Role};
 
 /// What a persona is, apart from which picture file names it. The numbers are
 /// the ones SillyTavern's settings hold, so a number taverne knows no name for

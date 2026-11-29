@@ -5,7 +5,7 @@
 //! taverne reads one of those four differently.
 
 use serde_json::{Value, json};
-use taverne::card::DepthPrompt;
+use taverne::format::card::DepthPrompt;
 use taverne::prompt::injection::note::{CharaNote, CharaPlace, Note};
 use taverne::prompt::injection::prompts::{
     AUTHORS_NOTE, DEPTH_PROMPT, Message, PERSONA_DESCRIPTION, Place, Prompts, splice,
@@ -15,7 +15,7 @@ use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::template::instruct::{Instruct, Role as Speaks, Turn};
 use taverne::prompt::world_info::activation::{Activated, Active, DepthGroup};
 use taverne::prompt::world_info::book;
-use taverne::store::personas::{Position, Role};
+use taverne::store::settings::personas::{Position, Role};
 
 use super::{cases, context, persona, read};
 

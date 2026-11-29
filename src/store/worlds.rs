@@ -14,7 +14,7 @@ use serde_json::ser::{PrettyFormatter, Serializer};
 
 use super::data_dir::{DataDir, DataDirError, Kind};
 use super::settings::file::Settings;
-use crate::card::Card;
+use crate::format::card::Card;
 use crate::prompt::world_info::book::{Book, Group};
 
 /// SillyTavern writes a world file as `JSON.stringify(data, null, 4)` in

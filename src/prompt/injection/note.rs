@@ -9,8 +9,8 @@
 use serde_json::{Map, Value};
 
 use crate::prompt::injection::prompts::Place;
-use crate::store::personas::Role;
 use crate::store::settings::file::Settings;
+use crate::store::settings::personas::Role;
 
 const PROMPT: &str = "note_prompt";
 const INTERVAL: &str = "note_interval";
@@ -54,7 +54,7 @@ impl Note {
     /// `loadSettings` reads it: the chat's own key, else the default in
     /// `extension_settings.note`, else SillyTavern's own default.
     ///
-    /// `metadata` is what [`crate::chat::Header::metadata`] answers, so a chat
+    /// `metadata` is what [`crate::format::chat::Header::metadata`] answers, so a chat
     /// with no header reads the defaults alone.
     pub fn read(metadata: Option<&Map<String, Value>>, settings: &Settings) -> Self {
         let stored = |key: &str| metadata.and_then(|fields| fields.get(key));
