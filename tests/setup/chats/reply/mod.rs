@@ -16,7 +16,7 @@ mod caching;
 pub(crate) mod fake;
 mod media;
 mod reasoning;
-mod vectors;
+pub(crate) mod vectors;
 
 use fake::{Answer, Fake, data, reply};
 

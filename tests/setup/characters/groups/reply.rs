@@ -398,3 +398,65 @@ async fn the_prompt_of_a_regenerate_leaves_the_whole_last_round_out() {
     );
     assert_eq!(party.said().len(), 4, "the preview changes nothing");
 }
+
+#[tokio::test]
+async fn a_group_chat_keeps_one_vector_collection_whoever_speaks() {
+    use crate::chats::reply::vectors::{Embedder, MODEL as EMBED, SPACE};
+    use taverne::store::index::vectors::Vectors;
+    let (party, revision) = Party::new("group-vectors", Vec::new(), 5).await;
+    let mut settings = party.fixture.settings();
+    settings["extension_settings"]["vectors"] = json!({
+        "source": "openrouter",
+        "openrouter_model": EMBED,
+        "query": 1,
+        "enabled_chats": true,
+        "position": 1,
+        "depth": 2,
+        "protect": 0,
+        "insert": 3,
+    });
+    let data = party.fixture.data();
+    data.write(&data.settings(), &mut settings.to_string().as_bytes())
+        .expect("the settings are written");
+    let path = data
+        .file(Kind::GroupChats, &[&format!("{CHAT}.jsonl")])
+        .expect("a chat path");
+    let lines = [
+        json!({"user_name": "User", "character_name": "unused", "chat_metadata": {}}),
+        json!({"name": "User", "is_user": true, "mes": "The garden needs rain."}),
+        json!({"name": "Dot", "is_user": false, "mes": "The storm will bring it."}),
+    ];
+    let text: Vec<String> = lines.iter().map(ToString::to_string).collect();
+    data.write(&path, &mut text.join("\n").as_bytes())
+        .expect("the chat is written");
+    let revision = Chats::new(data.clone())
+        .open(Folder::Group, CHAT)
+        .map_or(revision, |opened| opened.revision.to_string());
+    let embedder = Embedder::start().await;
+    let app = party.fixture.app_asking(&embedder.base);
+    let (status, _) = ask(
+        app.clone(),
+        "PUT",
+        "/api/keys/openrouter",
+        Some(json!({"key": "sk-or-v1-test"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    for member in ["Bob.png", "Cleo.png"] {
+        let (status, body) = ask(
+            app.clone(),
+            "POST",
+            &party.path("/prompt"),
+            Some(json!({"revision": revision, "model": MODEL, "member": member})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    let store = Vectors::new(&data);
+    let count = |collection: &str| store.hashes(SPACE, collection).unwrap().len();
+    assert_eq!(count(&format!("chat:/{CHAT}")), 2);
+    assert_eq!(count(&format!("chat:Bob/{CHAT}")), 0);
+    assert_eq!(count(&format!("chat:Cleo/{CHAT}")), 0);
+}

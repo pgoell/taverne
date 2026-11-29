@@ -26,14 +26,17 @@ const OPENAI_KEY_VAR: &str = "OPENAI_API_KEY";
 const OPENAI_SECRET: &str = "api_key_openai";
 const VLLM_SECRET: &str = "api_key_vllm";
 
-/// What the turn over `chat` of the card `card` recalls. Retrieval adds to a
+/// What the turn over `chat` of the card `card` recalls, or over a group chat
+/// when `card` is `None`: a group's chat is one collection whoever speaks,
+/// and draws on no character's Data Bank, as SillyTavern keys the collection
+/// on the chat id and finds no `this_chid` in a group. Retrieval adds to a
 /// prompt that is whole without it, so when it fails, for want of a key or
 /// because the provider or the store did, the turn goes on without it and the
 /// reason is logged, as SillyTavern goes on after its toast.
 pub(in crate::api::routes::chats::reply) async fn recall(
     shared: &Shared,
     settings: &Settings,
-    card: &str,
+    card: Option<&str>,
     chat_id: &str,
     chat: &Chat,
     books: &[Book],
@@ -50,8 +53,9 @@ pub(in crate::api::routes::chats::reply) async fn recall(
         }
     };
     let metadata = chat.header().and_then(Header::metadata);
-    let bank = bank::data_bank(settings, &format!("{card}.png"), metadata);
-    let collection = chat_collection(card, chat_id);
+    let avatar = card.map(|card| format!("{card}.png")).unwrap_or_default();
+    let bank = bank::data_bank(settings, &avatar, metadata);
+    let collection = chat_collection(card.unwrap_or_default(), chat_id);
     let memory = Memory {
         settings: &read,
         embeddings: &embeddings,

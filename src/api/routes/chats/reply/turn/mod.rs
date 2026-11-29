@@ -334,7 +334,8 @@ pub(super) async fn prepare(
     let plan = Plan::of(kind, &chat)?;
     let mut prompted = plan.prompted(&chat);
     let books = books(shared, &settings, &character, &prompted)?;
-    let recalled = recall(shared, &settings, card, chat_id, &prompted, &books).await;
+    let owner = cast.ensemble.is_none().then_some(card);
+    let recalled = recall(shared, &settings, owner, chat_id, &prompted, &books).await;
     recalled.hide(&mut prompted);
     let persona = persona_of(&settings, &prompted);
     let context = context_of(&prompted, &mut variables);
