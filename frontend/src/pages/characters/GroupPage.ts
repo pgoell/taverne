@@ -32,7 +32,7 @@ const GroupMessage = UiSchema.TaggedEnum({
   ClickedDiscard: {},
   ClickedDelete: {},
   SucceededSave: {},
-  CreatedGroup: { group: Schema.String, chat: Schema.String },
+  CreatedGroup: { group: Schema.String, chat: Schema.NullOr(Schema.String) },
   DeletedGroup: {},
   FailedChange: { reason: Schema.String },
 });
@@ -67,6 +67,9 @@ class CreateGroup extends Command.Service<CreateGroup>()("groups/CreateGroup", {
             const id = groupOf(made).id;
             return withReason(taverne.startGroupChat(id, undefined)).pipe(
               Effect.map(({ name }) => GroupMessage.CreatedGroup({ group: id, chat: name })),
+              Effect.catch(() =>
+                Effect.succeed(GroupMessage.CreatedGroup({ group: id, chat: null })),
+              ),
             );
           }),
           Effect.catch((reason) => Effect.succeed(failed(reason))),
@@ -481,7 +484,7 @@ export const GroupPageNoDeps = GroupDef.make({
     SucceededSave: ($) => $.evolve({ draft: null, status: "Saved.", error: "" }),
     CreatedGroup: ($, { group, chat }) =>
       $.evolve({ draft: null }).run(
-        openPage(AppRoute.GroupChat({ params: { group }, search: { chat } })),
+        openPage(AppRoute.GroupChat({ params: { group }, search: chat === null ? {} : { chat } })),
       ),
     DeletedGroup: ($) => $.run(openPage(AppRoute.Home())),
     FailedChange: ($, { reason }) => $.evolve({ error: reason, status: "" }),

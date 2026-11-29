@@ -53,8 +53,8 @@ export const chatUrl = (card: string, chat?: string, at?: number): string =>
   AppRoute.print(AppRoute.Chat({ params: { card }, search: chatSearch(chat, at) }));
 
 /**
- * The link to one of a group's chats, the one the group is on when `chat` is
- * left out, opened on message `at` when it names one.
+ * The link to one of a group's chats, its newest when `chat` is left out,
+ * opened on message `at` when it names one.
  */
 export const groupChatUrl = (group: string, chat?: string, at?: number): string =>
   AppRoute.print(AppRoute.GroupChat({ params: { group }, search: chatSearch(chat, at) }));
