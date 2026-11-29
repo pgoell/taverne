@@ -37,7 +37,7 @@ use crate::prompt::build::reasoning::template::Settings as Thinking;
 use crate::prompt::build::tools::set::Tools;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
-use crate::prompt::injection::summary::Settings as Summaries;
+use crate::prompt::injection::summary::{Settings as Summaries, latest};
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::context::{Clock, Context};
 use crate::prompt::regex::script::Placement;
@@ -354,7 +354,10 @@ pub(super) async fn prepare(
     let recalled = recall(shared, &settings, &cast.home(), chat_id, &prompted, &books).await;
     recalled.hide(&mut prompted);
     let persona = persona_of(&settings, &prompted);
-    let context = context_of(&prompted, &mut variables);
+    let mut context = context_of(&prompted, &mut variables);
+    context.summary = latest(&chat)
+        .map(|(_, held)| held.to_owned())
+        .unwrap_or_default();
     let mut header = header_of(&prompted);
     let lore = Lore {
         books: &books,

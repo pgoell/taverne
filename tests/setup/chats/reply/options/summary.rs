@@ -229,3 +229,29 @@ async fn a_swipe_of_the_reply_after_a_summary_still_carries_it() {
         "the swipe is asked with the summary on the message before the reply"
     );
 }
+
+#[tokio::test]
+async fn the_summary_macro_reads_the_latest_summary() {
+    let answers = vec![quick(&["One."], 0), quick(&["More."], 0)];
+    let (scene, revision) = Scene::new("summary-macro", answers).await;
+    summaries(&scene, json!({"prompt": "Extend: {{summary}}"})).await;
+    let revision = send(&scene, &revision, "Hi.").await;
+    let (status, written) = ask(
+        scene.app.clone(),
+        "PUT",
+        &scene.path("/summary"),
+        Some(json!({"revision": revision, "text": "Ada met Bea."})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{written}");
+
+    let (status, forced) = ask(
+        scene.app.clone(),
+        "POST",
+        &scene.path(&format!("/summary?model={MODEL}")),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{forced}");
+    assert_eq!(last_message(&scene, 1)["content"], "Extend: Ada met Bea.");
+}
