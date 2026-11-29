@@ -250,7 +250,10 @@ fn connect(path: &std::path::Path) -> rusqlite::Result<Option<Connection>> {
 }
 
 fn not_a_database(error: &rusqlite::Error) -> bool {
-    error.sqlite_error_code() == Some(rusqlite::ErrorCode::NotADatabase)
+    matches!(
+        error.sqlite_error_code(),
+        Some(rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt)
+    )
 }
 
 fn remove(path: &std::path::Path) -> Result<(), IndexError> {

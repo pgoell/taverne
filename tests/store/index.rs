@@ -81,14 +81,15 @@ fn answers(index: &Index) -> Answers {
     )
 }
 
-/// Moves the file's last change into the past, so that a write right after it
-/// shows as a change even on a file system that keeps coarse times.
-fn age(path: &PathBuf) {
+/// Moves the file's last change `seconds` into the past, so that a write
+/// right after it shows as a change, and two files' order of change holds,
+/// even on a file system that keeps coarse times.
+fn age(path: &PathBuf, seconds: u64) {
     let file = fs::File::options()
         .write(true)
         .open(path)
         .expect("the file");
-    file.set_modified(SystemTime::now() - Duration::from_secs(60))
+    file.set_modified(SystemTime::now() - Duration::from_secs(seconds))
         .expect("the time is set");
 }
 
@@ -180,7 +181,7 @@ fn sees_changes_made_behind_its_back() {
     assert_eq!(index.search("phlogiston", 10).expect("a search"), []);
 
     let path = folder.card("Ada");
-    age(&path);
+    age(&path, 60);
     let mut changed = card::read(&fs::read(&path).expect("the png")).expect("a card");
     changed.name = "Ada Lovelace".to_owned();
     changed.tags.push("poetry".to_owned());
@@ -188,7 +189,7 @@ fn sees_changes_made_behind_its_back() {
     fs::write(&path, png).expect("the card is changed");
 
     let chat = folder.chat("Ada", "first");
-    age(&chat);
+    age(&chat, 60);
     let more = r#"{"name":"Ada","is_user":false,"send_date":1767604000000,"mes":"Phlogiston is not real."}"#;
     fs::write(&chat, format!("{ADA_CHAT}\n{more}")).expect("the chat is changed");
     fs::remove_file(folder.chat("Bob", "only")).expect("Bob's chat is removed");
@@ -234,14 +235,16 @@ fn finds_the_chat_changed_last_first() {
     let index = folder.index();
     let chats = |hits: Vec<Hit>| -> Vec<String> { hits.into_iter().map(|hit| hit.card).collect() };
     let first = folder.chat("Ada", "first");
-    age(&first);
-    age(&second);
+    age(&first, 60);
+    age(&second, 60);
     fs::write(&second, BOB_CHAT.replace("Gears", "Engine ")).expect("a chat");
     assert_eq!(
         chats(index.search("engine", 10).expect("a search")),
         ["Bob", "Ada"]
     );
     fs::write(&first, format!("{ADA_CHAT}\n")).expect("a chat");
+    age(&second, 30);
+    age(&first, 20);
     assert_eq!(
         chats(index.search("engine", 10).expect("a search")),
         ["Ada", "Bob"]
@@ -254,10 +257,12 @@ fn a_look_at_one_card_keeps_the_order_of_changes() {
     let index = folder.index();
     let bob = folder.chat("Bob", "only");
     let ada = folder.chat("Ada", "first");
-    age(&bob);
-    age(&ada);
+    age(&bob, 60);
+    age(&ada, 60);
     fs::write(&bob, BOB_CHAT.replace("Gears", "Engine")).expect("a chat");
     fs::write(&ada, format!("{ADA_CHAT}\n")).expect("a chat");
+    age(&bob, 30);
+    age(&ada, 20);
     index.chats("Ada").expect("Ada's chats");
     let cards: Vec<String> = index
         .search("engine", 10)
