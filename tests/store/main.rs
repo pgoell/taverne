@@ -8,6 +8,7 @@ mod characters;
 mod chats;
 mod check;
 mod data_dir;
+mod index;
 mod settings;
 
 /// A folder of its own for one test, removed when the test ends, sealed or not.

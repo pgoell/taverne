@@ -1,4 +1,4 @@
-/// The builders that turn a chat into the prompt a model takes.
+/// Turning a character, a persona, a chat and a preset into a prompt.
 pub mod build;
 /// The texts that go into the prompt at a place of their own choosing.
 pub mod injection;

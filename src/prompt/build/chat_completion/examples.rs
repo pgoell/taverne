@@ -1,0 +1,124 @@
+//! The card's dialogue examples, split into the messages a chat completion
+//! request carries them as.
+//!
+//! Follows `parseMesExamples` of SillyTavern's `public/script.js`
+//! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/script.js>)
+//! and `setOpenAIMessageExamples` and `parseExampleIntoIndividual` of
+//! `public/scripts/openai.js`
+//! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/openai.js>).
+
+/// The marker a card puts between two blocks of examples.
+const START: &str = "<START>";
+
+/// What the first line of a block reads once `setOpenAIMessageExamples` has
+/// replaced the marker. `parseExampleIntoIndividual` then skips that line.
+const HEADING: &str = "{Example Dialogue:}";
+
+/// The `name` a request carries for a message the persona speaks in an
+/// example, SillyTavern's `system_name`.
+pub const EXAMPLE_USER: &str = "example_user";
+
+/// The same for a message the character speaks.
+pub const EXAMPLE_ASSISTANT: &str = "example_assistant";
+
+/// One message of an example block: the name the request carries and the text.
+pub(super) struct Line {
+    pub(super) name: &'static str,
+    pub(super) text: String,
+}
+
+/// The card's `mes_example` as blocks of messages, one block per `<START>`.
+///
+/// `user` and `char` are the two names the card writes the examples with,
+/// which is how a line's speaker is told.
+pub(super) fn blocks(examples: &str, user: &str, char: &str) -> Vec<Vec<Line>> {
+    split(examples)
+        .iter()
+        .map(|block| {
+            let headed = block.replacen(START, HEADING, 1);
+            individual(&headed.replace('\r', ""), user, char)
+        })
+        .collect()
+}
+
+/// `parseMesExamples` for a chat completion, where every block is headed by
+/// the marker rather than by the context template's example separator.
+fn split(examples: &str) -> Vec<String> {
+    if examples.is_empty() || examples == START {
+        return Vec::new();
+    }
+    let owned = if examples.starts_with(START) {
+        examples.to_owned()
+    } else {
+        format!("{START}\n{}", examples.trim())
+    };
+    split_ignoring_case(&owned)
+        .into_iter()
+        .skip(1)
+        .map(|block| format!("{START}\n{}\n", block.trim()))
+        .collect()
+}
+
+/// `split(/<START>/gi)`: the marker matches in any case. ASCII lowercasing
+/// keeps every byte offset, so the offsets found in the lowered copy cut the
+/// original.
+fn split_ignoring_case(text: &str) -> Vec<&str> {
+    let lowered = text.to_ascii_lowercase();
+    let marker = START.to_ascii_lowercase();
+    let mut cuts = vec![0];
+    for (at, _) in lowered.match_indices(&marker) {
+        cuts.push(at);
+        cuts.push(at + marker.len());
+    }
+    cuts.push(text.len());
+    cuts.chunks(2).map(|pair| &text[pair[0]..pair[1]]).collect()
+}
+
+/// `parseExampleIntoIndividual`: a line that opens with a name switches
+/// speaker, and every line until the next switch belongs to the message
+/// before it.
+fn individual(block: &str, user: &str, char: &str) -> Vec<Line> {
+    let mut out = Vec::new();
+    let mut lines: Vec<&str> = Vec::new();
+    let mut in_user = false;
+    let mut in_char = false;
+    for line in block.split('\n').skip(1) {
+        if line.starts_with(&format!("{user}:")) {
+            in_user = true;
+            if in_char {
+                out.push(message(&mut lines, char, EXAMPLE_ASSISTANT));
+            }
+            in_char = false;
+        } else if line.starts_with(&format!("{char}:")) {
+            in_char = true;
+            if in_user {
+                out.push(message(&mut lines, user, EXAMPLE_USER));
+            }
+            in_user = false;
+        }
+        lines.push(line);
+    }
+    if in_user {
+        out.push(message(&mut lines, user, EXAMPLE_USER));
+    } else if in_char {
+        out.push(message(&mut lines, char, EXAMPLE_ASSISTANT));
+    }
+    out
+}
+
+/// `add_msg`: the lines so far as one message, with the first `<name>:` in
+/// them taken out wherever it stands, which is what JavaScript's
+/// `String.replace` with a string pattern does.
+fn message(lines: &mut Vec<&str>, speaker: &str, name: &'static str) -> Line {
+    let joined = lines.join("\n");
+    lines.clear();
+    let tag = format!("{speaker}:");
+    let text = match joined.find(&tag) {
+        Some(at) => format!("{}{}", &joined[..at], &joined[at + tag.len()..]),
+        None => joined,
+    };
+    Line {
+        name,
+        text: text.trim().to_owned(),
+    }
+}

@@ -1,0 +1,203 @@
+//! One message of a chat completion request, where it came from, and the
+//! budget it is weighed against.
+
+use crate::prompt::tokens::TokenCounter;
+
+/// `tokensPerMessage` of `/api/tokenizers/openai/count` in SillyTavern's
+/// `src/endpoints/tokenizers.js`
+/// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/tokenizers.js>).
+const PER_MESSAGE: usize = 3;
+
+/// `tokensPerName` of the same endpoint.
+const PER_NAME: usize = 1;
+
+/// `tokensPadding` of the same endpoint, which it adds once per request. One
+/// message is one request here, because `countTokensOpenAIAsync` in
+/// `public/scripts/tokenizers.js` asks for each message on its own.
+const PADDING: usize = 3;
+
+/// What that same function takes off again for a count that is not `full`,
+/// which every chat completion count is.
+const DISCOUNT: usize = 2;
+
+/// Who a message is from, as the chat completion API names it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Role {
+    System,
+    User,
+    Assistant,
+}
+
+impl Role {
+    /// The role a preset's `role` names. A name SillyTavern knows none of
+    /// reads as the system's, as `getPromptRole` answers for one.
+    pub fn of_name(name: &str) -> Self {
+        match name {
+            "user" => Self::User,
+            "assistant" => Self::Assistant,
+            _ => Self::System,
+        }
+    }
+
+    /// The name the request carries.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::User => "user",
+            Self::Assistant => "assistant",
+        }
+    }
+
+    /// The role an extension prompt's own number names, as `getPromptRole`
+    /// answers it. A number SillyTavern knows no role for reads as the
+    /// system's.
+    pub fn of_injected(role: crate::store::settings::personas::Role) -> Self {
+        use crate::store::settings::personas::Role as Injected;
+        match role {
+            Injected::User => Self::User,
+            Injected::Assistant => Self::Assistant,
+            _ => Self::System,
+        }
+    }
+
+    /// The same role as an extension prompt's, which is
+    /// `extension_prompt_roles` rather than a name.
+    pub(super) fn injected(self) -> crate::store::settings::personas::Role {
+        use crate::store::settings::personas::Role as Injected;
+        match self {
+            Self::System => Injected::System,
+            Self::User => Injected::User,
+            Self::Assistant => Injected::Assistant,
+        }
+    }
+}
+
+/// What put a message in the prompt, so that a reader can be shown why the
+/// prompt looks as it does.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Source {
+    /// A prompt of the preset, by its identifier. A marker the builder filled
+    /// from the character, the persona or the world info carries the marker's
+    /// own identifier, as SillyTavern's prompt manager shows it.
+    Prompt(String),
+    /// `new_chat_prompt`, the line that opens the chat history.
+    NewChat,
+    /// `new_example_chat_prompt`, the line that opens one block of dialogue
+    /// examples.
+    NewExampleChat,
+    /// One message of a block of the card's dialogue examples.
+    Example {
+        /// Which `<START>` block it came from, counted from zero.
+        block: usize,
+        /// Where in that block it stands.
+        message: usize,
+    },
+    /// A message of the chat, by its index in the chat file.
+    ChatMessage(usize),
+    /// Texts injected `depth` messages from the end of the chat, joined into
+    /// one message because they share a depth, a role and an injection order.
+    AtDepth {
+        depth: i64,
+        /// What was joined, in that order: the identifier of each preset
+        /// prompt, then the key of each extension prompt, which is the
+        /// author's note, the character's depth prompt, the persona's
+        /// description or a world info entry.
+        parts: Vec<String>,
+    },
+    /// `send_if_empty`, the user message that follows a chat the character
+    /// spoke last in.
+    EmptyUserMessage,
+}
+
+/// One message of the request.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Message {
+    pub role: Role,
+    /// The `name` the request carries, which only a dialogue example has.
+    pub name: Option<String>,
+    pub text: String,
+    pub source: Source,
+    /// What it costs against the budget.
+    pub tokens: usize,
+}
+
+impl Message {
+    /// A message and its cost under `model`'s tokenizer.
+    pub(super) fn new(
+        role: Role,
+        text: String,
+        source: Source,
+        counter: &TokenCounter,
+        model: &str,
+    ) -> Self {
+        Self {
+            tokens: cost(role, &text, None, counter, model),
+            role,
+            name: None,
+            text,
+            source,
+        }
+    }
+
+    /// A message that carries a `name`, which costs the name's own tokens even
+    /// when the message has no text: `Message.setName` counts it afresh where
+    /// `Message.createAsync` leaves an empty message at no cost.
+    pub(super) fn named(
+        role: Role,
+        text: String,
+        name: &str,
+        source: Source,
+        counter: &TokenCounter,
+        model: &str,
+    ) -> Self {
+        Self {
+            tokens: cost(role, &text, Some(name), counter, model),
+            role,
+            name: Some(name.to_owned()),
+            text,
+            source,
+        }
+    }
+}
+
+/// What one message costs: the tokenizer's count of its role, its text and its
+/// name, with the per-message, per-name and padding constants the endpoint
+/// adds. A message with neither text nor name costs nothing, because
+/// `Message.createAsync` counts nothing for one.
+fn cost(role: Role, text: &str, name: Option<&str>, counter: &TokenCounter, model: &str) -> usize {
+    if text.is_empty() && name.is_none() {
+        return 0;
+    }
+    let named = name.map_or(0, |name| counter.count(model, name) + PER_NAME);
+    PER_MESSAGE + counter.count(model, role.as_str()) + counter.count(model, text) + named + PADDING
+        - DISCOUNT
+}
+
+/// The tokens left for the prompt, as `ChatCompletion`'s `tokenBudget` holds
+/// them: the context less the reply, less what is reserved as the prompt is
+/// filled. It goes negative, because a reservation can outrun it.
+pub(super) struct Budget {
+    left: i64,
+}
+
+impl Budget {
+    /// `setTokenBudget`: the context size less the room the reply needs.
+    pub(super) fn new(context: i64, reply: i64) -> Self {
+        Self {
+            left: context - reply,
+        }
+    }
+
+    /// Whether `tokens` more would still fit.
+    pub(super) fn affords(&self, tokens: usize) -> bool {
+        self.left - i64::try_from(tokens).unwrap_or(i64::MAX) >= 0
+    }
+
+    pub(super) fn take(&mut self, tokens: usize) {
+        self.left -= i64::try_from(tokens).unwrap_or(i64::MAX);
+    }
+
+    pub(super) fn give_back(&mut self, tokens: usize) {
+        self.left += i64::try_from(tokens).unwrap_or(i64::MAX);
+    }
+}
