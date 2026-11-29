@@ -1,0 +1,8 @@
+{"chat_metadata":{"integrity":"8f14e45fceea167a","note_prompt":"Stay calm."},"user_name":"unused","character_name":"unused"}
+{"name":"Ada Lovelace","is_user":false,"is_system":false,"send_date":"2026-01-05T09:03:07.042Z","mes":"Hello there.","extra":{"gen_id":1767603787042},"original_avatar":"Ada #1.png","force_avatar":"/thumbnail?type=avatar&file=Ada%20%231.png"}
+{"name":"User","is_user":true,"is_system":false,"send_date":"2026-01-05T09:04:11.500Z","mes":"Hi, Ada.","extra":{}}
+{"name":"Ada","is_user":false,"is_system":true,"send_date":"2026-01-05T09:04:12.000Z","mes":"A note nobody prompts with.","extra":{}}
+{"name":"Narrator","is_user":false,"is_system":false,"send_date":"2026-01-05T09:04:13.000Z","mes":"Rain falls.","extra":{"type":"narrator"}}
+{"name":"Bob","is_user":false,"is_system":false,"send_date":"2026-01-05T09:04:14.000Z","mes":"Already a picture.","force_avatar":"/thumbnail?type=avatar&file=Bob.png","extra":{}}
+{"is_user":false,"send_date":1767603900000,"mes":"No name, no extra, a lone \ud83d.","extra":{"gen_id":1767603787047},"name":"Ada Lovelace","original_avatar":"Ada #1.png","force_avatar":"/thumbnail?type=avatar&file=Ada%20%231.png"}
+{"name":"Ada Lovelace","is_user":false,"is_system":false,"send_date":"2026-01-05T09:05:00.000Z","mes":"Odd extra","extra":{"gen_id":1767603787048},"original_avatar":"Ada #1.png","force_avatar":"/thumbnail?type=avatar&file=Ada%20%231.png"}

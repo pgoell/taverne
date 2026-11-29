@@ -42,13 +42,42 @@ pub enum Overwrite {
     Forced,
 }
 
-/// The `chats` folder of a data folder: one subfolder per character, holding
-/// that character's `.jsonl` chats. Every operation leaves the folder, and
+/// Which folder a chat lives in.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Folder<'a> {
+    /// `chats/<card>`, the chats of the character whose card is `<card>.png`.
+    Card(&'a str),
+    /// `group chats`, where the chats of every group lie side by side, each
+    /// named in the `chats` of the group it belongs to.
+    Group,
+}
+
+impl<'a> From<&'a str> for Folder<'a> {
+    fn from(card: &'a str) -> Self {
+        Self::Card(card)
+    }
+}
+
+impl Folder<'_> {
+    /// The name SillyTavern backs a chat of this folder up under: the card, or
+    /// for a group chat the chat itself, as `/api/chats/group/save` passes it
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/chats.js#L922>).
+    fn backup_name<'b>(&'b self, chat: &'b str) -> &'b str {
+        match self {
+            Self::Card(card) => card,
+            Self::Group => chat,
+        }
+    }
+}
+
+/// The chats of a data folder: the `chats` folder, with one subfolder per
+/// character holding that character's `.jsonl` chats, and the `group chats`
+/// folder. Every operation leaves the folder, and
 /// `backups/`, as SillyTavern's `src/endpoints/chats.js` leaves them, so
 /// SillyTavern and taverne can work on the same data folder
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/chats.js>).
 ///
-/// Group chats, import from other tools and search are not here.
+/// Import from other tools and search are not here.
 #[derive(Debug)]
 pub struct Chats {
     data: DataDir,
@@ -73,13 +102,17 @@ impl Chats {
         }
     }
 
-    /// Every chat of the character whose card is `<card>.png`, sorted by file
-    /// name. A character that was never chatted with has no chats folder, and
-    /// no chats, where SillyTavern answers its UI with an error instead. A
+    /// Every chat of `folder`, sorted by file name: for [`Folder::Group`] the
+    /// chats of every group. A character that was never chatted with has no
+    /// chats folder, and no chats, where SillyTavern answers its UI with an error instead. A
     /// chat deleted while the list is being read is left out, as it is there.
-    pub fn list(&self, card: &str) -> Result<Vec<ChatInfo>, ChatError> {
+    pub fn list<'a>(&self, folder: impl Into<Folder<'a>>) -> Result<Vec<ChatInfo>, ChatError> {
+        let paths = match folder.into() {
+            Folder::Card(card) => self.data.chats(card)?,
+            Folder::Group => self.data.files(Kind::GroupChats, "jsonl")?,
+        };
         let mut found = Vec::new();
-        for path in self.data.chats(card)? {
+        for path in paths {
             match ChatInfo::read(&path) {
                 Ok(info) => found.push(info),
                 Err(source) if source.kind() == io::ErrorKind::NotFound => (),
@@ -89,17 +122,17 @@ impl Chats {
         Ok(found)
     }
 
-    /// The chat `chats/<card>/<chat>.jsonl` holds. An empty file reads as a
+    /// The chat `<chat>.jsonl` of `folder` holds. An empty file reads as a
     /// chat with no header and no message, as SillyTavern's `getChatData`
     /// reads it, but a file that is not there is an error rather than that
     /// same empty chat.
-    pub fn read(&self, card: &str, chat: &str) -> Result<Chat, ChatError> {
-        let path = self.path(card, chat)?;
+    pub fn read<'a>(&self, folder: impl Into<Folder<'a>>, chat: &str) -> Result<Chat, ChatError> {
+        let path = self.path(folder.into(), chat)?;
         let raw = fs::read(&path).map_err(|source| failed(&path, chat, source))?;
         Ok(Chat::parse(&String::from_utf8_lossy(&raw)))
     }
 
-    /// Writes `held` to `chats/<card>/<chat>.jsonl` and backs it up, as
+    /// Writes `held` to `<chat>.jsonl` of `folder` and backs it up, as
     /// SillyTavern's `trySaveChat` does
     /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/chats.js#L525>).
     /// The file holds one JSON object per line with no newline at the end,
@@ -112,21 +145,22 @@ impl Chats {
     /// `now` is the moment the backup is named and throttled by. A backup that
     /// cannot be written does not fail the save, since the chat itself is
     /// already on disk, which is how SillyTavern treats it.
-    pub fn save(
+    pub fn save<'a>(
         &self,
-        card: &str,
+        folder: impl Into<Folder<'a>>,
         chat: &str,
         held: &Chat,
         overwrite: Overwrite,
         now: Timestamp,
     ) -> Result<(), ChatError> {
-        let path = self.path(card, chat)?;
+        let folder = folder.into();
+        let path = self.path(folder, chat)?;
         if overwrite == Overwrite::Checked && self.changed(&path, held)? {
             return Err(ChatError::Integrity(chat.to_owned()));
         }
         let body = held.render();
         self.data.write(&path, &mut body.as_bytes())?;
-        self.back_up(card, &body, now);
+        self.back_up(folder.backup_name(chat), &body, now);
         Ok(())
     }
 
@@ -135,9 +169,15 @@ impl Chats {
     /// when there is no such chat, or when the new name is taken. The rename
     /// is one step, where SillyTavern copies and then unlinks, so a run that
     /// stops halfway leaves one file rather than two.
-    pub fn rename(&self, card: &str, from: &str, to: &str) -> Result<String, ChatError> {
-        let old = self.path(card, from)?;
-        let new = self.path(card, to)?;
+    pub fn rename<'a>(
+        &self,
+        folder: impl Into<Folder<'a>>,
+        from: &str,
+        to: &str,
+    ) -> Result<String, ChatError> {
+        let folder = folder.into();
+        let old = self.path(folder, from)?;
+        let new = self.path(folder, to)?;
         if !old.is_file() {
             return Err(ChatError::Missing(from.to_owned()));
         }
@@ -153,8 +193,8 @@ impl Chats {
     }
 
     /// Removes `<chat>.jsonl`. Fails when there is no such chat.
-    pub fn delete(&self, card: &str, chat: &str) -> Result<(), ChatError> {
-        let path = self.path(card, chat)?;
+    pub fn delete<'a>(&self, folder: impl Into<Folder<'a>>, chat: &str) -> Result<(), ChatError> {
+        let path = self.path(folder.into(), chat)?;
         fs::remove_file(&path).map_err(|source| failed(&path, chat, source))
     }
 
@@ -163,18 +203,19 @@ impl Chats {
     /// through [`Chat::render`], so the messages, their order and the escapes
     /// SillyTavern wrote reach the file unchanged. Fails with
     /// [`ChatError::NoHeader`] when the file holds no header line.
-    pub fn set_metadata(
+    pub fn set_metadata<'a>(
         &self,
-        card: &str,
+        folder: impl Into<Folder<'a>>,
         chat: &str,
         key: &str,
         value: Option<Value>,
     ) -> Result<(), ChatError> {
-        let mut held = self.read(card, chat)?;
+        let folder = folder.into();
+        let mut held = self.read(folder, chat)?;
         if !held.set_metadata(key, value) {
             return Err(ChatError::NoHeader(chat.to_owned()));
         }
-        let path = self.path(card, chat)?;
+        let path = self.path(folder, chat)?;
         self.data.write(&path, &mut held.render().as_bytes())?;
         Ok(())
     }
@@ -185,8 +226,12 @@ impl Chats {
     /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/chats.js#L719>).
     /// A message whose `extra.display_text` holds something shows that instead
     /// of its own text, and a CRLF inside a message becomes a newline.
-    pub fn export(&self, card: &str, chat: &str) -> Result<String, ChatError> {
-        Ok(as_text(&self.read(card, chat)?))
+    pub fn export<'a>(
+        &self,
+        folder: impl Into<Folder<'a>>,
+        chat: &str,
+    ) -> Result<String, ChatError> {
+        Ok(as_text(&self.read(folder, chat)?))
     }
 
     fn changed(&self, path: &Path, held: &Chat) -> Result<bool, ChatError> {
@@ -230,9 +275,12 @@ impl Chats {
         drop(backup::write(self.limits, &self.data, card, body, now));
     }
 
-    fn path(&self, card: &str, chat: &str) -> Result<PathBuf, ChatError> {
+    fn path(&self, folder: Folder<'_>, chat: &str) -> Result<PathBuf, ChatError> {
         let named = format!("{chat}.jsonl");
-        Ok(self.data.file(Kind::Chats, &[card, named.as_str()])?)
+        Ok(match folder {
+            Folder::Card(card) => self.data.file(Kind::Chats, &[card, named.as_str()])?,
+            Folder::Group => self.data.file(Kind::GroupChats, &[named.as_str()])?,
+        })
     }
 }
 
