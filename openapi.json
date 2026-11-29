@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "taverne",
-    "description": "taverne's HTTP API. It serves one user and trusts no header for who is asking, so it listens on localhost or a container network and the reverse proxy in front of it asks for the login. A request that changes something and comes from another site's page, by its `Sec-Fetch-Site` or `Origin`, answers `forbidden`, and one whose body is `text/plain`, a form or multipart answers `bad_request`, so a raw upload comes as `application/octet-stream` or its own media type. Every failed answer, whatever the route, carries the `Failure` shape with a `code` to branch on.",
+    "description": "taverne's HTTP API. It serves one user and trusts no header for who is asking, so it listens on localhost or a container network and the reverse proxy in front of it asks for the login. A request that changes something and comes from another site's page, by its `Sec-Fetch-Site` or `Origin`, answers `forbidden`, and one whose body is `text/plain`, a form or multipart answers `bad_request`, so a raw upload comes as `application/octet-stream` or its own media type. A request for a host name taverne does not answer to, which are the loopback names and those `TAVERNE_HOSTS` lists, answers `forbidden` too. Every failed answer, whatever the route, carries the `Failure` shape with a `code` to branch on.",
     "license": {
       "name": "AGPL-3.0-only",
       "identifier": "AGPL-3.0-only"
@@ -1017,6 +1017,183 @@
           },
           "404": {
             "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/data-bank": {
+      "get": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "The files of the Data Bank one chat alone draws on.",
+        "operationId": "chat",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/data_bank.Listed"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Adds a stored file to one chat's files of the Data Bank.",
+        "operationId": "add_chat",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/data_bank.File"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The files, as they now stand.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/data_bank.Listed"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file is stored at that URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Takes a file out of one chat's files of the Data Bank, and deletes it and\nits chunks.",
+        "operationId": "remove_chat",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "url",
+            "in": "path",
+            "description": "The file's URL, `/user/files/<name>`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone."
+          },
+          "404": {
+            "description": "No such chat, or its files hold no such file.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2219,6 +2396,156 @@
         }
       }
     },
+    "/api/characters/{card}/data-bank": {
+      "get": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "The files of the Data Bank every chat with one character draws on.",
+        "operationId": "character",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/data_bank.Listed"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Adds a stored file to one character's files of the Data Bank.",
+        "operationId": "add_character",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/data_bank.File"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The files, as they now stand.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/data_bank.Listed"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file is stored at that URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Takes a file out of one character's files of the Data Bank, and deletes\nit and its chunks.",
+        "operationId": "remove_character",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "url",
+            "in": "path",
+            "description": "The file's URL, `/user/files/<name>`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone."
+          },
+          "404": {
+            "description": "No such card, or its files hold no such file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/duplicate": {
       "post": {
         "tags": [
@@ -2851,6 +3178,130 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/data-bank": {
+      "get": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "The global files of the Data Bank, which every chat draws on.",
+        "operationId": "global",
+        "responses": {
+          "200": {
+            "description": "The files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/data_bank.Listed"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Adds a stored file to the global files of the Data Bank.",
+        "description": "Upload the file with `POST /api/user/files` first and send what that\nanswers. A file of the same URL is replaced.",
+        "operationId": "add_global",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/data_bank.File"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The files, as they now stand.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/data_bank.Listed"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file is stored at that URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Takes a file out of the global files of the Data Bank, and deletes it and\nits chunks, as SillyTavern's `deleteAttachment` does.",
+        "operationId": "remove_global",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "path",
+            "description": "The file's URL, `/user/files/<name>`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone."
+          },
+          "404": {
+            "description": "The global files hold no such file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data-bank/disabled": {
+      "put": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Switches a file of the Data Bank off, so no chat draws on it, or back on.",
+        "operationId": "switch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/data_bank.Switched"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Switched."
           }
         }
       }
@@ -4829,7 +5280,7 @@
         "tags": [
           "attachments"
         ],
-        "summary": "Deletes a file. A message that names it goes without.",
+        "summary": "Deletes a file, and its chunks from the vector storage. A message or the\nData Bank that names it goes without.",
         "operationId": "delete_file",
         "parameters": [
           {
@@ -5029,6 +5480,67 @@
           },
           "404": {
             "description": "No such file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vectors/settings": {
+      "get": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "The vector storage settings, each at SillyTavern's default where\n`settings.json` holds none.",
+        "operationId": "show",
+        "responses": {
+          "200": {
+            "description": "Every setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/vectors.Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "vectors"
+        ],
+        "summary": "Changes the vector storage settings named, and leaves the rest.",
+        "description": "They are kept in `settings.json` where SillyTavern keeps them, so both\nread the same.",
+        "operationId": "change",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/vectors.Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every setting, as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/vectors.Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting taverne does not know, or of the wrong type.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5887,6 +6399,71 @@
             "type": "string"
           },
           "text": {
+            "type": "string"
+          }
+        }
+      },
+      "data_bank.File": {
+        "type": "object",
+        "description": "A file of the Data Bank, as SillyTavern lists it and as\n`POST /api/user/files` answers it.",
+        "required": [
+          "url",
+          "name"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was uploaded, in milliseconds since the epoch."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name it was uploaded under."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its length in bytes.",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "description": "Where the file is stored, `/user/files/<name>`."
+          }
+        }
+      },
+      "data_bank.Listed": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/data_bank.File"
+          },
+          {
+            "type": "object",
+            "required": [
+              "disabled"
+            ],
+            "properties": {
+              "disabled": {
+                "type": "boolean",
+                "description": "Whether chats leave it out."
+              }
+            }
+          }
+        ],
+        "description": "A file of the Data Bank, and whether it is switched off."
+      },
+      "data_bank.Switched": {
+        "type": "object",
+        "description": "A file switched off or back on.",
+        "required": [
+          "url",
+          "disabled"
+        ],
+        "properties": {
+          "disabled": {
+            "type": "boolean"
+          },
+          "url": {
             "type": "string"
           }
         }
@@ -6980,6 +7557,237 @@
           }
         }
       },
+      "vectors.Settings": {
+        "type": "object",
+        "description": "The vector storage settings, under the names SillyTavern's\n`extension_settings.vectors` gives them. An answer carries every one; a\nchange carries only the ones it changes.",
+        "properties": {
+          "alt_endpoint_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The vLLM server's root, and OpenAI's when `use_alt_endpoint` is on."
+          },
+          "chunk_count_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many chunks a turn brings in at most, over every file.",
+            "minimum": 0
+          },
+          "chunk_size_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "depth": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "enabled_chats": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Chat memory: old messages brought back by meaning."
+          },
+          "enabled_files": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The Data Bank: its files' chunks brought in by meaning."
+          },
+          "enabled_for_all": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether every entry is weighed, not only the marked ones."
+          },
+          "enabled_world_info": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Lorebook entries marked vectorized, activated by meaning."
+          },
+          "file_depth_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "file_depth_role_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "0 system, 1 user, 2 assistant."
+          },
+          "file_position_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "file_template_db": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "force_chunk_delimiter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A delimiter chunks are cut at before any other."
+          },
+          "insert": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many messages a turn brings back at most.",
+            "minimum": 0
+          },
+          "keep_hidden": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether hidden messages may be brought back too."
+          },
+          "max_entries": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many entries a turn activates at most.",
+            "minimum": 0
+          },
+          "message_chunk_size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long a chunk of a message is, in characters, or 0 for whole.",
+            "minimum": 0
+          },
+          "only_custom_boundary": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether chunks are cut at `force_chunk_delimiter` and nowhere else."
+          },
+          "openai_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "openrouter_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overlap_percent_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "0 below the main prompt, 2 above it, 1 in the chat at `depth`."
+          },
+          "protect": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many of the newest messages are never brought back.",
+            "minimum": 0
+          },
+          "query": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many of the newest messages a query is made of.",
+            "minimum": 0
+          },
+          "score_threshold": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "How close, from 0 to 1, a file chunk or an entry has to come."
+          },
+          "size_threshold_db": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A file this many kilobytes or smaller is one chunk.",
+            "minimum": 0
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who embeds: `openrouter`, `openai` or `vllm`. SillyTavern's default,\n`transformers`, runs inside its own server, so taverne embeds nothing\nwith it."
+          },
+          "template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The text the messages go into, at `{{text}}`."
+          },
+          "use_alt_endpoint": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "vllm_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "worlds.Global": {
         "type": "object",
         "description": "Which lorebooks every chat draws on.",
@@ -7081,6 +7889,10 @@
     {
       "name": "keys",
       "description": "The provider API key, set and never read back."
+    },
+    {
+      "name": "vectors",
+      "description": "Vector storage: its settings, and the Data Bank files whose chunks chats draw on."
     }
   ]
 }

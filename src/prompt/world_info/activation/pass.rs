@@ -13,7 +13,7 @@ use super::candidates::Gate;
 use super::groups::{Narrowing, Rolls, narrow};
 use super::scan::Buffer;
 use super::timed::{Timed, Timer, Weighed};
-use super::{Report, Scan, Settings};
+use super::{Scan, Settings};
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::tokens::TokenCounter;
@@ -44,7 +44,6 @@ pub(super) struct Outcome {
     /// The entries in the prompt, highest order first, which is the order they
     /// are written from.
     pub(super) taken: Vec<Taken>,
-    pub(super) reported: Vec<Report>,
     pub(super) over_budget: bool,
 }
 
@@ -93,19 +92,18 @@ pub(super) fn run(
         trigger: &scan.trigger,
         character: &scan.character,
         tags: &scan.tags,
+        forced: &scan.forced,
         rolls: Rolls::new(scan.seed),
         messages,
         budget: budget(settings),
         activated: Vec::new(),
         failed: Vec::new(),
-        reported: Vec::new(),
         recursed: String::new(),
         over_budget: false,
     };
     pass.run();
     let Pass {
         activated,
-        reported,
         over_budget,
         mut resolved,
         ..
@@ -115,15 +113,6 @@ pub(super) fn run(
     timed.write(scan.header);
     Outcome {
         taken: taken(&activated, &weighed, &mut resolved),
-        reported: reported
-            .into_iter()
-            .map(|at| Report {
-                book: weighed[at].book.to_owned(),
-                uid: weighed[at].entry.uid,
-                title: weighed[at].entry.title.clone(),
-                features: weighed[at].entry.unsupported.clone(),
-            })
-            .collect(),
         over_budget,
     }
 }
@@ -225,6 +214,7 @@ struct Pass<'a> {
     trigger: &'a str,
     character: &'a str,
     tags: &'a [String],
+    forced: &'a [(String, i64)],
     rolls: Rolls,
     /// `chat.length`: how many messages the chat holds.
     messages: usize,
@@ -234,8 +224,6 @@ struct Pass<'a> {
     activated: Vec<usize>,
     /// `failedProbabilityChecks`: a roll is never taken twice.
     failed: Vec<usize>,
-    /// The entries whose out-of-scope feature kept them out of the prompt.
-    reported: Vec<usize>,
     /// `allActivatedText`: the content that has fed a recursion pass, whose
     /// tokens the budget counts.
     recursed: String,
@@ -261,7 +249,6 @@ impl Pass<'_> {
             }
             count += 1;
             let mut candidates = self.candidates(current);
-            self.withhold(&mut candidates);
             self.narrow(&mut candidates, current);
             self.take(&candidates);
             let feeding: Vec<usize> = candidates
@@ -292,19 +279,7 @@ impl Pass<'_> {
 
     /// Whether an earlier pass has already settled the entry.
     fn spent(&self, at: usize) -> bool {
-        self.failed.contains(&at) || self.activated.contains(&at) || self.reported.contains(&at)
-    }
-
-    /// Takes the entries that ask for an out-of-scope feature out of the
-    /// candidates and reports them instead.
-    fn withhold(&mut self, candidates: &mut Vec<usize>) {
-        let withheld: Vec<usize> = candidates
-            .iter()
-            .copied()
-            .filter(|at| !self.weighed[*at].entry.unsupported.is_empty())
-            .collect();
-        candidates.retain(|at| !withheld.contains(at));
-        self.reported.extend(withheld);
+        self.failed.contains(&at) || self.activated.contains(&at)
     }
 
     /// Narrows the candidates to the winner of each inclusion group. The
@@ -443,6 +418,7 @@ impl Pass<'_> {
             trigger: self.trigger,
             character: self.character,
             tags: self.tags,
+            forced: self.forced,
             level: self.level,
         }
     }

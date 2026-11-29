@@ -396,7 +396,8 @@ async fn reply(
     };
     let home = cast.home();
     let (held, sent) = opened(&shared, &home, &chat, &asked)?;
-    let mut turn = turn::prepare(&shared, &cast, &chat, held, sent, asked.kind, asked.model)?;
+    let mut turn =
+        turn::prepare(&shared, &cast, &chat, held, sent, asked.kind, asked.model).await?;
     turn.ready(&shared).await;
     let (out, events) = mpsc::channel(64);
     let revision = save_user(
@@ -479,7 +480,8 @@ async fn prompt(
         ensemble: None,
     };
     let (held, sent) = opened(&shared, &cast.home(), &chat, &asked)?;
-    let mut turn = turn::prepare(&shared, &cast, &chat, held, sent, asked.kind, asked.model)?;
+    let mut turn =
+        turn::prepare(&shared, &cast, &chat, held, sent, asked.kind, asked.model).await?;
     turn.ready(&shared).await;
     Ok(Rendered(StatusCode::OK, Prompt::of(turn)))
 }

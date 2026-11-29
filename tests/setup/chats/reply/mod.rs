@@ -13,14 +13,14 @@ use super::{BEA, bea, route, start};
 use crate::{Fixture, ask};
 
 mod caching;
-mod fake;
-mod group;
+pub(crate) mod fake;
 mod media;
 mod reasoning;
+mod vectors;
 
 use fake::{Answer, Fake, data, reply};
 
-const MODEL: &str = "openai/gpt-4o-mini";
+pub(crate) const MODEL: &str = "openai/gpt-4o-mini";
 
 const QUICK: Duration = Duration::from_millis(2);
 
@@ -94,7 +94,7 @@ impl Scene {
     }
 }
 
-fn posted(path: &str, sent: &Value) -> Request<Body> {
+pub(crate) fn posted(path: &str, sent: &Value) -> Request<Body> {
     Request::builder()
         .method("POST")
         .uri(path)
@@ -104,7 +104,7 @@ fn posted(path: &str, sent: &Value) -> Request<Body> {
 }
 
 /// The events of a `text/event-stream` body, each its name and its data.
-fn events(body: &str) -> Vec<(String, Value)> {
+pub(crate) fn events(body: &str) -> Vec<(String, Value)> {
     body.split("\n\n")
         .filter_map(|block| {
             let mut name = None;
@@ -128,7 +128,7 @@ fn done(events: &[(String, Value)]) -> &Value {
     data
 }
 
-fn streamed(events: &[(String, Value)]) -> String {
+pub(crate) fn streamed(events: &[(String, Value)]) -> String {
     events
         .iter()
         .filter(|(name, _)| name == "text")
@@ -136,7 +136,7 @@ fn streamed(events: &[(String, Value)]) -> String {
         .collect()
 }
 
-fn quick(texts: &[&str], cached: u64) -> Answer {
+pub(crate) fn quick(texts: &[&str], cached: u64) -> Answer {
     Answer::Stream {
         pieces: reply(texts, cached),
         pause: QUICK,
@@ -242,7 +242,7 @@ async fn regenerates_swipes_and_continues_the_last_reply() {
 }
 
 /// A stream that goes on long enough for a test to act in the middle of it.
-fn slow() -> Answer {
+pub(crate) fn slow() -> Answer {
     let texts: Vec<String> = (0..200).map(|index| format!("w{index} ")).collect();
     let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
     Answer::Stream {

@@ -8,7 +8,8 @@ use std::sync::LazyLock;
 use serde_json::Value;
 
 use super::Kind;
-use super::lore::{self, Lore};
+use super::lore::recall::recall;
+use super::lore::{self, Lore, books};
 use super::media::{self, LeftOut, Pending};
 use super::preset::{Inlining, builder_settings, preset_fields, text_of};
 use crate::api::error::{Code, Error};
@@ -325,7 +326,7 @@ fn header_of(chat: &Chat) -> Value {
 
 /// Builds the prompt for `kind` over `chat`, which `cast` answers, as the
 /// files now hold everything but the chat. `model` overrides the preset's.
-pub(super) fn prepare(
+pub(super) async fn prepare(
     shared: &Shared,
     cast: &Cast,
     chat_id: &str,
@@ -422,20 +423,23 @@ pub(super) fn prepare(
         message
     });
     let plan = Plan::of(kind, &chat)?;
-    let prompted = plan.prompted(&chat);
+    let mut prompted = plan.prompted(&chat);
+    let books = books(shared, &settings, &character, &prompted)?;
+    let recalled = recall(shared, &settings, card, chat_id, &prompted, &books).await;
+    recalled.hide(&mut prompted);
     let persona = persona_of(&settings, &prompted);
     let context = context_of(&prompted, &mut variables);
     let mut header = header_of(&prompted);
     let lore = Lore {
-        shared,
+        books: &books,
+        forced: &recalled.entries,
         settings: &settings,
         card,
         character: &character,
-        chat: &prompted,
         kind,
         preset: &preset,
     };
-    let scanned = lore.activate(&context, &mut variables, &mut header)?;
+    let scanned = lore.activate(&context, &mut variables, &mut header);
     let timers = scanned.as_ref().and_then(|_| lore::timers(&header));
     let activated =
         scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
@@ -468,7 +472,7 @@ pub(super) fn prepare(
         .as_ref()
         .map(|party| party.depth_prompts(&context, &mut variables))
         .unwrap_or_default();
-    let injections = Sources {
+    let mut injections = Sources {
         note: &note,
         chara_note: chara_note.as_ref(),
         depth_prompt: (!depth_prompt.prompt.trim().is_empty()).then_some(depth_prompt),
@@ -481,6 +485,7 @@ pub(super) fn prepare(
             .count(),
     }
     .gather();
+    recalled.raise(&mut injections);
     let builder = builder_settings(&preset, &settings);
     let built = build(Build {
         preset: &preset,

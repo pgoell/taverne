@@ -236,27 +236,7 @@ impl Rounds {
     /// One member's reply, announced with a `speaker` event once the user's
     /// message it answers is saved. Answers whether the rounds end with it.
     async fn answer(&mut self, stem: &str, member: &str, kind: Kind, round_id: i64) -> bool {
-        let prepared = self
-            .line
-            .shared
-            .chats()
-            .open(Home::Group.folder(), &self.chat)
-            .map_err(Error::from)
-            .and_then(|opened| {
-                let cast = Cast {
-                    speaker: stem.to_owned(),
-                    ensemble: Some(self.ensemble.clone()),
-                };
-                turn::prepare(
-                    &self.line.shared,
-                    &cast,
-                    &self.chat,
-                    opened.chat,
-                    self.pending.clone(),
-                    kind,
-                    self.model.clone(),
-                )
-            });
+        let prepared = self.prepare(stem, kind).await;
         let mut turn = match prepared.and_then(|mut turn| {
             self.save_pending(turn.user.take())?;
             Ok(turn)
@@ -277,6 +257,29 @@ impl Rounds {
         let done = self.line.answer(turn, &self.revision).await;
         self.revision = Revision::new(done.revision.clone());
         matches!(done.finish, Ended::Stopped | Ended::Failed) || self.line.is_gone()
+    }
+
+    /// The turn `stem` would answer with, over the chat as the file now holds it.
+    async fn prepare(&self, stem: &str, kind: Kind) -> Result<turn::Turn, Error> {
+        let opened = self
+            .line
+            .shared
+            .chats()
+            .open(Home::Group.folder(), &self.chat)?;
+        let cast = Cast {
+            speaker: stem.to_owned(),
+            ensemble: Some(self.ensemble.clone()),
+        };
+        turn::prepare(
+            &self.line.shared,
+            &cast,
+            &self.chat,
+            opened.chat,
+            self.pending.clone(),
+            kind,
+            self.model.clone(),
+        )
+        .await
     }
 
     /// Saves `message`, else the user's message still pending, and moves the
@@ -341,7 +344,7 @@ async fn reply(
         })?;
     let ensemble = ensemble(&shared, &group, &chat)?;
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
-    let _checked = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked)?;
+    let _checked = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
     let (out, events) = mpsc::channel(64);
     let mut revision = Revision::new(asked.asked.revision.clone());
     let mut kind = asked.asked.kind;
@@ -426,7 +429,8 @@ async fn prompt(
 ) -> Result<Rendered<GroupPrompt>, Error> {
     let ensemble = ensemble(&shared, &group, &chat)?;
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
-    let (member, mut turn) = first_turn(&shared, &ensemble, &chat, held, sent, &asked)?
+    let (member, mut turn) = first_turn(&shared, &ensemble, &chat, held, sent, &asked)
+        .await?
         .ok_or_else(|| Error::new(Code::BadRequest, "no member of the group would answer"))?;
     turn.ready(&shared).await;
     Ok(Rendered(

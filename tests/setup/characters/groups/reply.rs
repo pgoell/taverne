@@ -1,3 +1,5 @@
+//! A group's replies, asked of a fake model server.
+
 use axum::Router;
 use axum::http::StatusCode;
 use http_body_util::BodyExt;
@@ -9,8 +11,8 @@ use taverne::store::chats::{Activation, Chats, Folder, Groups, NewGroup};
 use taverne::store::data_dir::Kind;
 use tower::ServiceExt;
 
-use super::fake::{Answer, Fake};
-use super::{MODEL, events, posted, quick, slow, streamed};
+use crate::chats::reply::fake::{Answer, Fake};
+use crate::chats::reply::{MODEL, events, posted, quick, slow, streamed};
 use crate::{Fixture, ask};
 
 const CHAT: &str = "Tea time";

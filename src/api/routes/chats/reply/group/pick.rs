@@ -86,7 +86,7 @@ fn round_view(mut held: Chat, kind: Kind) -> (Chat, Kind) {
 
 /// The first member the round picks, or the one `asked` names, and the turn
 /// they would answer with. `None` when no member would answer.
-pub(super) fn first_turn(
+pub(super) async fn first_turn(
     shared: &Shared,
     ensemble: &Ensemble,
     chat: &str,
@@ -116,7 +116,8 @@ pub(super) fn first_turn(
         sent,
         kind,
         asked.asked.model.clone(),
-    )?;
+    )
+    .await?;
     Ok(Some((member, turn)))
 }
 
