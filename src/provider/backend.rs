@@ -16,10 +16,59 @@ pub enum Role {
 }
 
 /// One message of the prompt.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Message {
     pub role: Role,
     pub content: String,
+    /// The pictures, videos and sounds that go with the text, in order.
+    pub media: Vec<Medium>,
+}
+
+impl Message {
+    /// A message of text alone.
+    pub fn text(role: Role, content: impl Into<String>) -> Self {
+        Self {
+            role,
+            content: content.into(),
+            media: Vec::new(),
+        }
+    }
+}
+
+/// A picture, video or sound sent with a message, as a `data:` URL.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Medium {
+    Image {
+        url: String,
+        detail: Detail,
+    },
+    Video {
+        url: String,
+    },
+    /// A sound: its bytes in base64, and its format, such as `mp3` or `wav`.
+    Audio {
+        data: String,
+        format: String,
+    },
+}
+
+/// How closely the model looks at a picture: `inline_image_quality` of a
+/// SillyTavern preset.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Detail {
+    #[default]
+    Auto,
+    Low,
+    High,
+}
+
+/// What a model takes besides text.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Inputs {
+    pub image: bool,
+    pub video: bool,
+    pub audio: bool,
 }
 
 /// The sampler settings a preset holds. A setting left `None` is not sent, so
@@ -206,6 +255,7 @@ pub struct Model {
     /// How many tokens of prompt and reply together the model takes.
     pub context_length: u32,
     pub price: Price,
+    pub inputs: Inputs,
 }
 
 /// A chat provider. The prompt builder speaks this interface and knows nothing

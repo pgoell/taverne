@@ -13,6 +13,7 @@ use super::{BEA, bea, route, start};
 use crate::{Fixture, ask};
 
 mod fake;
+mod media;
 
 use fake::{Answer, Fake, data, reply};
 

@@ -149,6 +149,7 @@ impl Reply {
             usage: arrived.usage.map(Used::of),
             cache_break,
             error: arrived.failure.take().map(Error::from),
+            left_out: self.turn.left_out.clone(),
         };
         if arrived.text.is_empty() {
             return done;

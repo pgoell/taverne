@@ -8,12 +8,14 @@ use std::sync::LazyLock;
 use serde_json::{Map, Value};
 
 use super::Kind;
+use super::media::{self, LeftOut, Pending};
+use super::preset::{Inlining, builder_settings, effort, sampling, text_of};
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
 use crate::format::card::Card;
 use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::{Message, Role, Source};
-use crate::prompt::build::chat_completion::{self, Request as Build, build};
+use crate::prompt::build::chat_completion::{Request as Build, build};
 use crate::prompt::build::context::Inputs;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
@@ -23,7 +25,7 @@ use crate::prompt::regex::script::Placement;
 use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
 use crate::prompt::world_info::activation::{self, Activated, Scan, activate};
-use crate::provider::backend::{self, Caching, Effort, Lifetime, Request, Sampling};
+use crate::provider::backend::{self, Caching, Lifetime, Request};
 use crate::store::characters::Characters;
 use crate::store::data_dir::Kind as Folder;
 use crate::store::presets::chat_completion::Preset;
@@ -123,6 +125,10 @@ pub(super) struct Turn {
     /// The user's new message, through the regex scripts, to save before the
     /// model is asked.
     pub user: Option<NewMessage>,
+    /// The attachments the prompt goes without.
+    pub left_out: Vec<LeftOut>,
+    pending: Vec<Pending>,
+    inlining: Inlining,
     scripts: Scripts,
     context: Context,
 }
@@ -138,6 +144,20 @@ impl Turn {
             &self.context,
             &mut self.variables,
         )
+    }
+
+    /// Sends the media of the prompt's messages with them, where the preset
+    /// and the model allow it.
+    pub async fn attach(&mut self, shared: &Shared) {
+        let pending = std::mem::take(&mut self.pending);
+        media::attach(
+            shared,
+            pending,
+            self.inlining,
+            &mut self.request,
+            &mut self.left_out,
+        )
+        .await;
     }
 
     /// The breakpoints the request carries.
@@ -271,6 +291,8 @@ pub(super) fn prepare(
         scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
     let continuing = matches!(plan, Plan::Continue(_));
     let rewritten = scripts.prompt_chat(&prompted, continuing, &context, &mut variables);
+    let mut left_out = Vec::new();
+    let rewritten = media::with_files(shared, &rewritten, &mut left_out);
     let note = Note::read(prompted.header().and_then(Header::metadata), &settings);
     let chara_note = CharaNote::read(&settings, card);
     let depth_prompt = &character.extensions.depth_prompt;
@@ -311,6 +333,7 @@ pub(super) fn prepare(
             &model,
         ));
     }
+    let pending = media::pending(&prompt, &prompted);
     let request = Request {
         sampling: sampling(&preset),
         reasoning: effort(&fields),
@@ -326,6 +349,9 @@ pub(super) fn prepare(
         variables: built.variables,
         timers,
         user,
+        left_out,
+        pending,
+        inlining: Inlining::of(&fields),
         scripts,
         context,
     })
@@ -358,42 +384,6 @@ fn preset_fields(shared: &Shared, settings: &Settings) -> Result<Map<String, Val
         )
     })?;
     Ok(Presets::new(shared.data(), Folder::OpenAiSettings).read(name)?)
-}
-
-fn text_of(fields: &Map<String, Value>, key: &str) -> Option<String> {
-    fields.get(key).and_then(Value::as_str).map(str::to_owned)
-}
-
-/// The builder's settings: the preset's own formats, and the `power_user`
-/// switches the settings hold.
-fn builder_settings(fields: &Map<String, Value>, settings: &Settings) -> chat_completion::Settings {
-    let defaults = chat_completion::Settings::default();
-    let text = |key: &str, default: String| text_of(fields, key).unwrap_or(default);
-    let switch = |key: &str, default: bool| {
-        settings
-            .at(&["power_user", key])
-            .and_then(Value::as_bool)
-            .unwrap_or(default)
-    };
-    chat_completion::Settings {
-        wi_format: text("wi_format", defaults.wi_format),
-        scenario_format: text("scenario_format", defaults.scenario_format),
-        personality_format: text("personality_format", defaults.personality_format),
-        new_chat_prompt: text("new_chat_prompt", defaults.new_chat_prompt),
-        new_example_chat_prompt: text("new_example_chat_prompt", defaults.new_example_chat_prompt),
-        send_if_empty: text("send_if_empty", defaults.send_if_empty),
-        prefer_character_prompt: switch(
-            "prefer_character_prompt",
-            defaults.prefer_character_prompt,
-        ),
-        prefer_character_jailbreak: switch(
-            "prefer_character_jailbreak",
-            defaults.prefer_character_jailbreak,
-        ),
-        collapse_newlines: switch("collapse_newlines", defaults.collapse_newlines),
-        pin_examples: switch("pin_examples", defaults.pin_examples),
-        history_step: defaults.history_step,
-    }
 }
 
 /// The lorebooks a turn draws on, and the scan over them.
@@ -477,44 +467,18 @@ impl Lore<'_> {
     }
 }
 
-/// The preset's samplers, as SillyTavern sends them to OpenRouter.
-fn sampling(preset: &Preset) -> Sampling {
-    Sampling {
-        temperature: Some(preset.temperature),
-        top_p: Some(preset.top_p),
-        top_k: u32::try_from(preset.top_k).ok(),
-        min_p: Some(preset.min_p),
-        top_a: Some(preset.top_a),
-        repetition_penalty: Some(preset.repetition_penalty),
-        frequency_penalty: Some(preset.frequency_penalty),
-        presence_penalty: Some(preset.presence_penalty),
-        max_tokens: u32::try_from(preset.openai_max_tokens).ok(),
-        ..Sampling::default()
-    }
-}
-
-/// `reasoning_effort` of the preset, when it names an effort to ask for.
-fn effort(fields: &Map<String, Value>) -> Option<Effort> {
-    match fields.get("reasoning_effort").and_then(Value::as_str)? {
-        "low" | "min" => Some(Effort::Low),
-        "medium" => Some(Effort::Medium),
-        "high" | "max" => Some(Effort::High),
-        _ => None,
-    }
-}
-
 /// The prompt as the provider takes it. A dialogue example's `name` has no
 /// place in the provider's message and is left out.
 fn sent(prompt: &[Message]) -> Vec<backend::Message> {
     prompt
         .iter()
-        .map(|message| backend::Message {
-            role: match message.role {
+        .map(|message| {
+            let role = match message.role {
                 Role::System => backend::Role::System,
                 Role::User => backend::Role::User,
                 Role::Assistant => backend::Role::Assistant,
-            },
-            content: message.text.clone(),
+            };
+            backend::Message::text(role, message.text.clone())
         })
         .collect()
 }

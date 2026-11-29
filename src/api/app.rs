@@ -67,6 +67,8 @@ async fn health() -> axum::Json<Health> {
         (name = "chats", description = "The chats of each card, and their messages. \
             Every change names the revision the chat was read at, and a chat \
             that changed since answers `conflict`."),
+        (name = "attachments", description = "The pictures, videos, sounds and files messages carry, \
+            at the URL a message's `extra` names each by."),
         (name = "personas", description = "The personas the user writes as."),
         (name = "presets", description = "The chat completion presets."),
         (name = "worlds", description = "The lorebooks, and what each is linked to."),
