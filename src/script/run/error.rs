@@ -24,8 +24,9 @@ pub enum Error {
     /// and overflows its stack; a server runs scripts it did not write.
     #[error("nested too deeply")]
     TooDeep,
-    /// The script text could not be read.
-    #[error("{0}")]
+    /// The script text could not be read. The message names the problem
+    /// alone, since [`Error::position`] carries the place counted from 1.
+    #[error("{}", .0.problem)]
     Unreadable(#[from] crate::script::parse::Error),
 }
 
