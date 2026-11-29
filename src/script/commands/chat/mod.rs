@@ -45,7 +45,7 @@ const TRIES: usize = 4;
 
 /// The folder the run's chat lies in: the card's, or the one every group chat
 /// shares.
-fn folder<'a>(run: &'a Runtime<'_>) -> Folder<'a> {
+pub(super) fn folder<'a>(run: &'a Runtime<'_>) -> Folder<'a> {
     match run.site().card.as_deref() {
         Some(card) => Folder::Card(card),
         None => Folder::Group,
@@ -63,7 +63,7 @@ fn read(run: &Runtime<'_>) -> Result<Chat, Error> {
 /// Reads the chat, hands it to `edit`, and writes it back through the store.
 /// A chat another writer changed in between is read again, so that the indices
 /// `edit` resolves are the ones it writes against.
-fn change<T>(
+pub(super) fn change<T>(
     run: &Runtime<'_>,
     mut edit: impl FnMut(&mut Chat) -> Result<T, ChatError>,
 ) -> Result<T, Error> {

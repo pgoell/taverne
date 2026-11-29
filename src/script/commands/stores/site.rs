@@ -10,8 +10,8 @@
 use serde_json::Value;
 
 use crate::format::card::Card;
-use crate::format::chat::{Chat, Header, Timestamp};
-use crate::script::commands::Call;
+use crate::format::chat::{Chat, Header};
+use crate::script::commands::{Call, chat};
 use crate::script::run::error::Error;
 use crate::store::characters::{Character, Characters};
 use crate::store::chats::{Chats, Folder, Group, Groups};
@@ -22,7 +22,7 @@ use crate::store::settings::tags::{self, Tag};
 
 /// `chat_metadata.persona`, the avatar of the persona a chat is written with.
 pub(super) const PERSONA: &str = "persona";
-/// `chat_metadata.world`, the lorebook bound to a chat, `METADATA_KEY` of
+/// `chat_metadata.world_info`, the lorebook bound to a chat, `METADATA_KEY` of
 /// SillyTavern's `public/scripts/world-info.js`.
 pub(super) const WORLD: &str = "world_info";
 /// `chat_metadata.timedWorldInfo`, where the sticky and cooldown timers live.
@@ -217,11 +217,7 @@ pub(super) fn member_card(store: &Characters, avatar: &str) -> Option<Card> {
 
 /// The chats folder, and which folder of it the run's chat lies in.
 fn folder<'a, 'c, 'r>(call: &'a Call<'c, 'r>) -> (&'a Chats, Folder<'a>) {
-    let folder = match call.run.site().card.as_deref() {
-        Some(card) => Folder::Card(card),
-        None => Folder::Group,
-    };
-    (call.run.state().chats(), folder)
+    (call.run.state().chats(), chat::folder(call.run))
 }
 
 /// The run's chat as the file holds it.
@@ -256,21 +252,14 @@ pub(super) fn set_metadata(
 }
 
 /// Changes the run's chat through the store, which backs it up, gives it a
-/// fresh integrity and puts it on the change feed. The chat is read and
-/// written under the store's own lock, so nothing else writes in between.
+/// fresh integrity and puts it on the change feed, reading it again when
+/// another writer got there first.
 pub(super) fn change_chat(
-    call: &mut Call<'_, '_>,
-    edit: impl FnOnce(&mut Chat),
+    call: &Call<'_, '_>,
+    mut edit: impl FnMut(&mut Chat),
 ) -> Result<(), Error> {
-    let name = call.run.site().chat.clone();
-    let now = Timestamp::from_unix_millis(jiff::Timestamp::now().as_millisecond());
-    let (store, folder) = folder(call);
-    let opened = store.open(folder, &name).map_err(refused)?;
-    store
-        .change(folder, &name, &opened.revision, now, |held| {
-            edit(held);
-            Ok(())
-        })
-        .map_err(refused)?;
-    Ok(())
+    chat::change(call.run, |held| {
+        edit(held);
+        Ok(())
+    })
 }
