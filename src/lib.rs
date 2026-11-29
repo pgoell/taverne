@@ -1,3 +1,5 @@
+/// taverne's HTTP API and the server that serves it.
+pub mod api;
 /// The file formats SillyTavern stores: character cards and chats.
 pub mod format;
 /// Building prompts for the model.

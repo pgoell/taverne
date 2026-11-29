@@ -1,0 +1,1211 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "taverne",
+    "description": "taverne's HTTP API. It serves one user and trusts no header for who is asking, so it listens on localhost or a container network and the reverse proxy in front of it asks for the login. Every failed answer, whatever the route, carries the `Failure` shape with a `code` to branch on.",
+    "license": {
+      "name": "AGPL-3.0-only",
+      "identifier": "AGPL-3.0-only"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/characters/{card}/chats/{chat}/persona": {
+      "put": {
+        "tags": [
+          "personas"
+        ],
+        "summary": "Locks a persona to one chat.",
+        "description": "The chat is written with that persona whatever the default and the selected\npersona are. An avatar no persona has is written as SillyTavern writes it,\nand the chat falls back to the default persona until a persona has it.",
+        "operationId": "lock_persona",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Locked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The persona is locked to the chat."
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/world": {
+      "put": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Links a lorebook to one chat.",
+        "description": "The chat draws on that lorebook on top of the card's and the global ones. A\nname no file has is written as SillyTavern writes it and left out of the\nprompt.",
+        "operationId": "link_world",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Linked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The chat is linked."
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/world": {
+      "put": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Links a lorebook to a card, as the card's `extensions.world`.",
+        "description": "Every chat with that character draws on the lorebook. The card keeps every\nother field, and a name no file has is written as SillyTavern writes it and\nleft out of the prompt.",
+        "operationId": "link_card",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/worlds.Linked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The card is linked."
+          },
+          "404": {
+            "description": "No card of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "Answers while the server is up.",
+        "description": "A reverse proxy or a container runtime probes this to tell whether taverne\nis answering yet.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "The server is up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/models": {
+      "get": {
+        "tags": [
+          "models"
+        ],
+        "summary": "The models OpenRouter offers, in the order it lists them.",
+        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A provider that fails or turns the request down\nanswers [`crate::api::error::Code::Upstream`], and a server with no API key\nin its environment answers [`crate::api::error::Code::Internal`] naming the\nvariable to put one in.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "The models.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/models.Listed"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/personas": {
+      "get": {
+        "tags": [
+          "personas"
+        ],
+        "summary": "Every persona the user writes as.",
+        "description": "The order is the one the settings list them in, which is the order\nSillyTavern shows.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "The personas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/personas.Listed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/personas/default": {
+      "put": {
+        "tags": [
+          "personas"
+        ],
+        "summary": "Picks the persona a new chat is written with.",
+        "operationId": "pick_default",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/personas.Picked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The default persona is set."
+          },
+          "404": {
+            "description": "No persona of that avatar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/personas/{avatar}": {
+      "put": {
+        "tags": [
+          "personas"
+        ],
+        "summary": "Writes a persona under the picture file name `avatar`.",
+        "description": "One route creates and changes, because `avatar` is the key the client\npicks: writing to a name no persona has adds that persona, and writing to\none that is there replaces the fields taverne knows and leaves every other\nkey SillyTavern holds there. The picture itself is not written.",
+        "operationId": "write",
+        "parameters": [
+          {
+            "name": "avatar",
+            "in": "path",
+            "description": "The persona's picture file name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/personas.Fields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The persona as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/personas.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file can be named that.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "personas"
+        ],
+        "summary": "Takes a persona out of the settings.",
+        "description": "The persona's picture file stays in the `User Avatars` folder, and\n`default_persona` is cleared when it named this persona.",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "avatar",
+            "in": "path",
+            "description": "The persona's picture file name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The persona is gone."
+          },
+          "404": {
+            "description": "No persona of that avatar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/presets/chat-completion": {
+      "get": {
+        "tags": [
+          "presets"
+        ],
+        "summary": "Every chat completion preset of the `OpenAI Settings` folder.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "The presets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/presets.Listed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/presets/chat-completion/active": {
+      "put": {
+        "tags": [
+          "presets"
+        ],
+        "summary": "Selects the chat completion preset the next prompt is built from.",
+        "operationId": "pick_active",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/presets.Picked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The preset is selected."
+          },
+          "404": {
+            "description": "No preset of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/presets/chat-completion/{name}": {
+      "get": {
+        "tags": [
+          "presets"
+        ],
+        "summary": "One chat completion preset, as its file holds it.",
+        "description": "Every key of the file comes back, in the order the file has them, so that\na client can send it back unchanged.",
+        "operationId": "read",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The preset's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The preset's keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "propertyNames": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No preset of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "presets"
+        ],
+        "summary": "Writes a chat completion preset, over a preset of that name if there is\none.",
+        "description": "The keys are written in the order they arrive, with the bytes SillyTavern's\nown save writes, so a preset read through this API and sent back lands as\nthe same file.",
+        "operationId": "save",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The preset's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {},
+                "propertyNames": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The preset is written."
+          },
+          "400": {
+            "description": "The body is no JSON object.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "presets"
+        ],
+        "summary": "Deletes a chat completion preset.",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The preset's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The preset is gone."
+          },
+          "404": {
+            "description": "No preset of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/presets/chat-completion/{name}/order": {
+      "put": {
+        "tags": [
+          "presets"
+        ],
+        "summary": "Sets the order the prompts of a chat completion preset go into the request\nin, and which of them are on.",
+        "description": "The order is written for the one character id SillyTavern's prompt manager\nreads, and any other id the file holds keeps its own order.",
+        "operationId": "set_order",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The preset's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/presets.Ordered"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The order is written."
+          },
+          "404": {
+            "description": "No preset of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/presets/chat-completion/{name}/prompts/{identifier}": {
+      "put": {
+        "tags": [
+          "presets"
+        ],
+        "summary": "Changes one prompt of a chat completion preset.",
+        "description": "The prompt keeps its place among the prompts and its place in the order,\nand a prompt SillyTavern fills in from the chat keeps that too: only the\nkeys the body carries change.",
+        "operationId": "change_prompt",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The preset's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "identifier",
+            "in": "path",
+            "description": "The prompt's identifier.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/presets.Changed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The prompt is changed."
+          },
+          "404": {
+            "description": "No such preset or prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds": {
+      "get": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Every lorebook, and the lorebooks every chat draws on.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "The lorebooks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/worlds.Listed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/global": {
+      "put": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Picks the lorebooks every chat draws on, `world_info.globalSelect`.",
+        "operationId": "pick_global",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/worlds.Global"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The lorebooks are picked."
+          }
+        }
+      }
+    },
+    "/api/worlds/{name}": {
+      "get": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "One lorebook, as its file holds it.",
+        "description": "Every key of the file comes back, so that a client can send it back\nunchanged, entries taverne knows nothing about included.",
+        "operationId": "read",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The lorebook's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The lorebook's keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "propertyNames": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lorebook of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Writes a lorebook, over a lorebook of that name if there is one.",
+        "description": "The body is a world file: an object whose `entries` is an object of\nentries, one key per entry, as SillyTavern writes them. A body of another\nshape is refused rather than written, because SillyTavern reads such a file\nas a lorebook with no entries at all.",
+        "operationId": "save",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The lorebook's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {},
+                "propertyNames": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The lorebook is written."
+          },
+          "400": {
+            "description": "The body is no world file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Code": {
+        "type": "string",
+        "description": "What kind of failure an answer reports. A client branches on the code, and\nthe status of the answer follows from it.",
+        "enum": [
+          "bad_request",
+          "not_found",
+          "internal",
+          "upstream"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "description": "Why a request failed. The code says what kind of failure it is, the message\nis for a person to read.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/Code"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Failure": {
+        "type": "object",
+        "description": "The body of every failed answer, whatever the route and whatever went\nwrong: `{\"error\":{\"code\":\"not_found\",\"message\":\"...\"}}`.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "description": "The answer to a health check.",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          }
+        }
+      },
+      "Status": {
+        "type": "string",
+        "description": "How the server is doing. There is one answer: a server that is not up\nanswers nothing at all.",
+        "enum": [
+          "ok"
+        ]
+      },
+      "chats.Linked": {
+        "type": "object",
+        "description": "Which lorebook a chat draws on.",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of a lorebook, or nothing to leave the chat without one."
+          }
+        }
+      },
+      "chats.Locked": {
+        "type": "object",
+        "description": "Which persona a chat is written with.",
+        "properties": {
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The avatar of a persona, or nothing to leave the chat to the default\npersona."
+          }
+        }
+      },
+      "models.Listed": {
+        "type": "object",
+        "description": "The models a chat can be sent to.",
+        "required": [
+          "models"
+        ],
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/models.Shown"
+            }
+          }
+        }
+      },
+      "models.Shown": {
+        "type": "object",
+        "description": "One model: what to name it in a request, what to show a person, and what it\ncosts.",
+        "required": [
+          "id",
+          "name",
+          "context_length",
+          "prompt_price",
+          "completion_price"
+        ],
+        "properties": {
+          "completion_price": {
+            "type": "number",
+            "format": "double",
+            "description": "US dollars per reply token."
+          },
+          "context_length": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many tokens of prompt and reply together the model takes, 0 when\nthe provider does not say.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "description": "The id a request names the model by."
+          },
+          "name": {
+            "type": "string"
+          },
+          "prompt_price": {
+            "type": "number",
+            "format": "double",
+            "description": "US dollars per prompt token."
+          }
+        }
+      },
+      "personas.Fields": {
+        "type": "object",
+        "description": "What a persona is, apart from which picture file names it. The numbers are\nthe ones SillyTavern's settings hold, so a number taverne knows no name for\nstill reads and writes unchanged.",
+        "properties": {
+          "depth": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many messages from the end the description goes in at, for\nposition 4.",
+            "default": 2
+          },
+          "description": {
+            "type": "string",
+            "description": "The text that goes in the prompt.",
+            "default": ""
+          },
+          "lorebook": {
+            "type": "string",
+            "description": "The name of the lorebook the persona brings, empty for none.",
+            "default": ""
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the user writes under.",
+            "default": ""
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Where the description goes: 0 in the prompt, 1 after the character\ndefinition, 2 at the top of the author's note, 3 at the bottom of it,\n4 at `depth` messages from the end, 9 nowhere.",
+            "default": 0
+          },
+          "role": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Whose turn the description goes in as, for position 4: 0 system,\n1 user, 2 assistant.",
+            "default": 0
+          },
+          "title": {
+            "type": "string",
+            "description": "What the user calls the persona in the UI, empty for none.",
+            "default": ""
+          }
+        }
+      },
+      "personas.Listed": {
+        "type": "object",
+        "description": "Every persona, with the two the settings single out.",
+        "required": [
+          "personas"
+        ],
+        "properties": {
+          "active": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The avatar of the persona SillyTavern has selected, `user_avatar`."
+          },
+          "default": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The avatar of the persona a new chat is written with,\n`default_persona`."
+          },
+          "personas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/personas.Shown"
+            }
+          }
+        }
+      },
+      "personas.Picked": {
+        "type": "object",
+        "description": "Which persona a new chat is written with.",
+        "properties": {
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The avatar of a listed persona, or nothing to leave a new chat to the\nselected persona."
+          }
+        }
+      },
+      "personas.Shown": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/personas.Fields"
+          },
+          {
+            "type": "object",
+            "required": [
+              "avatar"
+            ],
+            "properties": {
+              "avatar": {
+                "type": "string",
+                "description": "The file name of the persona's picture in the `User Avatars` folder,\nwhich is also the key the settings hold the persona under."
+              }
+            }
+          }
+        ],
+        "description": "A persona, and the picture file whose name the settings hold it under."
+      },
+      "presets.Changed": {
+        "type": "object",
+        "description": "What a client may change about one prompt of a preset. Every other key the\nprompt holds stays as the file had it, and so does whether the prompt is\non, which the order decides.",
+        "properties": {
+          "content": {
+            "type": "string",
+            "default": ""
+          },
+          "forbid_overrides": {
+            "type": "boolean",
+            "default": false
+          },
+          "injection_depth": {
+            "type": "integer",
+            "format": "int64",
+            "default": 4
+          },
+          "injection_order": {
+            "type": "integer",
+            "format": "int64",
+            "default": 100
+          },
+          "injection_position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "0 to leave the prompt where the order puts it, 1 to inject it\n`injection_depth` messages from the end of the chat.",
+            "default": 0
+          },
+          "name": {
+            "type": "string",
+            "default": ""
+          },
+          "role": {
+            "type": "string",
+            "description": "`system`, `user` or `assistant`.",
+            "default": "system"
+          }
+        }
+      },
+      "presets.Entry": {
+        "type": "object",
+        "description": "One entry of an order: which prompt, and whether it is on.",
+        "required": [
+          "identifier"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "identifier": {
+            "type": "string"
+          }
+        }
+      },
+      "presets.Listed": {
+        "type": "object",
+        "description": "Every chat completion preset, and the one the settings have selected.",
+        "required": [
+          "names"
+        ],
+        "properties": {
+          "active": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name in `oai_settings.preset_settings_openai`, whether or not a\npreset of that name is there."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "presets.Ordered": {
+        "type": "object",
+        "description": "The order the prompts go into the request in, and which of them are on.",
+        "required": [
+          "order"
+        ],
+        "properties": {
+          "order": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/presets.Entry"
+            }
+          }
+        }
+      },
+      "presets.Picked": {
+        "type": "object",
+        "description": "Which preset the settings select.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "worlds.Global": {
+        "type": "object",
+        "description": "Which lorebooks every chat draws on.",
+        "required": [
+          "names"
+        ],
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "worlds.Linked": {
+        "type": "object",
+        "description": "Which lorebook something is linked to.",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of a lorebook, or nothing to leave it linked to none."
+          }
+        }
+      },
+      "worlds.Listed": {
+        "type": "object",
+        "description": "Every lorebook of the `worlds` folder, and the ones picked for every chat.",
+        "required": [
+          "names",
+          "global"
+        ],
+        "properties": {
+          "global": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names in `world_info.globalSelect`, whether or not a file of each\nname is there."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "server",
+      "description": "The server itself."
+    },
+    {
+      "name": "personas",
+      "description": "The personas the user writes as."
+    },
+    {
+      "name": "presets",
+      "description": "The chat completion presets."
+    },
+    {
+      "name": "worlds",
+      "description": "The lorebooks, and what each is linked to."
+    },
+    {
+      "name": "models",
+      "description": "The models a chat can be sent to."
+    }
+  ]
+}

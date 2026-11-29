@@ -22,6 +22,8 @@ pub enum ChatError {
     Missing(String),
     #[error("the character already has a chat {0:?}")]
     Taken(String),
+    #[error("the chat {0:?} holds no header line to set that on")]
+    NoHeader(String),
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
 }
@@ -154,6 +156,27 @@ impl Chats {
     pub fn delete(&self, card: &str, chat: &str) -> Result<(), ChatError> {
         let path = self.path(card, chat)?;
         fs::remove_file(&path).map_err(|source| failed(&path, chat, source))
+    }
+
+    /// Puts `value` in the chat's `chat_metadata` under `key`, or takes the
+    /// key out when there is no value. The whole file is read and written back
+    /// through [`Chat::render`], so the messages, their order and the escapes
+    /// SillyTavern wrote reach the file unchanged. Fails with
+    /// [`ChatError::NoHeader`] when the file holds no header line.
+    pub fn set_metadata(
+        &self,
+        card: &str,
+        chat: &str,
+        key: &str,
+        value: Option<Value>,
+    ) -> Result<(), ChatError> {
+        let mut held = self.read(card, chat)?;
+        if !held.set_metadata(key, value) {
+            return Err(ChatError::NoHeader(chat.to_owned()));
+        }
+        let path = self.path(card, chat)?;
+        self.data.write(&path, &mut held.render().as_bytes())?;
+        Ok(())
     }
 
     /// The chat as plain text, as SillyTavern's `/api/chats/export` writes it

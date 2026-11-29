@@ -54,6 +54,22 @@ run = [
   "cd frontend && bun --bun run biome format --write",
 ]
 
+[tasks.dev]
+description = "Run the server on a dev data folder"
+env = { TAVERNE_DATA = "dev-data" }
+run = [
+  "mkdir -p dev-data",
+  "cargo run",
+]
+
+# A redirect would truncate openapi.json before a build failure, so build first.
+[tasks.openapi]
+description = "Write openapi.json from the code"
+run = [
+  "cargo build --quiet",
+  "cargo run --quiet -- openapi > openapi.json",
+]
+
 [tasks."fe:dev"]
 description = "Run the frontend dev server"
 dir = "frontend"
