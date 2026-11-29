@@ -10,6 +10,7 @@ use crate::provider::error::ProviderError;
 use crate::store::characters::CharacterError;
 use crate::store::chats::ChatError;
 use crate::store::data_dir::DataDirError;
+use crate::store::index::IndexError;
 use crate::store::presets::folder::PresetError;
 use crate::store::settings::file::SettingsError;
 use crate::store::worlds::WorldsError;
@@ -141,7 +142,17 @@ impl From<CharacterError> for Error {
     fn from(error: CharacterError) -> Self {
         match error {
             CharacterError::Missing(_) => Self::new(Code::NotFound, error.to_string()),
+            CharacterError::Given(_) => Self::new(Code::BadRequest, error.to_string()),
             CharacterError::Data(inside) => inside.into(),
+            _ => failed(&error),
+        }
+    }
+}
+
+impl From<IndexError> for Error {
+    fn from(error: IndexError) -> Self {
+        match error {
+            IndexError::Data(inside) => inside.into(),
             _ => failed(&error),
         }
     }
