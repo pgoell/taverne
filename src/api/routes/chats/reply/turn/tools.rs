@@ -14,7 +14,6 @@ use super::super::run::{Arrived, Reply};
 use super::{Plan, random};
 use crate::api::error::Error;
 use crate::api::routes::chats::now;
-use crate::prompt::build::chat_completion::message::NO_CONTENT;
 use crate::prompt::build::chat_completion::request::processing::{PromptNames, process};
 use crate::prompt::build::chat_completion::settings::Processing;
 use crate::prompt::build::tools::stored::{self, Invocation};
@@ -112,12 +111,7 @@ impl Reply {
         let mut calls = Message::text(Role::Assistant, text);
         calls.tool_calls = invocations.iter().map(Invocation::call).collect();
         let results = invocations.iter().map(|invocation| {
-            let result = if invocation.result.is_empty() {
-                NO_CONTENT
-            } else {
-                &invocation.result
-            };
-            let mut message = Message::text(Role::Tool, result);
+            let mut message = Message::text(Role::Tool, invocation.sent_result());
             message.tool_call_id = Some(invocation.id.clone());
             message
         });

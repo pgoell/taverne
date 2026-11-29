@@ -290,6 +290,7 @@ pub struct Done {
     #[schema(value_type = Option<Object>)]
     pub message: Option<Value>,
     pub finish: Ended,
+    /// The tokens of every request the reply made, its tool rounds summed.
     pub usage: Option<Used>,
     pub cache_break: Option<CacheBreak>,
     /// What went wrong, with the provider or with saving. What arrived before

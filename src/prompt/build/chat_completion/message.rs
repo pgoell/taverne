@@ -191,18 +191,14 @@ impl Message {
     }
 
     /// A message of tool calls as the request sends it: the calls, then each
-    /// result in a tool message of its own. `populateChatHistory` sends an
-    /// empty result as `[No content]`. Any other message stays as it is.
+    /// result in a tool message of its own. Any other message stays as it
+    /// is.
     pub(super) fn expanded(self, counter: &TokenCounter, model: &str) -> Vec<Self> {
         let Source::ToolCalls(index) = self.source else {
             return vec![self];
         };
         let results = self.calls.iter().map(|call| {
-            let text = if call.result.is_empty() {
-                NO_CONTENT.to_owned()
-            } else {
-                call.result.clone()
-            };
+            let text = call.sent_result().to_owned();
             let mut result = Self::new(Role::Tool, text, Source::ToolResult(index), counter, model);
             result.call_id = Some(call.id.clone());
             result
@@ -236,9 +232,6 @@ impl Message {
         }
     }
 }
-
-/// What `populateChatHistory` sends for a tool result that is empty.
-pub const NO_CONTENT: &str = "[No content]";
 
 /// What the calls of an assistant message cost, counted as their JSON.
 fn calls_cost(calls: &[Invocation], counter: &TokenCounter, model: &str) -> usize {

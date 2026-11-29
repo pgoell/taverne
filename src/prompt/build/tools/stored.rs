@@ -13,6 +13,8 @@ use crate::provider::backend::ToolCall;
 /// Where the message keeps its calls in `extra`.
 pub const KEY: &str = "tool_invocations";
 
+const NO_CONTENT: &str = "[No content]";
+
 /// `isSmallSys`, which SillyTavern shows such a message with.
 const SMALL: &str = "isSmallSys";
 
@@ -53,6 +55,16 @@ impl Invocation {
                 })
             })
             .collect()
+    }
+
+    /// The result as the request sends it back: `populateChatHistory` sends
+    /// an empty one as `[No content]`.
+    pub fn sent_result(&self) -> &str {
+        if self.result.is_empty() {
+            NO_CONTENT
+        } else {
+            &self.result
+        }
     }
 
     /// The call as the request sends it back.

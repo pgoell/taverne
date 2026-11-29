@@ -75,8 +75,18 @@ impl Reply {
     pub async fn run(mut self) -> Done {
         let mut cache_break = self.cache_break();
         let mut round = 0;
+        let mut billed: Option<Usage> = None;
         let done = loop {
             let mut arrived = self.receive(self.turn.split.clone()).await;
+            arrived.usage = match (billed.take(), arrived.usage) {
+                (Some(earlier), Some(now)) => Some(Usage {
+                    prompt: earlier.prompt + now.prompt,
+                    cached: earlier.cached + now.cached,
+                    completion: earlier.completion + now.completion,
+                }),
+                (earlier, now) => now.or(earlier),
+            };
+            billed = arrived.usage;
             arrived.text = self.turn.received(&arrived.text, Placement::AiOutput);
             if !arrived.reasoning.is_empty() {
                 arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
@@ -88,7 +98,11 @@ impl Reply {
             }
             round += 1;
             if let Err(failed) = self.call_tools(&arrived, round).await {
-                let mut done = self.save(Arrived::default(), cache_break.take());
+                let spent = Arrived {
+                    usage: billed,
+                    ..Arrived::default()
+                };
+                let mut done = self.save(spent, cache_break.take());
                 done.error = Some(failed);
                 break done;
             }

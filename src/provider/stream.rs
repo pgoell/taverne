@@ -119,8 +119,10 @@ impl Reply {
                 let index = delta["index"]
                     .as_u64()
                     .and_then(|index| usize::try_from(index).ok())
-                    .unwrap_or(position)
-                    .min(MAX_CALLS);
+                    .unwrap_or(position);
+                if index >= MAX_CALLS {
+                    continue;
+                }
                 if self.calls.len() <= index {
                     self.calls.resize(index + 1, Value::Object(Map::new()));
                 }
@@ -138,7 +140,8 @@ impl Reply {
 }
 
 /// How many tool calls one reply may make, so that an index a server writes
-/// cannot make the list grow without end.
+/// cannot make the list grow without end. A delta for a call past it is
+/// dropped.
 const MAX_CALLS: usize = 128;
 
 /// `applyToolCallDelta` of SillyTavern's `public/scripts/tool-calling.js`
