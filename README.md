@@ -32,6 +32,15 @@ Unset, taverne reads `data` in the working directory, SillyTavern's own default.
 
 taverne serves the one user `default-user`, as SillyTavern does with accounts turned off.
 
+To see what taverne makes of a real folder, check it:
+
+```sh
+mise run check:data ~/SillyTavern/data           # counts per kind and per failure
+mise run check:data ~/SillyTavern/data --names   # and which files failed
+```
+
+The check reads every card, chat, world and preset, opens no file for writing, prints no file's content, and stops with a non-zero status when one of them fails.
+
 ## The server
 
 `mise run dev` starts the API on a `dev-data` folder it makes in the working

@@ -1,0 +1,23 @@
+{{!-- A template no preset ships, to pin down unless, else, nesting, the legacy lore names, whitespace control and a comment. --}}
+{{#if anchorBefore}}{{anchorBefore}}{{/if}}
+{{#if system}}
+{{system}}
+{{/if}}
+{{#unless description}}
+No description for {{char}}.
+{{else}}
+{{{description}}}
+{{/unless}}
+{{#if loreBefore}}
+Lore: {{loreBefore}}
+{{#if personality}}
+  {{char}}'s personality: {{personality}}
+{{/if}}
+{{/if}}
+{{#unless persona}}
+{{user}} is a stranger.
+{{/unless}}
+{{#if loreAfter}}
+  {{~loreAfter~}}
+{{/if}}
+{{trim}}

@@ -1,0 +1,187 @@
+use serde_json::{Map, Value};
+
+use crate::chat::date::Timestamp;
+use crate::chat::escape;
+use crate::chat::message::{self, Message, NewMessage};
+use crate::chat::swipe;
+
+/// Reads a `.jsonl` chat: the header line, then one message per line. As in
+/// SillyTavern, a line that is not JSON, or is an empty value, is dropped. A
+/// lone surrogate escape is kept, and [`render`] writes it back:
+///
+/// ```
+/// let stored = r#"{"mes":"\ud83d"}"#;
+/// assert_eq!(taverne::chat::render(&taverne::chat::parse(stored)), stored);
+/// ```
+pub fn parse(text: &str) -> Vec<Value> {
+    text.split('\n')
+        .filter_map(|line| serde_json::from_str(&escape::mark(line)).ok())
+        .filter(message::is_truthy)
+        .collect()
+}
+
+/// Writes a chat as SillyTavern stores it: one line each, no trailing newline.
+pub fn render(lines: &[Value]) -> String {
+    join(lines.iter())
+}
+
+/// The one writer: every chat leaves through here, so the escapes
+/// [`parse`] marked are written back as SillyTavern wrote them.
+fn join<'a>(lines: impl Iterator<Item = &'a Value>) -> String {
+    lines
+        .map(|line| escape::unmark(&line.to_string()))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// A chat file's first line, which holds `chat_metadata` and the keys
+/// SillyTavern keeps only so that older files still load. Follows `ChatHeader`
+/// in `public/global.d.ts`.
+#[derive(Debug, Clone, Copy)]
+pub struct Header<'a>(&'a Map<String, Value>);
+
+impl<'a> Header<'a> {
+    /// `chat_metadata`, the chat's own open bag of data.
+    #[must_use]
+    pub fn metadata(self) -> Option<&'a Map<String, Value>> {
+        self.0.get("chat_metadata").and_then(Value::as_object)
+    }
+}
+
+/// A chat: the header line, then the messages, as SillyTavern's `ChatFile`
+/// holds them in `public/global.d.ts`.
+///
+/// Every key a line holds stays where it is, so a chat that was read and not
+/// changed renders back byte for byte.
+#[derive(Debug, Clone, Default)]
+pub struct Chat {
+    header: Option<Value>,
+    messages: Vec<Value>,
+}
+
+impl Chat {
+    /// Reads a chat file. The first line is the header, as `getChatResult` in
+    /// `public/script.js` takes it.
+    #[must_use]
+    pub fn parse(text: &str) -> Self {
+        let mut lines = parse(text).into_iter();
+        Self {
+            header: lines.next(),
+            messages: lines.collect(),
+        }
+    }
+
+    /// Writes the chat back out.
+    #[must_use]
+    pub fn render(&self) -> String {
+        join(self.header.iter().chain(&self.messages))
+    }
+
+    /// The header, when the file has one.
+    #[must_use]
+    pub fn header(&self) -> Option<Header<'_>> {
+        self.header.as_ref().and_then(Value::as_object).map(Header)
+    }
+
+    /// How many messages the chat holds, not counting the header.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.messages.len()
+    }
+
+    /// Whether the chat holds no messages.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.messages.is_empty()
+    }
+
+    /// One message.
+    #[must_use]
+    pub fn message(&self, index: usize) -> Option<Message<'_>> {
+        self.messages.get(index)?.as_object().map(Message::new)
+    }
+
+    /// The messages in order, skipping any line that is not a JSON object,
+    /// which SillyTavern would not have written. Indices from this iterator can
+    /// differ from the ones [`Chat::message`] takes.
+    pub fn messages(&self) -> impl Iterator<Item = Message<'_>> {
+        self.messages
+            .iter()
+            .filter_map(Value::as_object)
+            .map(Message::new)
+    }
+
+    /// Appends a message and returns its index. A chat with no header gets
+    /// none: the caller writes that line.
+    pub fn append(&mut self, message: NewMessage) -> usize {
+        self.messages.push(Value::Object(message.into_fields()));
+        self.messages.len() - 1
+    }
+
+    /// Replaces a message's text, keeping the shown swipe in step as
+    /// SillyTavern does when a message with swipes is edited.
+    #[must_use]
+    pub fn edit(&mut self, index: usize, text: &str) -> bool {
+        let Some(fields) = self.fields_mut(index) else {
+            return false;
+        };
+        fields.insert("mes".to_owned(), Value::String(text.to_owned()));
+        if fields.contains_key("swipe_id") {
+            swipe::ensure(fields);
+            swipe::set_shown_text(fields, text);
+        }
+        true
+    }
+
+    /// Drops a message.
+    #[must_use]
+    pub fn delete(&mut self, index: usize) -> bool {
+        if index >= self.messages.len() {
+            return false;
+        }
+        self.messages.remove(index);
+        true
+    }
+
+    /// Adds a swipe to a message and returns its index. The shown swipe does
+    /// not move, so [`Chat::pick_swipe`] shows the new one. Returns `None` for
+    /// a message SillyTavern does not swipe, which is a user message or a small
+    /// system message.
+    pub fn add_swipe(&mut self, index: usize, text: &str, sent_at: Timestamp) -> Option<usize> {
+        let keep_text = self.keeps_swipe_text();
+        let fields = self.fields_mut(index)?;
+        swipe::ensure(fields);
+        swipe::sync_from_mes(fields, keep_text);
+        swipe::add(fields, text, sent_at)
+    }
+
+    /// Shows one of a message's swipes: `mes` becomes that swipe's text,
+    /// `swipe_id` the index, and the dates and `extra` come from its
+    /// `swipe_info`. The swipe on show first takes the message's own text back,
+    /// so an edit is not lost. Returns `false` when there is no such swipe.
+    #[must_use]
+    pub fn pick_swipe(&mut self, index: usize, swipe: usize) -> bool {
+        let keep_text = self.keeps_swipe_text();
+        let Some(fields) = self.fields_mut(index) else {
+            return false;
+        };
+        swipe::ensure(fields);
+        swipe::sync_from_mes(fields, keep_text);
+        swipe::sync_to_mes(fields, swipe)
+    }
+
+    /// `syncMesToSwipe`'s guard in `public/script.js`: a chat still on its
+    /// greeting keeps the stored swipe text, so its macros resolve again.
+    fn keeps_swipe_text(&self) -> bool {
+        self.messages.len() > 1
+            || self
+                .header()
+                .and_then(Header::metadata)
+                .and_then(|metadata| metadata.get("tainted"))
+                .is_some_and(message::is_truthy)
+    }
+
+    fn fields_mut(&mut self, index: usize) -> Option<&mut Map<String, Value>> {
+        self.messages.get_mut(index)?.as_object_mut()
+    }
+}

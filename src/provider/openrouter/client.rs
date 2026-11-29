@@ -1,11 +1,15 @@
+use std::collections::VecDeque;
+
 use futures_util::StreamExt;
+use serde_json::Value;
 
 use crate::provider::backend::{
-    Backend, Effort, Events, Message, Model, Request, Routing, Sampling,
+    Backend, Effort, Event, Events, Message, Model, Request, Routing, Sampling,
 };
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
-use crate::provider::openrouter::{models, stream};
+use crate::provider::openrouter::models;
+use crate::provider::stream;
 
 /// OpenRouter's API root.
 pub const BASE: &str = "https://openrouter.ai/api/v1";
@@ -16,7 +20,7 @@ pub const KEY_VAR: &str = "OPENROUTER_API_KEY";
 /// OpenRouter lists the referer and the title on the account's activity page,
 /// and SillyTavern sends the same pair.
 /// <https://openrouter.ai/docs/api-reference/overview>
-const REFERER: &str = "https://github.com/pgoell/taverne";
+pub(crate) const REFERER: &str = "https://github.com/pgoell/taverne";
 
 /// A client for OpenRouter's chat completions API.
 pub struct Client {
@@ -70,6 +74,7 @@ impl Backend for Client {
             .map(|chunk| chunk.map(|bytes| bytes.to_vec()));
         Ok(Events::new(stream::events(
             body,
+            deltas,
             request.model.clone(),
             self.key.clone(),
         )))
@@ -91,6 +96,18 @@ impl Backend for Client {
             ));
         }
         models::parse(&body)
+    }
+}
+
+/// A chat completion carries the reply in `delta`, where the reasoning has a
+/// field of its own.
+/// <https://openrouter.ai/docs/api-reference/streaming>
+fn deltas(choice: &Value, ready: &mut VecDeque<Event>) {
+    if let Some(text) = stream::text(&choice["delta"]["reasoning"]) {
+        ready.push_back(Event::Reasoning(text));
+    }
+    if let Some(text) = stream::text(&choice["delta"]["content"]) {
+        ready.push_back(Event::Text(text));
     }
 }
 

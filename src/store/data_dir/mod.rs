@@ -1,0 +1,384 @@
+/// Reading every file of a data folder, to see what the code makes of a real
+/// SillyTavern folder.
+pub mod check;
+
+use std::fs::{self, File};
+use std::io::{self, Read};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+const DATA_ENV: &str = "TAVERNE_DATA";
+const DEFAULT_ROOT: &str = "data";
+const USER: &str = "default-user";
+
+/// A folder of the user folder, with the name SillyTavern gives it. The list
+/// follows `USER_DIRECTORY_TEMPLATE` in SillyTavern's `src/users.js`
+/// (<https://github.com/SillyTavern/SillyTavern/blob/release/src/users.js>).
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Kind {
+    Thumbnails,
+    ThumbnailsBg,
+    ThumbnailsAvatar,
+    ThumbnailsPersona,
+    Worlds,
+    User,
+    UserAvatars,
+    UserImages,
+    Groups,
+    GroupChats,
+    Chats,
+    Characters,
+    Backgrounds,
+    NovelAiSettings,
+    KoboldAiSettings,
+    OpenAiSettings,
+    TextGenSettings,
+    Themes,
+    MovingUi,
+    Extensions,
+    Instruct,
+    Context,
+    QuickReplies,
+    Assets,
+    UserWorkflows,
+    UserFiles,
+    Vectors,
+    Backups,
+    Sysprompt,
+    Reasoning,
+}
+
+impl Kind {
+    /// Every kind, in the order SillyTavern lists them.
+    pub const ALL: [Self; 30] = [
+        Self::Thumbnails,
+        Self::ThumbnailsBg,
+        Self::ThumbnailsAvatar,
+        Self::ThumbnailsPersona,
+        Self::Worlds,
+        Self::User,
+        Self::UserAvatars,
+        Self::UserImages,
+        Self::Groups,
+        Self::GroupChats,
+        Self::Chats,
+        Self::Characters,
+        Self::Backgrounds,
+        Self::NovelAiSettings,
+        Self::KoboldAiSettings,
+        Self::OpenAiSettings,
+        Self::TextGenSettings,
+        Self::Themes,
+        Self::MovingUi,
+        Self::Extensions,
+        Self::Instruct,
+        Self::Context,
+        Self::QuickReplies,
+        Self::Assets,
+        Self::UserWorkflows,
+        Self::UserFiles,
+        Self::Vectors,
+        Self::Backups,
+        Self::Sysprompt,
+        Self::Reasoning,
+    ];
+
+    /// The kind's folder, relative to the user folder.
+    pub fn folder(self) -> &'static str {
+        match self {
+            Self::Thumbnails => "thumbnails",
+            Self::ThumbnailsBg => "thumbnails/bg",
+            Self::ThumbnailsAvatar => "thumbnails/avatar",
+            Self::ThumbnailsPersona => "thumbnails/persona",
+            Self::Worlds => "worlds",
+            Self::User => "user",
+            Self::UserAvatars => "User Avatars",
+            Self::UserImages => "user/images",
+            Self::Groups => "groups",
+            Self::GroupChats => "group chats",
+            Self::Chats => "chats",
+            Self::Characters => "characters",
+            Self::Backgrounds => "backgrounds",
+            Self::NovelAiSettings => "NovelAI Settings",
+            Self::KoboldAiSettings => "KoboldAI Settings",
+            Self::OpenAiSettings => "OpenAI Settings",
+            Self::TextGenSettings => "TextGen Settings",
+            Self::Themes => "themes",
+            Self::MovingUi => "movingUI",
+            Self::Extensions => "extensions",
+            Self::Instruct => "instruct",
+            Self::Context => "context",
+            Self::QuickReplies => "QuickReplies",
+            Self::Assets => "assets",
+            Self::UserWorkflows => "user/workflows",
+            Self::UserFiles => "user/files",
+            Self::Vectors => "vectors",
+            Self::Backups => "backups",
+            Self::Sysprompt => "sysprompt",
+            Self::Reasoning => "reasoning",
+        }
+    }
+}
+
+/// Why the data folder turned a request down.
+#[derive(Debug, thiserror::Error)]
+pub enum DataDirError {
+    #[error("no data folder at {}: set {DATA_ENV} to SillyTavern's data folder", .0.display())]
+    Missing(PathBuf),
+    #[error("the data folder {} is not a folder", .0.display())]
+    NotAFolder(PathBuf),
+    #[error("{0:?} is no file name")]
+    Name(String),
+    #[error("{} is outside the data folder", .0.display())]
+    Outside(PathBuf),
+    #[error("{}: {source}", path.display())]
+    Io { path: PathBuf, source: io::Error },
+}
+
+/// SillyTavern's data folder, as one user's: a root that holds `default-user`,
+/// which holds the folders [`Kind`] names. Every path taverne reads or writes
+/// comes from here, so a name from outside cannot name a file elsewhere.
+#[derive(Clone, Debug)]
+pub struct DataDir {
+    user: PathBuf,
+}
+
+impl DataDir {
+    /// Opens the data folder under `root`, the folder SillyTavern's `dataRoot`
+    /// points at. Fails when `root` is missing or is not a folder. The
+    /// `default-user` folder and the folders under it are made when something
+    /// is written to them, as SillyTavern makes them at start.
+    pub fn open(root: &Path) -> Result<Self, DataDirError> {
+        let found = fs::metadata(root).map_err(|source| match source.kind() {
+            io::ErrorKind::NotFound => DataDirError::Missing(root.to_path_buf()),
+            _ => DataDirError::Io {
+                path: root.to_path_buf(),
+                source,
+            },
+        })?;
+        if !found.is_dir() {
+            return Err(DataDirError::NotAFolder(root.to_path_buf()));
+        }
+        Ok(Self {
+            user: root.join(USER),
+        })
+    }
+
+    /// Opens the folder `TAVERNE_DATA` names, or `data` in the working
+    /// directory when it is unset or empty.
+    pub fn from_env() -> Result<Self, DataDirError> {
+        let set = std::env::var_os(DATA_ENV).filter(|value| !value.is_empty());
+        Self::open(set.as_deref().map_or(Path::new(DEFAULT_ROOT), Path::new))
+    }
+
+    /// The user folder, `<root>/default-user`.
+    pub fn user(&self) -> &Path {
+        &self.user
+    }
+
+    /// The folder `kind` names.
+    pub fn path(&self, kind: Kind) -> PathBuf {
+        self.user.join(kind.folder())
+    }
+
+    /// `names` joined under `kind`'s folder, each turned into the file name
+    /// SillyTavern's `sanitize-filename` would give it: the characters
+    /// `/ ? < > \ : * | "` and the control characters go, as do trailing dots
+    /// and spaces, and the rest is cut to 255 bytes. Fails when a name is left
+    /// with nothing, which is what a name of dots only, an empty name and a
+    /// Windows device name such as `con` come to.
+    pub fn file(&self, kind: Kind, names: &[&str]) -> Result<PathBuf, DataDirError> {
+        let mut path = self.path(kind);
+        for name in names {
+            let safe = safe_name(name).ok_or_else(|| DataDirError::Name((*name).to_owned()))?;
+            path.push(safe);
+        }
+        Ok(path)
+    }
+
+    /// The `settings.json` of the user folder.
+    pub fn settings(&self) -> PathBuf {
+        self.user.join("settings.json")
+    }
+
+    /// The `secrets.json` of the user folder.
+    pub fn secrets(&self) -> PathBuf {
+        self.user.join("secrets.json")
+    }
+
+    /// Writes everything `source` reads to `path`, which [`Self::file`],
+    /// [`Self::settings`] or [`Self::secrets`] named, making the folders above
+    /// it. Fills a temp file beside `path` and renames it over `path`, so a
+    /// reader finds either the file as it was or the whole new one, and a write
+    /// that stops halfway leaves the old file and no temp file behind. Fails
+    /// when `path` is not under the user folder, or holds a `.` or `..`.
+    pub fn write(&self, path: &Path, source: &mut dyn Read) -> Result<(), DataDirError> {
+        let folder = self.folder_of(path)?;
+        let temp = folder.join(temp_name(path));
+        let done = fs::create_dir_all(folder).and_then(|()| replace(&temp, path, folder, source));
+        if done.is_err() {
+            drop(fs::remove_file(&temp));
+        }
+        done.map_err(|source| DataDirError::Io {
+            path: path.to_path_buf(),
+            source,
+        })
+    }
+
+    /// The cards of the data folder: the `.png` files of `characters`, sorted
+    /// by name.
+    pub fn cards(&self) -> Result<Vec<PathBuf>, DataDirError> {
+        list(&self.path(Kind::Characters), "png")
+    }
+
+    /// The files of `kind`'s folder whose extension is `extension`, sorted by
+    /// name. [`Kind::Chats`] holds a folder per card rather than files, so its
+    /// files come from those folders, every chat of every card. A folder that
+    /// was never written to holds no file.
+    pub fn files(&self, kind: Kind, extension: &str) -> Result<Vec<PathBuf>, DataDirError> {
+        let folder = self.path(kind);
+        if kind != Kind::Chats {
+            return list(&folder, extension);
+        }
+        let mut found = Vec::new();
+        for card in folders(&folder)? {
+            found.extend(list(&card, extension)?);
+        }
+        Ok(found)
+    }
+
+    /// The presets `kind` holds: the `.json` files of its folder, sorted by
+    /// file name. A folder SillyTavern never wrote to holds none.
+    pub fn presets(&self, kind: Kind) -> Result<Vec<PathBuf>, DataDirError> {
+        list(&self.path(kind), "json")
+    }
+
+    /// The chats of the card whose file is `<card>.png`: the `.jsonl` files of
+    /// `chats/<card>`, sorted by name. A card that was never chatted with has
+    /// no such folder, and no chats.
+    pub fn chats(&self, card: &str) -> Result<Vec<PathBuf>, DataDirError> {
+        list(&self.file(Kind::Chats, &[card])?, "jsonl")
+    }
+
+    fn folder_of<'a>(&self, path: &'a Path) -> Result<&'a Path, DataDirError> {
+        let inside = path
+            .strip_prefix(&self.user)
+            .is_ok_and(|under| names_only(under) && under.file_name().is_some());
+        path.parent()
+            .filter(|_| inside)
+            .ok_or_else(|| DataDirError::Outside(path.to_path_buf()))
+    }
+}
+
+fn names_only(path: &Path) -> bool {
+    path.components()
+        .all(|part| matches!(part, Component::Normal(_)))
+}
+
+const ILLEGAL: [char; 9] = ['/', '?', '<', '>', '\\', ':', '*', '|', '"'];
+
+const RESERVED: [&str; 24] = [
+    "con", "prn", "aux", "nul", "com0", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
+    "com8", "com9", "lpt0", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+];
+
+const NAME_BYTES: usize = 255;
+
+fn safe_name(name: &str) -> Option<String> {
+    let kept: String = name
+        .chars()
+        .filter(|letter| !ILLEGAL.contains(letter))
+        .filter(|letter| !matches!(letter, '\0'..='\u{1f}' | '\u{80}'..='\u{9f}'))
+        .collect();
+    if kept.chars().all(|letter| letter == '.') {
+        return None;
+    }
+    let stem = kept.split('.').next().unwrap_or_default();
+    if RESERVED
+        .iter()
+        .any(|device| stem.eq_ignore_ascii_case(device))
+    {
+        return None;
+    }
+    let trimmed = kept.trim_end_matches(['.', ' ']);
+    let cut = &trimmed[..boundary(trimmed, NAME_BYTES)];
+    (!cut.is_empty()).then(|| cut.to_owned())
+}
+
+fn boundary(text: &str, limit: usize) -> usize {
+    let mut end = limit.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    end
+}
+
+static WRITES: AtomicU64 = AtomicU64::new(0);
+
+fn temp_name(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let turn = WRITES.fetch_add(1, Ordering::Relaxed);
+    format!(".{name}.{}.{turn}.tmp", std::process::id())
+}
+
+fn replace(temp: &Path, path: &Path, folder: &Path, source: &mut dyn Read) -> io::Result<()> {
+    let mut file = File::create(temp)?;
+    io::copy(source, &mut file)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(temp, path)?;
+    sync_folder(folder)
+}
+
+#[cfg(unix)]
+fn sync_folder(folder: &Path) -> io::Result<()> {
+    File::open(folder)?.sync_all()
+}
+
+#[cfg(not(unix))]
+fn sync_folder(_folder: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+fn entries(folder: &Path) -> Result<Vec<PathBuf>, DataDirError> {
+    let read = match fs::read_dir(folder) {
+        Ok(read) => read,
+        Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(source) => {
+            return Err(DataDirError::Io {
+                path: folder.to_path_buf(),
+                source,
+            });
+        }
+    };
+    let mut found = Vec::new();
+    for entry in read {
+        found.push(
+            entry
+                .map_err(|source| DataDirError::Io {
+                    path: folder.to_path_buf(),
+                    source,
+                })?
+                .path(),
+        );
+    }
+    found.sort();
+    Ok(found)
+}
+
+fn list(folder: &Path, extension: &str) -> Result<Vec<PathBuf>, DataDirError> {
+    let mut found = entries(folder)?;
+    found.retain(|path| {
+        let named = path
+            .extension()
+            .is_some_and(|found| found.eq_ignore_ascii_case(extension));
+        named && path.is_file()
+    });
+    Ok(found)
+}
+
+fn folders(folder: &Path) -> Result<Vec<PathBuf>, DataDirError> {
+    let mut found = entries(folder)?;
+    found.retain(|path| path.is_dir());
+    Ok(found)
+}

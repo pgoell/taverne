@@ -1,5 +1,7 @@
 /// SillyTavern's `{{macro}}` engine.
 pub mod macros;
+/// The templates that shape a text completion prompt.
+pub mod template;
 /// Token counting for the prompt budget.
 pub mod tokens;
 /// Lorebook entries a keyword in the chat puts in the prompt.

@@ -1,0 +1,421 @@
+[
+    {
+        "name": "a field",
+        "template": "[{{a}}]",
+        "params": {
+            "a": "Z"
+        },
+        "expected": "[Z]"
+    },
+    {
+        "name": "an empty field",
+        "template": "[{{a}}]",
+        "params": {
+            "a": ""
+        },
+        "expected": "[]"
+    },
+    {
+        "name": "an unbound name",
+        "template": "[{{a}}]",
+        "params": {},
+        "expected": "[{{a}}]"
+    },
+    {
+        "name": "a triple stash",
+        "template": "[{{{a}}}]",
+        "params": {
+            "a": "<&>"
+        },
+        "expected": "[<&>]"
+    },
+    {
+        "name": "a triple stash does not escape",
+        "template": "[{{a}}]",
+        "params": {
+            "a": "<&>"
+        },
+        "expected": "[<&>]"
+    },
+    {
+        "name": "spaces around a name",
+        "template": "[{{ a }}]",
+        "params": {
+            "a": "Z"
+        },
+        "expected": "[Z]"
+    },
+    {
+        "name": "a dash in a name",
+        "template": "[{{a-b}}]",
+        "params": {
+            "a-b": "Z"
+        },
+        "expected": "[Z]"
+    },
+    {
+        "name": "an unbound dashed name",
+        "template": "[{{a-b}}]",
+        "params": {},
+        "expected": "[{{a-b}}]"
+    },
+    {
+        "name": "names are case sensitive",
+        "template": "[{{A}}]",
+        "params": {
+            "a": "Z"
+        },
+        "expected": "[{{A}}]"
+    },
+    {
+        "name": "if a filled field",
+        "template": "[{{#if a}}Y{{/if}}]",
+        "params": {
+            "a": "1"
+        },
+        "expected": "[Y]"
+    },
+    {
+        "name": "if an empty field",
+        "template": "[{{#if a}}Y{{/if}}]",
+        "params": {
+            "a": ""
+        },
+        "expected": "[]"
+    },
+    {
+        "name": "if an unbound name",
+        "template": "[{{#if a}}Y{{/if}}]",
+        "params": {},
+        "expected": "[]"
+    },
+    {
+        "name": "if a zero string",
+        "template": "[{{#if a}}Y{{else}}N{{/if}}]",
+        "params": {
+            "a": "0"
+        },
+        "expected": "[Y]"
+    },
+    {
+        "name": "if a space",
+        "template": "[{{#if a}}Y{{else}}N{{/if}}]",
+        "params": {
+            "a": " "
+        },
+        "expected": "[Y]"
+    },
+    {
+        "name": "else on a filled field",
+        "template": "[{{#if a}}Y{{else}}N{{/if}}]",
+        "params": {
+            "a": "1"
+        },
+        "expected": "[Y]"
+    },
+    {
+        "name": "else on an empty field",
+        "template": "[{{#if a}}Y{{else}}N{{/if}}]",
+        "params": {
+            "a": ""
+        },
+        "expected": "[N]"
+    },
+    {
+        "name": "unless a filled field",
+        "template": "[{{#unless a}}N{{/unless}}]",
+        "params": {
+            "a": "1"
+        },
+        "expected": "[]"
+    },
+    {
+        "name": "unless an empty field",
+        "template": "[{{#unless a}}N{{/unless}}]",
+        "params": {
+            "a": ""
+        },
+        "expected": "[N]"
+    },
+    {
+        "name": "unless with else",
+        "template": "[{{#unless a}}N{{else}}Y{{/unless}}]",
+        "params": {
+            "a": "1"
+        },
+        "expected": "[Y]"
+    },
+    {
+        "name": "nested ifs, both filled",
+        "template": "[{{#if a}}A{{#if b}}B{{/if}}{{/if}}]",
+        "params": {
+            "a": "1",
+            "b": "1"
+        },
+        "expected": "[AB]"
+    },
+    {
+        "name": "nested ifs, inner empty",
+        "template": "[{{#if a}}A{{#if b}}B{{/if}}{{/if}}]",
+        "params": {
+            "a": "1",
+            "b": ""
+        },
+        "expected": "[A]"
+    },
+    {
+        "name": "an unbound name inside a block",
+        "template": "[{{#if a}}{{b}}{{/if}}]",
+        "params": {
+            "a": "1"
+        },
+        "expected": "[{{b}}]"
+    },
+    {
+        "name": "trim stays for the macro pass",
+        "template": "A\n\n{{trim}}\n\nB",
+        "params": {},
+        "expected": "A\n\n{{trim}}\n\nB"
+    },
+    {
+        "name": "trim inside a block",
+        "template": "{{#if a}}Y\n{{/if}}{{trim}}",
+        "params": {
+            "a": "1"
+        },
+        "expected": "Y\n{{trim}}"
+    },
+    {
+        "name": "a short comment",
+        "template": "A{{! hi }}B",
+        "params": {},
+        "expected": "AB"
+    },
+    {
+        "name": "a long comment",
+        "template": "A{{!-- hi --}}B",
+        "params": {},
+        "expected": "AB"
+    },
+    {
+        "name": "a standalone comment",
+        "template": "A\n{{! hi }}\nB",
+        "params": {},
+        "expected": "A\nB"
+    },
+    {
+        "name": "a long comment holding braces",
+        "template": "A{{!-- {{a}} --}}B",
+        "params": {
+            "a": "Z"
+        },
+        "expected": "AB"
+    },
+    {
+        "name": "a standalone block",
+        "template": "A\n{{#if a}}\nB\n{{/if}}\nC\n",
+        "params": {
+            "a": "1"
+        },
+        "expected": "A\nB\nC\n"
+    },
+    {
+        "name": "a standalone block left out",
+        "template": "A\n{{#if a}}\nB\n{{/if}}\nC\n",
+        "params": {
+            "a": ""
+        },
+        "expected": "A\nC\n"
+    },
+    {
+        "name": "an inline block",
+        "template": "A\n{{#if a}}B{{/if}}\nC\n",
+        "params": {
+            "a": "1"
+        },
+        "expected": "A\nB\nC\n"
+    },
+    {
+        "name": "a standalone block at the start",
+        "template": "{{#if a}}\nB\n{{/if}}",
+        "params": {
+            "a": "1"
+        },
+        "expected": "B\n"
+    },
+    {
+        "name": "a standalone open and an inline close",
+        "template": "A\n{{#if a}}\nB{{/if}}\nC",
+        "params": {
+            "a": "1"
+        },
+        "expected": "A\nB\nC"
+    },
+    {
+        "name": "indented standalone tags",
+        "template": "A\n   {{#if a}}   \nB\n{{/if}}\nC",
+        "params": {
+            "a": "1"
+        },
+        "expected": "A\nB\nC"
+    },
+    {
+        "name": "standalone tags over crlf",
+        "template": "A\r\n{{#if a}}\r\nB\r\n{{/if}}\r\nC",
+        "params": {
+            "a": "1"
+        },
+        "expected": "A\r\nB\r\nC"
+    },
+    {
+        "name": "a standalone else",
+        "template": "{{#if a}}\nB\n{{else}}\nC\n{{/if}}\n",
+        "params": {
+            "a": ""
+        },
+        "expected": "C\n"
+    },
+    {
+        "name": "a standalone else taken",
+        "template": "{{#if a}}\nB\n{{else}}\nC\n{{/if}}\n",
+        "params": {
+            "a": "1"
+        },
+        "expected": "B\n"
+    },
+    {
+        "name": "nested standalone blocks",
+        "template": "A\n{{#if a}}\n{{#if b}}\nB\n{{/if}}\n{{/if}}\nC",
+        "params": {
+            "a": "1",
+            "b": "1"
+        },
+        "expected": "A\nB\nC"
+    },
+    {
+        "name": "nested standalone blocks, inner empty",
+        "template": "A\n{{#if a}}\n{{#if b}}\nB\n{{/if}}\n{{/if}}\nC",
+        "params": {
+            "a": "1",
+            "b": ""
+        },
+        "expected": "A\nC"
+    },
+    {
+        "name": "a field on its own line is kept",
+        "template": "A\n{{a}}\nB",
+        "params": {
+            "a": "Z"
+        },
+        "expected": "A\nZ\nB"
+    },
+    {
+        "name": "an empty field on its own line keeps its line",
+        "template": "A\n{{a}}\nB",
+        "params": {
+            "a": ""
+        },
+        "expected": "A\n\nB"
+    },
+    {
+        "name": "a block that holds only text",
+        "template": "A\n{{#if a}}B{{/if}}\n",
+        "params": {
+            "a": ""
+        },
+        "expected": "A\n\n"
+    },
+    {
+        "name": "a blank line between blocks",
+        "template": "{{#if a}}\nA\n{{/if}}\n\n{{#if b}}\nB\n{{/if}}\n",
+        "params": {
+            "a": "1",
+            "b": "1"
+        },
+        "expected": "A\n\nB\n"
+    },
+    {
+        "name": "a tilde on both sides",
+        "template": "A \n {{~a~}} \n B",
+        "params": {
+            "a": "Z"
+        },
+        "expected": "AZB"
+    },
+    {
+        "name": "a tilde on the left",
+        "template": "A  {{~a}}B",
+        "params": {
+            "a": "Z"
+        },
+        "expected": "AZB"
+    },
+    {
+        "name": "a tilde on the right",
+        "template": "A{{a~}}  B",
+        "params": {
+            "a": "Z"
+        },
+        "expected": "AZB"
+    },
+    {
+        "name": "tildes on a block",
+        "template": "A\n{{#if a~}}\n  B\n{{~/if}}\nC",
+        "params": {
+            "a": "1"
+        },
+        "expected": "A\nBC"
+    },
+    {
+        "name": "tildes inside a block",
+        "template": "A\n{{#if a}}\n  {{~a~}}\n{{/if}}\nC",
+        "params": {
+            "a": "Z"
+        },
+        "expected": "A\nZC"
+    },
+    {
+        "name": "a tilde on an else",
+        "template": "{{#if a}}\nB\n{{~else~}}\nC\n{{/if}}",
+        "params": {
+            "a": ""
+        },
+        "expected": "C\n"
+    },
+    {
+        "name": "a tilde and a standalone tag",
+        "template": "A \n {{~#if a~}} \n B {{~/if~}} \n C",
+        "params": {
+            "a": "1"
+        },
+        "expected": "ABC"
+    },
+    {
+        "name": "a brace after a tag",
+        "template": "[{{a}} }]",
+        "params": {
+            "a": "Z"
+        },
+        "expected": "[Z }]"
+    },
+    {
+        "name": "an empty template",
+        "template": "",
+        "params": {},
+        "expected": ""
+    },
+    {
+        "name": "text with no tag",
+        "template": "A\nB\n",
+        "params": {},
+        "expected": "A\nB\n"
+    },
+    {
+        "name": "an empty block body",
+        "template": "A\n{{#if a}}{{/if}}\nB",
+        "params": {
+            "a": "1"
+        },
+        "expected": "A\n\nB"
+    }
+]
