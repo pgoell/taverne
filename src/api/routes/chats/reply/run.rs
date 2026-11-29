@@ -76,9 +76,9 @@ impl Reply {
         let mut cache_break = self.cache_break();
         let mut round = 0;
         let mut billed: Option<Usage> = None;
-        let done = loop {
+        let mut done = loop {
             let mut arrived = self.receive(self.turn.split.clone()).await;
-            arrived.usage = match (billed.take(), arrived.usage) {
+            billed = match (billed, arrived.usage) {
                 (Some(earlier), Some(now)) => Some(Usage {
                     prompt: earlier.prompt + now.prompt,
                     cached: earlier.cached + now.cached,
@@ -86,7 +86,6 @@ impl Reply {
                 }),
                 (earlier, now) => now.or(earlier),
             };
-            billed = arrived.usage;
             arrived.text = self.turn.received(&arrived.text, Placement::AiOutput);
             if !arrived.reasoning.is_empty() {
                 arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
@@ -98,15 +97,12 @@ impl Reply {
             }
             round += 1;
             if let Err(failed) = self.call_tools(&arrived, round).await {
-                let spent = Arrived {
-                    usage: billed,
-                    ..Arrived::default()
-                };
-                let mut done = self.save(spent, cache_break.take());
+                let mut done = self.save(Arrived::default(), cache_break.take());
                 done.error = Some(failed);
                 break done;
             }
         };
+        done.usage = billed.map(Used::of);
         let _gone = self.out.send(event("done", &done)).await;
         done
     }

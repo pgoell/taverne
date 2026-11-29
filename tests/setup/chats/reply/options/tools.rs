@@ -59,7 +59,10 @@ fn calling(calls: &[(&str, &str, &str)]) -> Answer {
         pieces: vec![
             delta(Value::Array(heads)),
             delta(Value::Array(tails)),
-            data(&json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]})),
+            data(&json!({
+                "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 10},
+            })),
             "data: [DONE]\n\n".to_owned(),
         ],
         pause: QUICK,
@@ -174,6 +177,11 @@ async fn a_call_runs_is_kept_as_sillytavern_keeps_it_and_goes_back_next_turn() {
 
     assert_eq!(done(&events)["index"], 3);
     assert_eq!(scene.texts()[3], "Lucky you.");
+    assert_eq!(
+        done(&events)["usage"],
+        json!({"prompt": 220, "cached": 0, "completion": 19})
+    );
+    assert_eq!(done(&events)["message"]["extra"]["token_count"], 9);
     let call_and_result = json!([
         {"role": "assistant", "tool_calls": [{
             "id": "call_1",
