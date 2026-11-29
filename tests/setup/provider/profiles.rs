@@ -275,3 +275,60 @@ async fn a_reply_asks_the_model_of_the_profile_applied() {
     assert_eq!(status, StatusCode::OK, "{prompt}");
     assert_eq!(prompt["model"], "made/up-model");
 }
+
+#[tokio::test]
+async fn an_api_alias_points_where_sillytaverns_api_command_does() {
+    let fixture = stocked("profiles-alias");
+    let (_, keys) = put(
+        fixture.app(),
+        "/api/keys/horde",
+        json!({"key": "horde-made-up-key-0123"}),
+    )
+    .await;
+    let horde_key = keys["keys"][0]["id"].clone();
+    let (_, horde) = post(
+        &fixture,
+        "/api/profiles",
+        json!({"name": "Horde", "mode": "tc", "api": "horde", "secret-id": horde_key}),
+    )
+    .await;
+    let (_, router) = post(
+        &fixture,
+        "/api/profiles",
+        json!({"name": "Router text", "mode": "tc", "api": "openrouter-text", "model": "a/model"}),
+    )
+    .await;
+    let apply =
+        |profile: &Value| format!("/api/profiles/{}/apply", profile["id"].as_str().unwrap());
+
+    let (_, applied) = post(&fixture, &apply(&horde), json!({})).await;
+    assert_eq!(applied["skipped"], json!([]), "{applied}");
+    assert_eq!(fixture.settings()["main_api"], "koboldhorde");
+    let (_, captured) = post(
+        &fixture,
+        "/api/profiles/capture",
+        json!({"name": "Now", "mode": "tc"}),
+    )
+    .await;
+    assert_eq!(captured["api"], "horde");
+    assert_eq!(captured["secret-id"], horde_key);
+
+    post(&fixture, &apply(&router), json!({})).await;
+    let settings = fixture.settings();
+    assert_eq!(settings["main_api"], "textgenerationwebui");
+    assert_eq!(
+        settings["textgenerationwebui_settings"]["type"],
+        "openrouter"
+    );
+    assert_eq!(
+        settings["textgenerationwebui_settings"]["openrouter_model"],
+        "a/model"
+    );
+    let (_, captured) = post(
+        &fixture,
+        "/api/profiles/capture",
+        json!({"name": "Then", "mode": "tc"}),
+    )
+    .await;
+    assert_eq!(captured["api"], "openrouter-text");
+}

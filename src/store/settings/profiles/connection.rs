@@ -4,6 +4,7 @@ use crate::store::data_dir::{DataDir, Kind};
 use crate::store::presets::folder::Folder;
 use crate::store::settings::file::Settings;
 use crate::store::settings::profiles::profile::{Mode, Profile, Profiles};
+use crate::store::settings::profiles::target::Target;
 use crate::store::settings::secrets::{Secrets, Service};
 
 const MAIN_API: [&str; 1] = ["main_api"];
@@ -16,12 +17,9 @@ const TC_TYPE: [&str; 2] = [TEXTGEN, "type"];
 const TC_PRESET: [&str; 2] = [TEXTGEN, "preset"];
 const POWER_USER: &str = "power_user";
 
-/// The `main_api` of a chat completion connection.
-const CHAT_COMPLETION: &str = "openai";
-/// The `main_api` of a text completion connection to any server but the three
-/// SillyTavern keeps apart.
-const TEXT_COMPLETION: &str = "textgenerationwebui";
-const OWN_MAIN_API: [&str; 3] = ["kobold", "koboldhorde", "novel"];
+/// The preset of KoboldAI and the Horde, and that of NovelAI.
+const KOBOLD_PRESET: [&str; 1] = ["preset_settings"];
+const NOVEL_PRESET: [&str; 2] = ["nai_settings", "preset_settings_novel"];
 
 /// What applying a profile left as it was, and why, one line each.
 pub type Skipped = Vec<String>;
@@ -38,13 +36,19 @@ pub fn apply(
     secrets: &mut Secrets,
 ) -> Skipped {
     let mut skipped = Skipped::new();
-    let api = profile
+    let target = profile
         .api
-        .clone()
-        .or_else(|| current_api(settings, profile.mode));
-    match profile.mode {
-        Mode::Cc => apply_chat(profile, api.as_deref(), data, settings, &mut skipped),
-        Mode::Tc => apply_text(profile, api.as_deref(), data, settings, &mut skipped),
+        .as_deref()
+        .map(|api| Target::of(api, profile.mode))
+        .or_else(|| Target::current(settings, profile.mode));
+    if let Some(target) = &target {
+        settings.set(&MAIN_API, Value::from(target.main_api()));
+    }
+    match &target {
+        Some(Target::Chat(source)) => apply_chat(profile, source, data, settings, &mut skipped),
+        Some(Target::Text(kind)) => apply_text(profile, kind, data, settings, &mut skipped),
+        Some(Target::Own(main)) => apply_own(profile, main, data, settings, &mut skipped),
+        None => {}
     }
     let mut template = |name: &Option<String>, kind, key, state: &Option<String>| {
         if let Some(name) = name {
@@ -93,7 +97,7 @@ pub fn apply(
         );
     }
     if let Some(id) = &profile.secret_id {
-        let service = api.as_deref().and_then(Service::from_slug);
+        let service = target.as_ref().and_then(Target::service);
         if !service.is_some_and(|service| secrets.select(service.name(), id)) {
             skipped.push(format!("secret-id: no key {id:?} for this provider"));
         }
@@ -113,28 +117,26 @@ pub fn apply(
 
 fn apply_chat(
     profile: &Profile,
-    api: Option<&str>,
+    source: &str,
     data: &DataDir,
     settings: &mut Settings,
     skipped: &mut Skipped,
 ) {
-    settings.set(&MAIN_API, Value::from(CHAT_COMPLETION));
-    if let Some(api) = &profile.api {
-        settings.set(&SOURCE, Value::from(api.as_str()));
-    }
-    if let (Some(model), Some(api)) = (&profile.model, api) {
+    settings.set(&SOURCE, Value::from(source));
+    if let Some(model) = &profile.model {
         settings.set(
-            &["oai_settings", &chat_model_key(api)],
+            &["oai_settings", &chat_model_key(source)],
             Value::from(model.as_str()),
         );
     }
-    if let Some(name) = &profile.preset {
-        if exists(data, Kind::OpenAiSettings, name) {
-            settings.set(&CC_PRESET, Value::from(name.as_str()));
-        } else {
-            skipped.push(format!("preset: no chat completion preset {name:?}"));
-        }
-    }
+    preset(
+        profile,
+        data,
+        settings,
+        skipped,
+        Kind::OpenAiSettings,
+        &CC_PRESET,
+    );
     if let Some(url) = &profile.api_url {
         settings.set(&CUSTOM_URL, Value::from(url.as_str()));
     }
@@ -145,34 +147,77 @@ fn apply_chat(
 
 fn apply_text(
     profile: &Profile,
-    api: Option<&str>,
+    kind: &str,
     data: &DataDir,
     settings: &mut Settings,
     skipped: &mut Skipped,
 ) {
-    match api {
-        Some(api) if OWN_MAIN_API.contains(&api) => settings.set(&MAIN_API, Value::from(api)),
-        Some(api) => {
-            settings.set(&MAIN_API, Value::from(TEXT_COMPLETION));
-            settings.set(&TC_TYPE, Value::from(api));
-        }
-        None => settings.set(&MAIN_API, Value::from(TEXT_COMPLETION)),
-    }
-    if let (Some(model), Some(api)) = (&profile.model, api) {
+    settings.set(&TC_TYPE, Value::from(kind));
+    if let Some(model) = &profile.model {
         settings.set(
-            &[TEXTGEN, &format!("{api}_model")],
+            &[TEXTGEN, &format!("{kind}_model")],
             Value::from(model.as_str()),
         );
     }
-    if let (Some(url), Some(api)) = (&profile.api_url, api) {
-        settings.set(&[TEXTGEN, "server_urls", api], Value::from(url.as_str()));
+    if let Some(url) = &profile.api_url {
+        settings.set(&[TEXTGEN, "server_urls", kind], Value::from(url.as_str()));
     }
-    if let Some(name) = &profile.preset {
-        if exists(data, Kind::TextGenSettings, name) {
-            settings.set(&TC_PRESET, Value::from(name.as_str()));
-        } else {
-            skipped.push(format!("preset: no text completion preset {name:?}"));
-        }
+    preset(
+        profile,
+        data,
+        settings,
+        skipped,
+        Kind::TextGenSettings,
+        &TC_PRESET,
+    );
+}
+
+/// KoboldAI, the Horde and NovelAI, which keep presets of their own and no
+/// model or address a profile sets.
+fn apply_own(
+    profile: &Profile,
+    main: &str,
+    data: &DataDir,
+    settings: &mut Settings,
+    skipped: &mut Skipped,
+) {
+    if main == "novel" {
+        preset(
+            profile,
+            data,
+            settings,
+            skipped,
+            Kind::NovelAiSettings,
+            &NOVEL_PRESET,
+        );
+    } else {
+        preset(
+            profile,
+            data,
+            settings,
+            skipped,
+            Kind::KoboldAiSettings,
+            &KOBOLD_PRESET,
+        );
+    }
+}
+
+/// Selects the profile's preset at `path` when the folder of `kind` holds it.
+fn preset(
+    profile: &Profile,
+    data: &DataDir,
+    settings: &mut Settings,
+    skipped: &mut Skipped,
+    kind: Kind,
+    path: &[&str],
+) {
+    let Some(name) = &profile.preset else {
+        return;
+    };
+    if exists(data, kind, name) {
+        settings.set(path, Value::from(name.as_str()));
+    } else {
+        skipped.push(format!("preset: no preset {name:?} in {}", kind.folder()));
     }
 }
 
@@ -187,25 +232,28 @@ pub fn capture(settings: &Settings, secrets: &Secrets, mode: Mode, name: &str) -
             .and_then(Value::as_bool)
             .map(|on| on.to_string())
     };
-    let api = current_api(settings, mode);
-    let (model, preset, api_url) = match (mode, api.as_deref()) {
-        (Mode::Cc, api) => (
-            api.and_then(|api| text(&["oai_settings", &chat_model_key(api)])),
+    let target = Target::current(settings, mode);
+    let (model, preset, api_url) = match &target {
+        Some(Target::Chat(source)) => (
+            text(&["oai_settings", &chat_model_key(source)]),
             text(&CC_PRESET),
-            (api == Some(Service::Custom.slug()))
+            (source == Service::Custom.slug())
                 .then(|| text(&CUSTOM_URL))
                 .flatten(),
         ),
-        (Mode::Tc, Some(api)) => (
-            text(&[TEXTGEN, &format!("{api}_model")]),
+        Some(Target::Text(kind)) => (
+            text(&[TEXTGEN, &format!("{kind}_model")]),
             text(&TC_PRESET),
-            text(&[TEXTGEN, "server_urls", api]),
+            text(&[TEXTGEN, "server_urls", kind]),
         ),
-        (Mode::Tc, None) => (None, text(&TC_PRESET), None),
+        Some(Target::Own("novel")) => (None, text(&NOVEL_PRESET), None),
+        Some(Target::Own(_)) => (None, text(&KOBOLD_PRESET), None),
+        None if mode == Mode::Cc => (None, text(&CC_PRESET), None),
+        None => (None, text(&TC_PRESET), None),
     };
-    let secret_id = api
-        .as_deref()
-        .and_then(Service::from_slug)
+    let secret_id = target
+        .as_ref()
+        .and_then(Target::service)
         .and_then(|service| {
             secrets
                 .list(service.name())
@@ -217,7 +265,7 @@ pub fn capture(settings: &Settings, secrets: &Secrets, mode: Mode, name: &str) -
     Profile {
         name: name.to_owned(),
         mode,
-        api,
+        api: target.as_ref().map(Target::api),
         model,
         preset,
         api_url,
@@ -232,17 +280,6 @@ pub fn capture(settings: &Settings, secrets: &Secrets, mode: Mode, name: &str) -
         stop_strings: text(&[POWER_USER, "custom_stopping_strings"]),
         prompt_post_processing: text(&POST_PROCESSING).filter(|_| mode == Mode::Cc),
         ..Profile::default()
-    }
-}
-
-/// The provider the settings use now for `mode`.
-fn current_api(settings: &Settings, mode: Mode) -> Option<String> {
-    let text = |path: &[&str]| settings.at(path).and_then(Value::as_str).map(str::to_owned);
-    match mode {
-        Mode::Cc => text(&SOURCE),
-        Mode::Tc => text(&MAIN_API)
-            .filter(|api| OWN_MAIN_API.contains(&api.as_str()))
-            .or_else(|| text(&TC_TYPE)),
     }
 }
 
