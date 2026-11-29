@@ -1,6 +1,8 @@
+use std::collections::HashMap;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use serde::Serialize;
 use serde_json::ser::{PrettyFormatter, Serializer};
@@ -24,6 +26,13 @@ const VARIABLES: [&str; 3] = ["extension_settings", "variables", "global"];
 /// The switch between SillyTavern's two macro engines, which `public/index.html`
 /// offers as "Experimental new Macro Engine".
 const MACRO_ENGINE: [&str; 2] = ["power_user", "experimental_macro_engine"];
+
+/// The lock that [`Settings::change`] takes for the file at `path`.
+fn lock(path: &Path) -> Arc<Mutex<()>> {
+    static LOCKS: LazyLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = LazyLock::new(Mutex::default);
+    let mut locks = LOCKS.lock().unwrap_or_else(PoisonError::into_inner);
+    Arc::clone(locks.entry(path.to_owned()).or_default())
+}
 
 /// Why the settings could not be read or written.
 #[derive(Debug, thiserror::Error)]
@@ -72,6 +81,17 @@ impl Settings {
         Self::parse(&text)
     }
 
+    /// Reads the `settings.json` of the data folder, or starts empty settings
+    /// when the folder has none yet, as on the first run.
+    pub fn read_or_new(data: &DataDir) -> Result<Self, SettingsError> {
+        match Self::read(data) {
+            Err(SettingsError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+                Ok(Self { keys: Map::new() })
+            }
+            read => read,
+        }
+    }
+
     /// The settings as SillyTavern writes them.
     pub fn render(&self) -> String {
         let mut text = Vec::new();
@@ -89,6 +109,26 @@ impl Settings {
         let text = self.render();
         data.write(&data.settings(), &mut text.as_bytes())?;
         Ok(())
+    }
+
+    /// Reads the `settings.json` of the data folder, empty settings when it has
+    /// none yet, hands it to `change`, and
+    /// writes it back when `change` left it different. One change at a time
+    /// runs on each data folder, so two that overlap cannot lose either's
+    /// keys; a write made by SillyTavern in between still can.
+    pub fn change<T, E: From<SettingsError>>(
+        data: &DataDir,
+        change: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let lock = lock(&data.settings());
+        let _held = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut settings = Self::read_or_new(data)?;
+        let before = settings.render();
+        let answer = change(&mut settings)?;
+        if settings.render() != before {
+            settings.save(data)?;
+        }
+        Ok(answer)
     }
 
     /// The value `path` names, a key per step, or `None` when a step names

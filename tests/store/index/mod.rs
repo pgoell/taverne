@@ -11,6 +11,8 @@ use taverne::store::index::{CardEntry, Hit, Index, Owner};
 
 use crate::Scratch;
 
+mod vectors;
+
 const ADA_CHAT: &str = concat!(
     r#"{"user_name":"User","character_name":"Ada","chat_metadata":{}}"#,
     "\n",

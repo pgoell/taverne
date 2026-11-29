@@ -17,6 +17,7 @@ mod fake;
 mod kinds;
 mod media;
 mod reasoning;
+mod vectors;
 
 use fake::{Answer, Fake, data, reply};
 

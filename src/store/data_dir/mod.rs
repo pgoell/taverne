@@ -221,6 +221,14 @@ impl DataDir {
         self.user.with_file_name("_taverne").join("index.sqlite")
     }
 
+    /// Where taverne keeps the embeddings of its vector storage:
+    /// `<root>/_taverne/vectors.sqlite`, beside the index. Everything in it is
+    /// worked out again from the chats, the files and the lorebooks, so it
+    /// may be deleted at any time.
+    pub fn vectors(&self) -> PathBuf {
+        self.user.with_file_name("_taverne").join("vectors.sqlite")
+    }
+
     /// Writes everything `source` reads to `path`, which [`Self::file`],
     /// [`Self::settings`] or [`Self::secrets`] named, making the folders above
     /// it. Fills a temp file beside `path` and renames it over `path`, so a

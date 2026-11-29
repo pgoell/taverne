@@ -9,6 +9,7 @@ use utoipa_axum::routes;
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::store::characters::Characters;
+use crate::store::settings::file::Settings;
 use crate::store::worlds::{self, Worlds};
 
 /// Every lorebook of the `worlds` folder, and the ones picked for every chat.
@@ -116,7 +117,7 @@ async fn pick_global(
     State(shared): State<Shared>,
     Json(global): Json<Global>,
 ) -> Result<StatusCode, Error> {
-    shared.change_settings(|settings| {
+    Settings::change::<_, Error>(shared.data(), |settings| {
         worlds::set_global(settings, &global.names);
         Ok(())
     })?;

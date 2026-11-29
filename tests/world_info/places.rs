@@ -48,7 +48,6 @@ fn each_place_arrives_as_its_own_group() {
             entries: vec![active(7, "in the outlet")],
         }]
     );
-    assert!(out.unsupported.is_empty());
     assert!(!out.over_budget);
 }
 

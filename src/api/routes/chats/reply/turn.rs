@@ -8,7 +8,8 @@ use std::sync::LazyLock;
 use serde_json::Value;
 
 use super::media::{self, LeftOut, Pending};
-use super::preset::{Inlining, builder_settings, preset_fields, text_of};
+use super::preset::{Inlining, builder_settings, model_of, preset_fields};
+use super::recall::recall;
 use super::{Asked, Kind};
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
@@ -33,16 +34,13 @@ use crate::prompt::regex::script::Placement;
 use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
 use crate::prompt::world_info::activation::{self, Activated, Scan, activate};
+use crate::prompt::world_info::book::Book;
 use crate::provider::backend::{Caching, Lifetime, Request};
 use crate::store::characters::Characters;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona, Position};
 use crate::store::worlds::{self, Worlds};
-
-/// `OR_Website`, the model SillyTavern names for "the one the OpenRouter
-/// account picks", which the API itself does not take.
-const ACCOUNT_MODEL: &str = "OR_Website";
 
 /// `chat_metadata.world_info`, the lorebook the chat draws on.
 const CHAT_BOOK: &str = "world_info";
@@ -237,7 +235,7 @@ fn header_of(chat: &Chat) -> Value {
 
 /// Builds the prompt `asked` wants over `chat` of the card `card`, as the
 /// files now hold everything but the chat.
-pub(super) fn prepare(
+pub(super) async fn prepare(
     shared: &Shared,
     card: &str,
     chat_id: &str,
@@ -264,17 +262,7 @@ pub(super) fn prepare(
             extensions: fields.get("extensions"),
         }),
     });
-    let model = asked
-        .model
-        .clone()
-        .or_else(|| text_of(&fields, "openrouter_model"))
-        .filter(|model| !model.is_empty() && model != ACCOUNT_MODEL)
-        .ok_or_else(|| {
-            Error::new(
-                Code::BadRequest,
-                "no model is chosen: pick one from the model list",
-            )
-        })?;
+    let model = model_of(asked.model.clone(), &settings, &fields)?;
     let clock = clock();
     let random_seed = random();
     let context_of = |chat: &Chat| {
@@ -317,20 +305,23 @@ pub(super) fn prepare(
         message
     });
     let plan = Plan::of(kind, &chat)?;
-    let prompted = Plan::prompted(plan.as_ref(), &chat);
+    let mut prompted = Plan::prompted(plan.as_ref(), &chat);
+    let books = books(shared, &settings, &character, &prompted)?;
+    let recalled = recall(shared, &settings, card, chat_id, &prompted, &books).await;
+    recalled.hide(&mut prompted);
     let persona = persona_of(&settings, &prompted);
     let context = context_of(&prompted);
     let mut header = header_of(&prompted);
     let lore = Lore {
-        shared,
+        books: &books,
+        forced: &recalled.entries,
         settings: &settings,
         card,
         character: &character,
-        chat: &prompted,
         kind,
         preset: &preset,
     };
-    let scanned = lore.activate(&context, &mut variables, &mut header)?;
+    let scanned = lore.activate(&context, &mut variables, &mut header);
     let timers = scanned
         .as_ref()
         .map(|_| header["chat_metadata"][TIMERS].clone())
@@ -362,7 +353,7 @@ pub(super) fn prepare(
     let note = Note::read(prompted.header().and_then(Header::metadata), &settings);
     let chara_note = CharaNote::read(&settings, card);
     let depth_prompt = &character.extensions.depth_prompt;
-    let injections = Sources {
+    let mut injections = Sources {
         note: &note,
         chara_note: chara_note.as_ref(),
         depth_prompt: (!depth_prompt.prompt.trim().is_empty()).then_some(depth_prompt),
@@ -374,6 +365,7 @@ pub(super) fn prepare(
             .count(),
     }
     .gather();
+    recalled.raise(&mut injections);
     let builder = builder_settings(&preset, &settings);
     let built = build(Build {
         preset: &preset,
@@ -451,13 +443,34 @@ fn stored(
     scripts.apply(text, &at, context, variables)
 }
 
+/// The lorebooks the turn over `chat` draws on: the chat's, the character's
+/// and the global ones.
+fn books(
+    shared: &Shared,
+    settings: &Settings,
+    character: &Card,
+    chat: &Chat,
+) -> Result<Vec<Book>, Error> {
+    let chat_book = chat
+        .header()
+        .and_then(Header::metadata)
+        .and_then(|metadata| metadata.get(CHAT_BOOK))
+        .and_then(Value::as_str);
+    Ok(Worlds::new(shared.data()).selected(
+        Some(character),
+        chat_book,
+        &worlds::global(settings),
+    )?)
+}
+
 /// The lorebooks a turn draws on, and the scan over them.
 struct Lore<'a> {
-    shared: &'a Shared,
+    books: &'a [Book],
+    /// The entries a vector search activated.
+    forced: &'a [(String, i64)],
     settings: &'a Settings,
     card: &'a str,
     character: &'a Card,
-    chat: &'a Chat,
     kind: Kind,
     preset: &'a Preset,
 }
@@ -470,20 +483,9 @@ impl Lore<'_> {
         context: &Context,
         variables: &mut Variables,
         header: &mut Value,
-    ) -> Result<Option<Activated>, Error> {
-        let chat_book = self
-            .chat
-            .header()
-            .and_then(Header::metadata)
-            .and_then(|metadata| metadata.get(CHAT_BOOK))
-            .and_then(Value::as_str);
-        let books = Worlds::new(self.shared.data()).selected(
-            Some(self.character),
-            chat_book,
-            &worlds::global(self.settings),
-        )?;
-        if books.is_empty() {
-            return Ok(None);
+    ) -> Option<Activated> {
+        if self.books.is_empty() {
+            return None;
         }
         let settings = activation::Settings {
             max_context: usize::try_from(self.preset.openai_max_context).unwrap_or_default(),
@@ -496,11 +498,12 @@ impl Lore<'_> {
             creator_notes: self.character.creator_notes.clone(),
             depth_prompt: self.character.extensions.depth_prompt.prompt.clone(),
             seed: random(),
+            forced: self.forced.to_vec(),
             ..Scan::new(header)
         };
-        Ok(Some(activate(
-            &books, context, variables, &settings, &COUNTER, &mut scan,
-        )))
+        Some(activate(
+            self.books, context, variables, &settings, &COUNTER, &mut scan,
+        ))
     }
 
     /// The scan settings `settings.json` holds under `world_info`, with

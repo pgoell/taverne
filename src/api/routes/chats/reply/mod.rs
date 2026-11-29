@@ -3,6 +3,7 @@
 
 mod media;
 mod preset;
+mod recall;
 mod run;
 mod turn;
 
@@ -32,6 +33,7 @@ use crate::provider::backend::Usage;
 use crate::provider::error::ProviderError;
 use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Revision;
+use crate::store::settings::secrets::Service;
 use media::LeftOut;
 
 /// What the reply does.
@@ -405,12 +407,12 @@ async fn reply(
         key,
     };
     let (key, _) = shared
-        .openrouter_key()?
+        .key(Service::OpenRouter)?
         .ok_or_else(|| ProviderError::NoKey {
             var: KEY_VAR.to_owned(),
         })?;
     let (held, sent) = opened(&shared, &card, &chat, &asked)?;
-    let mut turn = turn::prepare(&shared, &card, &chat, held, sent, &asked)?;
+    let mut turn = turn::prepare(&shared, &card, &chat, held, sent, &asked).await?;
     turn.ready(&shared).await;
     let (out, events) = mpsc::channel(64);
     let mut revision = Revision::new(asked.revision);
@@ -497,7 +499,7 @@ async fn prompt(
     Json(asked): Json<Asked>,
 ) -> Result<Rendered<Prompt>, Error> {
     let (held, sent) = opened(&shared, &card, &chat, &asked)?;
-    let mut turn = turn::prepare(&shared, &card, &chat, held, sent, &asked)?;
+    let mut turn = turn::prepare(&shared, &card, &chat, held, sent, &asked).await?;
     turn.ready(&shared).await;
     Ok(Rendered(
         StatusCode::OK,
