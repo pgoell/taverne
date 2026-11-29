@@ -17,6 +17,7 @@ import { thumbnailUrl } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { ChatPageMessage } from "./actions.ts";
+import { ChatMenuButton } from "./menu/ChatMenu.ts";
 import { FocusAtEnd } from "./messages/Controls.ts";
 import { PersonaPicker } from "./persona/Persona.ts";
 
@@ -110,6 +111,11 @@ export const Header = (
     readonly about: boolean;
     readonly renaming: string | null;
     readonly confirmingDelete: boolean;
+    /**
+     * Whether the chat menu is open, or null in a group's chat: its
+     * background and export routes take a card, so it has no menu.
+     */
+    readonly menu: boolean | null;
     /** Whether a group's auto mode runs, or null in a character's chat, which has none. */
     readonly auto: boolean | null;
   },
@@ -219,6 +225,7 @@ export const Header = (
           ),
         )
         .children(`${options.total} ${options.total === 1 ? "message" : "messages"}`),
+      options.menu !== null && ChatMenuButton(h, options.menu),
     );
 
 /**

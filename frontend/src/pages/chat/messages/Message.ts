@@ -49,6 +49,7 @@ export const ChatPage = Schema.Struct({
   total: Schema.Number,
   start: Schema.Number,
   messages: Schema.Array(Message),
+  /** The chat's first line, which carries `chat_metadata`. */
   header: Schema.optionalKey(Schema.Json),
   note: Note,
 });

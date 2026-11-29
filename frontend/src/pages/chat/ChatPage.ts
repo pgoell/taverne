@@ -22,6 +22,7 @@ import {
   type AskedKind,
   BranchChat,
   ChatPageMessage,
+  CheckpointChat,
   CopyText,
   CreateChat,
   DeleteChat,
@@ -35,6 +36,9 @@ import {
   WaitForUndo,
 } from "./actions.ts";
 import { Composer, Header, NoChats } from "./ChatFrame.ts";
+import { ChatBackground } from "./menu/BackgroundPicker.ts";
+import { lockedBackground } from "./menu/background.ts";
+import { ChatMenu } from "./menu/ChatMenu.ts";
 import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
 import type { Message, ChatPage as Page } from "./messages/Message.ts";
 import { MessageList } from "./messages/MessageView.ts";
@@ -73,6 +77,8 @@ const ChatPageModel = Schema.Struct({
   about: Schema.Boolean,
   renaming: Schema.NullOr(Schema.String),
   confirmingChatDelete: Schema.Boolean,
+  menu: Schema.Boolean,
+  picking: Schema.Boolean,
 });
 type ChatPageModel = typeof ChatPageModel.Type;
 
@@ -158,6 +164,8 @@ const ChatPageDef = Html.component({
     impersonating: false,
     renaming: null,
     confirmingChatDelete: false,
+    menu: false,
+    picking: false,
   }),
 });
 
@@ -255,11 +263,11 @@ const growStreamed =
   (reply: Reply | null): Reply | null =>
     reply === null ? null : { ...reply, streamed: grow(reply.streamed) };
 
-const controlsOf = (model: ChatPageModel, page: Page | undefined, branches: boolean): Controls => ({
+const controlsOf = (model: ChatPageModel, page: Page | undefined, forks: boolean): Controls => ({
   busy: replying(model.reply, page) || model.deleting !== null,
   last: (page?.total ?? 0) - 1,
   editing: model.editing,
-  branches,
+  forks,
 });
 
 type ViewH = Parameters<Parameters<typeof ChatPageDef.fragment>[0]>[0];
@@ -353,7 +361,15 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const ready = page !== undefined && model.deleting === null;
   const locked = lockedPersona(page?.header);
   const persona = personaFor(orUndefined(h.queries.personas), locked);
+  const background = lockedBackground(page?.header);
+  const card = byOwner<string | undefined>(h.props.owner, {
+    card: (card) => card,
+    group: () => undefined,
+  });
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
+    ...(card === undefined
+      ? []
+      : ChatBackground(h, { card, chat, locked: background, picking: model.picking })),
     h.main.class(cn(glass, "relative flex min-w-0 flex-1 flex-col overflow-hidden")).children(
       Header(h, {
         pictures: who.pictures,
@@ -372,12 +388,13 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         about: model.about,
         renaming: model.renaming,
         confirmingDelete: model.confirmingChatDelete,
+        menu: card === undefined ? null : model.menu,
         auto:
           who.portrait === undefined ? streaming(model.reply) && model.reply?.auto === true : null,
       }),
       Body(h, chat, shown, {
         portrait: who.portrait,
-        controls: controlsOf(model, page, who.portrait !== undefined),
+        controls: controlsOf(model, page, card !== undefined),
         persona,
         at: h.props.at,
         draft: model.draft,
@@ -398,6 +415,7 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         streaming: streaming(model.reply),
         ready,
       }),
+      card !== undefined && ChatMenu(h, { card, chat, open: model.menu }),
     ),
     SidePanel(h, {
       card: who.portrait,
@@ -438,6 +456,8 @@ export const ChatPageNoDeps = ChatPageDef.make({
     about: false,
     renaming: null,
     confirmingChatDelete: false,
+    menu: false,
+    picking: false,
   }),
   update: {
     UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
@@ -535,6 +555,17 @@ export const ChatPageNoDeps = ChatPageDef.make({
         return $.model;
       return $.run(BranchChat.make({ ...open, owner: open.owner, index }));
     },
+    ClickedCheckpoint: ($, { index }) => {
+      const open = target($);
+      if (open === undefined || $.model.deleting !== null || !("card" in open.owner))
+        return $.model;
+      return $.run(CheckpointChat.make({ ...open, owner: open.owner, index }));
+    },
+    ClickedMenu: ($) => $.evolve({ menu: (open) => !open }),
+    ClosedMenu: ($) => $.evolve({ menu: false }),
+    ClickedExport: ($) => $.evolve({ menu: false }),
+    ClickedBackgrounds: ($) => $.evolve({ menu: false, picking: true }),
+    ClosedBackgrounds: ($) => $.evolve({ picking: false }),
     ClickedHide: ($, { index, hidden }) => {
       const open = target($);
       return open === undefined || $.model.deleting !== null
@@ -609,6 +640,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
         !replying($.model.reply, open.page) &&
         $.model.editing === null &&
         $.model.deleting === null &&
+        !$.model.picking &&
         HtmlSubscription.onDocument(
           "keydown",
           ({ key, editable, ctrl, meta, alt, defaultPrevented }) => {
@@ -643,6 +675,7 @@ export const ChatPage = ChatPageNoDeps.pipe(
       StopReply.layer,
       CreateChat.layer,
       BranchChat.layer,
+      CheckpointChat.layer,
       EditMessage.layer,
       HideMessage.layer,
       DeleteMessage.layer,

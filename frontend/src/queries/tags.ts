@@ -13,6 +13,9 @@ export const CharactersTag = Query.Tag("characters");
 /** Every query that reads lorebooks: a change to one refetches them. */
 export const WorldsTag = Query.Tag("worlds");
 
+/** Every query that reads the backgrounds: an upload, rename or delete refetches them. */
+export const BackgroundsTag = Query.Tag("backgrounds");
+
 /** The tags of every query a change from the server can make stale. */
 export const tagsOf = (change: Change): ReadonlyArray<Query.Tag> => {
   switch (change.kind) {
@@ -28,8 +31,9 @@ export const tagsOf = (change: Change): ReadonlyArray<Query.Tag> => {
     case "settings":
       return [SettingsTag];
     case "resync":
-      return [ChatsTag, CharactersTag, WorldsTag, SettingsTag];
+      return [ChatsTag, CharactersTag, WorldsTag, SettingsTag, BackgroundsTag];
     case "background":
+      return [BackgroundsTag];
     case "replying":
     case "replied":
       return [];

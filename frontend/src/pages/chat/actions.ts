@@ -48,6 +48,12 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   CancelledEdit: {},
   ClickedCopy: { text: Schema.String },
   ClickedBranch: { index: Schema.Number },
+  ClickedCheckpoint: { index: Schema.Number },
+  ClickedMenu: {},
+  ClosedMenu: {},
+  ClickedExport: {},
+  ClickedBackgrounds: {},
+  ClosedBackgrounds: {},
   ClickedHide: { index: Schema.Number, hidden: Schema.Boolean },
   ClickedDelete: { index: Schema.Number },
   ClickedUndo: {},
@@ -187,6 +193,21 @@ export class BranchChat extends Command.Service<BranchChat>()("chat/BranchChat",
       const taverne = yield* Taverne;
       return ({ owner, chat, revision, index }) =>
         opened(taverne.branchChat(owner.card, chat, index, { payload: { revision } }));
+    }),
+  );
+}
+
+/** Only a character's chat: the server checkpoints no group chat. */
+export class CheckpointChat extends Command.Service<CheckpointChat>()("chat/CheckpointChat", {
+  args: { ...Change, owner: Schema.Struct({ card: Schema.String }) },
+  success: ChatPageMessage,
+  invalidates: () => [ChatsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ owner, chat, revision, index }) =>
+        opened(taverne.checkpointChat(owner.card, chat, index, { payload: { revision } }));
     }),
   );
 }
