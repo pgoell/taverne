@@ -1,9 +1,9 @@
 use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
-use super::folder::ChatError;
 use crate::format::card::Card;
-use crate::format::chat::Timestamp;
+use crate::format::chat::{Chat, Timestamp};
+use crate::store::chats::{ChatError, Chats, Folder, Revision};
 use crate::store::settings::secrets;
 
 /// What a new chat starts from.
@@ -54,7 +54,7 @@ pub fn humanized(when: Timestamp) -> String {
 /// The lines of a new chat: the header SillyTavern's `saveChat` writes, and
 /// the greeting as `getFirstMessage` builds it, raw, so its macros resolve
 /// when it is shown. A card with no greeting at all opens on no message.
-pub(super) fn lines(start: Start<'_>) -> Result<Vec<Value>, ChatError> {
+fn lines(start: Start<'_>) -> Result<Vec<Value>, ChatError> {
     let header = json!({
         "user_name": start.user,
         "character_name": start.card.name,
@@ -81,4 +81,22 @@ pub(super) fn lines(start: Start<'_>) -> Result<Vec<Value>, ChatError> {
         message.insert("swipe_info".to_owned(), Value::Array(Vec::new()));
     }
     Ok(vec![header, Value::Object(message)])
+}
+
+impl Chats {
+    /// Starts the chat `chats/<card>/<chat>.jsonl` as SillyTavern starts a new
+    /// one, and answers the name the file ended up with, which is `chat` once
+    /// it is safe to put in a path, and its revision. Fails with
+    /// [`ChatError::Taken`] when the character has a chat of that name, and
+    /// with [`ChatError::NoGreeting`] when the card has no such greeting.
+    pub fn create(
+        &self,
+        card: &str,
+        chat: &str,
+        from: Start<'_>,
+    ) -> Result<(String, Revision), ChatError> {
+        let body = Chat::from_lines(lines(from)?).render();
+        let _writing = self.writing();
+        self.put_new(Folder::Card(card), chat, &body)
+    }
 }

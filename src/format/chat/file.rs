@@ -63,6 +63,16 @@ impl<'a> Header<'a> {
     }
 }
 
+/// A chat forked from one message of another, which [`Chat::link`] records on
+/// that message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Link<'a> {
+    /// A copy SillyTavern opens at once, named `<chat> - Branch #<n>`.
+    Branch(&'a str),
+    /// A named copy SillyTavern stays out of, one per message.
+    Checkpoint(&'a str),
+}
+
 /// A chat: the header line, then the messages, as SillyTavern's `ChatFile`
 /// holds them in `public/global.d.ts`.
 ///
@@ -304,6 +314,84 @@ impl Chat {
             header: Some(Value::Object(header)),
             messages,
         }
+    }
+
+    /// The chat up to and including message `through`, as SillyTavern's
+    /// `saveChat` writes a branch or a checkpoint of it
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/bookmarks.js#L185>):
+    /// the header holds this chat's `chat_metadata` with `main_chat` and
+    /// `integrity` set, beside the `user_name` and `character_name` of
+    /// `unused` that `saveChat` writes. With a `swipe`, the last message shows
+    /// that swipe, as `getBranchChatSnapshot` picks it. Answers `None` when
+    /// there is no such message, or no such swipe.
+    #[must_use]
+    pub fn fork(
+        &self,
+        through: usize,
+        swipe: Option<usize>,
+        main_chat: &str,
+        integrity: &str,
+    ) -> Option<Self> {
+        let messages = self.messages.get(..=through)?.to_vec();
+        let mut metadata = self
+            .header()
+            .and_then(Header::metadata)
+            .cloned()
+            .unwrap_or_default();
+        metadata.insert("main_chat".to_owned(), Value::from(main_chat));
+        metadata.insert("integrity".to_owned(), Value::from(integrity));
+        let mut header = Map::new();
+        header.insert(METADATA.to_owned(), Value::Object(metadata));
+        header.insert("user_name".to_owned(), Value::from("unused"));
+        header.insert("character_name".to_owned(), Value::from("unused"));
+        let mut forked = Self {
+            header: Some(Value::Object(header)),
+            messages,
+        };
+        if let Some(swipe) = swipe
+            && !forked.pick_swipe(through, swipe)
+        {
+            return None;
+        }
+        Some(forked)
+    }
+
+    /// Records on message `index` the chat forked from it: a branch's name
+    /// goes last in `extra.branches`, and a checkpoint's name becomes
+    /// `extra.bookmark_link`, replacing an older one, as `createBranch` and
+    /// `createNewBookmark` record them. Answers `false` when there is no such
+    /// message.
+    #[must_use]
+    pub fn link(&mut self, index: usize, link: Link<'_>) -> bool {
+        let Some(fields) = self.fields_mut(index) else {
+            return false;
+        };
+        let extra = fields
+            .entry("extra")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !extra.is_object() {
+            *extra = Value::Object(Map::new());
+        }
+        let Value::Object(extra) = extra else {
+            return false;
+        };
+        match link {
+            Link::Branch(name) => {
+                let branches = extra
+                    .entry("branches")
+                    .or_insert_with(|| Value::Array(Vec::new()));
+                if !branches.is_array() {
+                    *branches = Value::Array(Vec::new());
+                }
+                if let Value::Array(names) = branches {
+                    names.push(Value::from(name));
+                }
+            }
+            Link::Checkpoint(name) => {
+                extra.insert("bookmark_link".to_owned(), Value::from(name));
+            }
+        }
+        true
     }
 
     /// `chat_metadata` to write into, made when the header carries none or

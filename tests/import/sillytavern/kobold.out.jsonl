@@ -1,0 +1,5 @@
+{"chat_metadata":{},"user_name":"unused","character_name":"unused"}
+{"name":"Ada","is_user":false,"mes":"Ada waves.","send_date":"2026-01-05T09:03:07.042Z","extra":{}}
+{"name":"Pat","is_user":true,"mes":"Hello Ada!","send_date":"2026-01-05T09:03:07.042Z","extra":{}}
+{"name":"Ada","is_user":false,"mes":"Hello yourself.","send_date":"2026-01-05T09:03:07.042Z","extra":{}}
+{"name":"Ada","is_user":false,"mes":"Plain story text","send_date":"2026-01-05T09:03:07.042Z","extra":{}}

@@ -5,6 +5,7 @@ use crate::format::chat::Timestamp;
 
 mod answer;
 mod files;
+mod forks;
 mod messages;
 mod metadata;
 
@@ -13,6 +14,7 @@ mod metadata;
 pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .merge(files::routes())
+        .merge(forks::routes())
         .merge(messages::routes())
         .merge(metadata::routes())
 }
