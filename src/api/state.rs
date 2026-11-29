@@ -136,11 +136,14 @@ impl Shared {
     /// Reads the settings, hands them to `change`, and writes them back when
     /// it reports what to answer with. The file is written once, with every
     /// key it held in its place, so a change to one key cannot drop another.
+    /// A folder with no `settings.json` fails rather than gets one holding the
+    /// changed key alone, which SillyTavern would load in place of its
+    /// defaults.
     pub(crate) fn change_settings<T>(
         &self,
         change: impl FnOnce(&mut Settings) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let mut settings = self.settings()?;
+        let mut settings = Settings::read(&self.data)?;
         let answer = change(&mut settings)?;
         settings.save(&self.data)?;
         Ok(answer)
