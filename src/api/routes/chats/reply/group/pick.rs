@@ -5,7 +5,7 @@
 use serde_json::Value;
 
 use super::GroupAsked;
-use crate::api::error::Error;
+use crate::api::error::{Code, Error};
 use crate::api::routes::chats::now;
 use crate::api::routes::chats::reply::Kind;
 use crate::api::routes::chats::reply::turn;
@@ -57,6 +57,8 @@ pub(super) fn picked(ensemble: &Ensemble, chat: &Chat, choice: Choice<'_>) -> Ve
             Kind::Send | Kind::Regenerate => speakers::Turn::Normal,
             Kind::Swipe => speakers::Turn::Swipe,
             Kind::Continue => speakers::Turn::Continue,
+            Kind::Impersonate => speakers::Turn::Impersonate,
+            Kind::Quiet => speakers::Turn::Quiet,
         },
         forced: choice.member,
     };
@@ -102,6 +104,12 @@ pub(super) async fn first_turn(
     sent: Option<NewMessage>,
     asked: &GroupAsked,
 ) -> Result<First, Error> {
+    if matches!(asked.asked.kind, Kind::Impersonate | Kind::Quiet) {
+        return Err(Error::new(
+            Code::BadRequest,
+            "a group chat cannot impersonate or answer a quiet prompt yet",
+        ));
+    }
     let (held, kind) = round_view(held, asked.asked.kind);
     let choice = Choice {
         kind,
@@ -126,8 +134,11 @@ pub(super) async fn first_turn(
         chat,
         held,
         sent,
-        kind,
-        asked.asked.model.clone(),
+        turn::Wanted {
+            kind,
+            instruction: &asked.asked.text,
+            model: asked.asked.model.clone(),
+        },
     )
     .await?;
     Ok(First {

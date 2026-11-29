@@ -13,18 +13,18 @@ pub(super) mod tools;
 
 use cast::{Cast, Ensemble};
 
-use super::Kind;
 use super::lore::recall::recall;
 use super::lore::{self, Lore, books};
 use super::media::{self, LeftOut, Pending};
 use super::preset::{Inlining, builder_settings, model_of, preset_fields};
+use super::{Asked, Kind};
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
 use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::Message;
 use crate::prompt::build::chat_completion::request::processing::{Processed, PromptNames, process};
 use crate::prompt::build::chat_completion::request::{Outgoing, request};
-use crate::prompt::build::chat_completion::settings::Processing;
+use crate::prompt::build::chat_completion::settings::Settings as Builder;
 use crate::prompt::build::chat_completion::{Request as Build, build};
 use crate::prompt::build::context::Inputs;
 use crate::prompt::build::context::Kind as Generation;
@@ -73,34 +73,37 @@ pub(super) enum Plan {
 
 impl Plan {
     /// What `kind` does to `chat`, which already holds the user's new message
-    /// when there is one.
-    fn of(kind: Kind, chat: &Chat) -> Result<Self, Error> {
+    /// when there is one. `None` leaves the chat as it was: the reply goes
+    /// back to the client, for an impersonation and a quiet reply.
+    fn of(kind: Kind, chat: &Chat) -> Result<Option<Self>, Error> {
         let last = chat.len().checked_sub(1);
         let character = last.filter(|&index| {
             chat.message(index)
                 .is_some_and(|message| !message.speaker().is_user())
         });
-        match kind {
-            Kind::Send => Ok(Self::Append),
-            Kind::Regenerate => Ok(character.map_or(Self::Append, Self::Replace)),
+        let plan = match kind {
+            Kind::Send => Self::Append,
+            Kind::Regenerate => character.map_or(Self::Append, Self::Replace),
             Kind::Swipe => character.map(Self::Swipe).ok_or_else(|| {
                 Error::new(
                     Code::BadRequest,
                     "the chat ends on no message of the character's",
                 )
-            }),
-            Kind::Continue => last
-                .map(Self::Continue)
-                .ok_or_else(|| Error::new(Code::BadRequest, "the chat has no message to continue")),
-        }
+            })?,
+            Kind::Continue => last.map(Self::Continue).ok_or_else(|| {
+                Error::new(Code::BadRequest, "the chat has no message to continue")
+            })?,
+            Kind::Impersonate | Kind::Quiet => return Ok(None),
+        };
+        Ok(Some(plan))
     }
 
     /// The chat the prompt is built from: without the message a reply
     /// replaces.
-    fn prompted(&self, chat: &Chat) -> Chat {
+    fn prompted(plan: Option<&Self>, chat: &Chat) -> Chat {
         let mut prompted = chat.clone();
-        if let Self::Replace(index) | Self::Swipe(index) = *self {
-            let _dropped = prompted.delete(index);
+        if let Some(Self::Replace(index) | Self::Swipe(index)) = plan {
+            let _dropped = prompted.delete(*index);
         }
         prompted
     }
@@ -109,9 +112,12 @@ impl Plan {
 /// A turn ready to send: the prompt, the request that carries it, and what
 /// the build changed that the chat and the settings keep.
 pub(super) struct Turn {
-    pub plan: Plan,
+    /// `None` for a reply the chat does not keep.
+    pub plan: Option<Plan>,
     /// The character's name, which a new message is sent under.
     pub character: String,
+    /// Where the regex scripts take the reply as coming from.
+    pub output: Placement,
     /// The speaker's card file, which a group chat's message carries.
     pub avatar: Option<String>,
     /// The round a group's reply belongs to, `extra.gen_id`, which a
@@ -141,7 +147,7 @@ pub(super) struct Turn {
     pub tools: Tools,
     pending: Vec<Pending>,
     inlining: Inlining,
-    pub processing: Processing,
+    pub builder: Builder,
     /// Where each message of the processed request came from, once it is
     /// ready.
     origins: Option<Vec<Option<usize>>>,
@@ -182,7 +188,7 @@ impl Turn {
             group: &self.members,
         };
         let messages = std::mem::take(&mut self.request.messages);
-        let Processed { messages, origins } = process(messages, self.processing, &names);
+        let Processed { messages, origins } = process(messages, self.builder.processing, &names);
         self.request.messages = messages;
         self.origins = Some(origins);
     }
@@ -234,17 +240,36 @@ fn header_of(chat: &Chat) -> Value {
     )
 }
 
-/// Builds the prompt for `kind` over `chat`, which `cast` answers, as the
-/// files now hold everything but the chat. `model` overrides the preset's.
+/// What a reply is asked to be.
+pub(super) struct Wanted<'a> {
+    pub kind: Kind,
+    /// The instruction a quiet reply answers.
+    pub instruction: &'a str,
+    /// The model to ask, over the one the preset names.
+    pub model: Option<String>,
+}
+
+impl<'a> Wanted<'a> {
+    pub fn of(asked: &'a Asked) -> Self {
+        Self {
+            kind: asked.kind,
+            instruction: &asked.text,
+            model: asked.model.clone(),
+        }
+    }
+}
+
+/// Builds the prompt `wanted` asks for over `chat`, which `cast` answers,
+/// as the files now hold everything but the chat.
 pub(super) async fn prepare(
     shared: &Shared,
     cast: &Cast,
     chat_id: &str,
     mut chat: Chat,
     user: Option<NewMessage>,
-    kind: Kind,
-    model: Option<String>,
+    wanted: Wanted<'_>,
 ) -> Result<Turn, Error> {
+    let kind = wanted.kind;
     let settings = shared.settings()?;
     let thinking = Thinking::read(&settings);
     let card = cast.speaker.as_str();
@@ -275,7 +300,7 @@ pub(super) async fn prepare(
             extensions: fields.get("extensions"),
         }),
     });
-    let model = model_of(model, &settings, &fields)?;
+    let model = model_of(wanted.model, &settings, &fields)?;
     let clock = clock();
     let random_seed = random();
     let context_of = |chat: &Chat, variables: &mut Variables| {
@@ -325,7 +350,7 @@ pub(super) async fn prepare(
         message
     });
     let plan = Plan::of(kind, &chat)?;
-    let mut prompted = plan.prompted(&chat);
+    let mut prompted = Plan::prompted(plan.as_ref(), &chat);
     let books = books(shared, &settings, &character, &prompted)?;
     let recalled = recall(shared, &settings, &cast.home(), chat_id, &prompted, &books).await;
     recalled.hide(&mut prompted);
@@ -345,7 +370,7 @@ pub(super) async fn prepare(
     let timers = scanned.as_ref().and_then(|_| lore::timers(&header));
     let activated =
         scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
-    let continuing = matches!(plan, Plan::Continue(_));
+    let continuing = matches!(plan, Some(Plan::Continue(_)));
     let rewritten = scripts.prompt_chat(&prompted, continuing, &context, &mut variables);
     let mut left_out = Vec::new();
     let rewritten = media::with_files(shared, &rewritten, &mut left_out);
@@ -357,7 +382,7 @@ pub(super) async fn prepare(
     };
     let rewritten = history::add(&rewritten, &reasoned, &mut variables);
     let continued = match plan {
-        Plan::Continue(index) => prompted.message(index),
+        Some(Plan::Continue(index)) => prompted.message(index),
         _ => None,
     };
     let earlier = continued.as_ref().and_then(Reasoning::of);
@@ -398,10 +423,11 @@ pub(super) async fn prepare(
         world_info: activated.as_ref(),
         injections: &injections,
         settings: &builder,
-        kind: if continuing {
-            Generation::Continue
-        } else {
-            Generation::Normal
+        kind: match kind {
+            Kind::Send | Kind::Regenerate | Kind::Swipe => Generation::Normal,
+            Kind::Continue => Generation::Continue,
+            Kind::Impersonate => Generation::Impersonate,
+            Kind::Quiet => Generation::Quiet(wanted.instruction),
         },
         group: names.as_deref(),
         context: &context,
@@ -418,7 +444,7 @@ pub(super) async fn prepare(
     let request = Request {
         caching: CACHING,
         tools: tools.offered(),
-        may_call: matches!(plan, Plan::Append | Plan::Replace(_)),
+        may_call: matches!(plan, Some(Plan::Append | Plan::Replace(_))),
         ..request(&Outgoing {
             model: &model,
             messages: &prompt,
@@ -433,6 +459,11 @@ pub(super) async fn prepare(
         avatar: cast.ensemble.as_ref().map(|_| avatar.clone()),
         gen_id: None,
         character: character.name,
+        output: if kind == Kind::Impersonate {
+            Placement::UserInput
+        } else {
+            Placement::AiOutput
+        },
         prompt,
         exceeded: built.exceeded,
         request,
@@ -445,7 +476,7 @@ pub(super) async fn prepare(
         tools,
         pending,
         inlining: Inlining::of(&fields),
-        processing: builder.processing,
+        builder,
         origins: None,
         scripts,
         context,

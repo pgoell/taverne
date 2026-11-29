@@ -298,8 +298,11 @@ impl Rounds {
             &self.chat,
             opened.chat,
             self.pending.clone(),
-            kind,
-            self.model.clone(),
+            turn::Wanted {
+                kind,
+                instruction: "",
+                model: self.model.clone(),
+            },
         )
         .await
     }

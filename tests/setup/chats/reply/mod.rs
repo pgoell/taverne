@@ -13,7 +13,7 @@ use super::{BEA, bea, route, start};
 use crate::{Fixture, ask};
 
 pub(crate) mod fake;
-mod fresh;
+mod kinds;
 mod media;
 mod options;
 pub(crate) mod vectors;
@@ -167,7 +167,7 @@ async fn regenerates_swipes_and_continues_the_last_reply() {
         quick(&["First."], 0),
         quick(&["Second."], 0),
         quick(&["Third."], 0),
-        quick(&[" And more."], 0),
+        quick(&["And more."], 0),
     ];
     let (scene, revision) = Scene::new("reply-again", answers).await;
     let sent = scene

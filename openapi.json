@@ -2201,7 +2201,7 @@
             }
           },
           "400": {
-            "description": "No model or preset is chosen, or the chat has no message to swipe or continue.",
+            "description": "No model or preset is chosen, the chat has no message to swipe or continue, or a quiet reply has no instruction.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2324,7 +2324,7 @@
             }
           },
           "400": {
-            "description": "No model or preset is chosen, or the chat has no message to swipe or continue.",
+            "description": "No model or preset is chosen, the chat has no message to swipe or continue, or a quiet reply has no instruction.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8169,7 +8169,7 @@
           },
           "text": {
             "type": "string",
-            "description": "The user's new message, for `send`. Empty sends none."
+            "description": "The user's new message, for `send`, where empty sends none; the\ninstruction, for `quiet`."
           }
         }
       },
@@ -8302,6 +8302,13 @@
             "description": "The swipe the reply became, for `swipe`.",
             "minimum": 0
           },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The finished text of an `impersonate` or `quiet` reply, which the chat\ndoes not keep."
+          },
           "usage": {
             "oneOf": [
               {
@@ -8394,7 +8401,9 @@
           "send",
           "regenerate",
           "swipe",
-          "continue"
+          "continue",
+          "impersonate",
+          "quiet"
         ]
       },
       "reply.LeftOut": {
@@ -8598,6 +8607,21 @@
                 "type": "string",
                 "enum": [
                   "assistant_prefill"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The instruction of a `quiet` reply.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "quiet_prompt"
                 ]
               }
             }

@@ -70,6 +70,7 @@ impl Reply {
             invocations.push(ran.invocation);
         }
         let extra = self.extra(arrived);
+        let plan = self.turn.plan.clone().unwrap_or(Plan::Append);
         let ((index, message), revision) = self.shared.chats().change(
             self.home.folder(),
             &self.chat,
@@ -77,8 +78,8 @@ impl Reply {
             now(),
             |chat| {
                 if !arrived.text.is_empty() || !arrived.reasoning.is_empty() {
-                    self.apply(chat, &arrived.text, extra)?;
-                } else if let Plan::Replace(index) = self.turn.plan
+                    self.apply(&plan, chat, &arrived.text, extra)?;
+                } else if let Plan::Replace(index) = plan
                     && !chat.delete(index)
                 {
                     return Err(ChatError::NoMessage(index));
@@ -89,7 +90,7 @@ impl Reply {
             },
         )?;
         self.revision = revision;
-        self.turn.plan = Plan::Append;
+        self.turn.plan = Some(Plan::Append);
         let called = Called {
             revision: self.revision.to_string(),
             index,
@@ -116,7 +117,7 @@ impl Reply {
             message
         });
         let added: Vec<Message> = std::iter::once(calls).chain(results).collect();
-        let added = match self.turn.processing {
+        let added = match self.turn.builder.processing {
             Processing::None
             | Processing::MergeTools
             | Processing::SemiTools

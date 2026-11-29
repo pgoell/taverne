@@ -3,7 +3,7 @@
 use axum::http::StatusCode;
 use serde_json::json;
 
-use super::{MODEL, Scene, quick};
+use super::super::{MODEL, Scene, quick};
 use crate::ask;
 
 #[tokio::test]

@@ -122,6 +122,8 @@ pub enum Source {
     /// `assistant_prefill` or `assistant_impersonation`, which the reply is
     /// made to start with.
     AssistantPrefill,
+    /// A quiet turn's instruction, the last message before any prefill.
+    QuietPrompt,
     /// The tool calls a message of the chat keeps, by its index.
     ToolCalls(usize),
     /// The result of one of them.
