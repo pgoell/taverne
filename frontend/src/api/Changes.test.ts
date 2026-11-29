@@ -62,7 +62,7 @@ describe("tagsOf", () => {
 });
 
 describe("arrivingAfter", () => {
-  it.effect("shows a reply while it arrives and drops it once the chat is saved", () =>
+  it.effect("shows a reply while it arrives and drops it as soon as it ends", () =>
     Effect.gen(function* () {
       const piece = yield* Stream.runCollect(
         arrivingAfter({
@@ -79,6 +79,10 @@ describe("arrivingAfter", () => {
         arrivingAfter({ kind: "chat", card: "Ada", chat: "c", revision: "r" }),
       );
       assert.deepStrictEqual(saved, [null]);
+      const ended = yield* Stream.runCollect(
+        arrivingAfter({ kind: "replied", card: "Ada", chat: "c" }),
+      );
+      assert.deepStrictEqual(ended, [null]);
     }),
   );
 });

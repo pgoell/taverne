@@ -11,16 +11,13 @@ export const Arriving = Schema.Struct({
 });
 export type Arriving = typeof Arriving.Type;
 
-/** How long a reply that ended stays on screen when no saved chat follows it. */
-const LINGER = "1500 millis";
-
 const of = (card: string, chat: string) => (change: Change) =>
   "chat" in change && change.chat === chat && (change.card ?? null) === card;
 
 /**
  * Applies a change to what is arriving: a new piece shows, and the reply
- * goes once the chat it went into is saved, or soon after it ended without
- * one, as a stopped reply that brought nothing ends.
+ * goes as soon as it ends. The page that asked for it reads its own reply
+ * back then, and would otherwise show it twice.
  */
 export const arrivingAfter = (change: Change): Stream.Stream<Arriving | null> => {
   switch (change.kind) {
@@ -31,7 +28,6 @@ export const arrivingAfter = (change: Change): Stream.Stream<Arriving | null> =>
         reasoning: change.reasoning,
       });
     case "replied":
-      return Stream.fromEffect(Effect.as(Effect.sleep(LINGER), null));
     case "chat":
       return Stream.make(null);
     default:
