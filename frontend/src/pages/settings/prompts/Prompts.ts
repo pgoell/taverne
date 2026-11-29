@@ -20,8 +20,8 @@ const Draft = Schema.Struct({
   role: Schema.String,
   content: Schema.String,
   injection_position: Schema.Number,
-  injection_depth: Schema.Number,
-  injection_order: Schema.Number,
+  injection_depth: Schema.String,
+  injection_order: Schema.String,
   forbid_overrides: Schema.Boolean,
 });
 type Draft = typeof Draft.Type;
@@ -69,6 +69,11 @@ class SaveOrder extends Command.Service<SaveOrder>()("settings/SaveOrder", {
   );
 }
 
+const whole = (text: string) => {
+  const parsed = Number.parseInt(text, 10);
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
 class ChangePrompt extends Command.Service<ChangePrompt>()("settings/ChangePrompt", {
   args: { preset: Schema.String, draft: Draft },
   success: PromptsMessage,
@@ -77,8 +82,16 @@ class ChangePrompt extends Command.Service<ChangePrompt>()("settings/ChangePromp
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ preset, draft: { identifier, ...changed } }) =>
-        withReason(taverne.changePresetPrompt(preset, identifier, { payload: changed })).pipe(
+      return ({ preset, draft: { identifier, injection_depth, injection_order, ...changed } }) =>
+        withReason(
+          taverne.changePresetPrompt(preset, identifier, {
+            payload: {
+              ...changed,
+              injection_depth: whole(injection_depth),
+              injection_order: whole(injection_order),
+            },
+          }),
+        ).pipe(
           Effect.match({
             onSuccess: () => PromptsMessage.SucceededChangePrompt({ name: changed.name }),
             onFailure: (reason) => PromptsMessage.FailedChangePrompt({ reason }),
@@ -262,7 +275,7 @@ const Editor = (h: H, draft: Draft) =>
             h.input
               .class(input)
               .attrs({ type: "number", min: "0", inputmode: "numeric" })
-              .value(String(draft.injection_depth))
+              .value(draft.injection_depth)
               .on("input", ({ value }) =>
                 PromptsMessage.UpdatedField({ field: "injection_depth", value }),
               ),
@@ -273,7 +286,7 @@ const Editor = (h: H, draft: Draft) =>
             h.input
               .class(input)
               .attrs({ type: "number", inputmode: "numeric" })
-              .value(String(draft.injection_order))
+              .value(draft.injection_order)
               .on("input", ({ value }) =>
                 PromptsMessage.UpdatedField({ field: "injection_order", value }),
               ),
@@ -339,16 +352,14 @@ const draftOf = (prompt: Prompt): Draft => ({
   role: prompt.role,
   content: prompt.content,
   injection_position: prompt.injection_position,
-  injection_depth: prompt.injection_depth,
-  injection_order: prompt.injection_order,
+  injection_depth: String(prompt.injection_depth),
+  injection_order: String(prompt.injection_order),
   forbid_overrides: prompt.forbid_overrides,
 });
 
 const withField = (draft: Draft, field: typeof DraftField.Type, value: string): Draft => {
-  if (field === "name" || field === "role" || field === "content")
-    return { ...draft, [field]: value };
-  const parsed = Number.parseInt(value, 10);
-  return { ...draft, [field]: Number.isNaN(parsed) ? 0 : parsed };
+  if (field === "injection_position") return { ...draft, injection_position: whole(value) };
+  return { ...draft, [field]: value };
 };
 
 const PromptsNoDepsInner = PromptsDef.make({
