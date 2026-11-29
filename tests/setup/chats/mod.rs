@@ -8,12 +8,12 @@ use tower::ServiceExt;
 
 use crate::{Fixture, ask};
 
-pub mod attachments;
 mod files;
 mod forks;
-mod messages;
+pub mod messages;
 mod metadata;
 pub(crate) mod reply;
+mod script;
 
 /// A card with a first message and two alternate greetings.
 pub const BEA: &str = "Bea";
