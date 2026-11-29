@@ -12,13 +12,13 @@ use super::{CHAT, GROUP, holding};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::routes::chats::answer::{Asked, Rendered};
 use crate::api::routes::chats::files::{Named, Page, Paging, Summary, paged};
-use crate::api::routes::chats::messages::filling::Filling;
+use crate::api::routes::chats::messages::filling::{Filling, Place};
 use crate::api::routes::chats::now;
 use crate::api::state::Shared;
 use crate::format::card::Card;
 use crate::format::chat::{Chat, NewMessage, Speaker, Timestamp};
 use crate::store::characters::Characters;
-use crate::store::chats::{Folder, Groups, Overwrite};
+use crate::store::chats::{Folder, Group, Groups, Overwrite};
 use crate::store::settings::file::Settings;
 use crate::store::settings::secrets;
 
@@ -80,7 +80,7 @@ fn roll(count: usize) -> usize {
 fn opening(
     characters: &Characters,
     settings: &Settings,
-    members: &[&str],
+    group: &Group,
     chat_id: &str,
     now: Timestamp,
 ) -> Chat {
@@ -90,12 +90,19 @@ fn opening(
         "character_name": "unused",
     });
     let mut fresh = Chat::from_lines(vec![header]);
-    for member in members {
+    for member in group.members() {
         let stem = member.strip_suffix(".png").unwrap_or(member);
         let Ok(found) = characters.read(stem) else {
             continue;
         };
-        let mut filling = Filling::new(settings, Some(&found.card), &fresh, chat_id);
+        let mut filling = Filling::of_speaker(
+            settings,
+            characters,
+            Place::Group(group),
+            Some(member),
+            &fresh,
+            chat_id,
+        );
         let Some(text) = greeting(&found.card, &mut filling) else {
             continue;
         };
@@ -174,7 +181,7 @@ async fn create(
     let fresh = opening(
         &Characters::new(shared.data().clone()),
         &shared.settings()?,
-        &held.members(),
+        &held,
         &name,
         now,
     );
@@ -211,12 +218,12 @@ async fn read(
     Path((group, chat)): Path<(String, String)>,
     Asked(paging): Asked<Paging>,
 ) -> Result<Rendered<Page>, Error> {
-    holding(&shared, &group, &chat)?;
+    let held = holding(&shared, &group, &chat)?;
     let mut opened = shared.chats().open(Folder::Group, &chat)?;
     Filling::of_message(
         &shared.settings()?,
         &Characters::new(shared.data().clone()),
-        Folder::Group,
+        Place::Group(&held),
         &opened.chat,
         &chat,
         0,

@@ -8,12 +8,12 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::answer::{Asked, Rendered};
-use super::messages::filling::Filling;
+use super::messages::filling::{Filling, Place};
 use super::{CARD, CHAT, now};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::store::characters::Characters;
-use crate::store::chats::{ChatInfo, Folder, Opened, Revision, Start, humanized};
+use crate::store::chats::{ChatInfo, Opened, Revision, Start, humanized};
 use crate::store::index::{Hit, Owner, Recent};
 use crate::store::settings::personas;
 
@@ -350,7 +350,7 @@ async fn read(
     Filling::of_message(
         &shared.settings()?,
         &characters,
-        Folder::Card(&card),
+        Place::Card(&card),
         &opened.chat,
         &chat,
         0,

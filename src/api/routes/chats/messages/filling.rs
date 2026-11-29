@@ -15,13 +15,33 @@ use serde_json::Value;
 use crate::format::card::Card;
 use crate::format::chat::{Chat, Header};
 use crate::prompt::build::context::Inputs;
+use crate::prompt::build::group::party::{Member, Party};
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::context::{Clock, Context};
 use crate::prompt::macros::engine::evaluate;
 use crate::store::characters::Characters;
-use crate::store::chats::Folder;
+use crate::store::chats::{Folder, Group};
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona};
+
+/// Where a chat lies, with what its macros read from there.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::api::routes) enum Place<'a> {
+    /// With the card of this file name, without `.png`.
+    Card(&'a str),
+    /// With this group.
+    Group(&'a Group),
+}
+
+impl<'a> Place<'a> {
+    /// The folder the chat's file lies in.
+    pub fn folder(self) -> Folder<'a> {
+        match self {
+            Self::Card(card) => Folder::Card(card),
+            Self::Group(_) => Folder::Group,
+        }
+    }
+}
 
 /// The macro context of one chat at this moment, for text a person reads in
 /// the chat rather than a model in a prompt.
@@ -58,41 +78,72 @@ impl Filling {
         }
     }
 
-    /// The context of `chat` in `folder` for a message from the character of
-    /// the folder's card, or in a group from the member whose card file is
-    /// `avatar`.
+    /// The context of `chat` in `place` for a message from the character of
+    /// the place's card, or in a group from the member whose card file is
+    /// `avatar`, with the group macros `{{group}}`, `{{notChar}}` and
+    /// `{{groupNotMuted}}` that member's turn reads.
     pub fn of_speaker(
         settings: &Settings,
         characters: &Characters,
-        folder: Folder<'_>,
+        place: Place<'_>,
         avatar: Option<&str>,
         chat: &Chat,
         chat_id: &str,
     ) -> Self {
-        let stem = match folder {
-            Folder::Card(card) => Some(card),
-            Folder::Group => avatar.map(|avatar| avatar.strip_suffix(".png").unwrap_or(avatar)),
+        let group = match place {
+            Place::Card(card) => {
+                let card = characters.read(card).ok();
+                return Self::new(
+                    settings,
+                    card.as_ref().map(|found| &found.card),
+                    chat,
+                    chat_id,
+                );
+            }
+            Place::Group(group) => group,
         };
-        let card = stem.and_then(|stem| characters.read(stem).ok());
-        Self::new(
-            settings,
-            card.as_ref().map(|found| &found.card),
-            chat,
-            chat_id,
-        )
+        let cards: Vec<(&str, Card)> = group
+            .members()
+            .into_iter()
+            .filter_map(|member| {
+                let stem = member.strip_suffix(".png").unwrap_or(member);
+                Some((member, characters.read(stem).ok()?.card))
+            })
+            .collect();
+        let speaker = avatar.unwrap_or_default();
+        let sender = cards
+            .iter()
+            .find(|(member, _)| *member == speaker)
+            .map(|(_, card)| card);
+        let mut filling = Self::new(settings, sender, chat, chat_id);
+        let members: Vec<Member<'_>> = cards
+            .iter()
+            .map(|(avatar, card)| Member { avatar, card })
+            .collect();
+        let party = Party {
+            group,
+            members: &members,
+            speaker,
+        };
+        filling.context = party.context(
+            filling.context,
+            chat.header().and_then(Header::metadata),
+            &mut filling.variables,
+        );
+        filling
     }
 
     /// [`Filling::of_speaker`] for message `index` of `chat`.
     pub fn of_message(
         settings: &Settings,
         characters: &Characters,
-        folder: Folder<'_>,
+        place: Place<'_>,
         chat: &Chat,
         chat_id: &str,
         index: usize,
     ) -> Self {
         let avatar = chat.message(index).and_then(|message| message.avatar());
-        Self::of_speaker(settings, characters, folder, avatar, chat, chat_id)
+        Self::of_speaker(settings, characters, place, avatar, chat, chat_id)
     }
 
     /// `text` with its macros resolved.

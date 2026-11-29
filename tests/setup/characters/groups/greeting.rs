@@ -22,7 +22,7 @@ async fn a_raw_greeting_is_filled_for_the_member_who_sent_it_not_the_one_who_spe
         .unwrap();
     let lines = [
         json!({"user_name": "User", "character_name": "unused", "chat_metadata": {}}),
-        json!({"name": "Bob", "is_user": false, "is_system": false, "mes": "I am {{char}}.", "original_avatar": "Bob.png", "extra": {}}),
+        json!({"name": "Bob", "is_user": false, "is_system": false, "mes": "I am {{char}} of {{group}}.", "original_avatar": "Bob.png", "extra": {}}),
     ];
     let text = lines.map(|line| line.to_string()).join("\n");
     party
@@ -42,8 +42,13 @@ async fn a_raw_greeting_is_filled_for_the_member_who_sent_it_not_the_one_who_spe
 
     let first = contents(&party.fake.bodies()[0]);
     assert!(
-        first.iter().any(|content| content.ends_with("I am Bob.")),
+        first
+            .iter()
+            .any(|content| content.ends_with("I am Bob of Dot, Bob, Cleo.")),
         "Dot's prompt did not hold Bob's greeting as Bob's: {first:?}"
     );
-    assert_eq!(party.file().message(0).unwrap().text(), "I am Bob.");
+    assert_eq!(
+        party.file().message(0).unwrap().text(),
+        "I am Bob of Dot, Bob, Cleo."
+    );
 }

@@ -20,7 +20,7 @@ use crate::api::state::Shared;
 use crate::format::chat::{Chat, NewMessage, Speaker};
 use crate::store::characters::Characters;
 use crate::store::chats::{ChatError, Folder, Revision};
-use filling::Filling;
+use filling::{Filling, Place};
 
 /// A message to add at the end of a chat.
 #[derive(Debug, Deserialize, ToSchema)]
@@ -144,12 +144,12 @@ async fn append(
             "only a message in a group chat names the member who sent it",
         ));
     }
-    append_to(&shared, Folder::Card(&card), &chat, posted)
+    append_to(&shared, Place::Card(&card), &chat, posted)
 }
 
 fn append_to(
     shared: &Shared,
-    folder: Folder<'_>,
+    place: Place<'_>,
     chat: &str,
     posted: Posted,
 ) -> Result<Rendered<Added>, Error> {
@@ -167,12 +167,12 @@ fn append_to(
         .write(&mut message.extra);
     let settings = shared.settings()?;
     let characters = Characters::new(shared.data().clone());
-    let (index, revision) = changed(shared, folder, chat, posted.revision, |held| {
+    let (index, revision) = changed(shared, place.folder(), chat, posted.revision, |held| {
         if message.speaker.is_user() {
             let mut filling = Filling::of_speaker(
                 &settings,
                 &characters,
-                folder,
+                place,
                 message.avatar.as_deref(),
                 held,
                 chat,
@@ -206,20 +206,20 @@ async fn edit(
     Path((card, chat, index)): Path<(String, String, usize)>,
     Json(edited): Json<Edited>,
 ) -> Result<Rendered<Changed>, Error> {
-    edit_in(&shared, Folder::Card(&card), &chat, index, edited)
+    edit_in(&shared, Place::Card(&card), &chat, index, edited)
 }
 
 fn edit_in(
     shared: &Shared,
-    folder: Folder<'_>,
+    place: Place<'_>,
     chat: &str,
     index: usize,
     edited: Edited,
 ) -> Result<Rendered<Changed>, Error> {
     let settings = shared.settings()?;
     let characters = Characters::new(shared.data().clone());
-    let ((), revision) = changed(shared, folder, chat, edited.revision, |held| {
-        let mut filling = Filling::of_message(&settings, &characters, folder, held, chat, index);
+    let ((), revision) = changed(shared, place.folder(), chat, edited.revision, |held| {
+        let mut filling = Filling::of_message(&settings, &characters, place, held, chat, index);
         let text = filling.fill(&edited.text);
         found(held.edit(index, &text), index)?;
         filling.keep(held);
@@ -368,25 +368,25 @@ async fn pick_swipe(
     Path((card, chat, index)): Path<(String, String, usize)>,
     Json(picked): Json<Picked>,
 ) -> Result<Rendered<Changed>, Error> {
-    pick_swipe_in(&shared, Folder::Card(&card), &chat, index, picked)
+    pick_swipe_in(&shared, Place::Card(&card), &chat, index, picked)
 }
 
 fn pick_swipe_in(
     shared: &Shared,
-    folder: Folder<'_>,
+    place: Place<'_>,
     chat: &str,
     index: usize,
     picked: Picked,
 ) -> Result<Rendered<Changed>, Error> {
     let settings = shared.settings()?;
     let characters = Characters::new(shared.data().clone());
-    let ((), revision) = changed(shared, folder, chat, picked.revision, |held| {
+    let ((), revision) = changed(shared, place.folder(), chat, picked.revision, |held| {
         found(held.message(index).is_some(), index)?;
         held.pick_swipe(index, picked.swipe)
             .then_some(())
             .ok_or(ChatError::NoSwipe(index))?;
         if index == 0 {
-            Filling::of_message(&settings, &characters, folder, held, chat, 0).fill_greeting(held);
+            Filling::of_message(&settings, &characters, place, held, chat, 0).fill_greeting(held);
         }
         Ok(())
     })?;

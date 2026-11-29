@@ -21,7 +21,7 @@ use super::preset::{Inlining, builder_settings, model_of, preset_fields};
 use super::{Asked, Kind};
 use crate::api::error::{Code, Error};
 use crate::api::routes::chats::messages::filling::{
-    Filled, Filling, clock, fill_greeting, header_of, persona_of, user_name,
+    Filled, Filling, Place, clock, fill_greeting, header_of, persona_of, user_name,
 };
 use crate::api::state::Shared;
 use crate::format::chat::{Chat, Header, NewMessage};
@@ -325,10 +325,14 @@ pub(super) async fn prepare(
     let plan = Plan::of(kind, &chat)?;
     let mut prompted = Plan::prompted(plan.as_ref(), &chat);
     let home = cast.home();
+    let place = match &cast.ensemble {
+        Some(ensemble) => Place::Group(&ensemble.group),
+        None => Place::Card(card),
+    };
     let mut filling = Filling::of_message(
         &settings,
         &Characters::new(shared.data().clone()),
-        home.folder(),
+        place,
         &prompted,
         chat_id,
         0,
