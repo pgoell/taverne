@@ -1,4 +1,4 @@
-use serde_json::json;
+use serde_json::{Map, json};
 use taverne::chat::{self, Chat, DateForm, NewMessage, Speaker, Timestamp};
 
 const HEADER: &str = r#"{"user_name":"unused","character_name":"unused","chat_metadata":{"integrity":"abc","x-note":[1,2]}}"#;
@@ -469,4 +469,42 @@ fn a_lone_surrogate_survives_picking_a_swipe_that_holds_one() {
          \"swipes\":[\"broken \\ud83d here\",\"other \\udc00\"],\"swipe_id\":1,\
          \"swipe_info\":[{},{\"extra\":{}}],\"extra\":{}}"
     );
+}
+
+#[test]
+fn the_header_holds_the_variables_the_macros_write() {
+    let mut chat = Chat::parse(STORED);
+    assert!(chat.header().unwrap().variables().is_none());
+
+    let mut variables = Map::new();
+    variables.insert("mood".to_owned(), json!("warm"));
+    variables.insert("turns".to_owned(), json!(3));
+    assert!(chat.set_variables(&variables));
+
+    let kept = chat.header().unwrap().variables().unwrap();
+    assert_eq!(kept.get("mood").unwrap(), "warm");
+    assert_eq!(kept.get("turns").unwrap(), &json!(3));
+    assert_eq!(
+        chat.render().lines().next().unwrap(),
+        r#"{"user_name":"unused","character_name":"unused","chat_metadata":{"integrity":"abc","x-note":[1,2],"variables":{"mood":"warm","turns":3}}}"#
+    );
+}
+
+#[test]
+fn a_header_without_metadata_gets_it_with_the_variables() {
+    let mut chat = Chat::parse(r#"{"user_name":"unused"}"#);
+
+    assert!(chat.set_variables(&Map::new()));
+
+    assert_eq!(
+        chat.render(),
+        r#"{"user_name":"unused","chat_metadata":{"variables":{}}}"#
+    );
+}
+
+#[test]
+fn a_chat_with_no_header_holds_no_variables() {
+    let mut chat = Chat::parse("");
+    assert!(!chat.set_variables(&Map::new()));
+    assert_eq!(chat.render(), "");
 }
