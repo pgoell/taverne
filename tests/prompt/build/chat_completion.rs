@@ -119,6 +119,7 @@ fn settings(fields: &Value) -> Settings {
             .unwrap_or_default(),
         collapse_newlines: fields["collapse_newlines"].as_bool().unwrap_or_default(),
         pin_examples: fields["pin_examples"].as_bool().unwrap_or_default(),
+        history_step: 1,
     }
 }
 
