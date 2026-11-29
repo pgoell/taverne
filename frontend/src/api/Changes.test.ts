@@ -9,7 +9,7 @@ import type { Change, TaverneApi } from "./generated.ts";
 const world = (name: string): Change => ({ kind: "world", world: name });
 
 describe("follow", () => {
-  it.effect("connects again after a drop with the last id, reading everything once", () =>
+  it.effect("connects again after a drop with the last id, for the server to replay", () =>
     Effect.gen(function* () {
       const asked: Array<string | undefined> = [];
       const events: TaverneApi["eventsSse"] = (options) => {
@@ -21,11 +21,28 @@ describe("follow", () => {
             ).pipe(Stream.concat(Stream.die("dropped")))
           : Stream.make({ event: "message", id: "8", data: world("C") });
       };
-      const fiber = yield* follow(events).pipe(Stream.take(4), Stream.runCollect, Effect.forkChild);
+      const fiber = yield* follow(events).pipe(Stream.take(3), Stream.runCollect, Effect.forkChild);
       yield* TestClock.adjust("4 seconds");
       const seen = yield* Fiber.join(fiber);
-      assert.deepStrictEqual(seen, [world("A"), world("B"), { kind: "resync" }, world("C")]);
+      assert.deepStrictEqual(seen, [world("A"), world("B"), world("C")]);
       assert.deepStrictEqual(asked, [undefined, "7"]);
+    }),
+  );
+});
+
+describe("follow without an id", () => {
+  it.effect("reads everything again after a drop when it has no id to name", () =>
+    Effect.gen(function* () {
+      let calls = 0;
+      const events: TaverneApi["eventsSse"] = () => {
+        calls += 1;
+        return calls === 1
+          ? Stream.die("dropped")
+          : Stream.make({ event: "message", id: "9", data: world("D") });
+      };
+      const fiber = yield* follow(events).pipe(Stream.take(2), Stream.runCollect, Effect.forkChild);
+      yield* TestClock.adjust("4 seconds");
+      assert.deepStrictEqual(yield* Fiber.join(fiber), [{ kind: "resync" }, world("D")]);
     }),
   );
 });

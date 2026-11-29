@@ -9,10 +9,11 @@ const RECONNECT = "4 seconds";
 
 /**
  * Every change the server reports, for as long as the stream runs. A feed
- * that drops connects again with the last change it was sent, so the server
- * sends what it missed; and sends `resync` first, since the page read nothing
- * while it was down, so that it reads everything again. While the server
- * cannot be reached, that comes once per attempt, as a slow poll.
+ * that drops waits, then connects again with the last change it was sent,
+ * so the server sends what it missed, or `resync` when it no longer can.
+ * A feed that was sent no numbered change yet has nothing to name, so it
+ * sends `resync` itself before it connects again; while the server cannot
+ * be reached, that comes once per attempt, as a slow poll.
  */
 export const follow = (events: TaverneApi["eventsSse"]): Stream.Stream<Change> =>
   Stream.unwrap(
@@ -25,7 +26,11 @@ export const follow = (events: TaverneApi["eventsSse"]): Stream.Stream<Change> =
           ),
         ),
       );
-      const dropped = Stream.fromEffect(Effect.as(Effect.sleep(RECONNECT), resync));
+      const dropped = Stream.unwrap(
+        Effect.andThen(Effect.sleep(RECONNECT), Ref.get(last)).pipe(
+          Effect.map((id) => (id === undefined ? Stream.make(resync) : Stream.empty)),
+        ),
+      );
       return Stream.concat(connect.pipe(Stream.catchCause(() => Stream.empty)), dropped).pipe(
         Stream.forever,
       );
