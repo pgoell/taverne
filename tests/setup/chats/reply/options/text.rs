@@ -80,7 +80,7 @@ async fn a_sent_message_is_answered_by_the_text_completion_server_and_kept() {
     assert_eq!(done["finish"], "stop", "{done}");
     assert_eq!(
         scene.texts(),
-        ["Hello, {{user}}.", "How are you?", "Fine, thanks."]
+        ["Hello, Ada Lovelace.", "How are you?", "Fine, thanks."]
     );
     assert_eq!(done["message"]["extra"]["api"], "llamacpp");
     assert_eq!(done["message"]["extra"]["model"], "local.gguf");
@@ -117,7 +117,7 @@ async fn a_continued_message_goes_on_from_its_own_text_without_a_postfix() {
 
     let done = done(&events);
     assert_eq!(done["index"], 0, "{done}");
-    assert_eq!(scene.texts(), ["Hello, {{user}}. How are you?"]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace. How are you?"]);
     let sent = prompt(&scene, 0);
     assert!(sent.ends_with("Bea: Hello, Ada Lovelace."), "{sent}");
 }
@@ -138,7 +138,7 @@ async fn an_impersonation_writes_as_the_user_and_keeps_nothing() {
     assert_eq!(done["text"], "Hi, Bea.", "{done}");
     assert_eq!(done["index"], Value::Null);
     assert_eq!(done["revision"], json!(revision));
-    assert_eq!(scene.texts(), ["Hello, {{user}}."]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace."]);
     let sent = prompt(&scene, 0);
     assert!(
         sent.ends_with("Bea: Hello, Ada Lovelace.\nAda Lovelace:"),
@@ -181,7 +181,7 @@ async fn a_quiet_reply_answers_the_instruction_at_the_end_and_keeps_neither() {
     let done = done(&events);
     assert_eq!(done["text"], "Bea greets Ada and stops mid", "{done}");
     assert_eq!(done["index"], Value::Null);
-    assert_eq!(scene.texts(), ["Hello, {{user}}."]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace."]);
     let sent = prompt(&scene, 0);
     assert_eq!(sent, dry, "the dry run shows the prompt the real run sends");
     assert!(
