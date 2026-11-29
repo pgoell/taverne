@@ -487,3 +487,38 @@ fn what_a_text_set_globally_is_in_the_settings_after_the_save() {
         "{\n    \"user_avatar\": \"ada.png\",\n    \"extension_settings\": {\n        \"variables\": {\n            \"global\": {\n                \"mood\": \"warm\"\n            }\n        }\n    }\n}"
     );
 }
+
+#[test]
+fn a_value_stops_growing_at_the_limit() {
+    use taverne::prompt::macros::context::variables::MAX_VALUE_BYTES;
+
+    let doubling = "{{addvar::a::{{getvar::a}}}}".repeat(40);
+    let mut variables = Variables::default();
+
+    evaluate(
+        &format!("{{{{setvar::a::xx}}}}{doubling}"),
+        &fixture(),
+        &mut variables,
+    );
+
+    let held = variables.chat()["a"].as_str().expect("a holds text").len();
+    assert!(held <= MAX_VALUE_BYTES, "a holds {held} bytes");
+    assert!(
+        held * 2 > MAX_VALUE_BYTES,
+        "a stopped early at {held} bytes"
+    );
+}
+
+#[test]
+fn a_write_past_the_limit_leaves_the_old_value() {
+    let big = "x".repeat(taverne::prompt::macros::context::variables::MAX_VALUE_BYTES + 1);
+    let mut variables = Variables::default();
+
+    evaluate(
+        &format!("{{{{setvar::a::small}}}}{{{{setvar::a::{big}}}}}"),
+        &fixture(),
+        &mut variables,
+    );
+
+    assert_eq!(variables.chat()["a"], "small");
+}
