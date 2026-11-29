@@ -130,9 +130,8 @@ pub struct Settings {
     pub pin_examples: bool,
     /// How many messages the history is cut by at a time when it does not fit
     /// whole, so that its start, and the cached prefix up to it, stays put for
-    /// many turns. Taverne's own; 1 cuts as SillyTavern does. A kept history
-    /// shorter than one step is cut as SillyTavern cuts it, since stepping it
-    /// would leave nothing.
+    /// many turns. Taverne's own; 1 cuts as SillyTavern does. Where stepping
+    /// would cut every message, the history is cut as SillyTavern cuts it.
     pub history_step: usize,
 }
 
