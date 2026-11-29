@@ -1,6 +1,7 @@
 import type { Html } from "@effect/ui/html";
 import {
   type IconNode,
+  ImageOff,
   KeyRound,
   ListOrdered,
   PlugZap,
@@ -13,6 +14,7 @@ import { Icon } from "../../components/ui/Icon.ts";
 import { AppRoute, type SettingsSection } from "../../routes.ts";
 import { Connection } from "./Connection.ts";
 import { Generation } from "./Generation.ts";
+import { Media } from "./Media.ts";
 import { Personas } from "./Personas.ts";
 import { Profiles } from "./profiles/Profiles.ts";
 import { Prompts } from "./prompts/Prompts.ts";
@@ -27,6 +29,7 @@ const sections: ReadonlyArray<{
   { section: "prompts", label: "Prompts", icon: ListOrdered },
   { section: "profiles", label: "Profiles & keys", icon: KeyRound },
   { section: "personas", label: "Personas", icon: UserRound },
+  { section: "media", label: "Media", icon: ImageOff },
 ];
 
 /** The settings page: a tab per section, each a component of its own. */
@@ -69,7 +72,9 @@ export const SettingsPage = <M>(h: Html.H<M>, current: SettingsSection) =>
                   ? Prompts(h, { key: "prompts" })
                   : current === "profiles"
                     ? Profiles(h, { key: "profiles" })
-                    : Personas(h, { key: "personas" }),
+                    : current === "personas"
+                      ? Personas(h, { key: "personas" })
+                      : Media(h, { key: "media" }),
           ),
       ),
   );

@@ -12,6 +12,7 @@ import { ListChats } from "../../queries/chats/ListChats.ts";
 import { ReadChat } from "../../queries/chats/ReadChat.ts";
 import { ReadPrompt } from "../../queries/chats/ReadPrompt.ts";
 import { type Arriving, RemoteReply } from "../../queries/chats/RemoteReply.ts";
+import { policyOf, ReadExternalMedia } from "../../queries/settings/ReadExternalMedia.ts";
 import { AppRoute } from "../../routes.ts";
 import {
   BranchChat,
@@ -24,6 +25,7 @@ import {
   HideMessage,
   PickSwipe,
   RenameChat,
+  SettleExternalMedia,
   StopReply,
   StreamReply,
   WaitForUndo,
@@ -94,6 +96,7 @@ const ChatPageDef = Html.component({
   queries: {
     chats: { query: ListChats, args: ({ props }) => ({ card: props.card }) },
     character: { query: ReadCharacter, args: ({ props }) => ({ card: props.card }) },
+    media: { query: ReadExternalMedia, args: () => ({}) },
     page: {
       query: ReadChat,
       args: ({ props, queries }) => {
@@ -309,6 +312,7 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
     replying(model.reply, page) ? null : (orUndefined(h.queries.remote) ?? null),
   );
   const controls = controlsOf(model, page);
+  const media = policyOf(orUndefined(h.queries.media), card);
   const failed = AsyncResult.isFailure(h.queries.page) || AsyncResult.isFailure(h.queries.chats);
   const noChat = AsyncResult.isSuccess(h.queries.chats) && chat === undefined;
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
@@ -337,7 +341,9 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
               .children(
                 h.div
                   .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))
-                  .children(...shown.map((message) => MessageView(h, card, message, controls))),
+                  .children(
+                    ...shown.map((message) => MessageView(h, card, message, controls, media)),
+                  ),
               ),
       model.deleting !== null && UndoBar(h),
       model.notice !== "" &&
@@ -441,6 +447,8 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const token = Date.now();
       return $.evolve({ deleting: { index, token } }).run(WaitForUndo.make({ index, token }));
     },
+    ClickedAllowMedia: ($) =>
+      $.run(SettleExternalMedia.make({ card: $.props.card, choice: "allowed" })),
     ClickedUndo: ($) => $.evolve({ deleting: null }),
     ClickedDeleteNow: ($) => {
       const open = target($);
@@ -536,6 +544,8 @@ export const ChatPage = ChatPageNoDeps.pipe(
       WaitForUndo.layer,
       CopyText.layer,
       RemoteReply.layer,
+      ReadExternalMedia.layer,
+      SettleExternalMedia.layer,
     ).pipe(Layer.provide(Layer.merge(Taverne.layer(), Changes.layer))),
   ),
 );

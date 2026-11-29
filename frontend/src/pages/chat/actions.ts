@@ -2,7 +2,8 @@ import { Command, UiSchema } from "@effect/ui";
 import { Duration, Effect, Predicate, Schema, Stream } from "effect";
 import type { Reply_Streamed } from "../../api/generated.ts";
 import { explain, Taverne, withReason } from "../../api/Taverne.ts";
-import { ChatsTag } from "../../queries/tags.ts";
+import { MediaChoice } from "../../queries/settings/ReadExternalMedia.ts";
+import { ChatsTag, SettingsTag } from "../../queries/tags.ts";
 
 /** The replies a person asks for after the chat's last message, besides sending one. */
 export const AskedKind = Schema.Literals(["regenerate", "swipe", "continue"]);
@@ -36,6 +37,7 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ClickedBranch: { index: Schema.Number },
   ClickedHide: { index: Schema.Number, hidden: Schema.Boolean },
   ClickedDelete: { index: Schema.Number },
+  ClickedAllowMedia: {},
   ClickedUndo: {},
   ClickedDeleteNow: {},
   CompletedWaitForUndo: { index: Schema.Number, token: Schema.Number },
@@ -257,6 +259,28 @@ export class WaitForUndo extends Command.Service<WaitForUndo>()("chat/WaitForUnd
         Effect.as(ChatPageMessage.CompletedWaitForUndo({ index, token })),
       ),
     ),
+  );
+}
+
+export class SettleExternalMedia extends Command.Service<SettleExternalMedia>()(
+  "chat/SettleExternalMedia",
+  {
+    args: { card: Schema.String, choice: MediaChoice },
+    success: ChatPageMessage,
+    invalidates: () => [SettingsTag],
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ card, choice }) =>
+        withReason(taverne.settleExternalMedia(card, { payload: { choice } })).pipe(
+          Effect.match({
+            onSuccess: () => ChatPageMessage.ChangedChat(),
+            onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
+          }),
+        );
+    }),
   );
 }
 

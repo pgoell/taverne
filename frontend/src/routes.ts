@@ -8,6 +8,7 @@ export const SettingsSection = Schema.Literals([
   "prompts",
   "profiles",
   "personas",
+  "media",
 ]);
 export type SettingsSection = typeof SettingsSection.Type;
 

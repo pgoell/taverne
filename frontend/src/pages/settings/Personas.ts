@@ -7,9 +7,9 @@ import type { Personas_Shown } from "../../api/generated.ts";
 import { Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
+import { input, Note, Panel, quietButton, saveButton } from "../../components/ui/Panel.ts";
 import { ListPersonas } from "../../queries/settings/ListPersonas.ts";
 import { SettingsTag } from "../../queries/tags.ts";
-import { input, Note, Panel, quietButton, saveButton } from "./Panel.ts";
 
 const PersonasMessage = UiSchema.TaggedEnum({
   ClickedNew: {},

@@ -285,6 +285,22 @@ export type Keys_Given = { readonly "key": string, readonly "label"?: string | n
 
 export const Keys_Given = Schema.StructWithRest(Schema.Struct({ "key": Schema.String, "label": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The name SillyTavern's key list shows it by, `taverne` when left out." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A key to use from now on.", "identifier": "keys.Given" })
 
+export type Media_External = { readonly "allowed": globalThis.ReadonlyArray<string>, readonly "forbid": boolean, readonly "forbidden": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
+
+export const Media_External = Schema.StructWithRest(Schema.Struct({ "allowed": Schema.Array(Schema.String).annotate({ "description": "The cards whose chats load external media whatever `forbid` says." }), "forbid": Schema.Boolean.annotate({ "description": "Whether external media is kept out of the chats of every card that does\nnot allow it for itself." }), "forbidden": Schema.Array(Schema.String).annotate({ "description": "The cards whose chats load none whatever `forbid` says." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Whether messages may load pictures, sound and video from another origin.\n\nThe cards are named by their file name without `.png`. A group that settles\nexternal media for itself keeps its entry in `settings.json` and is left out\nhere.", "identifier": "media.External" })
+
+export type Media_Switch = { readonly "forbid": boolean }
+
+export const Media_Switch = Schema.Struct({ "forbid": Schema.Boolean }).annotate({ "description": "Which way to throw the switch.", "identifier": "media.Switch" })
+
+export type Media_Choice = "global" | "allowed" | "forbidden"
+
+export const Media_Choice = Schema.Literals(["global", "allowed", "forbidden"]).annotate({ "description": "What a card settles about external media for itself, over the switch.", "identifier": "media.Choice" })
+
+export type Media_Settling = { readonly "choice": Media_Choice }
+
+export const Media_Settling = Schema.Struct({ "choice": Media_Choice }).annotate({ "description": "What one card settles.", "identifier": "media.Settling" })
+
 export type Models_Shown = { readonly "completion_price": number, readonly "context_length": number, readonly "id": string, readonly "inputs": globalThis.ReadonlyArray<string>, readonly "name": string, readonly "prompt_price": number } & { readonly [x: string]: Schema.Json }
 
 export const Models_Shown = Schema.StructWithRest(Schema.Struct({ "completion_price": Schema.Number.annotate({ "description": "US dollars per reply token.", "format": "double" }).check(Schema.isFinite().annotate({ "expected": "a finite number" })), "context_length": Schema.Number.annotate({ "description": "How many tokens of prompt and reply together the model takes, 0 when\nthe provider does not say.", "format": "int32" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "id": Schema.String.annotate({ "description": "The id a request names the model by." }), "inputs": Schema.Array(Schema.String).annotate({ "description": "What the model takes besides text: `image`, `video` or `audio`." }), "name": Schema.String, "prompt_price": Schema.Number.annotate({ "description": "US dollars per prompt token.", "format": "double" }).check(Schema.isFinite().annotate({ "expected": "a finite number" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One model: what to name it in a request, what to show a person, and what it\ncosts.", "identifier": "models.Shown" })
@@ -1588,6 +1604,34 @@ export const PickKey200 = Keys_Shown
 export type PickKey404 = Failure
 
 export const PickKey404 = Failure
+
+export type ShowExternalMedia200 = Media_External
+
+export const ShowExternalMedia200 = Media_External
+
+export type SwitchExternalMediaRequestJson = Media_Switch
+
+export const SwitchExternalMediaRequestJson = Media_Switch
+
+export type SwitchExternalMedia200 = Media_External
+
+export const SwitchExternalMedia200 = Media_External
+
+export type SettleExternalMediaPathParams = { readonly "card": string }
+
+export const SettleExternalMediaPathParams = Schema.Struct({ "card": Schema.String })
+
+export type SettleExternalMediaRequestJson = Media_Settling
+
+export const SettleExternalMediaRequestJson = Media_Settling
+
+export type SettleExternalMedia200 = Media_External
+
+export const SettleExternalMedia200 = Media_External
+
+export type SettleExternalMedia400 = Failure
+
+export const SettleExternalMedia400 = Failure
 
 export type ListModels200 = Models_Listed
 
@@ -3034,6 +3078,29 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "showExternalMedia": (options: Parameters<TaverneApi["showExternalMedia"]>[0]) => HttpClientRequest.get("/api/media/external").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ShowExternalMedia200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "switchExternalMedia": (options: Parameters<TaverneApi["switchExternalMedia"]>[0]) => HttpClientRequest.put("/api/media/external").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(SwitchExternalMedia200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "settleExternalMedia": (card, options: Parameters<TaverneApi["settleExternalMedia"]>[1]) => __makePathRequest(HttpClientRequest.put, [card], () => "/api/media/external/" + __encodePathParam("card", card, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(SettleExternalMedia200),
+      "400": decodeError("SettleExternalMedia400", SettleExternalMedia400),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "listModels": (options: Parameters<TaverneApi["listModels"]>[0]) => HttpClientRequest.get("/api/models").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListModels200),
@@ -4266,6 +4333,35 @@ readonly "removeKey": {
 readonly "pickKey": {
     <Config extends OperationConfig | undefined = undefined>(provider: (typeof PickKeyPathParams.Encoded)["provider"], id: (typeof PickKeyPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<PickKey200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"PickKey404", PickKey404>, R>;
     <Config extends OperationConfig | undefined = undefined>(provider: (typeof PickKeyPathParams.Encoded)["provider"], id: (typeof PickKeyPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<PickKey200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"PickKey404", PickKey404>, R>;
+  }
+  /**
+* Whether messages may load media from another origin, and which cards settle
+* it for themselves.
+*/
+readonly "showExternalMedia": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowExternalMedia200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowExternalMedia200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Throws the switch for every card that settles nothing of its own.
+* 
+* It is `power_user.forbid_external_media` of `settings.json`, so SillyTavern
+* reads the same switch.
+*/
+readonly "switchExternalMedia": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SwitchExternalMediaRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SwitchExternalMedia200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SwitchExternalMediaRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SwitchExternalMedia200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Settles external media for one card, whichever way the switch is thrown.
+* 
+* `global` takes the card out of both of SillyTavern's override lists, so the
+* switch decides for it again. A card that was renamed or deleted keeps the
+* entry it had, as it does in SillyTavern.
+*/
+readonly "settleExternalMedia": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof SettleExternalMediaPathParams.Encoded)["card"], options: { readonly payload: typeof SettleExternalMediaRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SettleExternalMedia200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SettleExternalMedia400", SettleExternalMedia400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof SettleExternalMediaPathParams.Encoded)["card"], options: { readonly payload: typeof SettleExternalMediaRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SettleExternalMedia200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SettleExternalMedia400", SettleExternalMedia400>, R>;
   }
   /**
 * The models OpenRouter offers, in the order it lists them.

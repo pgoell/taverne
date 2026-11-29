@@ -7,10 +7,10 @@ import { pictureUrl, Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
+import { input, Note, Panel, quietButton, saveButton } from "../../components/ui/Panel.ts";
 import { type CardData, ReadCard } from "../../queries/characters/ReadCard.ts";
 import { ListWorlds } from "../../queries/worlds/ListWorlds.ts";
 import { AppRoute, chatUrl } from "../../routes.ts";
-import { input, Note, Panel, quietButton, saveButton } from "../settings/Panel.ts";
 import {
   CharacterMessage,
   CreateCard,

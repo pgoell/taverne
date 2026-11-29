@@ -7,10 +7,10 @@ import { Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
+import { input, Note, quietButton, saveButton } from "../../components/ui/Panel.ts";
 import { ListWorlds } from "../../queries/worlds/ListWorlds.ts";
 import { ReadWorld } from "../../queries/worlds/ReadWorld.ts";
 import { AppRoute } from "../../routes.ts";
-import { input, Note, quietButton, saveButton } from "../settings/Panel.ts";
 import { PickGlobalWorlds, SaveWorld, WorldsMessage } from "./actions.ts";
 import { EntryView } from "./EntryView.ts";
 import {
