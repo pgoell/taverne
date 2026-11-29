@@ -6,6 +6,8 @@ use tokio::net::TcpListener;
 use tracing::info;
 
 use crate::api::app;
+use crate::api::state::Shared;
+use crate::provider::openrouter::client::BASE;
 use crate::store::data_dir::{DataDir, DataDirError};
 
 const ADDR_ENV: &str = "TAVERNE_ADDR";
@@ -60,7 +62,8 @@ impl Config {
 pub async fn serve(config: Config) -> Result<(), StartError> {
     let listener = TcpListener::bind(config.addr).await?;
     announce(listener.local_addr()?, &config.data);
-    axum::serve(listener, app::router())
+    let shared = Shared::new(config.data, BASE);
+    axum::serve(listener, app::router(shared))
         .with_graceful_shutdown(signalled())
         .await?;
     info!("taverne stopped");

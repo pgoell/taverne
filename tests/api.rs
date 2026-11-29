@@ -12,6 +12,8 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use taverne::api::app::{document, router, wrap};
 use taverne::api::error::{Code, Error, Json};
+use taverne::api::state::Shared;
+use taverne::store::data_dir::DataDir;
 use tower::ServiceExt;
 
 /// Sends `request` to `app` in process, with no socket in between, and reads
@@ -23,13 +25,20 @@ async fn ask(app: Router, request: Request<Body>) -> (StatusCode, Value) {
     (status, serde_json::from_slice(&body).unwrap())
 }
 
+/// The whole app. The routes these tests reach read no file, so the data
+/// folder is the temp folder, which is there and which nothing writes to.
+fn app() -> Router {
+    let data = DataDir::open(&std::env::temp_dir()).expect("the data folder opens");
+    router(Shared::new(data, "http://127.0.0.1:1/api/v1"))
+}
+
 fn asking(path: &str) -> Request<Body> {
     Request::builder().uri(path).body(Body::empty()).unwrap()
 }
 
 #[tokio::test]
 async fn the_health_route_answers_while_the_server_is_up() {
-    let (status, body) = ask(router(), asking("/api/health")).await;
+    let (status, body) = ask(app(), asking("/api/health")).await;
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, json!({"status": "ok"}));
@@ -37,7 +46,7 @@ async fn the_health_route_answers_while_the_server_is_up() {
 
 #[tokio::test]
 async fn a_route_that_is_not_there_answers_not_found_in_the_one_shape() {
-    let (status, body) = ask(router(), asking("/api/nothing-is-here")).await;
+    let (status, body) = ask(app(), asking("/api/nothing-is-here")).await;
 
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"]["code"], "not_found");
@@ -97,7 +106,7 @@ async fn a_route_that_panics_answers_internal_without_the_panics_words() {
 
 #[tokio::test]
 async fn the_server_serves_the_document_it_was_generated_from() {
-    let answer = router().oneshot(asking("/api/openapi.json")).await.unwrap();
+    let answer = app().oneshot(asking("/api/openapi.json")).await.unwrap();
 
     assert_eq!(answer.status(), StatusCode::OK);
     assert_eq!(
@@ -248,6 +257,6 @@ fn the_document_describes_the_health_route_and_the_one_error_shape() {
     );
     assert_eq!(
         api["components"]["schemas"]["Code"]["enum"],
-        json!(["bad_request", "not_found", "internal"])
+        json!(["bad_request", "not_found", "internal", "upstream"])
     );
 }
