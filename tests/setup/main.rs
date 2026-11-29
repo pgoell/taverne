@@ -15,6 +15,7 @@ use taverne::store::data_dir::{DataDir, Kind};
 use tower::ServiceExt;
 
 mod chats;
+mod keys;
 mod models;
 mod personas;
 mod presets;

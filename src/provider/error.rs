@@ -7,9 +7,9 @@ use crate::provider::key::Key;
 /// out of it first.
 #[derive(Debug, thiserror::Error)]
 pub enum ProviderError {
-    #[error("no API key: put one in the {var} environment variable")]
+    #[error("no API key: set one from the frontend or in the {var} environment variable")]
     NoKey { var: String },
-    #[error("the provider rejected the API key: check the key in the environment")]
+    #[error("the provider rejected the API key: check the key you set")]
     BadKey,
     #[error("the account has no credit left: add credit with the provider")]
     NoCredit,

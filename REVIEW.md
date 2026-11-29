@@ -47,10 +47,12 @@ Delete a row that no longer fires. For example:
   whole of its access control. A change that binds wider than localhost or a
   container network, or that reads who is asking out of a request, changes that
   model and has to say so in the pull request.
-- **Where the key lives.** The provider client reads the key from the
-  environment (`OPENROUTER_API_KEY`, `src/provider/key.rs`), and the one file
-  that may hold it is SillyTavern's `secrets.json` in the data folder. Never
-  the repository, and no route reads it yet.
+- **Where the key lives.** The one file that may hold the key is
+  SillyTavern's `secrets.json` in the data folder, which
+  `PUT /api/keys/openrouter` writes (`src/store/settings/secrets.rs`);
+  `OPENROUTER_API_KEY` in the environment overrides it
+  (`Key::pick` in `src/provider/key.rs`). Never the repository. The key routes
+  answer at most `Key::hint`, never the key.
   `Key`'s `Debug` and `Display` print `<redacted>` and `Key::redact` scrubs
   provider text before it is logged, so the key reaches no log line, no error,
   no answer and never the frontend.
