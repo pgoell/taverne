@@ -1,6 +1,7 @@
 use std::slice;
 
 use serde_json::{Map, Value, json};
+use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::macros::context::{Context, Message};
 use taverne::prompt::tokens::TokenCounter;
 use taverne::prompt::world_info::activation::{Activated, Active, Settings, activate};
@@ -55,7 +56,13 @@ pub fn settings() -> Settings {
 }
 
 pub fn activated(books: &[Book], chat: &Context, settings: &Settings) -> Activated {
-    activate(books, chat, settings, &TokenCounter::new())
+    activate(
+        books,
+        chat,
+        &mut Variables::default(),
+        settings,
+        &TokenCounter::new(),
+    )
 }
 
 /// The ids of a group's entries, in the order the group lists them.

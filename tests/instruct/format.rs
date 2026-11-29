@@ -1,3 +1,4 @@
+use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::template::instruct::{Line, Role, Turn};
 
 use crate::{context, preset, report};
@@ -31,7 +32,8 @@ pub fn check(cases: &[Case]) {
                 turn: case.turn,
                 many_authors: case.many_authors,
             };
-            let got = preset(case.preset, case.patch).format(&line, &context);
+            let got =
+                preset(case.preset, case.patch).format(&line, &context, &mut Variables::default());
             (got != case.want).then(|| {
                 format!(
                     "{} ({}{})\n  want {:?}\n  got  {:?}",

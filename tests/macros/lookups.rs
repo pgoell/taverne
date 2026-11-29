@@ -1,3 +1,4 @@
+use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::macros::context::{Context, Message};
 use taverne::prompt::macros::engine::evaluate;
 
@@ -200,14 +201,29 @@ fn group_holds_the_character_name_in_a_one_on_one_chat() {
 #[test]
 fn the_first_original_of_a_run_consumes_it() {
     let context = fixture();
-    assert_eq!(evaluate("{{original}}", &context), "the old text");
-    assert_eq!(evaluate("{{original}}", &context), "the old text");
+    assert_eq!(
+        evaluate("{{original}}", &context, &mut Variables::default()),
+        "the old text"
+    );
+    assert_eq!(
+        evaluate("{{original}}", &context, &mut Variables::default()),
+        "the old text"
+    );
 }
 
 #[test]
 fn the_context_template_markers_read_the_context() {
     let context = fixture();
-    assert_eq!(evaluate("{{chatStart}}", &context), "***");
-    assert_eq!(evaluate("{{exampleSeparator}}", &context), "---");
-    assert_eq!(evaluate("{{chatSeparator}}", &context), "---");
+    assert_eq!(
+        evaluate("{{chatStart}}", &context, &mut Variables::default()),
+        "***"
+    );
+    assert_eq!(
+        evaluate("{{exampleSeparator}}", &context, &mut Variables::default()),
+        "---"
+    );
+    assert_eq!(
+        evaluate("{{chatSeparator}}", &context, &mut Variables::default()),
+        "---"
+    );
 }

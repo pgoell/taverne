@@ -3,10 +3,11 @@ use std::ops::Range;
 
 use super::chance;
 use super::context::Context;
+use super::context::variables::Variables;
 use super::parse::{self, Call, Node};
 use super::registry::{self, Lookup};
 
-/// Resolves every macro in `text` against `context`.
+/// Resolves every macro in `text` against `context` and `variables`.
 ///
 /// One pass, as in SillyTavern's current engine: what a macro returns is text,
 /// never scanned for macros again. A macro nested in an argument is resolved
@@ -14,8 +15,13 @@ use super::registry::{self, Lookup};
 /// ignoring case, `{{// ...}}` is a comment, `\{` and `\}` lose their backslash,
 /// and a name the engine does not know stays in the text as it was written.
 ///
+/// The `{{setvar}}` family writes into `variables` where it stands, so a later
+/// `{{getvar}}` in the same text reads what it wrote. The caller hands the same
+/// store to every text of one prompt and saves the two stores afterwards.
+///
 /// ```
 /// use taverne::prompt::macros::context::Context;
+/// use taverne::prompt::macros::context::variables::Variables;
 /// use taverne::prompt::macros::engine::evaluate;
 ///
 /// let context = Context {
@@ -23,18 +29,31 @@ use super::registry::{self, Lookup};
 ///     char: "Bob".to_owned(),
 ///     ..Context::default()
 /// };
-/// assert_eq!(evaluate("{{USER}} meets {{char}}.", &context), "Ada meets Bob.");
-/// assert_eq!(evaluate("{{unknown}} stays", &context), "{{unknown}} stays");
+/// let mut variables = Variables::default();
+/// assert_eq!(
+///     evaluate("{{USER}} meets {{char}}.", &context, &mut variables),
+///     "Ada meets Bob.",
+/// );
+/// assert_eq!(
+///     evaluate("{{unknown}} stays", &context, &mut variables),
+///     "{{unknown}} stays",
+/// );
+/// assert_eq!(
+///     evaluate("{{setvar::mood::warm}}{{getvar::mood}}", &context, &mut variables),
+///     "warm",
+/// );
+/// assert_eq!(variables.chat()["mood"], "warm");
 /// ```
-pub fn evaluate(text: &str, context: &Context) -> String {
+pub fn evaluate(text: &str, context: &Context, variables: &mut Variables) -> String {
     if text.is_empty() {
         return String::new();
     }
     let prepared = legacy_markers(&legacy_time(text));
     let nodes = parse::parse(&prepared);
-    let walker = Walker {
+    let mut walker = Walker {
         text: &prepared,
         context,
+        variables,
         original_used: Cell::new(false),
         drawn: Cell::new(0),
         content: chance::string_hash(text),
@@ -45,13 +64,14 @@ pub fn evaluate(text: &str, context: &Context) -> String {
 struct Walker<'a> {
     text: &'a str,
     context: &'a Context,
+    variables: &'a mut Variables,
     original_used: Cell<bool>,
     drawn: Cell<u64>,
     content: f64,
 }
 
 impl Walker<'_> {
-    fn run(&self, nodes: &[Node]) -> String {
+    fn run(&mut self, nodes: &[Node]) -> String {
         let mut out = String::new();
         for item in items(nodes) {
             match item {
@@ -62,7 +82,7 @@ impl Walker<'_> {
         out
     }
 
-    fn resolve(&self, call: &Call, block: Option<&Block>) -> String {
+    fn resolve(&mut self, call: &Call, block: Option<&Block>) -> String {
         let mut args: Vec<String> = call.args.iter().map(|arg| self.run(&arg.nodes)).collect();
         let in_braces = args.len();
         if let Some(block) = block {
@@ -77,16 +97,18 @@ impl Walker<'_> {
         let Some(def) = found else {
             return self.as_written(call, block, &args[..in_braces]);
         };
-        let lookup = Lookup {
+        let mut lookup = Lookup {
             args: &args,
             context: self.context,
+            variables: &mut *self.variables,
             scoped: block.is_some(),
             original_used: &self.original_used,
             offset: self.text[..call.span.start].encode_utf16().count(),
             content: self.content,
             drawn: &self.drawn,
         };
-        (def.look_up)(&lookup).unwrap_or_else(|| self.as_written(call, block, &args[..in_braces]))
+        let answered = (def.look_up)(&mut lookup);
+        answered.unwrap_or_else(|| self.as_written(call, block, &args[..in_braces]))
     }
 
     /// The call as it stands in the text, except that the macros nested in its

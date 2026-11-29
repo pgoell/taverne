@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use taverne::prompt::macros::context::Context;
+use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::macros::engine::evaluate;
 
 use crate::{check_calls, check_with, fixture};
@@ -74,7 +75,7 @@ fn with_seed(seed: u64) -> Context {
 /// The answers a call gives across [`SEEDS`] seeds.
 fn answers(input: &str) -> BTreeSet<String> {
     (0..SEEDS)
-        .map(|seed| evaluate(input, &with_seed(seed)))
+        .map(|seed| evaluate(input, &with_seed(seed), &mut Variables::default()))
         .collect()
 }
 
@@ -88,7 +89,7 @@ fn pick_lands_where_silly_tavern_lands() {
                 pick_reroll_seed: reroll,
                 ..fixture()
             };
-            let got = evaluate(input, &context);
+            let got = evaluate(input, &context, &mut Variables::default());
             (got != want).then(|| {
                 format!("chat {chat_id:?}, reroll {reroll}\n  {input:?}\n  want {want:?}\n  got  {got:?}")
             })
@@ -135,8 +136,14 @@ fn pick_holds_its_answer_for_a_chat() {
         ..fixture()
     };
     let input = "{{pick::blonde::brown::red::black::blue}}";
-    assert_eq!(evaluate(input, &context), "black");
-    assert_eq!(evaluate(input, &context), "black");
+    assert_eq!(
+        evaluate(input, &context, &mut Variables::default()),
+        "black"
+    );
+    assert_eq!(
+        evaluate(input, &context, &mut Variables::default()),
+        "black"
+    );
     assert_eq!(
         answers(input),
         BTreeSet::from(["black".to_owned()]),
@@ -187,7 +194,7 @@ fn random_reaches_every_item() {
 fn two_random_calls_in_one_text_draw_apart() {
     let input = "{{random::a::b::c}}/{{random::a::b::c}}";
     let apart = (0..SEEDS).any(|seed| {
-        let answer = evaluate(input, &with_seed(seed));
+        let answer = evaluate(input, &with_seed(seed), &mut Variables::default());
         let (first, second) = answer
             .split_once('/')
             .expect("the call keeps its separator");
@@ -227,7 +234,7 @@ fn roll_stays_between_the_formula_s_ends() {
         .flat_map(|&(formula, low, high)| {
             (0..SEEDS).filter_map(move |seed| {
                 let input = format!("{{{{roll::{formula}}}}}");
-                let got = evaluate(&input, &with_seed(seed));
+                let got = evaluate(&input, &with_seed(seed), &mut Variables::default());
                 let total: i64 = got.parse().unwrap_or(i64::MIN);
                 (!(low..=high).contains(&total))
                     .then(|| format!("{formula} with seed {seed} gave {got:?}"))
@@ -294,7 +301,7 @@ fn roll_takes_its_formula_in_every_form() {
         "{{ROLL::1d6}}",
         "{{roll::6}}",
     ] {
-        let got = evaluate(input, &fixture());
+        let got = evaluate(input, &fixture(), &mut Variables::default());
         assert!(faces.contains(&got.as_str()), "{input} gave {got:?}");
     }
 }

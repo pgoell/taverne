@@ -16,6 +16,10 @@ const INDENT: &[u8] = b"    ";
 
 const PRESET: [&str; 2] = ["oai_settings", "preset_settings_openai"];
 
+/// Where SillyTavern's variables extension keeps the variables that every chat
+/// shares, as `public/scripts/variables.js` reads them.
+const VARIABLES: [&str; 3] = ["extension_settings", "variables", "global"];
+
 /// Why the settings could not be read or written.
 #[derive(Debug, thiserror::Error)]
 pub enum SettingsError {
@@ -120,6 +124,18 @@ impl Settings {
     /// Makes the preset `name` the active chat completion preset.
     pub fn set_preset(&mut self, name: &str) {
         self.set(&PRESET, Value::from(name));
+    }
+
+    /// The variables every chat shares, which the `{{setglobalvar}}` family of
+    /// macros reads and writes.
+    pub fn variables(&self) -> Option<&Map<String, Value>> {
+        self.at(&VARIABLES)?.as_object()
+    }
+
+    /// Puts the shared variables back, keeping every other key and the order
+    /// the keys are in.
+    pub fn set_variables(&mut self, variables: &Map<String, Value>) {
+        self.set(&VARIABLES, Value::Object(variables.clone()));
     }
 }
 

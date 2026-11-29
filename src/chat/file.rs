@@ -48,6 +48,13 @@ impl<'a> Header<'a> {
     pub fn metadata(self) -> Option<&'a Map<String, Value>> {
         self.0.get(METADATA).and_then(Value::as_object)
     }
+
+    /// `chat_metadata.variables`, the variables this chat keeps, which the
+    /// `{{setvar}}` family of macros reads and writes.
+    #[must_use]
+    pub fn variables(self) -> Option<&'a Map<String, Value>> {
+        self.metadata()?.get("variables").and_then(Value::as_object)
+    }
 }
 
 /// A chat: the header line, then the messages, as SillyTavern's `ChatFile`
@@ -196,6 +203,32 @@ impl Chat {
         swipe::ensure(fields);
         swipe::sync_from_mes(fields, keep_text);
         swipe::sync_to_mes(fields, swipe)
+    }
+
+    /// Puts `variables` in `chat_metadata.variables`, where SillyTavern saves
+    /// the chat's own variables. Returns `false` for a chat with no header
+    /// line, which has nowhere to keep them.
+    #[must_use]
+    pub fn set_variables(&mut self, variables: &Map<String, Value>) -> bool {
+        let Some(metadata) = self.metadata_mut() else {
+            return false;
+        };
+        metadata.insert("variables".to_owned(), Value::Object(variables.clone()));
+        true
+    }
+
+    /// `chat_metadata` to write into, made when the header carries none or
+    /// carries something that is no object. SillyTavern's own
+    /// `chat_metadata` is always an object.
+    fn metadata_mut(&mut self) -> Option<&mut Map<String, Value>> {
+        let header = self.header.as_mut()?.as_object_mut()?;
+        let found = header
+            .entry("chat_metadata")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !found.is_object() {
+            *found = Value::Object(Map::new());
+        }
+        found.as_object_mut()
     }
 
     /// `syncMesToSwipe`'s guard in `public/script.js`: a chat still on its

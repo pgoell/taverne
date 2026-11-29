@@ -13,6 +13,7 @@ use std::collections::HashSet;
 use super::book::{Book, Entry, Feature, Logic, Place, Role};
 use super::scan::{Buffer, Haystack, Matching, matches};
 use crate::prompt::macros::context::Context;
+use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine::evaluate;
 use crate::prompt::tokens::TokenCounter;
 
@@ -138,21 +139,23 @@ pub struct Activated {
 /// is one of the few that [`Entry::ignore_budget`] carries.
 ///
 /// Keys and content are read with their macros resolved, so `{{user}}` in a
-/// key looks for the persona's name.
+/// key looks for the persona's name and a `{{setvar}}` in an entry writes into
+/// `variables`.
 pub fn activate(
     books: &[Book],
     context: &Context,
+    variables: &mut Variables,
     settings: &Settings,
     counter: &TokenCounter,
 ) -> Activated {
     let buffer = Buffer::new(scanned(context, settings.include_names));
-    let firings = firings(books, &buffer, context, settings);
+    let firings = firings(books, &buffer, context, variables, settings);
     let budget = budget(settings);
     let mut text = String::new();
     let mut taken = Vec::new();
     let mut over_budget = false;
     for firing in firings.iter().filter(|firing| !firing.withheld) {
-        let content = evaluate(&firing.entry.content, context);
+        let content = evaluate(&firing.entry.content, context, variables);
         text.push_str(&content);
         text.push('\n');
         if counter.count(&settings.model, &text) >= budget && !firing.entry.ignore_budget {
@@ -194,6 +197,7 @@ fn firings<'a>(
     books: &'a [Book],
     buffer: &Buffer,
     context: &Context,
+    variables: &mut Variables,
     settings: &Settings,
 ) -> Vec<Firing<'a>> {
     let mut weighed: Vec<(&Book, &Entry)> = books
@@ -206,7 +210,7 @@ fn firings<'a>(
     weighed
         .into_iter()
         .filter(|(book, entry)| seen.insert((book.name.as_str(), entry.uid)))
-        .filter(|(_, entry)| fires(entry, buffer, context, settings))
+        .filter(|(_, entry)| fires(entry, buffer, context, variables, settings))
         .map(|(book, entry)| Firing {
             book: &book.name,
             entry,
@@ -215,7 +219,13 @@ fn firings<'a>(
         .collect()
 }
 
-fn fires(entry: &Entry, buffer: &Buffer, context: &Context, settings: &Settings) -> bool {
+fn fires(
+    entry: &Entry,
+    buffer: &Buffer,
+    context: &Context,
+    variables: &mut Variables,
+    settings: &Settings,
+) -> bool {
     if entry.constant {
         return true;
     }
@@ -227,23 +237,29 @@ fn fires(entry: &Entry, buffer: &Buffer, context: &Context, settings: &Settings)
             .unwrap_or(settings.match_whole_words),
     };
     entry.keys.iter().any(|key| {
-        let primary = resolve(key, context);
+        let primary = resolve(key, context, variables);
         !primary.is_empty()
             && matches(haystack, &primary, matching)
-            && secondary(entry, haystack, matching, context)
+            && secondary(entry, haystack, matching, context, variables)
     })
 }
 
 /// Whether the secondary keys let a matched primary key through. A key that
 /// resolves to nothing counts as missing, which is what `checkWorldInfo`'s
 /// `substituted && matchKeys(...)` comes to.
-fn secondary(entry: &Entry, haystack: Haystack<'_>, matching: Matching, context: &Context) -> bool {
+fn secondary(
+    entry: &Entry,
+    haystack: Haystack<'_>,
+    matching: Matching,
+    context: &Context,
+    variables: &mut Variables,
+) -> bool {
     if !entry.selective || entry.secondary_keys.is_empty() {
         return true;
     }
     let (mut any, mut all) = (false, true);
     for key in &entry.secondary_keys {
-        let secondary = resolve(key, context);
+        let secondary = resolve(key, context, variables);
         let hit = !secondary.is_empty() && matches(haystack, &secondary, matching);
         any |= hit;
         all &= hit;
@@ -332,8 +348,8 @@ fn scanned(context: &Context, include_names: bool) -> impl Iterator<Item = Strin
         })
 }
 
-fn resolve(text: &str, context: &Context) -> String {
-    evaluate(text, context).trim().to_owned()
+fn resolve(text: &str, context: &Context, variables: &mut Variables) -> String {
+    evaluate(text, context, variables).trim().to_owned()
 }
 
 fn budget(settings: &Settings) -> usize {

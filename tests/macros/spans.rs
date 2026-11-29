@@ -1,3 +1,4 @@
+use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::macros::context::{Context, Message};
 use taverne::prompt::macros::engine::evaluate;
 
@@ -322,7 +323,11 @@ fn idle_duration_measures_from_the_persona_message_before_the_newest() {
     let wrong: Vec<String> = IDLE
         .iter()
         .filter_map(|&(millis, want)| {
-            let got = evaluate("{{idle_duration}}", &answered(millis));
+            let got = evaluate(
+                "{{idle_duration}}",
+                &answered(millis),
+                &mut Variables::default(),
+            );
             (got != want).then(|| format!("{millis} ms\n  want {want:?}\n  got  {got:?}"))
         })
         .collect();

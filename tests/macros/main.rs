@@ -1,3 +1,4 @@
+use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::macros::context::{Clock, Context, Message};
 use taverne::prompt::macros::engine::evaluate;
 use taverne::prompt::template::instruct::Instruct;
@@ -7,6 +8,7 @@ mod clock;
 mod grammar;
 mod lookups;
 mod spans;
+mod variables;
 
 /// 2023-11-14T22:13:20.123Z, a Tuesday evening with a tenth of a second on it.
 /// Every recorded row of a time macro was read against this moment.
@@ -98,7 +100,7 @@ pub fn check_with(context: &Context, rows: &[(&str, &str, &str)]) {
     let wrong: Vec<String> = rows
         .iter()
         .filter_map(|&(shows, input, want)| {
-            let got = evaluate(input, context);
+            let got = evaluate(input, context, &mut Variables::default());
             (got != want).then(|| format!("{shows}\n  {input:?}\n  want {want:?}\n  got  {got:?}"))
         })
         .collect();
