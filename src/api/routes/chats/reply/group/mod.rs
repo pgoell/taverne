@@ -25,7 +25,7 @@ use streamed::{GroupEvent, GroupStreamed};
 use super::run::Reply;
 use super::turn;
 use super::turn::cast::{Cast, Ensemble, Home};
-use super::{Asked, Ended, Kind, Prompt, Slot, key_for, opened, save_user};
+use super::{Asked, Ended, Kind, Prompt, Slot, opened, save_user};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::routes::characters::groups::{GROUP, holding};
 use crate::api::routes::chats::answer::Rendered;
@@ -369,7 +369,7 @@ async fn reply(
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
     let first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
     let api_key = match &first.turn {
-        Some(turn) => key_for(&shared, turn)?,
+        Some(turn) => turn.key(&shared)?,
         None => None,
     };
     let (out, events) = mpsc::channel(64);

@@ -19,7 +19,7 @@ use crate::api::routes::chats::messages::filling;
 use crate::api::routes::chats::now;
 use crate::api::routes::chats::reply::turn::cast::{Cast, Home};
 use crate::api::routes::chats::reply::turn::{self, Wanted};
-use crate::api::routes::chats::reply::{Done, Kind, Slot, key_for, key_of, save_user};
+use crate::api::routes::chats::reply::{Done, Kind, Slot, key_of, save_user};
 use crate::api::state::Shared;
 use crate::format::chat::{NewMessage, Speaker};
 use crate::prompt::macros::context::variables::Variables;
@@ -195,7 +195,7 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         },
     )
     .await?;
-    let key = key_for(shared, &turn)?;
+    let key = turn.key(shared)?;
     turn.ready(shared).await;
     if asking.speaker.is_some() {
         turn.avatar = Some(cast.avatar());

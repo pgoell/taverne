@@ -3,6 +3,7 @@
 use crate::api::error::{Code, Error};
 use crate::api::routes::chats::reply::Kind;
 use crate::format::chat::Chat;
+use crate::prompt::build::context::Kind as Generation;
 
 /// What a reply does to the chat once it has arrived.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -52,5 +53,17 @@ impl Plan {
             let _dropped = prompted.delete(*index);
         }
         prompted
+    }
+}
+
+impl Kind {
+    /// The builders' kind of turn, a quiet one answering `instruction`.
+    pub(super) fn generation(self, instruction: &str) -> Generation<'_> {
+        match self {
+            Self::Send | Self::Regenerate | Self::Swipe => Generation::Normal,
+            Self::Continue => Generation::Continue,
+            Self::Impersonate => Generation::Impersonate,
+            Self::Quiet => Generation::Quiet(instruction),
+        }
     }
 }

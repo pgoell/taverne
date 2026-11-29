@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::api::error::{Code, Error};
 use crate::api::routes::chats::reply::Kind;
+use crate::api::routes::chats::reply::turn::{COUNTER, Turn};
 use crate::api::state::Shared;
 use crate::prompt::build::context::Kind as Generation;
 use crate::prompt::build::text_completion::build::{Inputs, build};
@@ -16,9 +17,10 @@ use crate::prompt::build::text_completion::options::Options;
 use crate::prompt::build::text_completion::reply::clean;
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
-use crate::provider::backend::{Events, Sampling};
+use crate::provider::backend::{Backend, Events, Sampling};
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
+use crate::provider::openrouter::client::{Client as OpenRouter, KEY_VAR};
 use crate::provider::text::client::{Client, Completion, Endpoint};
 use crate::provider::text::samplers::{Dry, DynamicTemperature, Mirostat, Samplers, Xtc};
 use crate::store::presets::text_completion::TextCompletion;
@@ -264,5 +266,59 @@ fn samplers(settings: &TextCompletion, reply_length: usize, stop: Vec<String>) -
             probability,
         }),
         ignore_eos: settings.ignore_eos_token || settings.ban_eos_token,
+    }
+}
+
+impl Turn {
+    /// The OpenRouter key the turn is asked with, which a text completion
+    /// turn does not need.
+    pub fn key(&self, shared: &Shared) -> Result<Option<Key>, Error> {
+        if self.text.is_some() {
+            return Ok(None);
+        }
+        let (key, _) = shared
+            .key(Service::OpenRouter)?
+            .ok_or_else(|| ProviderError::NoKey {
+                var: KEY_VAR.to_owned(),
+            })?;
+        Ok(Some(key))
+    }
+
+    /// Asks the text completion server, or OpenRouter at `models` with
+    /// `key`, for the reply.
+    pub async fn ask(&self, key: Option<&Key>, models: &str) -> Result<Events, ProviderError> {
+        if let Some(text) = &self.text {
+            return text.ask().await;
+        }
+        let key = key.cloned().ok_or_else(|| ProviderError::NoKey {
+            var: KEY_VAR.to_owned(),
+        })?;
+        OpenRouter::new(key, models).reply(&self.request).await
+    }
+
+    /// A text completion turn's prompt and the strings it stops at.
+    pub fn text_prompt(&self) -> (Option<String>, Vec<String>) {
+        self.text.as_ref().map_or((None, Vec::new()), |text| {
+            let completion = &text.completion;
+            (
+                Some(completion.prompt.clone()),
+                completion.samplers.common.stop.clone(),
+            )
+        })
+    }
+
+    /// What the prompt costs, in the model's tokens.
+    pub fn tokens(&self) -> usize {
+        match &self.text {
+            Some(text) => COUNTER.count(&self.request.model, &text.completion.prompt),
+            None => self.prompt.iter().map(|message| message.tokens).sum(),
+        }
+    }
+
+    /// `extra.api` of a message the turn writes.
+    pub fn api(&self) -> &str {
+        self.text
+            .as_ref()
+            .map_or("openrouter", |text| text.server.api.as_str())
     }
 }
