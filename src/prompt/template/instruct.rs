@@ -400,7 +400,7 @@ fn read_names(fields: &Map<String, Value>) -> Names {
 /// `text` with every `{{name}}`, in any case, replaced by `name`. The engine
 /// leaves the call alone, because SillyTavern fills it per message rather than
 /// from the macro environment.
-fn replace_name(text: &str, name: &str) -> String {
+pub fn replace_name(text: &str, name: &str) -> String {
     let mut found = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = find_name(rest) {

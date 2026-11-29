@@ -23,8 +23,6 @@ fn inputs(fields: &str) -> (Context, Story) {
         description: at("description"),
         personality: at("personality"),
         scenario: at("scenario"),
-        persona: at("persona"),
-        mes_examples: at("mesExamples"),
         ..Context::default()
     };
     let story = Story {
@@ -33,6 +31,9 @@ fn inputs(fields: &str) -> (Context, Story) {
         wi_after: at("wiAfter"),
         anchor_before: at("anchorBefore"),
         anchor_after: at("anchorAfter"),
+        persona: at("persona"),
+        mes_examples: at("mesExamples"),
+        mes_examples_raw: at("mesExamplesRaw"),
     };
     (context, story)
 }

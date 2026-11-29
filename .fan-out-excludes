@@ -16,3 +16,8 @@ tests/prompt/context/golden
 # One file per instruct preset SillyTavern 1.19.0 ships, copied in as the
 # fixture the round-trip test reads.
 tests/instruct/presets
+# One fixture's inputs plus a prompt, stop strings and cleaned reply per
+# recorded case, so the list grows with the recorded cases.
+tests/prompt/text_completion/golden/plain
+tests/prompt/text_completion/golden/long
+tests/prompt/text_completion/golden/lore

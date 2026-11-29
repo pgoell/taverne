@@ -1,3 +1,5 @@
+/// The builders that turn a chat into the prompt a model takes.
+pub mod build;
 /// The texts that go into the prompt at a place of their own choosing.
 pub mod injection;
 /// SillyTavern's `{{macro}}` engine.

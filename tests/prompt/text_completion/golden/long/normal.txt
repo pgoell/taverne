@@ -1,0 +1,28 @@
+Write Bob's next reply in a fictional chat between Bob and Ada.
+Bob is a lighthouse keeper on a cold island.
+gruff, kind, fond of tea
+Ada rows to the island in a storm.
+Ada is a courier who hates boats.
+***
+Ada: Is the light ever off?
+Bob: Not while I breathe.
+***
+Bob: At hour 12 I trim the wick, wind the clock and log the weather, number 12.
+Ada: Question 13: what does the keeper do at hour 13?
+Bob: At hour 13 I trim the wick, wind the clock and log the weather, number 13.
+Ada: Question 14: what does the keeper do at hour 14?
+Bob: At hour 14 I trim the wick, wind the clock and log the weather, number 14.
+Ada: Question 15: what does the keeper do at hour 15?
+Bob: At hour 15 I trim the wick, wind the clock and log the weather, number 15.
+Ada: Question 16: what does the keeper do at hour 16?
+Bob: At hour 16 I trim the wick, wind the clock and log the weather, number 16.
+Ada: Question 17: what does the keeper do at hour 17?
+Bob: At hour 17 I trim the wick, wind the clock and log the weather, number 17.
+Ada: Question 18: what does the keeper do at hour 18?
+Bob: At hour 18 I trim the wick, wind the clock and log the weather, number 18.
+Ada: Question 19: what does the keeper do at hour 19?
+Bob: At hour 19 I trim the wick, wind the clock and log the weather, number 19.
+Ada: Question 20: what does the keeper do at hour 20?
+Bob: At hour 20 I trim the wick, wind the clock and log the weather, number 20.
+Ada: And after all that?
+Bob: *Bob sighs.*
