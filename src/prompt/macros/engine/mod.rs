@@ -1,4 +1,3 @@
-/// The rules the engine before SillyTavern 1.19.0's followed.
 /// The markers SillyTavern rewrites before and after the engine runs.
 mod markers;
 
