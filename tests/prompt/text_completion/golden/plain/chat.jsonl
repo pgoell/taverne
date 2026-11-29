@@ -1,0 +1,6 @@
+{"user_name": "Ada", "character_name": "Bob", "create_date": "2026-11-01@10h00m00s", "chat_metadata": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:01:00.000Z", "mes": "The lamp turns. *{{char}} opens the door.* Who goes there?", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:02:00.000Z", "mes": "A soaked courier. Let me in, please.", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:03:00.000Z", "mes": "*He steps aside.* Mind the puddle. Kettle's on.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:04:00.000Z", "mes": "Thank you. I have a letter for you.", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:05:00.000Z", "mes": "A letter? Nobody writes to me.  \n\n*He squints at the envelope.*", "extra": {}}

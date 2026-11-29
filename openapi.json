@@ -2591,17 +2591,27 @@
         "type": "object",
         "description": "A message that matched a search.",
         "required": [
-          "card",
           "chat",
           "message",
           "text"
         ],
         "properties": {
           "card": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The card whose chat it is, for a character's chat."
           },
           "chat": {
             "type": "string"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the group whose chat it is, for a group chat."
           },
           "message": {
             "type": "integer",

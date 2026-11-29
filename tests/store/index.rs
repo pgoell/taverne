@@ -3,10 +3,11 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use taverne::format::card::{self, Card};
+use taverne::format::chat::{Chat, Timestamp};
 use taverne::store::characters::Characters;
-use taverne::store::chats::Chats;
+use taverne::store::chats::{Chats, Folder as ChatFolder, Groups, NewGroup, Overwrite};
 use taverne::store::data_dir::{DataDir, Kind};
-use taverne::store::index::{CardEntry, Hit, Index};
+use taverne::store::index::{CardEntry, Hit, Index, Owner};
 
 use crate::Scratch;
 
@@ -81,6 +82,13 @@ fn answers(index: &Index) -> Answers {
     )
 }
 
+fn card_of(hit: &Hit) -> &str {
+    match &hit.owner {
+        Owner::Card(card) => card,
+        Owner::Group(group) => panic!("a hit in the group {group}"),
+    }
+}
+
 /// Moves the file's last change `seconds` into the past, so that a write
 /// right after it shows as a change, and two files' order of change holds,
 /// even on a file system that keeps coarse times.
@@ -131,7 +139,7 @@ fn finds_messages_by_their_words() {
     let hits = index.search("weaves", 10).expect("a search");
     let places: Vec<_> = hits
         .iter()
-        .map(|hit| (hit.card.as_str(), hit.chat.as_str(), hit.message))
+        .map(|hit| (card_of(hit), hit.chat.as_str(), hit.message))
         .collect();
     assert_eq!(places, [("Ada", "first", 1), ("Ada", "first", 0)]);
     let both = index.search("LOOM cafe", 10).expect("a search");
@@ -233,7 +241,9 @@ fn finds_the_chat_changed_last_first() {
     let second = folder.chat("Bob", "second");
     fs::write(&second, BOB_CHAT.replace("Gears", "Engine")).expect("a chat");
     let index = folder.index();
-    let chats = |hits: Vec<Hit>| -> Vec<String> { hits.into_iter().map(|hit| hit.card).collect() };
+    let chats = |hits: Vec<Hit>| -> Vec<String> {
+        hits.iter().map(|hit| card_of(hit).to_owned()).collect()
+    };
     let first = folder.chat("Ada", "first");
     age(&first, 60);
     age(&second, 60);
@@ -267,8 +277,8 @@ fn a_look_at_one_card_keeps_the_order_of_changes() {
     let cards: Vec<String> = index
         .search("engine", 10)
         .expect("a search")
-        .into_iter()
-        .map(|hit| hit.card)
+        .iter()
+        .map(|hit| card_of(hit).to_owned())
         .collect();
     assert_eq!(cards, ["Ada", "Bob"]);
 }
@@ -305,4 +315,51 @@ fn a_chat_that_could_not_be_read_keeps_no_other_from_answering() {
     assert_eq!(index.search("weaves", 10).expect("a search").len(), 2);
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).expect("unlocked");
     assert_eq!(index.search("gears", 10).expect("a search").len(), 1);
+}
+
+#[test]
+fn lists_and_finds_group_chats() {
+    let folder = Folder::new("index-groups");
+    let groups = Groups::new(folder.data.clone());
+    let chats = Chats::new(folder.data.clone());
+    let now = Timestamp::from_unix_millis(1_767_603_787_042);
+    let group = groups
+        .create(
+            NewGroup {
+                chats: Some(vec!["tea".to_owned(), "unsaved".to_owned()]),
+                ..NewGroup::default()
+            },
+            now,
+        )
+        .expect("a group");
+    let tea = Chat::parse(&ADA_CHAT.replace("algebraic", "teapot"));
+    chats
+        .save(ChatFolder::Group, "tea", &tea, Overwrite::Forced, now)
+        .expect("a group chat");
+    chats
+        .save(ChatFolder::Group, "orphan", &tea, Overwrite::Forced, now)
+        .expect("a chat no group names");
+    let index = folder.index();
+
+    let listed = index.group_chats(&group).expect("the group's chats");
+    let saved = chats.list(ChatFolder::Group).expect("listed");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        Some(&listed[0]),
+        saved.iter().find(|info| info.file_id == "tea")
+    );
+
+    let hits = index.search("teapot", 10).expect("a search");
+    let places: Vec<_> = hits
+        .iter()
+        .map(|hit| (hit.owner.clone(), hit.chat.as_str(), hit.message))
+        .collect();
+    assert_eq!(places, [(Owner::Group(group.id().to_owned()), "tea", 0)]);
+    let ada: Vec<_> = index
+        .chats("Ada")
+        .expect("Ada's chats")
+        .into_iter()
+        .map(|info| info.file_id)
+        .collect();
+    assert_eq!(ada, ["first"]);
 }

@@ -113,6 +113,14 @@ impl<'a> Message<'a> {
         Some(usize::try_from(shown).unwrap_or(0).min(last))
     }
 
+    /// The card file of the character who spoke it, `original_avatar`, which
+    /// a group chat sets on each character message so that it shows which
+    /// member spoke.
+    #[must_use]
+    pub fn avatar(&self) -> Option<&'a str> {
+        self.0.get("original_avatar").and_then(Value::as_str)
+    }
+
     /// `extra`, the open bag of data SillyTavern hangs off a message.
     #[must_use]
     pub fn extra(&self) -> Option<&'a Map<String, Value>> {
@@ -141,6 +149,10 @@ pub struct NewMessage {
     pub text: String,
     /// `extra`, empty unless the caller fills it.
     pub extra: Map<String, Value>,
+    /// The card file of the group member who spoke it. Written as the
+    /// `force_avatar` and `original_avatar` SillyTavern's `saveReply` sets in a
+    /// group chat.
+    pub avatar: Option<String>,
 }
 
 impl NewMessage {
@@ -153,6 +165,7 @@ impl NewMessage {
             sent_at,
             text,
             extra: Map::new(),
+            avatar: None,
         }
     }
 
@@ -172,6 +185,36 @@ impl NewMessage {
         fields.insert("send_date".to_owned(), Value::String(self.sent_at.to_iso()));
         fields.insert("mes".to_owned(), Value::String(self.text));
         fields.insert("extra".to_owned(), Value::Object(self.extra));
+        if let Some(avatar) = self.avatar {
+            fields.insert(
+                "force_avatar".to_owned(),
+                Value::String(thumbnail_url(&avatar)),
+            );
+            fields.insert("original_avatar".to_owned(), Value::String(avatar));
+        }
         fields
     }
+}
+
+/// The URL SillyTavern's `getThumbnailUrl('avatar', file)` gives a card's
+/// picture, which a group chat stores in `force_avatar`
+/// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/script.js#L7548>).
+#[must_use]
+pub fn thumbnail_url(file: &str) -> String {
+    format!("/thumbnail?type=avatar&file={}", encode_uri_component(file))
+}
+
+/// JavaScript's `encodeURIComponent`: every byte of the UTF-8 form but the
+/// letters, digits and ``-_.!~*'()`` as `%XX`
+/// (<https://tc39.es/ecma262/#sec-encodeuricomponent-uricomponent>).
+fn encode_uri_component(text: &str) -> String {
+    let mut encoded = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
 }

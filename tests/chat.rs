@@ -125,6 +125,22 @@ fn appending_a_hidden_message_keeps_it_out_of_the_prompt() {
 }
 
 #[test]
+fn a_group_message_names_the_member_who_spoke() {
+    let mut chat = Chat::parse(HEADER);
+    let mut message = NewMessage::new(
+        Speaker::Character("Ada".to_owned()),
+        "Tea?".to_owned(),
+        Timestamp::from_unix_millis(MOMENT),
+    );
+    message.avatar = Some("Ada Lovelace.png".to_owned());
+    chat.append(message);
+    assert_eq!(chat.message(0).unwrap().avatar(), Some("Ada Lovelace.png"));
+    assert!(message_line(&chat, 0).ends_with(
+        r#""extra":{},"force_avatar":"/thumbnail?type=avatar&file=Ada%20Lovelace.png","original_avatar":"Ada Lovelace.png"}"#
+    ));
+}
+
+#[test]
 fn deleting_drops_only_that_message() {
     let mut chat = Chat::parse(STORED);
     assert!(chat.delete(0));

@@ -90,7 +90,7 @@ async fn lists_the_chats_of_every_card_and_finds_words_in_them() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         found,
-        json!([{"card": BEA, "chat": name, "message": 0, "text": "Hi there."}])
+        json!([{"card": BEA, "group": null, "chat": name, "message": 0, "text": "Hi there."}])
     );
 }
 

@@ -1,14 +1,14 @@
+use std::collections::BTreeMap;
+
 use taverne::prompt::macros::context::variables::Variables;
-use taverne::prompt::macros::context::{Clock, Context, Message};
+use taverne::prompt::macros::context::{Clock, Context, Message, Rules};
 use taverne::prompt::macros::engine::evaluate;
 use taverne::prompt::template::instruct::Instruct;
 
-mod chance;
-mod clock;
+mod engines;
 mod grammar;
 mod lookups;
 mod spans;
-mod variables;
 
 /// 2023-11-14T22:13:20.123Z, a Tuesday evening with a tenth of a second on it.
 /// Every recorded row of a time macro was read against this moment.
@@ -21,6 +21,7 @@ pub const NOW: i64 = 1_700_000_000_123;
 /// `tests/instruct`.
 pub fn fixture() -> Context {
     Context {
+        rules: Rules::Current,
         instruct: Some(Instruct {
             input_sequence: "### Instruction:".to_owned(),
             output_sequence: "### Response:".to_owned(),
@@ -32,16 +33,42 @@ pub fn fixture() -> Context {
         user: "Ada".to_owned(),
         char: "Bob".to_owned(),
         group: "Bob, Cleo".to_owned(),
+        group_not_muted: "Bob".to_owned(),
+        not_char: "Ada, Cleo".to_owned(),
         description: "A tinkerer.".to_owned(),
         personality: "Dry.".to_owned(),
         scenario: "A workshop.".to_owned(),
         persona: "A visitor.".to_owned(),
         mes_examples: "<START>\nBob: Hi.".to_owned(),
         char_prompt: "Stay in character.".to_owned(),
+        prefer_char_prompt: false,
         char_instruction: "No lists.".to_owned(),
+        char_depth_prompt: "Keep it short.".to_owned(),
+        creator_notes: "Made in a hurry.".to_owned(),
+        first_message: "Hello there.".to_owned(),
+        alternate_greetings: vec!["Oh, hi.".to_owned(), "You again.".to_owned()],
         char_version: "2.1".to_owned(),
+        image_prefix: "workshop, tools".to_owned(),
+        image_negative_prefix: "blurry".to_owned(),
         input: "half a sentence".to_owned(),
         model: "claude-opus-4".to_owned(),
+        is_mobile: false,
+        last_generation_type: "normal".to_owned(),
+        extensions: vec!["memory".to_owned()],
+        max_prompt: 3072,
+        max_context: 4096,
+        max_response: 1024,
+        authors_note: "Write plainly.".to_owned(),
+        char_authors_note: "Bob mumbles.".to_owned(),
+        default_authors_note: "Nothing yet.".to_owned(),
+        reasoning_prefix: "<think>".to_owned(),
+        reasoning_suffix: "</think>".to_owned(),
+        reasoning_separator: "\n---\n".to_owned(),
+        summary: "They met in a workshop.".to_owned(),
+        default_expression: "neutral".to_owned(),
+        last_expression: "joy".to_owned(),
+        available_expressions: vec!["joy".to_owned(), "anger".to_owned()],
+        outlets: BTreeMap::from([("badges".to_owned(), "A tidy bench.".to_owned())]),
         original: Some("the old text".to_owned()),
         clock: Clock {
             now: NOW,
@@ -64,6 +91,15 @@ pub fn fixture() -> Context {
             },
         ],
         first_included_message_id: Some(4),
+        first_displayed_message_id: Some(0),
+    }
+}
+
+/// [`fixture`] under the rules of the engine before SillyTavern 1.19.0's.
+pub fn legacy() -> Context {
+    Context {
+        rules: Rules::Legacy,
+        ..fixture()
     }
 }
 

@@ -1,5 +1,6 @@
 mod refresh;
 
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -9,12 +10,12 @@ use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 
-use super::chats::ChatInfo;
+use super::chats::{ChatInfo, Group, Groups};
 use super::data_dir::{DataDir, DataDirError, Kind};
 
 /// Bumped whenever [`SCHEMA`] changes; an index of another version is thrown
 /// away and built again from the files.
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 
 const SCHEMA: &str = "
     CREATE TABLE card (
@@ -27,6 +28,7 @@ const SCHEMA: &str = "
     );
     CREATE TABLE chat (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        in_group INTEGER NOT NULL,
         card TEXT NOT NULL,
         file TEXT NOT NULL,
         modified INTEGER NOT NULL,
@@ -35,7 +37,7 @@ const SCHEMA: &str = "
         items INTEGER NOT NULL,
         mes TEXT NOT NULL,
         last_mes TEXT NOT NULL,
-        UNIQUE (card, file)
+        UNIQUE (in_group, card, file)
     );
     CREATE VIRTUAL TABLE message USING fts5(
         text,
@@ -52,6 +54,8 @@ pub enum IndexError {
     Io { path: PathBuf, source: io::Error },
     #[error("the index: {0}")]
     Sqlite(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Groups(#[from] super::chats::GroupError),
 }
 
 /// A card as the index knows it: what the character list shows, without
@@ -79,11 +83,19 @@ pub struct Recent {
     pub chat: ChatInfo,
 }
 
+/// Whom a chat belongs to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Owner {
+    /// The character whose card has this stem.
+    Card(String),
+    /// The group with this id.
+    Group(String),
+}
+
 /// A message whose text matched a search.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hit {
-    /// The stem of the card the chat belongs to.
-    pub card: String,
+    pub owner: Owner,
     /// The chat's file name without `.jsonl`.
     pub chat: String,
     /// The message's place among the chat's messages, counted from 0 after
@@ -173,29 +185,54 @@ impl Index {
             refresh::chats(db, data)?;
             let mut query = db.prepare_cached(
                 "SELECT file, file_size, items, mes, last_mes FROM chat
-                 WHERE card = ?1 ORDER BY file",
+                 WHERE in_group = 0 AND card = ?1 ORDER BY file",
             )?;
-            let rows = query.query_map([&card], |row| chat_info(row, 0))?;
+            let rows = query.query_map([&card], chat_info)?;
             Ok(rows.collect::<Result<_, _>>()?)
         })
     }
 
     /// The chats of every card, the one whose file changed last first, at
-    /// most `limit` of them.
+    /// most `limit` of them. Group chats are not among them.
     pub fn recent(&self, limit: usize) -> Result<Vec<Recent>, IndexError> {
         self.with(|db, data| {
             refresh::chats(db, data)?;
             let mut query = db.prepare_cached(
-                "SELECT card, file, file_size, items, mes, last_mes FROM chat
-                 ORDER BY modified DESC, id DESC LIMIT ?1",
+                "SELECT file, file_size, items, mes, last_mes, card FROM chat
+                 WHERE in_group = 0 ORDER BY modified DESC, id DESC LIMIT ?1",
             )?;
             let rows = query.query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
                 Ok(Recent {
-                    card: row.get(0)?,
-                    chat: chat_info(row, 1)?,
+                    card: row.get(5)?,
+                    chat: chat_info(row)?,
                 })
             })?;
             Ok(rows.collect::<Result<_, _>>()?)
+        })
+    }
+
+    /// The chats of `group`, in the order its `chats` names them, as
+    /// SillyTavern's `getGroupPastChats` lists them, each as
+    /// [`super::chats::Chats::list`] tells of it. A chat the group names but
+    /// whose file is not there is left out.
+    pub fn group_chats(&self, group: &Group) -> Result<Vec<ChatInfo>, IndexError> {
+        self.with(|db, data| {
+            refresh::chats(db, data)?;
+            let mut query = db.prepare_cached(
+                "SELECT file, file_size, items, mes, last_mes FROM chat
+                 WHERE in_group = 1 AND card = '' AND file = ?1",
+            )?;
+            let mut found = Vec::new();
+            for chat in group.chats() {
+                let Ok(path) = data.file(Kind::GroupChats, &[&format!("{chat}.jsonl")]) else {
+                    continue;
+                };
+                let file = path.file_name().unwrap_or_default().to_string_lossy();
+                if let Some(info) = query.query_row([&file], chat_info).optional()? {
+                    found.push(info);
+                }
+            }
+            Ok(found)
         })
     }
 
@@ -205,7 +242,8 @@ impl Index {
     /// files' last change, except that a file put in place with an older time
     /// kept, as a restore from a backup does, counts as changed when it was
     /// seen. A word matches whole words of a
-    /// message, without regard to case or accents. Quotes and operators in
+    /// message, without regard to case or accents. A group chat that no group
+    /// names is left out, as SillyTavern shows it nowhere. Quotes and operators in
     /// `words` are taken as text, not as SQLite's query syntax.
     pub fn search(&self, words: &str, limit: usize) -> Result<Vec<Hit>, IndexError> {
         let Some(query) = fts_query(words) else {
@@ -214,23 +252,38 @@ impl Index {
         self.with(|db, data| {
             refresh::chats(db, data)?;
             let mut found = db.prepare_cached(
-                "SELECT chat.card, chat.file, message.rowid, message.text
+                "SELECT chat.in_group, chat.card, chat.file, message.rowid, message.text
                  FROM message JOIN chat ON chat.id = message.rowid >> 32
-                 WHERE message MATCH ?1 ORDER BY message.rowid DESC LIMIT ?2",
+                 WHERE message MATCH ?1 ORDER BY message.rowid DESC",
             )?;
-            let rows = found.query_map(
-                params![query, i64::try_from(limit).unwrap_or(i64::MAX)],
-                |row| {
-                    Ok(Hit {
-                        card: row.get(0)?,
-                        chat: stem(&row.get::<_, String>(1)?, ".jsonl"),
-                        message: usize::try_from(row.get::<_, i64>(2)? & 0xffff_ffff)
-                            .unwrap_or_default(),
-                        text: row.get(3)?,
-                    })
-                },
-            )?;
-            Ok(rows.collect::<Result<_, _>>()?)
+            let mut rows = found.query(params![query])?;
+            let mut owners: Option<HashMap<String, String>> = None;
+            let mut hits = Vec::new();
+            while hits.len() < limit {
+                let Some(row) = rows.next()? else {
+                    break;
+                };
+                let chat = stem(&row.get::<_, String>(2)?, ".jsonl");
+                let owner = if row.get(0)? {
+                    if owners.is_none() {
+                        owners = Some(group_of_chat(data)?);
+                    }
+                    let Some(id) = owners.as_ref().and_then(|map| map.get(&chat)) else {
+                        continue;
+                    };
+                    Owner::Group(id.clone())
+                } else {
+                    Owner::Card(row.get(1)?)
+                };
+                hits.push(Hit {
+                    owner,
+                    chat,
+                    message: usize::try_from(row.get::<_, i64>(3)? & 0xffff_ffff)
+                        .unwrap_or_default(),
+                    text: row.get(4)?,
+                });
+            }
+            Ok(hits)
         })
     }
 
@@ -241,6 +294,32 @@ impl Index {
         let mut db = self.db.lock().unwrap_or_else(PoisonError::into_inner);
         work(&mut db, &self.data)
     }
+}
+
+/// Which group each group chat belongs to: the first group, by file name,
+/// whose `chats` names it.
+fn group_of_chat(data: &DataDir) -> Result<HashMap<String, String>, IndexError> {
+    let mut owners = HashMap::new();
+    for group in Groups::new(data.clone()).list()? {
+        for chat in group.chats() {
+            owners
+                .entry(chat.to_owned())
+                .or_insert_with(|| group.id().to_owned());
+        }
+    }
+    Ok(owners)
+}
+
+fn chat_info(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChatInfo> {
+    let file: String = row.get(0)?;
+    Ok(ChatInfo {
+        file_id: stem(&file, ".jsonl"),
+        file_name: file,
+        file_size: row.get(1)?,
+        chat_items: usize::try_from(row.get::<_, i64>(2)?).unwrap_or_default(),
+        mes: row.get(3)?,
+        last_mes: json(Some(row.get(4)?)).unwrap_or_default(),
+    })
 }
 
 /// The index at `path`, made when the file is new, or `None` when the file
@@ -297,20 +376,6 @@ fn fts_query(words: &str) -> Option<String> {
         .map(|word| format!("\"{}\"", word.replace('"', "\"\"")))
         .collect();
     (!quoted.is_empty()).then(|| quoted.join(" "))
-}
-
-/// The [`ChatInfo`] of a row whose columns, from `first` on, are `file`,
-/// `file_size`, `items`, `mes` and `last_mes`.
-fn chat_info(row: &rusqlite::Row<'_>, first: usize) -> rusqlite::Result<ChatInfo> {
-    let file: String = row.get(first)?;
-    Ok(ChatInfo {
-        file_id: stem(&file, ".jsonl"),
-        file_name: file,
-        file_size: row.get(first + 1)?,
-        chat_items: usize::try_from(row.get::<_, i64>(first + 2)?).unwrap_or_default(),
-        mes: row.get(first + 3)?,
-        last_mes: json(Some(row.get(first + 4)?)).unwrap_or_default(),
-    })
 }
 
 fn stem(file: &str, extension: &str) -> String {

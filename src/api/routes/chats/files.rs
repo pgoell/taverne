@@ -13,7 +13,7 @@ use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::store::characters::Characters;
 use crate::store::chats::{ChatInfo, Revision, Start, humanized};
-use crate::store::index::{Hit, Recent};
+use crate::store::index::{Hit, Owner, Recent};
 use crate::store::settings::personas;
 
 /// How many messages a page holds when the client names no number.
@@ -66,7 +66,10 @@ pub struct RecentChat {
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = chats::Found)]
 pub struct Found {
-    pub card: String,
+    /// The card whose chat it is, for a character's chat.
+    pub card: Option<String>,
+    /// The id of the group whose chat it is, for a group chat.
+    pub group: Option<String>,
     pub chat: String,
     /// The message's index in the chat, as the message routes take it.
     pub message: usize,
@@ -247,12 +250,19 @@ async fn search(
         hits.into_iter()
             .map(
                 |Hit {
-                     card,
+                     owner,
                      chat,
                      message,
                      text,
                  }| Found {
-                    card,
+                    card: match &owner {
+                        Owner::Card(card) => Some(card.clone()),
+                        Owner::Group(_) => None,
+                    },
+                    group: match owner {
+                        Owner::Group(group) => Some(group),
+                        Owner::Card(_) => None,
+                    },
                     chat,
                     message,
                     text,
@@ -339,7 +349,7 @@ async fn read(
     Path((card, chat)): Path<(String, String)>,
     Asked(paging): Asked<Paging>,
 ) -> Result<Rendered<Page>, Error> {
-    let opened = shared.chats().open(&card, &chat)?;
+    let opened = shared.chats().open(card.as_str(), &chat)?;
     let lines = opened.chat.lines();
     let end = paging.before.unwrap_or(lines.len()).min(lines.len());
     let start = end.saturating_sub(paging.limit.unwrap_or(PAGE).min(MOST));
@@ -379,7 +389,7 @@ async fn rename(
     Json(renamed): Json<Renamed>,
 ) -> Result<Rendered<Named>, Error> {
     let name = shared.chats().rename_seen(
-        &card,
+        card.as_str(),
         &chat,
         &renamed.name,
         &Revision::new(renamed.revision.clone()),
@@ -412,7 +422,7 @@ async fn delete(
 ) -> Result<StatusCode, Error> {
     shared
         .chats()
-        .delete_seen(&card, &chat, &Revision::new(seen.revision))?;
+        .delete_seen(card.as_str(), &chat, &Revision::new(seen.revision))?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -436,12 +446,12 @@ async fn export(
         Form::Txt => (
             "text/plain; charset=utf-8",
             "txt",
-            shared.chats().export(&card, &chat)?,
+            shared.chats().export(card.as_str(), &chat)?,
         ),
         Form::Jsonl => (
             "application/jsonl",
             "jsonl",
-            shared.chats().read(&card, &chat)?.render(),
+            shared.chats().read(card.as_str(), &chat)?.render(),
         ),
     };
     let disposition = format!(
