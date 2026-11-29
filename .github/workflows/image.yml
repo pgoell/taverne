@@ -56,8 +56,8 @@ jobs:
           docker run -d --name taverne -p 127.0.0.1:8000:8000 "$IMAGE:$VERSION"
           for _ in $(seq 30); do
             if curl -fsS http://127.0.0.1:8000/api/health; then
-              curl -fsS http://127.0.0.1:8000/ | grep -q '<div id="app">'
-              exit
+              if curl -fsS http://127.0.0.1:8000/ | grep -q '<div id="app">'; then exit 0; fi
+              break
             fi
             sleep 1
           done
