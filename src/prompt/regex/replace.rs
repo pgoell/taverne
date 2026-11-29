@@ -23,15 +23,17 @@ enum Reference<'a> {
     Name(&'a str),
 }
 
-/// `replace` for one match of `pattern` in `text`. `trim` takes the script's
-/// trim strings out of what a reference yields.
+/// `replace` for one match of `pattern` in `text`, or `None` once it would
+/// pass `budget` bytes. `trim` takes the script's trim strings out of what a
+/// reference yields.
 pub(super) fn expand(
     replace: &str,
     found: &Found<'_>,
     text: &str,
     pattern: &Pattern,
+    budget: usize,
     trim: &mut dyn FnMut(&str) -> String,
-) -> String {
+) -> Option<String> {
     let replace = MATCH.replace_all(replace, "$$0");
     let mut out = String::new();
     let mut rest: &str = &replace;
@@ -44,6 +46,9 @@ pub(super) fn expand(
                 if !value.is_empty() {
                     out.push_str(&trim(&value));
                 }
+                if out.len() > budget {
+                    return None;
+                }
                 rest = &after[length..];
             }
             None => {
@@ -53,7 +58,7 @@ pub(super) fn expand(
         }
     }
     out.push_str(rest);
-    out
+    (out.len() <= budget).then_some(out)
 }
 
 /// The reference at the start of `after`, the text after a `$`, and how long

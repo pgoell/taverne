@@ -136,3 +136,15 @@ fn a_script_that_writes_past_the_output_limit_leaves_the_text() {
     assert_eq!(replaced(r"/(?:)/g", "$2", &text), text);
     assert_eq!(replaced(r"/a/g", "$2", "aa"), "aaaa");
 }
+
+#[test]
+fn one_match_that_would_pass_the_output_limit_leaves_the_text() {
+    let text = "a".repeat(20_000);
+    let started = Instant::now();
+    assert_eq!(replaced("/^/", &"$2".repeat(100_000), &text), text);
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "took {:?}",
+        started.elapsed()
+    );
+}

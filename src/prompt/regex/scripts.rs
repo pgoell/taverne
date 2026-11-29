@@ -289,7 +289,7 @@ impl Scripts {
         let found = match pattern.matches(text) {
             Ok(found) => found,
             Err(_) => {
-                tracing::warn!(script = %script.name, "a regex script ran past its step limit");
+                tracing::warn!(script = ?script.name, "a regex script ran past its step limit");
                 return text.to_owned();
             }
         };
@@ -297,7 +297,7 @@ impl Scripts {
             script, text, &pattern, &found, character, context, variables,
         )
         .unwrap_or_else(|| {
-            tracing::warn!(script = %script.name, "a regex script wrote past its output limit");
+            tracing::warn!(script = ?script.name, "a regex script wrote past its output limit");
             text.to_owned()
         })
     }
@@ -340,7 +340,8 @@ fn replace_matches(
                     kept.replace(&evaluate(trim, trim_context, variables), "")
                 })
             };
-            replace::expand(&script.replace, one, text, pattern, &mut trim)
+            let budget = MAX_OUTPUT_BYTES - out.len();
+            replace::expand(&script.replace, one, text, pattern, budget, &mut trim)?
         };
         out.push_str(&evaluate(&replaced, context, variables));
         if out.len() > MAX_OUTPUT_BYTES {
