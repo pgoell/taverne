@@ -64,6 +64,29 @@ describe("toHtml", () => {
     expect(toHtml("<style>body { display: none }</style>hi")).not.toContain("<style");
   });
 
+  it("renames an author's classes so the app's own CSS cannot apply", () => {
+    const link = render(
+      '<a href="https://evil.example" class="fixed inset-0 z-20">x</a>',
+    ).querySelector("a");
+    expect(link?.className).toBe("custom-fixed custom-inset-0 custom-z-20");
+  });
+
+  it("keeps the language class markdown-it gives a code fence", () => {
+    expect(render("```js\nx\n```").querySelector("code")?.className).toBe("language-js");
+  });
+
+  it("survives a form whose control shadows toString", () => {
+    Object.defineProperty(HTMLFormElement.prototype, "toString", {
+      value: document.createElement("input"),
+      configurable: true,
+    });
+    try {
+      expect(() => toHtml('<form><input name="toString"></form><salmon>a</salmon>')).not.toThrow();
+    } finally {
+      Reflect.deleteProperty(HTMLFormElement.prototype, "toString");
+    }
+  });
+
   it("hides HTML comments", () => {
     expect(render(tracker).innerHTML).not.toContain("GFX_START");
   });

@@ -26,7 +26,9 @@ const namedColours = new Set(
 );
 
 const unknown = (node: Node): node is HTMLUnknownElement =>
-  node.nodeType === Node.ELEMENT_NODE && node.toString() === "[object HTMLUnknownElement]";
+  Object.prototype.toString.call(node) === "[object HTMLUnknownElement]";
+
+const ownClass = (name: string) => name === "" || name.startsWith("language-");
 
 const trimEdges = (element: Element) => {
   const first = element.firstChild;
@@ -84,7 +86,9 @@ const breakLines = (element: Element) => {
  * This keeps the line breaks the same way, less those beside a block such as
  * `<summary>` or after a `<br>`, where they only add an empty line, and keeps the element, so a
  * theme or regex script can style it, and colours the text of a tag named
- * after a CSS colour, which presets rely on for dialogue.
+ * after a CSS colour, which presets rely on for dialogue. Like SillyTavern it
+ * renames each class an author writes to `custom-<name>`, so a message cannot
+ * pick up the app's own utility classes and cover the page.
  */
 export const keepMadeUpTags = (purify: DOMPurify) => {
   purify.addHook("uponSanitizeElement", (node, data) => {
@@ -92,6 +96,14 @@ export const keepMadeUpTags = (purify: DOMPurify) => {
     trimEdges(node);
     breakLines(node);
     data.allowedTags[data.tagName] = true;
+  });
+  purify.addHook("uponSanitizeAttribute", (_node, data) => {
+    if (data.attrName === "class") {
+      data.attrValue = data.attrValue
+        .split(" ")
+        .map((name) => (ownClass(name) ? name : `custom-${name}`))
+        .join(" ");
+    }
   });
   purify.addHook("afterSanitizeAttributes", (node) => {
     if (unknown(node) && namedColours.has(node.localName)) {
