@@ -55,3 +55,17 @@ fn a_message_is_cut_only_when_a_chunk_size_is_set() {
     assert_eq!(message("short and sweet", 0, ""), ["short and sweet"]);
     assert_eq!(message("short and sweet", 9, ""), ["short and", "sweet"]);
 }
+
+#[test]
+fn an_overlap_keeps_whole_sentences_of_its_neighbours() {
+    let overlapping = Cut {
+        size: 20,
+        overlap_percent: 50,
+        ..Cut::default()
+    };
+
+    assert_eq!(
+        file("Ab cd. Ef gh\n\nIj. Kl mn", overlapping),
+        ["Ab cd. Ef gh", "Ef gh Ij.", "gh Ij. Kl mn"]
+    );
+}

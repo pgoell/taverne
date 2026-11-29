@@ -122,6 +122,10 @@ impl Recalled {
 impl Memory<'_> {
     /// Brings the store up to date with the chat, the Data Bank and the books,
     /// and asks it what the newest messages call back.
+    ///
+    /// The chat's own query ignores the score threshold, because
+    /// `queryCollection` in SillyTavern's `src/endpoints/vectors.js` applies
+    /// it to the found texts but not to the hashes `rearrangeChat` reads.
     pub async fn recall(&self, asked: &Asked<'_>) -> Result<Recalled, RecallError> {
         let mut out = Recalled::default();
         if !self.settings.enabled() {
@@ -134,7 +138,13 @@ impl Memory<'_> {
             .filter(|(_, message)| !message.hidden())
             .collect();
         if let Some(chats) = &self.settings.chats {
-            let items = chat_items(&messages, chats.chunk_size, &self.settings.forced_delimiter);
+            let embedded: Vec<(usize, Message<'_>)> = asked
+                .chat
+                .messages()
+                .enumerate()
+                .filter(|(_, message)| chats.keep_hidden || !message.hidden())
+                .collect();
+            let items = chat_items(&embedded, chats.chunk_size, &self.settings.forced_delimiter);
             self.sync(asked.collection, items).await?;
         }
         let banked = match &self.settings.files {
@@ -165,15 +175,27 @@ impl Memory<'_> {
             let hashes = unique(&self.query(&books, &vector, lore.max_entries)?);
             out.entries = activated(asked.books, &hashes);
         }
-        if let Some(chats) = &self.settings.chats {
+        if let Some(chats) = self
+            .settings
+            .chats
+            .as_ref()
+            .filter(|chats| messages.len() >= chats.protect)
+        {
             let collections = [asked.collection.to_owned()];
-            let hashes = unique(&self.query(&collections, &vector, chats.insert)?);
+            let found = self.store.query(
+                &self.space(),
+                &collections,
+                &vector,
+                chats.insert,
+                f32::NEG_INFINITY,
+            )?;
+            let hashes = unique(&found);
             out.messages = brought_back(&messages, chats.protect, &hashes);
             out.chat = (!out.messages.is_empty()).then(|| Raised {
                 text: filled(&chats.template, &chat_text(asked.chat, &out.messages)),
                 place: chats.place,
                 depth: chats.depth,
-                role: chats.role,
+                role: Role::System,
             });
         }
         Ok(out)
@@ -328,7 +350,7 @@ fn query_text(messages: &[(usize, Message<'_>)], count: usize) -> String {
     let lines: Vec<&str> = messages
         .iter()
         .rev()
-        .map(|(_, message)| message.text())
+        .map(|(_, message)| message.text().trim())
         .filter(|text| !text.is_empty())
         .take(count)
         .collect();
@@ -395,7 +417,8 @@ fn chat_text(chat: &Chat, indices: &[usize]) -> String {
 }
 
 /// `injectDataBankChunks`' text: the chunks found, grouped by file, the file
-/// with the closest chunk first and each file's chunks in their order in it.
+/// with the closest chunk first and each file's chunks in their order in it,
+/// one to a line and each text once.
 fn bank_text(found: &[Found]) -> Option<String> {
     if found.is_empty() {
         return None;
@@ -410,8 +433,13 @@ fn bank_text(found: &[Found]) -> Option<String> {
     let mut text = String::new();
     for (_, mut items) in files {
         items.sort_by_key(|item| item.index);
-        let texts: Vec<&str> = items.iter().map(|item| item.text.as_str()).collect();
-        text.push_str(&texts.join("\n\n"));
+        let mut texts: Vec<&str> = Vec::new();
+        for item in items {
+            if !item.text.is_empty() && !texts.contains(&item.text.as_str()) {
+                texts.push(&item.text);
+            }
+        }
+        text.push_str(&texts.join("\n"));
         text.push_str("\n\n");
     }
     Some(text)

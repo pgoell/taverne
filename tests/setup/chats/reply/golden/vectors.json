@@ -9,7 +9,7 @@
   },
   {
     "role": "system",
-    "content": "Related information:\nThe sword was forged in a storm.\n\nThe castle has a dragon gate.\n\n",
+    "content": "Related information:\nThe sword was forged in a storm.\nThe castle has a dragon gate.\n\n",
     "source": {
       "kind": "prompt",
       "identifier": "vectorsDataBank"
@@ -39,14 +39,6 @@
     }
   },
   {
-    "role": "assistant",
-    "content": "The river keeps what it takes.",
-    "source": {
-      "kind": "chat_message",
-      "index": 2
-    }
-  },
-  {
     "role": "user",
     "content": "A mathematician who writes \"notes\" on an engine.\nShe takes her time.",
     "source": {
@@ -58,19 +50,19 @@
     }
   },
   {
+    "role": "assistant",
+    "content": "The river keeps what it takes.",
+    "source": {
+      "kind": "chat_message",
+      "index": 2
+    }
+  },
+  {
     "role": "user",
     "content": "Let us bake bread.",
     "source": {
       "kind": "chat_message",
       "index": 3
-    }
-  },
-  {
-    "role": "assistant",
-    "content": "Bread needs a warm oven.",
-    "source": {
-      "kind": "chat_message",
-      "index": 4
     }
   },
   {
@@ -83,7 +75,7 @@
   },
   {
     "role": "system",
-    "content": "Past events:\nUser: I lost my sword by the river.",
+    "content": "Past events:\nBea: Bread needs a warm oven.\n\nUser: I lost my sword by the river.",
     "source": {
       "kind": "at_depth",
       "depth": 2,

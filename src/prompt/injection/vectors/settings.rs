@@ -14,10 +14,8 @@ use crate::store::settings::personas::Role;
 /// `openai_model`'s default.
 const OPENAI_MODEL: &str = "text-embedding-ada-002";
 
-/// The model an OpenRouter source embeds with when the settings name none.
-/// SillyTavern 1.19.0 offers no OpenRouter source, so this is taverne's own
-/// pick.
-const OPENROUTER_MODEL: &str = "openai/text-embedding-3-small";
+/// `openrouter_model`'s default.
+const OPENROUTER_MODEL: &str = "openai/text-embedding-3-large";
 
 /// Who embeds the texts: the settings' `source` and the model it names.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -53,9 +51,13 @@ impl Source {
 pub struct Chats {
     /// `template`: the text the messages go into, at `{{text}}`.
     pub template: String,
+    /// Where the memory goes. Its role is always the system's, because
+    /// `rearrangeChat` raises it without one.
     pub place: Place,
     pub depth: i64,
-    pub role: Role,
+    /// `keep_hidden`: whether hidden messages are embedded too, so that a
+    /// query can bring them back.
+    pub keep_hidden: bool,
     /// `protect`: how many of the newest messages are never brought back,
     /// because they are in the prompt anyway.
     pub protect: usize,
@@ -135,7 +137,7 @@ impl Settings {
                 template: read.text("template", "Past events:\n{{text}}"),
                 place: Place::of(read.whole("position", 0)),
                 depth: read.whole("depth", 2),
-                role: Role::of(read.whole("depth_role", 0)),
+                keep_hidden: read.switch("keep_hidden"),
                 protect: read.count("protect", 5),
                 insert: read.count("insert", 3),
                 chunk_size: read.count("message_chunk_size", 400),

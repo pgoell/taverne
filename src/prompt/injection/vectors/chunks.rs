@@ -7,6 +7,10 @@
 //! Lengths count characters, where JavaScript counts UTF-16 code units, so a
 //! text past the Basic Multilingual Plane makes a little longer chunks here.
 
+use std::sync::LazyLock;
+
+use regex::Regex;
+
 /// The boundaries a text is cut at, best first: paragraphs, lines, words and
 /// at last any character. A delimiter the settings force goes ahead of them.
 pub fn delimiters(forced: &str) -> Vec<&str> {
@@ -88,16 +92,16 @@ pub struct Cut<'a> {
 /// is cut that much shorter and then takes in half of it from the end of the
 /// chunk before and half from the start of the chunk after.
 pub fn file(text: &str, cut: Cut<'_>) -> Vec<String> {
-    if cut.only_forced && !cut.forced.is_empty() {
-        return text.split(cut.forced).map(str::to_owned).collect();
-    }
     let overlap = (cut.size * cut.overlap_percent + 50) / 100;
-    let size = if overlap > 0 {
-        cut.size - overlap.min(cut.size)
+    let chunks: Vec<String> = if cut.only_forced && !cut.forced.is_empty() {
+        text.split(cut.forced).map(str::to_owned).collect()
     } else {
-        cut.size
+        split(
+            text,
+            cut.size - overlap.min(cut.size),
+            &delimiters(cut.forced),
+        )
     };
-    let chunks = split(text, size, &delimiters(cut.forced));
     if overlap == 0 {
         return chunks;
     }
@@ -106,11 +110,11 @@ pub fn file(text: &str, cut: Cut<'_>) -> Vec<String> {
         .map(|at| {
             let before = at
                 .checked_sub(1)
-                .map(|previous| tail(&chunks[previous], half))
+                .map(|previous| from_sentence_start(&tail(&chunks[previous], half)))
                 .unwrap_or_default();
             let after = chunks
                 .get(at + 1)
-                .map(|next| head(next, half))
+                .map(|next| to_sentence_end(&head(next, half)))
                 .unwrap_or_default();
             [before, chunks[at].clone(), after]
                 .into_iter()
@@ -119,6 +123,66 @@ pub fn file(text: &str, cut: Cut<'_>) -> Vec<String> {
                 .join(" ")
         })
         .collect()
+}
+
+/// Marks that end a sentence for [`to_sentence_end`], `trimToEndSentence`'s
+/// list in `public/scripts/utils.js`.
+const ENDINGS: [char; 19] = [
+    '.', '!', '?', '*', '"', ')', '}', '`', ']', '$', '。', '！', '？', '”', '）', '】', '’', '」',
+    '_',
+];
+
+static EMOJI: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\p{Emoji_Presentation}|\p{Extended_Pictographic}").expect("the pattern is valid")
+});
+
+/// `trimToEndSentence`: `text` cut after its last sentence mark or emoji,
+/// and before the space ahead of a mark that follows one. Text with neither
+/// keeps all but its trailing whitespace.
+fn to_sentence_end(text: &str) -> String {
+    let characters: Vec<char> = text.chars().collect();
+    let mut buffer = [0u8; 4];
+    let last = (0..characters.len()).rev().find_map(|at| {
+        let character = characters[at];
+        let emoji = EMOJI.is_match(character.encode_utf8(&mut buffer));
+        if !ENDINGS.contains(&character) && !emoji {
+            return None;
+        }
+        let spaced = at > 0 && characters[at - 1].is_whitespace();
+        Some(if !emoji && spaced { at - 1 } else { at })
+    });
+    match last {
+        Some(at) => characters[..=at]
+            .iter()
+            .collect::<String>()
+            .trim_end()
+            .to_owned(),
+        None => text.trim_end().to_owned(),
+    }
+}
+
+/// `trimToStartSentence`: `text` from after the first sentence it cuts into,
+/// which is where its first `.`, or an earlier `!`, `?` or line break, ends.
+/// A mark is skipped with the character after it, a line break alone. Text
+/// with no `.` past its start stays whole, as there.
+fn from_sentence_start(text: &str) -> String {
+    let characters: Vec<char> = text.chars().collect();
+    let find = |mark: char| characters.iter().position(|found| *found == mark);
+    let Some(mut first) = find('.') else {
+        return text.to_owned();
+    };
+    let mut line = false;
+    for (mark, is_line) in [('!', false), ('?', false), ('\n', true)] {
+        if let Some(at) = find(mark).filter(|at| *at > 0 && *at < first) {
+            first = at;
+            line = is_line;
+        }
+    }
+    if first == 0 {
+        return text.to_owned();
+    }
+    let skip = if line { first + 1 } else { first + 2 };
+    characters.iter().skip(skip).collect()
 }
 
 /// `splitByChunks`: a message cut into chunks of `size` characters, or kept
