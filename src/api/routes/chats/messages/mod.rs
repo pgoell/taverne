@@ -1,5 +1,7 @@
 /// The pictures, videos, sounds and files a message carries.
 pub(super) mod attachments;
+/// The macros of a greeting and of what the user writes.
+pub(in crate::api::routes) mod filling;
 /// The same changes to the messages of a group's chat.
 mod group;
 
@@ -16,7 +18,9 @@ use super::{CARD, CHAT, now};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::format::chat::{Chat, NewMessage, Speaker};
+use crate::store::characters::Characters;
 use crate::store::chats::{ChatError, Folder, Revision};
+use filling::Filling;
 
 /// A message to add at the end of a chat.
 #[derive(Debug, Deserialize, ToSchema)]
@@ -112,6 +116,9 @@ fn found(done: bool, index: usize) -> Result<(), ChatError> {
 }
 
 /// Adds a message at the end of a chat.
+///
+/// A message the user sends has its macros resolved, as SillyTavern resolves
+/// them in what the user sends.
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/messages",
@@ -158,13 +165,29 @@ fn append_to(
         .attachments
         .checked(shared)?
         .write(&mut message.extra);
+    let settings = shared.settings()?;
+    let characters = Characters::new(shared.data().clone());
     let (index, revision) = changed(shared, folder, chat, posted.revision, |held| {
+        if message.speaker.is_user() {
+            let mut filling = Filling::of_speaker(
+                &settings,
+                &characters,
+                folder,
+                message.avatar.as_deref(),
+                held,
+                chat,
+            );
+            message.text = filling.fill(&message.text);
+            filling.keep(held);
+        }
         Ok(held.append(message))
     })?;
     Ok(Rendered(StatusCode::CREATED, Added { revision, index }))
 }
 
 /// Replaces a message's text, and the text of the swipe it shows.
+///
+/// The new text has its macros resolved, as SillyTavern's edit resolves them.
 #[utoipa::path(
     put,
     path = "/characters/{card}/chats/{chat}/messages/{index}",
@@ -193,8 +216,14 @@ fn edit_in(
     index: usize,
     edited: Edited,
 ) -> Result<Rendered<Changed>, Error> {
+    let settings = shared.settings()?;
+    let characters = Characters::new(shared.data().clone());
     let ((), revision) = changed(shared, folder, chat, edited.revision, |held| {
-        found(held.edit(index, &edited.text), index)
+        let mut filling = Filling::of_message(&settings, &characters, folder, held, chat, index);
+        let text = filling.fill(&edited.text);
+        found(held.edit(index, &text), index)?;
+        filling.keep(held);
+        Ok(())
     })?;
     Ok(Rendered(StatusCode::OK, Changed { revision }))
 }
@@ -317,6 +346,9 @@ fn add_swipe_in(
 }
 
 /// Shows one of a message's swipes.
+///
+/// A greeting picked on the chat's first message has its macros resolved, as
+/// SillyTavern resolves them when it shows that message.
 #[utoipa::path(
     put,
     path = "/characters/{card}/chats/{chat}/messages/{index}/swipe",
@@ -346,11 +378,17 @@ fn pick_swipe_in(
     index: usize,
     picked: Picked,
 ) -> Result<Rendered<Changed>, Error> {
+    let settings = shared.settings()?;
+    let characters = Characters::new(shared.data().clone());
     let ((), revision) = changed(shared, folder, chat, picked.revision, |held| {
         found(held.message(index).is_some(), index)?;
         held.pick_swipe(index, picked.swipe)
             .then_some(())
-            .ok_or(ChatError::NoSwipe(index))
+            .ok_or(ChatError::NoSwipe(index))?;
+        if index == 0 {
+            Filling::of_message(&settings, &characters, folder, held, chat, 0).fill_greeting(held);
+        }
+        Ok(())
     })?;
     Ok(Rendered(StatusCode::OK, Changed { revision }))
 }

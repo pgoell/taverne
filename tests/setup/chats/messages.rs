@@ -190,7 +190,7 @@ async fn adds_a_swipe_and_picks_it() {
     assert_eq!(swiped["index"], 3);
     assert_eq!(
         page(&fixture, &chat).await["messages"][0]["mes"],
-        "Hello, {{user}}."
+        "Hello, Ada Lovelace."
     );
 
     let (status, picked) = put(
@@ -219,6 +219,44 @@ async fn adds_a_swipe_and_picks_it() {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_greeting_picked_on_the_first_message_and_what_the_user_writes_have_their_macros_resolved()
+ {
+    let fixture = Fixture::new("messages-macros");
+    bea(&fixture);
+    let (chat, revision) = start(&fixture, BEA, json!({"greeting": 1})).await;
+
+    let (status, picked) = put(
+        fixture.app(),
+        &route(BEA, &chat, "/messages/0/swipe"),
+        json!({"revision": revision, "swipe": 0}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{picked}");
+    let greeting = &page(&fixture, &chat).await["messages"][0];
+    assert_eq!(greeting["mes"], "Hello, Ada Lovelace.");
+    assert_eq!(greeting["swipes"][2], "Oh, it's you.");
+
+    let (status, sent) = post(
+        &fixture,
+        &route(BEA, &chat, "/messages"),
+        said(picked["revision"].as_str().unwrap(), "Hi, {{char}}."),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{sent}");
+    let (status, edited) = put(
+        fixture.app(),
+        &route(BEA, &chat, "/messages/0"),
+        json!({"revision": sent["revision"], "text": "Bye, {{user}}."}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+
+    let messages = &page(&fixture, &chat).await["messages"];
+    assert_eq!(messages[0]["mes"], "Bye, Ada Lovelace.");
+    assert_eq!(messages[1]["mes"], "Hi, Bea.");
 }
 
 /// A chat SillyTavern wrote holds escapes `serde_json` refuses. A change

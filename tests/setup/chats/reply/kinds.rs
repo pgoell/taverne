@@ -46,7 +46,7 @@ async fn an_impersonation_hands_back_the_users_next_message_and_keeps_none_of_it
         json!(revision),
         "the chat file is as it was"
     );
-    assert_eq!(scene.texts(), ["Hello, {{user}}."]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace."]);
     let asked = sent(&scene, 0);
     let last = asked.last().unwrap();
     assert_eq!(last["role"], "system");
@@ -87,13 +87,13 @@ async fn a_quiet_reply_answers_the_instruction_last_and_keeps_neither() {
     assert_eq!(done["text"], "Bea greets {{user}}.");
     assert_eq!(done["index"], Value::Null);
     assert_eq!(done["revision"], json!(revision));
-    assert_eq!(scene.texts(), ["Hello, {{user}}."]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace."]);
     let asked = sent(&scene, 0);
     assert_eq!(
         asked.last().unwrap(),
         &json!({"role": "system", "content": "Sum up the chat with Bea in one line."})
     );
-    assert_eq!(asked[asked.len() - 2]["content"], "Hello, {{user}}.");
+    assert_eq!(asked[asked.len() - 2]["content"], "Hello, Ada Lovelace.");
 }
 
 #[tokio::test]
@@ -134,7 +134,7 @@ async fn an_impersonation_is_prefilled_as_the_user_and_a_quiet_reply_not_at_all(
     );
     let quiet = sent(&scene, 1);
     assert_eq!(quiet.last().unwrap()["content"], "Sum up.");
-    assert_eq!(scene.texts(), ["Hello, {{user}}."]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace."]);
 }
 
 #[tokio::test]
@@ -146,14 +146,14 @@ async fn a_continued_message_takes_the_presets_postfix_before_the_new_text() {
     let continued = scene
         .reply(json!({"revision": revision, "kind": "continue", "model": MODEL}))
         .await;
-    assert_eq!(scene.texts(), ["Hello, {{user}}.\nmore."]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace.\nmore."]);
 
     preset_field(&scene, "continue_postfix", json!(""));
     let revision = done(&continued)["revision"].clone();
     scene
         .reply(json!({"revision": revision, "kind": "continue", "model": MODEL}))
         .await;
-    assert_eq!(scene.texts(), ["Hello, {{user}}.\nmore.Last."]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace.\nmore.Last."]);
 }
 
 /// The events of `GET /api/events` up to the first whose `kind` is `last`.

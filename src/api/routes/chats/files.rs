@@ -8,11 +8,12 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::answer::{Asked, Rendered};
+use super::messages::filling::Filling;
 use super::{CARD, CHAT, now};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::store::characters::Characters;
-use crate::store::chats::{ChatInfo, Opened, Revision, Start, humanized};
+use crate::store::chats::{ChatInfo, Folder, Opened, Revision, Start, humanized};
 use crate::store::index::{Hit, Owner, Recent};
 use crate::store::settings::personas;
 
@@ -278,8 +279,8 @@ async fn search(
 /// alternate greetings.
 ///
 /// The chat is written as SillyTavern starts one, with the user's default
-/// persona's name, and the greeting keeps its macros, which resolve when it is
-/// shown.
+/// persona's name. The greeting it opens on has its macros resolved, while
+/// the other greetings among its swipes keep theirs until each is picked.
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats",
@@ -304,16 +305,15 @@ async fn create(
     let name = started
         .name
         .unwrap_or_else(|| format!("{} - {}", found.card.name, humanized(now)));
-    let (name, revision) = shared.chats().create(
-        &card,
-        &name,
-        Start {
-            card: &found.card,
-            user: &user,
-            greeting: started.greeting,
-            now,
-        },
-    )?;
+    let mut fresh = Start {
+        card: &found.card,
+        user: &user,
+        greeting: started.greeting,
+        now,
+    }
+    .chat()?;
+    Filling::new(&shared.settings()?, Some(&found.card), &fresh, &name).fill_greeting(&mut fresh);
+    let (name, revision) = shared.chats().create(&card, &name, &fresh)?;
     Ok(Rendered(
         StatusCode::CREATED,
         Named {
@@ -326,7 +326,9 @@ async fn create(
 /// One page of a chat, the newest messages when no page is named.
 ///
 /// A long chat opens on its last page, and the client asks for the pages
-/// before it as the user scrolls up.
+/// before it as the user scrolls up. The character's first message shows with
+/// its macros resolved, as SillyTavern shows it, also where the file still
+/// holds them.
 #[utoipa::path(
     get,
     path = "/characters/{card}/chats/{chat}",
@@ -343,7 +345,17 @@ async fn read(
     Path((card, chat)): Path<(String, String)>,
     Asked(paging): Asked<Paging>,
 ) -> Result<Rendered<Page>, Error> {
-    let opened = shared.chats().open(card.as_str(), &chat)?;
+    let mut opened = shared.chats().open(card.as_str(), &chat)?;
+    let characters = Characters::new(shared.data().clone());
+    Filling::of_message(
+        &shared.settings()?,
+        &characters,
+        Folder::Card(&card),
+        &opened.chat,
+        &chat,
+        0,
+    )
+    .fill_greeting(&mut opened.chat);
     Ok(Rendered(StatusCode::OK, paged(&opened, &paging)))
 }
 

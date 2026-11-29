@@ -12,12 +12,14 @@ use super::{CHAT, GROUP, holding};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::routes::chats::answer::{Asked, Rendered};
 use crate::api::routes::chats::files::{Named, Page, Paging, Summary, paged};
+use crate::api::routes::chats::messages::filling::Filling;
 use crate::api::routes::chats::now;
 use crate::api::state::Shared;
 use crate::format::card::Card;
 use crate::format::chat::{Chat, NewMessage, Speaker, Timestamp};
 use crate::store::characters::Characters;
 use crate::store::chats::{Folder, Groups, Overwrite};
+use crate::store::settings::file::Settings;
 use crate::store::settings::secrets;
 
 /// One chat of a group.
@@ -44,17 +46,16 @@ pub struct NewName {
 /// The greeting a member opens a group chat with, as
 /// `getFirstCharacterMessage` picks one: at random among the card's first
 /// message and its alternate greetings, leaving out the ones that hold
-/// nothing, trimmed, with its macros kept so that they resolve when the
-/// message is shown
+/// nothing, trimmed, with its macros resolved for that member
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/group-chats.js#L578>).
 /// `None` when the card offers no greeting with anything in it.
-fn greeting(card: &Card) -> Option<String> {
+fn greeting(card: &Card, filling: &mut Filling) -> Option<String> {
     let found: Vec<&str> = std::iter::once(card.first_mes.as_str())
         .chain(card.alternate_greetings.iter().map(String::as_str))
         .filter(|text| !text.is_empty())
         .collect();
     let picked = found.get(roll(found.len()))?.trim();
-    (!picked.is_empty()).then(|| picked.to_owned())
+    (!picked.is_empty()).then(|| filling.fill(picked))
 }
 
 /// A number below `count`, which is `0` for no count at all.
@@ -76,7 +77,13 @@ fn roll(count: usize) -> usize {
 /// the header a group chat carries, then one greeting per member, each
 /// showing that member's name and picture. A member whose card is not there,
 /// or whose greetings hold nothing, speaks no message.
-fn opening(characters: &Characters, members: &[&str], now: Timestamp) -> Chat {
+fn opening(
+    characters: &Characters,
+    settings: &Settings,
+    members: &[&str],
+    chat_id: &str,
+    now: Timestamp,
+) -> Chat {
     let header = json!({
         "chat_metadata": {"integrity": secrets::id()},
         "user_name": "unused",
@@ -88,9 +95,11 @@ fn opening(characters: &Characters, members: &[&str], now: Timestamp) -> Chat {
         let Ok(found) = characters.read(stem) else {
             continue;
         };
-        let Some(text) = greeting(&found.card) else {
+        let mut filling = Filling::new(settings, Some(&found.card), &fresh, chat_id);
+        let Some(text) = greeting(&found.card, &mut filling) else {
             continue;
         };
+        filling.keep(&mut fresh);
         let mut message = NewMessage::new(Speaker::Character(found.card.name), text, now);
         message.avatar = Some((*member).to_owned());
         fresh.append(message);
@@ -142,8 +151,7 @@ async fn list(
 ///
 /// The chat is named for the moment it was started, becomes the one the group
 /// is on, and is written at once, so that it has a revision to change it
-/// against. Each member's greeting keeps its macros, which resolve when it is
-/// shown.
+/// against. Each member's greeting has its macros resolved for that member.
 #[utoipa::path(
     post,
     path = "/groups/{group}/chats",
@@ -165,7 +173,9 @@ async fn create(
     let name = store.start_chat(&group, now)?;
     let fresh = opening(
         &Characters::new(shared.data().clone()),
+        &shared.settings()?,
         &held.members(),
+        &name,
         now,
     );
     shared
