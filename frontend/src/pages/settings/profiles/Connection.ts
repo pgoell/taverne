@@ -3,16 +3,16 @@ import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Check, KeyRound } from "lucide";
-import type { Keys_Provider, Models_Shown } from "../../api/generated.ts";
-import { Taverne, withReason } from "../../api/Taverne.ts";
-import { cn } from "../../components/ui/cn.ts";
-import { Icon } from "../../components/ui/Icon.ts";
-import { ListKeys, openRouterOf } from "../../queries/settings/ListKeys.ts";
-import { ListModels } from "../../queries/settings/ListModels.ts";
-import { ListPresets } from "../../queries/settings/ListPresets.ts";
-import { Preset, ReadPreset } from "../../queries/settings/ReadPreset.ts";
-import { SettingsTag } from "../../queries/tags.ts";
-import { input, Note, Panel, saveButton } from "./Panel.ts";
+import type { Keys_Provider, Models_Shown } from "../../../api/generated.ts";
+import { Taverne, withReason } from "../../../api/Taverne.ts";
+import { cn } from "../../../components/ui/cn.ts";
+import { Icon } from "../../../components/ui/Icon.ts";
+import { ListKeys, openRouterOf } from "../../../queries/settings/ListKeys.ts";
+import { ListModels } from "../../../queries/settings/ListModels.ts";
+import { ListPresets } from "../../../queries/settings/ListPresets.ts";
+import { Preset, ReadPreset } from "../../../queries/settings/ReadPreset.ts";
+import { SettingsTag } from "../../../queries/tags.ts";
+import { input, Note, Panel, saveButton } from "../Panel.ts";
 
 const ConnectionMessage = UiSchema.TaggedEnum({
   UpdatedKey: { text: Schema.String },

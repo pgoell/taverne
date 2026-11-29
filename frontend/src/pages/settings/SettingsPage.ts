@@ -6,14 +6,16 @@ import {
   PlugZap,
   SlidersHorizontal,
   UserRound,
+  Volume2,
 } from "lucide";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { AppRoute, type SettingsSection } from "../../routes.ts";
-import { Connection } from "./Connection.ts";
+import { Speech } from "./extensions/Speech.ts";
 import { Generation } from "./Generation.ts";
 import { Personas } from "./Personas.ts";
+import { Connection } from "./profiles/Connection.ts";
 import { Profiles } from "./profiles/Profiles.ts";
 import { Prompts } from "./prompts/Prompts.ts";
 
@@ -27,6 +29,7 @@ const sections: ReadonlyArray<{
   { section: "prompts", label: "Prompts", icon: ListOrdered },
   { section: "profiles", label: "Profiles & keys", icon: KeyRound },
   { section: "personas", label: "Personas", icon: UserRound },
+  { section: "speech", label: "Speech", icon: Volume2 },
 ];
 
 /** The settings page: a tab per section, each a component of its own. */
@@ -69,7 +72,9 @@ export const SettingsPage = <M>(h: Html.H<M>, current: SettingsSection) =>
                   ? Prompts(h, { key: "prompts" })
                   : current === "profiles"
                     ? Profiles(h, { key: "profiles" })
-                    : Personas(h, { key: "personas" }),
+                    : current === "speech"
+                      ? Speech(h, { key: "speech" })
+                      : Personas(h, { key: "personas" }),
           ),
       ),
   );

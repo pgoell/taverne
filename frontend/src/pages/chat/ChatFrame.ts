@@ -15,7 +15,10 @@ import { thumbnailUrl } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { ChatPageMessage } from "./actions.ts";
+import { Microphone } from "./extensions/speech/Dictation.ts";
+import { AutoNarration, arrived } from "./extensions/speech/Narrator.ts";
 import { FocusAtEnd } from "./messages/Controls.ts";
+import { type Reply, streaming } from "./messages/Pending.ts";
 
 /** The look of the one main button on a page. */
 export const primaryButton =
@@ -210,8 +213,9 @@ export const Composer = (
   options: {
     readonly name: string;
     readonly draft: string;
-    readonly streaming: boolean;
     readonly ready: boolean;
+    /** The reply on screen: stopped while it streams, read aloud once it has arrived. */
+    readonly reply: Reply | null;
   },
 ) =>
   h.form
@@ -241,7 +245,9 @@ export const Composer = (
             key === "Enter" && !shift && !composing ? ChatPageMessage.SubmittedDraft() : undefined,
           { preventDefault: true },
         ),
-      options.streaming
+      AutoNarration(h, arrived(options.reply)),
+      Microphone(h, options.draft, (draft) => ChatPageMessage.UpdatedDraft({ text: draft })),
+      streaming(options.reply)
         ? h.button
             .class(
               cn(
