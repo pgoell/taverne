@@ -4,7 +4,7 @@ use taverne::store::data_dir::Kind;
 use super::fake::Answer;
 use super::options::caching::post_process;
 use super::{MODEL, Scene, done, quick};
-use crate::chats::attachments::{pixel, upload};
+use crate::chats::messages::attachments::{pixel, upload};
 
 /// The user message a vision model is sent for a picture, with the preset's
 /// `inline_image_quality` at `low`.

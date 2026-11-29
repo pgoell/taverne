@@ -152,6 +152,7 @@ async fn ask(
     let cast = Cast {
         speaker: card,
         ensemble: None,
+        home: None,
     };
     let home = cast.home();
     let opened = shared.chats().open(home.folder(), chat)?;
@@ -169,6 +170,7 @@ async fn ask(
         instruction: &instruction,
         model,
         skip_wian: settings.skip_wian,
+        variables: None,
     };
     let mut turn = turn::prepare(shared, &cast, chat, opened.chat, None, wanted).await?;
     turn.ready(shared).await;

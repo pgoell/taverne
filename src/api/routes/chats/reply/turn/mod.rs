@@ -3,7 +3,7 @@
 //! info activation, the injection pass and the chat completion builder, in the
 //! order SillyTavern's `Generate` in `public/script.js` runs them.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use serde_json::Value;
 
@@ -20,6 +20,9 @@ use super::lore::{self, Lore, books};
 use super::media::{self, LeftOut, Pending};
 use super::{Asked, Kind};
 use crate::api::error::{Code, Error};
+use crate::api::routes::chats::messages::filling::{
+    Filled, Filling, Place, clock, fill_greeting, header_of, persona_of, user_name,
+};
 use crate::api::state::Shared;
 use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::Message;
@@ -34,20 +37,22 @@ use crate::prompt::build::reasoning::history::{self, Turn as Reasoned};
 use crate::prompt::build::reasoning::split::Split;
 use crate::prompt::build::reasoning::stored::Reasoning;
 use crate::prompt::build::reasoning::template::Settings as Thinking;
-use crate::prompt::build::text_completion::reply::clean_group_turn;
-use crate::prompt::build::tools::set::Tools;
+use crate::prompt::build::text_completion::reply::{GroupTrimming, clean_group_turn};
+use crate::prompt::build::tools::set::{Action, Tools};
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
-use crate::prompt::injection::summary::{Settings as Summaries, latest};
+use crate::prompt::injection::summary::{Settings as Summaries, held};
+use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
-use crate::prompt::macros::context::{Clock, Context};
+use crate::prompt::macros::engine::evaluate;
 use crate::prompt::regex::script::Placement;
 use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
 use crate::provider::backend::Request;
+use crate::script::tools::Actions;
+use crate::store::characters::Characters;
 use crate::store::presets::chat_completion::Preset;
-use crate::store::settings::file::Settings;
-use crate::store::settings::personas::{self, Persona, Position};
+use crate::store::settings::personas::Position;
 use preset::{Inlining, builder_settings, model_of, preset_fields};
 
 pub(super) static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
@@ -124,8 +129,14 @@ pub(super) struct Turn {
     pub request: Request,
     /// The variables as the build left them.
     pub variables: Variables,
+    /// The two stores as the files held them when the turn was prepared.
+    /// What the turn wrote is held against this when the round is saved, so
+    /// that a name a tool's closure wrote in between is kept.
+    pub variables_before: Variables,
     /// The world info timers the scan left, when a lorebook was in play.
     pub timers: Option<Value>,
+    /// The chat's greeting as the build resolved it, which the chat keeps.
+    pub greeting: Option<Filled>,
     /// The user's new message, through the regex scripts, to save before the
     /// model is asked.
     pub user: Option<NewMessage>,
@@ -135,6 +146,8 @@ pub(super) struct Turn {
     pub earlier: Option<Reasoning>,
     /// The group members' names, empty outside a group.
     members: Vec<String>,
+    /// What a group member's reply loses before it is saved.
+    trimming: GroupTrimming,
     /// The attachments the prompt goes without.
     pub left_out: Vec<LeftOut>,
     /// The tools the model is told of, none when the preset offers none.
@@ -193,7 +206,7 @@ impl Turn {
         if self.members.is_empty() {
             return reply.to_owned();
         }
-        clean_group_turn(reply, &self.character, &self.members)
+        clean_group_turn(reply, &self.character, &self.members, self.trimming)
     }
 
     /// The deepest breakpoint the request carries, as an index into
@@ -218,33 +231,6 @@ impl Turn {
     }
 }
 
-/// The name the user writes under in `chat`: the chat's persona's, else the
-/// settings' `username`, else SillyTavern's own default.
-pub(super) fn user_name(settings: &Settings, chat: &Chat) -> String {
-    persona_of(settings, chat)
-        .map(|persona| persona.name)
-        .or_else(|| {
-            settings
-                .at(&["username"])
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        })
-        .unwrap_or_else(|| "User".to_owned())
-}
-
-fn persona_of(settings: &Settings, chat: &Chat) -> Option<Persona> {
-    personas::for_chat(settings, &header_of(chat))
-}
-
-fn header_of(chat: &Chat) -> Value {
-    Value::Object(
-        chat.header()
-            .map(Header::fields)
-            .cloned()
-            .unwrap_or_default(),
-    )
-}
-
 /// What a reply is asked to be.
 pub(super) struct Wanted<'a> {
     pub kind: Kind,
@@ -252,9 +238,12 @@ pub(super) struct Wanted<'a> {
     pub instruction: &'a str,
     /// The model to ask, over the one the preset names.
     pub model: Option<String>,
-    /// Whether the world info entries at a depth of the chat stay out,
-    /// `skipWIAN` of `generateQuietPrompt`.
+    /// `skipWIAN` of `generateQuietPrompt`: no world info at a depth.
     pub skip_wian: bool,
+    /// The variables the prompt's macros read and write, over the ones the
+    /// chat file and the settings hold. A script run that generates hands its
+    /// own in, so a `/setvar` it made is in the prompt it then builds.
+    pub variables: Option<Variables>,
 }
 
 impl<'a> Wanted<'a> {
@@ -264,6 +253,7 @@ impl<'a> Wanted<'a> {
             instruction: &asked.text,
             model: asked.model.clone(),
             skip_wian: false,
+            variables: None,
         }
     }
 }
@@ -342,32 +332,46 @@ pub(super) async fn prepare(
             None => context,
         }
     };
-    let mut variables = Variables::new(
+    let before = Variables::new(
         chat.header().and_then(Header::variables),
         settings.variables(),
     );
+    let mut variables = wanted.variables.unwrap_or_else(|| before.clone());
     let user = user.map(|mut message| {
         let context = context_of(&chat, &mut variables);
-        message.text = stored(
+        let regexed = stored(
             &scripts,
             &message.text,
             Placement::UserInput,
             &context,
             &mut variables,
         );
+        message.text = evaluate(&regexed, &context, &mut variables);
         let _index = chat.append(message.clone());
         message
     });
     let plan = Plan::of(kind, &chat)?;
     let mut prompted = Plan::prompted(plan.as_ref(), &chat);
+    let home = cast.home();
+    let place = match &cast.ensemble {
+        Some(ensemble) => Place::Group(&ensemble.group),
+        None => Place::Card(card),
+    };
+    let mut filling = Filling::of_message(
+        &settings,
+        &Characters::new(shared.data().clone()),
+        place,
+        &prompted,
+        chat_id,
+        0,
+    );
+    let greeting = fill_greeting(&mut prompted, |text| filling.fill(text));
     let books = books(shared, &settings, &character, &prompted)?;
-    let recalled = recall(shared, &settings, &cast.home(), chat_id, &prompted, &books).await;
+    let recalled = recall(shared, &settings, &home, chat_id, &prompted, &books).await;
     recalled.hide(&mut prompted);
     let persona = persona_of(&settings, &prompted);
     let mut context = context_of(&prompted, &mut variables);
-    context.summary = latest(&chat)
-        .map(|(_, held)| held.to_owned())
-        .unwrap_or_default();
+    context.summary = held(&chat).to_owned();
     let mut header = header_of(&prompted);
     let lore = Lore {
         books: &books,
@@ -380,7 +384,7 @@ pub(super) async fn prepare(
     };
     let scanned = lore.activate(&context, &mut variables, &mut header);
     let timers = scanned.as_ref().and_then(|_| lore::timers(&header));
-    let activated =
+    let mut activated =
         scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
     let continuing = matches!(plan, Some(Plan::Continue(_)));
     let rewritten = scripts.prompt_chat(&prompted, continuing, &context, &mut variables);
@@ -412,8 +416,7 @@ pub(super) async fn prepare(
         .map(|party| party.depth_prompts(&context, &mut variables))
         .unwrap_or_default();
     let summary = Summaries::read(&settings).summary(&chat);
-    let mut world_info = activated.clone();
-    if let Some(found) = world_info.as_mut().filter(|_| wanted.skip_wian) {
+    if let Some(found) = activated.as_mut().filter(|_| wanted.skip_wian) {
         found.at_depth.clear();
     }
     let mut injections = Sources {
@@ -422,7 +425,7 @@ pub(super) async fn prepare(
         depth_prompt: (!depth_prompt.prompt.trim().is_empty()).then_some(depth_prompt),
         member_depth_prompts: &member_depth_prompts,
         persona: persona.as_ref(),
-        world_info: world_info.as_ref(),
+        world_info: activated.as_ref(),
         user_messages: prompted
             .messages()
             .filter(|message| message.speaker().is_user())
@@ -455,7 +458,11 @@ pub(super) async fn prepare(
     let prompt = built.messages;
     let pending = media::pending(&prompt, &prompted);
     let tools = if builder.function_calling {
-        Tools::read(&settings)
+        let scripted = cast
+            .ensemble
+            .is_none()
+            .then(|| Arc::new(Actions::new(shared, card, chat_id)) as Arc<dyn Action>);
+        Tools::read(&settings, scripted)
     } else {
         Tools::default()
     };
@@ -473,6 +480,7 @@ pub(super) async fn prepare(
     };
     Ok(Turn {
         members: names.unwrap_or_default(),
+        trimming: GroupTrimming::read(&settings),
         plan,
         avatar: cast.ensemble.as_ref().map(|_| avatar.clone()),
         gen_id: None,
@@ -485,8 +493,10 @@ pub(super) async fn prepare(
         prompt,
         exceeded: built.exceeded,
         request,
+        variables_before: before,
         variables: built.variables,
         timers,
+        greeting,
         user,
         split,
         earlier,
@@ -517,15 +527,6 @@ fn stored(
         character: None,
     };
     scripts.apply(text, &at, context, variables)
-}
-
-/// This moment, in the zone the server runs in.
-fn clock() -> Clock {
-    let now = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system());
-    Clock {
-        now: now.timestamp().as_millisecond(),
-        offset: now.offset().seconds() / 60,
-    }
 }
 
 /// A fresh seed for each turn, so every `{{random}}` and every roll of the

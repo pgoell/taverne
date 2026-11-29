@@ -16,21 +16,22 @@ use tower::ServiceExt;
 use crate::chats::reply::fake::{Answer, Fake};
 use crate::chats::reply::vectors::{Embedder, MODEL as EMBED, SPACE};
 use crate::chats::reply::{MODEL, events, posted, quick, slow, streamed};
+use crate::chats::{route, start};
 use crate::{Fixture, ask};
 
-const CHAT: &str = "Tea time";
+pub(super) const CHAT: &str = "Tea time";
 
 /// A group of three who all answer in list order, on a chat that opens with
 /// the user's greeting, and an app that asks `fake` for replies.
-struct Party {
-    fixture: Fixture,
-    fake: Fake,
+pub(super) struct Party {
+    pub(super) fixture: Fixture,
+    pub(super) fake: Fake,
     app: Router,
     group: String,
 }
 
 impl Party {
-    async fn new(label: &str, answers: Vec<Answer>, delay: u64) -> (Self, String) {
+    pub(super) async fn new(label: &str, answers: Vec<Answer>, delay: u64) -> (Self, String) {
         let fixture = Fixture::new(label);
         let characters = Characters::new(fixture.data());
         for (name, description) in [
@@ -102,7 +103,7 @@ impl Party {
         )
     }
 
-    fn file(&self) -> Chat {
+    pub(super) fn file(&self) -> Chat {
         Chats::new(self.fixture.data())
             .read(Folder::Group, CHAT)
             .expect("the chat")
@@ -120,7 +121,26 @@ impl Party {
             .collect()
     }
 
-    async fn reply(&self, sent: Value) -> Vec<(String, Value)> {
+    /// Runs `script` in a new chat with `card` on the group's own server, so
+    /// what the run kept in memory, such as a registered tool, the next reply
+    /// sees. A script runs in a character's chat, never in the group's.
+    pub(super) async fn script(&self, card: &str, script: &str) -> Vec<(String, Value)> {
+        let (chat, _revision) = start(&self.fixture, card, json!({})).await;
+        let answer = self
+            .app
+            .clone()
+            .oneshot(posted(
+                &route(card, &chat, "/script"),
+                &json!({"script": script}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(answer.status(), StatusCode::OK);
+        let bytes = answer.into_body().collect().await.unwrap().to_bytes();
+        events(std::str::from_utf8(&bytes).unwrap())
+    }
+
+    pub(super) async fn reply(&self, sent: Value) -> Vec<(String, Value)> {
         let answer = self
             .app
             .clone()
@@ -165,7 +185,7 @@ fn named<'a>(events: &'a [(String, Value)], name: &str) -> Vec<&'a Value> {
         .collect()
 }
 
-fn contents(body: &Value) -> Vec<String> {
+pub(super) fn contents(body: &Value) -> Vec<String> {
     body["messages"]
         .as_array()
         .unwrap()

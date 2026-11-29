@@ -295,6 +295,7 @@ impl Rounds {
         let cast = Cast {
             speaker: stem.to_owned(),
             ensemble: Some(self.ensemble.clone()),
+            home: None,
         };
         turn::prepare(
             &self.line.shared,
@@ -307,6 +308,7 @@ impl Rounds {
                 instruction: "",
                 model: self.model.clone(),
                 skip_wian: false,
+                variables: None,
             },
         )
         .await

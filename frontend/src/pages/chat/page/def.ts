@@ -1,0 +1,172 @@
+import { Html } from "@effect/ui/html";
+import { Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
+import type { Chats_Summary, Personas_Listed } from "../../../api/generated.ts";
+import { ListCharacters } from "../../../queries/characters/ListCharacters.ts";
+import { ReadCharacter } from "../../../queries/characters/ReadCharacter.ts";
+import { ReadGroup } from "../../../queries/characters/ReadGroup.ts";
+import { ListChats } from "../../../queries/chats/ListChats.ts";
+import { Owner } from "../../../queries/chats/Owner.ts";
+import { ReadChat } from "../../../queries/chats/ReadChat.ts";
+import { ReadPrompt } from "../../../queries/chats/ReadPrompt.ts";
+import { RemoteReply } from "../../../queries/chats/RemoteReply.ts";
+import { ListPersonas } from "../../../queries/settings/ListPersonas.ts";
+import { ReadExternalMedia } from "../../../queries/settings/ReadExternalMedia.ts";
+import { ChatPageMessage } from "../actions.ts";
+import type { ChatPage as Page } from "../messages/Message.ts";
+import { Reply, replying } from "../messages/Pending.ts";
+import { lockedPersona, personaFor } from "../persona/Persona.ts";
+import { ScriptCommands } from "../script/Completion.ts";
+import { Composing, forgotten } from "../script/composing.ts";
+
+export const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
+  AsyncResult.getOrElse(result, () => undefined);
+
+/** How far back a chat opened on one message reads, the most a page may hold. */
+const reach = 1000;
+
+export const ChatPageModel = Schema.Struct({
+  draft: Schema.String,
+  ...Composing.fields,
+  reply: Schema.NullOr(Reply),
+  notice: Schema.String,
+  editing: Schema.NullOr(Schema.Struct({ index: Schema.Number, text: Schema.String })),
+  deleting: Schema.NullOr(Schema.Struct({ index: Schema.Number, token: Schema.Number })),
+  inspecting: Schema.Boolean,
+  noting: Schema.Boolean,
+  summarizing: Schema.Boolean,
+  /** Whether a reply is streaming into the draft instead of into the chat. `reply` stays null. */
+  impersonating: Schema.Boolean,
+  about: Schema.Boolean,
+  renaming: Schema.NullOr(Schema.String),
+  confirmingChatDelete: Schema.Boolean,
+  menu: Schema.Boolean,
+  picking: Schema.Boolean,
+});
+export type ChatPageModel = typeof ChatPageModel.Type;
+
+export const chatName = (chat: string | undefined, chats: ReadonlyArray<Chats_Summary>) =>
+  chat ?? chats[0]?.name;
+
+type Props = {
+  readonly owner: Owner;
+  readonly chat?: string | undefined;
+  readonly at?: number | undefined;
+};
+
+const openArgs = ({
+  props,
+  queries,
+}: {
+  readonly props: Props;
+  readonly queries: {
+    readonly chats: AsyncResult.AsyncResult<ReadonlyArray<Chats_Summary>, unknown>;
+  };
+}) => {
+  const chat = chatName(
+    props.chat,
+    AsyncResult.getOrElse(queries.chats, () => []),
+  );
+  return chat === undefined ? undefined : { owner: props.owner, chat };
+};
+
+export const ChatPageDef = Html.component({
+  name: "ChatPage",
+  props: Schema.Struct({
+    owner: Owner,
+    chat: Schema.optional(Schema.String),
+    at: Schema.optional(Schema.Number),
+  }),
+  model: ChatPageModel,
+  message: ChatPageMessage,
+  queries: {
+    chats: { query: ListChats, args: ({ props }) => ({ owner: props.owner }) },
+    character: {
+      query: ReadCharacter,
+      args: ({ props }) => ("card" in props.owner ? { card: props.owner.card } : undefined),
+    },
+    personas: { query: ListPersonas, args: () => ({}) },
+    media: { query: ReadExternalMedia, args: () => ({}) },
+    commands: { query: ScriptCommands, args: () => ({}) },
+    group: {
+      query: ReadGroup,
+      args: ({ props }) => ("group" in props.owner ? { group: props.owner.group } : undefined),
+    },
+    characters: {
+      query: ListCharacters,
+      args: ({ props }) => ("group" in props.owner ? {} : undefined),
+    },
+    page: {
+      query: ReadChat,
+      args: ({ props, queries }) => {
+        const open = openArgs({ props, queries });
+        return open === undefined
+          ? undefined
+          : { ...open, ...(props.at === undefined ? {} : { limit: reach }) };
+      },
+    },
+    remote: { query: RemoteReply, args: openArgs },
+    prompt: {
+      query: ReadPrompt,
+      debounce: "400 millis",
+      args: ({ props, queries, model }) => {
+        const open = openArgs({ props, queries });
+        const page = AsyncResult.getOrElse(queries.page, () => undefined);
+        return !model.inspecting ||
+          replying(model.reply, page) ||
+          open === undefined ||
+          page === undefined
+          ? undefined
+          : { ...open, revision: page.revision, text: model.draft };
+      },
+    },
+  },
+  restore: (model) => ({
+    ...model,
+    ...forgotten,
+    reply: null,
+    editing: null,
+    deleting: null,
+    impersonating: false,
+    renaming: null,
+    confirmingChatDelete: false,
+    menu: false,
+    picking: false,
+  }),
+});
+
+export type State = {
+  readonly props: Props;
+  readonly model: ChatPageModel;
+  readonly queries: {
+    readonly chats: AsyncResult.AsyncResult<ReadonlyArray<Chats_Summary>, unknown>;
+    readonly page: AsyncResult.AsyncResult<Page, unknown>;
+    readonly character: AsyncResult.AsyncResult<{ readonly name: string }, unknown>;
+    readonly personas: AsyncResult.AsyncResult<Personas_Listed, unknown>;
+  };
+};
+
+/** The open chat and the page of it on screen, once both are known. */
+export const target = ($: State) => {
+  const open = openArgs($);
+  const page = orUndefined($.queries.page);
+  return open === undefined || page === undefined
+    ? undefined
+    : { ...open, page, revision: page.revision };
+};
+
+/**
+ * Whether the page takes no new reply now: one is on screen or going into the
+ * draft, or a message is being changed.
+ */
+export const occupied = ($: State, page: Page) =>
+  replying($.model.reply, page) ||
+  $.model.impersonating ||
+  $.model.editing !== null ||
+  $.model.deleting !== null;
+
+/** The persona the user writes this chat as, whose name and face their messages carry. */
+export const writerOf = ($: State) =>
+  personaFor(orUndefined($.queries.personas), lockedPersona(orUndefined($.queries.page)?.header));
+
+export const lastOf = (page: Page) => page.messages[page.messages.length - 1];

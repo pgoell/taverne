@@ -182,6 +182,12 @@ pub fn latest(chat: &Chat) -> Option<(usize, &str)> {
         .find_map(|(index, message)| memory(message.extra()).map(|held| (index, held)))
 }
 
+/// The text of the latest summary of `chat`, or nothing: the `{{summary}}`
+/// macro, which the extension registers as `getLatestMemoryFromChat`.
+pub fn held(chat: &Chat) -> &str {
+    latest(chat).map_or("", |(_, text)| text)
+}
+
 /// Where `setMemoryContext` puts a new summary of a chat `length` messages
 /// long: on the message before the last.
 pub fn target(length: usize) -> usize {

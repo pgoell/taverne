@@ -42,6 +42,10 @@ const unnamed = (message: Message): Message => {
     : message;
 };
 
+/** The turns a reply said, in order and as the chat shows them, for reading aloud. */
+export const spokenTurns = (reply: Reply): ReadonlyArray<Message> =>
+  [...reply.earlier, reply.streamed].filter((turn) => turn.mes !== "").map(unnamed);
+
 /** Whether a reply is still arriving. */
 export const streaming = (reply: Reply | null) => reply !== null && reply.revision === null;
 
@@ -77,17 +81,20 @@ const continued = ({ extra, ...message }: Message): Message => {
   return { ...message, extra: kept };
 };
 
-/** Where a group's regenerated round starts: the last round's first message, which the server drops. */
+/**
+ * Where a group's regenerated round starts, as the server's `last_round`
+ * finds it: back to a user's or hidden message, or one of another round.
+ */
 const lastRound = (page: ChatPage): number => {
   const messages = page.messages;
   const round = lastOf(page)?.extra?.gen_id;
   let at = messages.length;
   while (at > 0) {
     const message = messages[at - 1];
-    if (message === undefined || message.is_user === true) break;
-    if (round !== undefined && message.extra?.gen_id !== round) break;
+    if (message === undefined || message.is_user === true || message.is_system === true) break;
+    const own = message.extra?.gen_id;
+    if (round !== undefined && own !== undefined && own !== round) break;
     at -= 1;
-    if (round === undefined) break;
   }
   return page.start + at;
 };

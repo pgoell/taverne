@@ -311,6 +311,32 @@ impl Chats {
         Ok(())
     }
 
+    /// Sets one `chat_metadata` key to what `edit` makes of the value the file
+    /// holds now, under the same lock as every other write, so a change made
+    /// between reading the chat and writing it is not lost.
+    pub fn update_metadata<'a>(
+        &self,
+        folder: impl Into<Folder<'a>>,
+        chat: &str,
+        key: &str,
+        edit: impl FnOnce(Option<&Value>) -> Option<Value>,
+    ) -> Result<(), ChatError> {
+        let _writing = self.writing();
+        let folder = folder.into();
+        let mut held = self.read(folder, chat)?;
+        let now = held
+            .header()
+            .and_then(|header| header.metadata())
+            .and_then(|metadata| metadata.get(key));
+        let value = edit(now);
+        if !held.set_metadata(key, value) {
+            return Err(ChatError::NoHeader(chat.to_owned()));
+        }
+        let path = self.path(folder, chat)?;
+        self.data.write(&path, &mut held.render().as_bytes())?;
+        Ok(())
+    }
+
     /// The chat as plain text, as SillyTavern's `/api/chats/export` writes it
     /// for any format but `jsonl`: `<name>: <text>` per message, one blank
     /// line apart, leaving out the messages it keeps out of the prompt

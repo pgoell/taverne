@@ -1,5 +1,8 @@
+mod greeting;
 mod messages;
+mod note;
 mod reply;
+mod tools;
 
 use axum::Router;
 use axum::http::StatusCode;
@@ -22,7 +25,11 @@ async fn post(app: Router, path: &str, sent: Value) -> (StatusCode, Value) {
 fn members(fixture: &Fixture) {
     let characters = Characters::new(fixture.data());
     for (name, first, alternates) in [
-        ("Bea", "Hello, {{user}}.", Vec::new()),
+        (
+            "Bea",
+            "Hello, {{user}}. I am {{char}} of {{group}}.",
+            Vec::new(),
+        ),
         (
             "Cleo",
             "  Morning.  ",
@@ -243,7 +250,10 @@ async fn starts_a_chat_on_a_greeting_from_every_member_that_has_one() {
         "a member with no greeting spoke, or one with a greeting did not: {page}"
     );
     assert_eq!(messages[0]["name"], "Bea");
-    assert_eq!(messages[0]["mes"], "Hello, {{user}}.");
+    assert_eq!(
+        messages[0]["mes"],
+        "Hello, Ada Lovelace. I am Bea of Bea, Cleo, Ada."
+    );
     assert_eq!(messages[0]["is_user"], false);
     assert_eq!(messages[0]["is_system"], false);
     assert_eq!(messages[0]["original_avatar"], "Bea.png");
