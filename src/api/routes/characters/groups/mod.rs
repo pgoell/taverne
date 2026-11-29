@@ -3,6 +3,7 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
 use crate::store::chats::Group;
+use crate::store::settings::file::Settings;
 use crate::store::settings::tags;
 
 mod chats;
@@ -24,13 +25,13 @@ const CHAT: &str = "The chat's file name without `.jsonl`.";
 /// carries them under its card file. The settings are written only when they
 /// held any, and a data folder without `settings.json` has none to drop.
 fn forget_tags(shared: &Shared, id: &str) -> Result<(), Error> {
-    let Some(mut settings) = super::tags::settings(shared)? else {
+    if super::tags::settings(shared)?.is_none() {
         return Ok(());
-    };
-    if tags::forget_key(&mut settings, id) {
-        settings.save(shared.data())?;
     }
-    Ok(())
+    Settings::change(shared.data(), |settings| {
+        tags::forget_key(settings, id);
+        Ok(())
+    })
 }
 
 /// Checks that the group names `chat`, so that one group's route cannot read
