@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# One verify run: build taverne, start it on a scratch dev data folder, drive
+# the API over a socket, write the evidence, stop what it started.
+#
+#   .claude/skills/verify/run
+#
+# Writes verify-out/report.txt, the block to paste under Testing, and
+# verify-out/server.log. Exit 0 means every line of the report holds.
+set -euo pipefail
+
+cd -- "$(dirname -- "$0")/../../.."
+
+out=verify-out
+data=$out/data
+log=$out/server.log
+report=$out/report.txt
+answer=$out/answer
+
+server=
+
+# Kills the one process this run started, whatever failed above it, and never
+# by name: another taverne on this machine is somebody else's.
+stop() {
+  [ -n "$server" ] || return 0
+  kill -TERM "$server" 2>/dev/null || :
+  wait "$server" 2>/dev/null || :
+  server=
+}
+trap stop EXIT
+
+fail() {
+  printf 'verify: %s\n' "$1" >&2
+  printf 'verify: the server log is %s, the data folder %s\n' "$log" "$data" >&2
+  exit 1
+}
+
+ask() {
+  code=$(curl -sS -m 10 -o "$answer" -w '%{http_code}' "http://$addr$1")
+  body=$(cat "$answer")
+}
+
+mkdir -p "$out"
+rm -rf "$data"
+mkdir -p "$data"
+cargo build --quiet
+before=$(find "$data" | sort)
+
+# TAVERNE_DATA is always set and always this scratch folder: unset, taverne
+# reads ./data, which on a contributor's machine can be a real SillyTavern
+# folder. Port 0 so a run never fights `mise run dev` on 8000.
+: >"$log"
+TAVERNE_DATA=$data TAVERNE_ADDR=127.0.0.1:0 ./target/debug/taverne >/dev/null 2>"$log" &
+server=$!
+
+listening=
+for _ in $(seq 1 200); do
+  if grep -q 'is listening' "$log"; then
+    listening=$(grep -m1 'is listening' "$log")
+    break
+  fi
+  kill -0 "$server" 2>/dev/null || break
+  sleep 0.05
+done
+[ -n "$listening" ] || fail 'the server never logged that it is listening'
+
+rest=${listening#*addr=}
+addr=${rest%% *}
+rest=${listening#*data=}
+folder=${rest%% *}
+[ "$folder" = "$data/default-user" ] ||
+  fail "the server read $folder; a verify run reads $data/default-user only"
+
+ask /api/health
+[ "$code" = 200 ] || fail "GET /api/health answered $code"
+[ "$body" = '{"status":"ok"}' ] || fail "GET /api/health answered $body"
+health=$body
+
+ask /api/openapi.json
+[ "$code" = 200 ] || fail "GET /api/openapi.json answered $code"
+cmp -s "$answer" openapi.json ||
+  fail 'the served document is not the openapi.json of this checkout; run `mise run openapi`'
+
+ask /api/no-such-route
+[ "$code" = 404 ] || fail "GET /api/no-such-route answered $code"
+missing=$body
+case $missing in
+  '{"error":{"code":"not_found",'*) ;;
+  *) fail "a route that is not there answered $missing" ;;
+esac
+
+kill -TERM "$server"
+ended=0
+wait "$server" || ended=$?
+server=
+[ "$ended" -eq 0 ] || fail "the server left with exit $ended after SIGTERM"
+grep -q 'taverne stopped' "$log" || fail 'the server never logged that it stopped'
+
+[ "$before" = "$(find "$data" | sort)" ] || fail "the run changed $data"
+kept=$(find "$data" -mindepth 1 | wc -l | tr -d ' ')
+rm -f "$answer"
+rm -rf "$data"
+
+cat >"$report" <<REPORT
+taverne verify
+build    cargo build, dev profile
+launch   ./target/debug/taverne, TAVERNE_DATA=$data TAVERNE_ADDR=127.0.0.1:0
+launch   logged data=$folder, the scratch dev folder and no other
+doctor   GET /api/health 200 $health
+drive    GET /api/openapi.json 200, byte for byte the openapi.json of this checkout
+drive    GET /api/no-such-route 404 $missing
+drive    $data held $kept files before the drive and $kept after it
+cleanup  SIGTERM, exit $ended, "taverne stopped" logged
+ok
+REPORT
+cat "$report"
