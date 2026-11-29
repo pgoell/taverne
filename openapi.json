@@ -1512,6 +1512,98 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/image": {
+      "post": {
+        "tags": [
+          "images"
+        ],
+        "summary": "Draws a picture for the chat and puts it in.",
+        "description": "Except for `free` and `raw_last`, the prompt is written by the model: a\nquiet generation with the mode's template from\n`extension_settings.sd.prompts`, which takes the chat's reply slot while it\nruns, so a reply and a picture never run over one chat at once. The\nsettings' prefix, the character's own prefix and the negative prompt are\nthen applied as SillyTavern applies them.\n\nThe picture is saved under `user/images/<card>/` and added to the chat as a\nmessage from the character, carrying it in `extra.media` with the prompt as\nits `title`, in SillyTavern's own shape. A `background` picture goes into\nthe backgrounds folder and the chat is shown on it instead.\n\nDrawing is slow: the request answers once the picture is in the chat.",
+        "operationId": "drawImage",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/sd.Asked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The picture, and the message it went into.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/sd.Drawn"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No image model is chosen, a free prompt is empty, the chat has no message to draw, or the model wrote no prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card or chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A reply to this chat is under way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/messages": {
       "post": {
         "tags": [
@@ -5817,6 +5909,99 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/images/models": {
+      "get": {
+        "tags": [
+          "images"
+        ],
+        "summary": "The OpenRouter models that answer with pictures, by id.",
+        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A server with no API key answers\n[`crate::api::error::Code::Internal`] saying where to set one.",
+        "operationId": "listImageModels",
+        "responses": {
+          "200": {
+            "description": "The models.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/sd.DrawingModels"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/images/settings": {
+      "get": {
+        "tags": [
+          "images"
+        ],
+        "summary": "The image generation settings, each at SillyTavern's default where\n`settings.json` holds none.",
+        "operationId": "showImageSettings",
+        "responses": {
+          "200": {
+            "description": "Every setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/sd.Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "images"
+        ],
+        "summary": "Changes the image generation settings named, and leaves the rest.",
+        "description": "They are kept in `settings.json` where SillyTavern keeps them, so both\nread the same.",
+        "operationId": "changeImageSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/sd.Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every setting, as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/sd.Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting taverne does not know, or of the wrong type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -12012,6 +12197,224 @@
         ],
         "description": "One event of a script run, as the event's data. Its `type` is the event's\nname, so a client that reads only the data can tell `done` from `error`."
       },
+      "sd.Asked": {
+        "type": "object",
+        "description": "A picture to draw.",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/sd.Mode"
+          },
+          "text": {
+            "type": "string",
+            "description": "The prompt, for `free`; the message to draw, for `raw_last`. Every\nother mode has the model write the prompt and ignores it."
+          }
+        }
+      },
+      "sd.Drawing": {
+        "type": "object",
+        "description": "One model that answers with pictures.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id a request names the model by."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "sd.DrawingModels": {
+        "type": "object",
+        "description": "The models that draw pictures.",
+        "required": [
+          "models"
+        ],
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/sd.Drawing"
+            }
+          }
+        }
+      },
+      "sd.Drawn": {
+        "type": "object",
+        "description": "The picture that was drawn.",
+        "required": [
+          "prompt",
+          "sent",
+          "negative",
+          "url",
+          "revision"
+        ],
+        "properties": {
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The background file the chat now shows, for `background`."
+          },
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The index of the message it went into, nothing for a background.",
+            "minimum": 0
+          },
+          "message": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The message as the chat file now holds it, nothing for a background."
+          },
+          "negative": {
+            "type": "string",
+            "description": "What was asked to be kept out. OpenRouter's image generation takes no\nnegative prompt, so it is kept beside the picture rather than sent."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "The prompt the picture is of, which the message carries as its\n`title`, as SillyTavern's own does."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The chat's revision now."
+          },
+          "sent": {
+            "type": "string",
+            "description": "That prompt with the prefixes round it, which is what was sent."
+          },
+          "url": {
+            "type": "string",
+            "description": "Where the picture is served: `/api` and this is the file."
+          }
+        }
+      },
+      "sd.Mode": {
+        "type": "string",
+        "description": "What a picture is of, by the trigger word SillyTavern's `/sd` takes.",
+        "enum": [
+          "free",
+          "you",
+          "face",
+          "me",
+          "scene",
+          "last",
+          "raw_last",
+          "background"
+        ]
+      },
+      "sd.Settings": {
+        "type": "object",
+        "description": "The image generation settings, under the names SillyTavern's\n`extension_settings.sd` gives them. An answer carries every one taverne\nreads; a change carries only the ones it changes, and every other key of\nthe file, the backends out of scope among them, is left where it is.",
+        "properties": {
+          "character_negative_prompts": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "What to keep out of one character's pictures, by card file name."
+          },
+          "character_prompts": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "What goes before the prompt for one character, by card file name."
+          },
+          "command_visible": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The same for one drawn with `/sd`."
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "interactive_mode": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a message that asks for a picture draws one by itself. taverne\ndoes not read messages for that, so it is kept for SillyTavern's sake."
+          },
+          "minimal_prompt_processing": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the model's prompt is left as it wrote it, bar the whitespace,\nrather than cut down to a comma-separated list."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The OpenRouter model that draws, one of `GET /api/images/models`."
+          },
+          "negative_prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to keep out of every picture. OpenRouter's image generation takes\nno negative prompt, so it is kept beside the picture rather than sent."
+          },
+          "prompt_prefix": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What goes before every prompt. `{prompt}` in it is where the prompt\ngoes instead of after it."
+          },
+          "prompts": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The instruction each mode asks the model with, by the number\nSillyTavern's `generationMode` gives the mode, and `-1` for the text of\nthe message a picture goes into."
+          },
+          "snap": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the size is snapped to one the model knows. Kept for\nSillyTavern's sake; OpenRouter is sent a ratio, so it changes nothing."
+          },
+          "wand_visible": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a picture drawn from the composer menu is shown in the chat\nrather than hidden from the prompt."
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The width the aspect ratio is worked out from. OpenRouter takes a\nratio rather than a size, so the pixels themselves are the model's to\nchoose.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
       "speech.Settings": {
         "type": "object",
         "description": "The speech settings, under the names SillyTavern's `extension_settings.tts`\ngives them. An answer carries every one; a change carries only the ones it\nchanges, and keys taverne knows nothing about, other providers' among\nthem, stay in the file as they are.",
@@ -12920,6 +13323,10 @@
     {
       "name": "expressions",
       "description": "Character expressions: the sprites of each character, the settings, and what a message classifies as."
+    },
+    {
+      "name": "images",
+      "description": "Image generation: its settings, the models that draw, and drawing a picture into a chat."
     }
   ]
 }

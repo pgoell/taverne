@@ -4,7 +4,7 @@ pub mod chat;
 /// The 34 commands only a browser can run, each sent to the client as an
 /// effect.
 pub mod client;
-/// The 10 commands that ask the model.
+/// The 11 commands that ask the model.
 pub mod generate;
 /// The 43 commands the runtime answers by itself: grammar, flow, scope
 /// variables, arithmetic, strings and lists.

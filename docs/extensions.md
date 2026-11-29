@@ -141,11 +141,14 @@ picture prompt and generates:
   `extra.media` and `extra.title` (the prompt), SillyTavern's shape; a
   `background` picture becomes the chat background instead.
 
-**Frontend.** The composer menu gets "Generate image" with the modes, plus
-`/sd <mode or prompt>` typed in the composer. The picture shows inline in the
-message with its prompt on tap, and can be regenerated. A settings panel picks
-model, size, prefixes and edits the templates. More backends (ComfyUI,
-Automatic1111, NovelAI, Pollinations) follow if asked for.
+- `/imagine` (`/sd`, `/img`, `/image`) draws the same picture from a script,
+  taking a trigger word or a free prompt and handing the picture's URL down
+  the pipe.
+
+**Frontend.** The composer menu gets "Draw a picture" with the modes, and the
+picture shows inline in the message with its prompt behind a disclosure. A
+settings panel picks model, size, prefixes and edits the templates. More
+backends (ComfyUI, Automatic1111, NovelAI, Pollinations) follow if asked for.
 
 ## Speech (`tts` and speech recognition)
 

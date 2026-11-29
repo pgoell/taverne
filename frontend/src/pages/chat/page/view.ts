@@ -208,6 +208,8 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         draft: model.draft,
         reply: model.reply,
         ready,
+        owner: h.props.owner,
+        chat,
         offer: offering(model, h.queries.commands),
         picked: model.picked,
         placed: model.placed,

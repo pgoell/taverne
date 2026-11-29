@@ -159,6 +159,8 @@ fn event(note: &Note) -> Event {
             that can see it, so that the model answering the chat knows."),
         (name = "expressions", description = "Character expressions: the sprites of each \
             character, the settings, and what a message classifies as."),
+        (name = "images", description = "Image generation: its settings, the models that draw, \
+            and drawing a picture into a chat."),
     ),
 )]
 struct Description;

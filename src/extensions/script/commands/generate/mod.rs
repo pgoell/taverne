@@ -1,10 +1,11 @@
-//! The ten commands that ask the model.
+//! The eleven commands that ask the model.
 //!
 //! Each goes through the turn, the provider and the saving a reply over HTTP
 //! goes through, so `/trigger` writes what the reply route writes and the
 //! other devices watch it arrive over the change feed. `/gen`, `/ask` and
 //! `/sysgen` ask with the chat as context; `/genraw` and `/profile-genstream`
-//! ask with no chat behind them at all.
+//! ask with no chat behind them at all. `/imagine` asks twice: once for the
+//! prompt and once for the picture.
 //!
 //! Two kinds of argument are taken and do nothing, because they do nothing on
 //! a server either. `lock` locks SillyTavern's input box while the model
@@ -15,6 +16,7 @@
 //! `/gen name=` does with `forceChId`.
 
 mod chat;
+mod picture;
 mod quiet;
 mod raw;
 
@@ -25,7 +27,12 @@ use crate::extensions::script::run::error::Error;
 
 /// Every group of the generation commands, which [`super::registry`] adds in
 /// one call.
-pub const GROUPS: &[&[Command]] = &[chat::COMMANDS, quiet::COMMANDS, raw::COMMANDS];
+pub const GROUPS: &[&[Command]] = &[
+    chat::COMMANDS,
+    picture::COMMANDS,
+    quiet::COMMANDS,
+    raw::COMMANDS,
+];
 
 /// The card and the chat the run belongs to. A group chat has no card of its
 /// own, and a group's replies do not reach a script yet.

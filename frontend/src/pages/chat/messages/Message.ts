@@ -25,6 +25,17 @@ export const Message = Schema.Struct({
       token_count: Schema.optionalKey(Schema.Number),
       type: Schema.optionalKey(Schema.String),
       gen_id: Schema.optionalKey(Schema.Json),
+      /** The pictures, videos and sounds the message carries. */
+      media: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            url: Schema.String,
+            type: Schema.optionalKey(Schema.String),
+            /** The prompt a generated picture was drawn from. */
+            title: Schema.optionalKey(Schema.String),
+          }),
+        ),
+      ),
     }),
   ),
 });
