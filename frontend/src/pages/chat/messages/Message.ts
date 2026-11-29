@@ -19,6 +19,7 @@ export const Message = Schema.Struct({
       reasoning_duration: Schema.optionalKey(Schema.NullOr(Schema.Number)),
       display_text: Schema.optionalKey(Schema.String),
       token_count: Schema.optionalKey(Schema.Number),
+      type: Schema.optionalKey(Schema.String),
     }),
   ),
 });

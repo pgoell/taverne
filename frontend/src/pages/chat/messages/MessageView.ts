@@ -1,18 +1,14 @@
 import type { Html } from "@effect/ui/html";
-import { ChevronLeft, ChevronRight } from "lucide";
-import { pictureUrl, thumbnailUrl } from "../../api/Taverne.ts";
-import { cn } from "../../components/ui/cn.ts";
-import { Icon } from "../../components/ui/Icon.ts";
+import { EyeOff } from "lucide";
+import { pictureUrl, thumbnailUrl } from "../../../api/Taverne.ts";
+import { cn } from "../../../components/ui/cn.ts";
+import { Icon } from "../../../components/ui/Icon.ts";
+import type { ChatPageMessage } from "../actions.ts";
+import { actionable, type Controls, Editor, type Shown, Swipes, Toolbar } from "./Controls.ts";
 import { type Message, sentAt, shownText } from "./Message.ts";
 import { Prose } from "./Prose.ts";
 
-/** A message as the chat draws it, live while it streams. */
-export interface Shown {
-  readonly key: string;
-  readonly index: number;
-  readonly message: Message;
-  readonly streaming: boolean;
-}
+type H = Html.H<ChatPageMessage>;
 
 const pill = cn("rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground");
 
@@ -23,12 +19,12 @@ const initials = (name: string) =>
     .map((word) => word.charAt(0).toUpperCase())
     .join("");
 
-const Avatar = <M>(h: Html.H<M>, card: string) =>
+const Avatar = (h: H, card: string) =>
   h.img
     .class(cn("size-[38px] shrink-0 rounded-full object-cover ring-2 ring-border"))
     .attrs({ src: thumbnailUrl(card), alt: "" });
 
-const Reasoning = <M>(h: Html.H<M>, message: Message, streaming: boolean) => {
+const Reasoning = (h: H, message: Message, streaming: boolean) => {
   const reasoning = message.extra?.reasoning ?? "";
   if (reasoning === "") return undefined;
   const seconds = Math.round((message.extra?.reasoning_duration ?? 0) / 1000);
@@ -49,28 +45,29 @@ const Reasoning = <M>(h: Html.H<M>, message: Message, streaming: boolean) => {
     );
 };
 
-const Swipes = <M>(h: Html.H<M>, message: Message) => {
-  const count = message.swipes?.length ?? 0;
-  if (count < 2) return undefined;
-  return h.div
-    .class(cn("mt-1.5 flex items-center justify-end gap-3 text-xs text-muted-foreground"))
-    .children(
-      Icon(h, ChevronLeft, "size-4"),
-      `${(message.swipe_id ?? 0) + 1} / ${count}`,
-      Icon(h, ChevronRight, "size-4"),
-    );
-};
-
-const Caret = <M>(h: Html.H<M>) =>
+const Caret = (h: H) =>
   h.span
     .class(cn("ml-0.5 inline-block h-4 w-2 animate-pulse rounded-[1px] bg-primary align-[-2px]"))
     .attr("aria-hidden", "true");
 
-const CharacterMessage = <M>(h: Html.H<M>, card: string, shown: Shown) => {
+const HiddenPill = (h: H) =>
+  h.span
+    .class(cn(pill, "inline-flex items-center gap-1"))
+    .attr("title", "Kept out of the prompt")
+    .children(Icon(h, EyeOff, "size-3"), "hidden");
+
+const editingText = (shown: Shown, controls: Controls) =>
+  controls.editing !== null && controls.editing.index === shown.index
+    ? controls.editing.text
+    : undefined;
+
+const CharacterMessage = (h: H, card: string, shown: Shown, controls: Controls) => {
   const { message, streaming } = shown;
   const text = shownText(message);
+  const edited = editingText(shown, controls);
+  const hidden = message.is_system === true;
   return h.article
-    .class(cn("flex flex-col"))
+    .class(cn("group flex flex-col"))
     .children(
       h.header
         .class(cn("mb-2 flex items-center gap-2.5"))
@@ -83,16 +80,20 @@ const CharacterMessage = <M>(h: Html.H<M>, card: string, shown: Shown) => {
                 message.name,
                 message.extra?.token_count !== undefined &&
                   h.span.class(pill).children(`${message.extra.token_count}t`),
+                hidden && HiddenPill(h),
               ),
             h.div
               .class(cn("text-xs text-muted-foreground"))
               .children(`#${shown.index} · ${sentAt(message)}`),
           ),
+          actionable(shown, controls) &&
+            h.div.class(cn("ml-auto")).children(Toolbar(h, shown, controls)),
         ),
       h.div
         .class(
           cn(
-            "relative min-h-32 overflow-hidden rounded-xl border border-border bg-glass-strong py-5 pr-52 pl-5",
+            "relative min-h-32 overflow-hidden rounded-xl border border-border bg-glass-strong py-5 pr-52 pl-5 transition-opacity",
+            hidden && "opacity-55",
           ),
         )
         .children(
@@ -107,17 +108,29 @@ const CharacterMessage = <M>(h: Html.H<M>, card: string, shown: Shown) => {
             .class(cn("relative"))
             .children(
               Reasoning(h, message, streaming),
-              text !== "" && Prose(h, text, "text-[15.5px]"),
+              Prose(
+                h,
+                text,
+                cn("text-[15.5px]", (text === "" || edited !== undefined) && "hidden"),
+              ),
               streaming && text === "" && Caret(h),
+              edited !== undefined && Editor(h, edited),
             ),
         ),
-      Swipes(h, message),
+      Swipes(h, shown, controls),
     );
 };
 
-const UserMessage = <M>(h: Html.H<M>, shown: Shown) =>
-  h.article
-    .class(cn("flex max-w-[75%] flex-row-reverse gap-3 self-end"))
+const UserMessage = (h: H, shown: Shown, controls: Controls) => {
+  const edited = editingText(shown, controls);
+  const hidden = shown.message.is_system === true;
+  return h.article
+    .class(
+      cn(
+        "group flex flex-row-reverse items-start gap-3 self-end",
+        edited === undefined ? "max-w-[75%]" : "w-[75%]",
+      ),
+    )
     .children(
       h.div
         .class(
@@ -128,24 +141,33 @@ const UserMessage = <M>(h: Html.H<M>, shown: Shown) =>
         .attr("aria-hidden", "true")
         .children(initials(shown.message.name)),
       h.div
-        .class(cn("rounded-xl border border-primary/20 bg-primary/10 px-4 py-3"))
+        .class(
+          cn(
+            "min-w-0 flex-1 rounded-xl border border-primary/20 bg-primary/10 px-4 py-3 transition-opacity",
+            hidden && "opacity-55",
+          ),
+        )
         .children(
           h.div
-            .class(cn("mb-1 text-xs text-muted-foreground"))
-            .children(`${shown.message.name} · ${sentAt(shown.message)}`),
-          Prose(h, shownText(shown.message), "text-[15.5px]"),
+            .class(cn("mb-1 flex items-center gap-2 text-xs text-muted-foreground"))
+            .children(`${shown.message.name} · ${sentAt(shown.message)}`, hidden && HiddenPill(h)),
+          Prose(h, shownText(shown.message), cn("text-[15.5px]", edited !== undefined && "hidden")),
+          edited !== undefined && Editor(h, edited),
         ),
+      actionable(shown, controls) &&
+        h.div.class(cn("self-center")).children(Toolbar(h, shown, controls)),
     );
+};
 
-const SystemMessage = <M>(h: Html.H<M>, shown: Shown) =>
+const SystemMessage = (h: H, shown: Shown) =>
   h.article
     .class(cn("mx-auto max-w-[80%] text-center text-sm text-muted-foreground"))
     .children(Prose(h, shownText(shown.message)));
 
 /** One message of the chat: the character's on an Echo card with its portrait, the user's as a bubble. */
-export const MessageView = <M>(h: Html.H<M>, card: string, shown: Shown) =>
-  shown.message.is_system === true
+export const MessageView = (h: H, card: string, shown: Shown, controls: Controls) =>
+  shown.message.extra?.type === "narrator"
     ? SystemMessage(h, shown)
     : shown.message.is_user === true
-      ? UserMessage(h, shown)
-      : CharacterMessage(h, card, shown);
+      ? UserMessage(h, shown, controls)
+      : CharacterMessage(h, card, shown, controls);
