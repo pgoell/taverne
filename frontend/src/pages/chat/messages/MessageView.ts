@@ -1,4 +1,6 @@
+import { Component, Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
+import { Effect, Schema, Stream } from "effect";
 import { EyeOff } from "lucide";
 import { pictureUrl, thumbnailUrl } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
@@ -188,3 +190,46 @@ export const MessageView = (
     : shown.message.is_user === true
       ? UserMessage(h, shown, controls)
       : CharacterMessage(h, portrait, shown, controls);
+
+const ScrollToEnd = Mount.make(
+  "ScrollToEnd",
+  { args: { size: Schema.Number } },
+  (node: HTMLElement, _args, changes) =>
+    Effect.sync(() => {
+      node.scrollTop = node.scrollHeight;
+    }).pipe(
+      Effect.andThen(
+        Stream.runForEach(changes, () =>
+          Effect.sync(() => {
+            if (node.scrollHeight - node.scrollTop - node.clientHeight < 240) {
+              node.scrollTop = node.scrollHeight;
+            }
+          }),
+        ),
+      ),
+      Effect.andThen(Effect.never),
+      Effect.as(Component.noop),
+    ),
+);
+
+const sizeOf = (shown: ReadonlyArray<Shown>) =>
+  shown.reduce(
+    (size, { message }) => size + message.mes.length + (message.extra?.reasoning?.length ?? 0),
+    shown.length,
+  );
+
+/** The chat's messages in a column that follows the newest while the reader is near the end. */
+export const MessageList = (
+  h: H,
+  shown: ReadonlyArray<Shown>,
+  portrait: string | undefined,
+  controls: Controls,
+) =>
+  h.div
+    .class(cn("flex-1 overflow-y-auto"))
+    .onMount(ScrollToEnd({ size: sizeOf(shown) }))
+    .children(
+      h.div
+        .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))
+        .children(...shown.map((message) => MessageView(h, portrait, message, controls))),
+    );

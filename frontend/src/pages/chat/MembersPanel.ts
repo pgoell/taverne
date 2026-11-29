@@ -1,5 +1,5 @@
 import type { Html } from "@effect/ui/html";
-import { MicOff, Pencil } from "lucide";
+import { MicOff, Pencil, X } from "lucide";
 import type { Characters_Entry } from "../../api/generated.ts";
 import { pictureUrl, thumbnailUrl } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
@@ -105,7 +105,10 @@ const MemberRow = (h: Html.H<ChatPageMessage>, member: Member, ready: boolean) =
       .children("Speak"),
   );
 
-/** The right column of a group's chat: its members, who speaks next on a click, and how it picks. */
+/**
+ * The right column of a group's chat: its members, who speaks next on a
+ * click, and how it picks; over the chat when `open` on narrow screens.
+ */
 export const MembersPanel = (
   h: Html.H<ChatPageMessage>,
   options: {
@@ -113,12 +116,30 @@ export const MembersPanel = (
     readonly cast: ReadonlyArray<Member>;
     readonly messages: number;
     readonly ready: boolean;
+    readonly open: boolean;
   },
 ) =>
   h.aside
-    .class(cn(glass, "hidden w-[21rem] shrink-0 flex-col gap-4 overflow-y-auto p-4 xl:flex"))
+    .class(
+      cn(
+        glass,
+        "flex-col gap-4 overflow-y-auto p-4 xl:static xl:flex xl:w-[21rem] xl:shrink-0",
+        options.open
+          ? "fixed inset-2 z-20 flex max-xl:bg-background sm:left-auto sm:w-[23rem]"
+          : "hidden",
+      ),
+    )
     .attr("aria-label", "Group")
     .children(
+      h.button
+        .class(
+          cn(
+            "flex size-8 shrink-0 items-center justify-center self-end rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground xl:hidden",
+          ),
+        )
+        .attrs({ type: "button", "aria-label": "Close" })
+        .on("click", ChatPageMessage.ClickedAbout())
+        .children(Icon(h, X, "size-4")),
       h.div
         .class(cn("grid aspect-[3/2] w-full shrink-0 grid-cols-3 gap-1 overflow-hidden rounded-lg"))
         .children(

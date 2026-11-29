@@ -1,5 +1,12 @@
 import type { Html } from "@effect/ui/html";
-import { type IconNode, PlugZap, SlidersHorizontal, UserRound } from "lucide";
+import {
+  type IconNode,
+  KeyRound,
+  ListOrdered,
+  PlugZap,
+  SlidersHorizontal,
+  UserRound,
+} from "lucide";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
@@ -7,6 +14,8 @@ import { AppRoute, type SettingsSection } from "../../routes.ts";
 import { Connection } from "./Connection.ts";
 import { Generation } from "./Generation.ts";
 import { Personas } from "./Personas.ts";
+import { Profiles } from "./profiles/Profiles.ts";
+import { Prompts } from "./prompts/Prompts.ts";
 
 const sections: ReadonlyArray<{
   readonly section: SettingsSection;
@@ -15,6 +24,8 @@ const sections: ReadonlyArray<{
 }> = [
   { section: "connection", label: "Connection", icon: PlugZap },
   { section: "generation", label: "Generation", icon: SlidersHorizontal },
+  { section: "prompts", label: "Prompts", icon: ListOrdered },
+  { section: "profiles", label: "Profiles & keys", icon: KeyRound },
   { section: "personas", label: "Personas", icon: UserRound },
 ];
 
@@ -54,7 +65,11 @@ export const SettingsPage = <M>(h: Html.H<M>, current: SettingsSection) =>
               ? Connection(h, { key: "connection" })
               : current === "generation"
                 ? Generation(h, { key: "generation" })
-                : Personas(h, { key: "personas" }),
+                : current === "prompts"
+                  ? Prompts(h, { key: "prompts" })
+                  : current === "profiles"
+                    ? Profiles(h, { key: "profiles" })
+                    : Personas(h, { key: "personas" }),
           ),
       ),
   );

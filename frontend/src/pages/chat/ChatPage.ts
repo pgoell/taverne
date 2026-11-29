@@ -1,6 +1,6 @@
-import { Command, Component, Head, Mount, Router } from "@effect/ui";
+import { Command, Component, Head, Router } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
-import { Effect, Layer, Schema, Stream } from "effect";
+import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Changes } from "../../api/Changes.ts";
 import type { Chats_Summary } from "../../api/generated.ts";
@@ -23,10 +23,12 @@ import {
   ChatPageMessage,
   CopyText,
   CreateChat,
+  DeleteChat,
   DeleteMessage,
   EditMessage,
   HideMessage,
   PickSwipe,
+  RenameChat,
   StopReply,
   StreamReply,
   WaitForUndo,
@@ -36,7 +38,7 @@ import { Composer, Header, NoChats } from "./ChatFrame.ts";
 import { castOf, type Member, MemberStrip, MembersPanel } from "./MembersPanel.ts";
 import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
 import type { Message, ChatPage as Page } from "./messages/Message.ts";
-import { MessageView } from "./messages/MessageView.ts";
+import { MessageList } from "./messages/MessageView.ts";
 import {
   ended,
   Reply,
@@ -54,27 +56,6 @@ import { PromptPanel } from "./PromptPanel.ts";
 const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
   AsyncResult.getOrElse(result, () => undefined);
 
-const ScrollToEnd = Mount.make(
-  "ScrollToEnd",
-  { args: { size: Schema.Number } },
-  (node: HTMLElement, _args, changes) =>
-    Effect.sync(() => {
-      node.scrollTop = node.scrollHeight;
-    }).pipe(
-      Effect.andThen(
-        Stream.runForEach(changes, () =>
-          Effect.sync(() => {
-            if (node.scrollHeight - node.scrollTop - node.clientHeight < 240) {
-              node.scrollTop = node.scrollHeight;
-            }
-          }),
-        ),
-      ),
-      Effect.andThen(Effect.never),
-      Effect.as(Component.noop),
-    ),
-);
-
 const ChatPageModel = Schema.Struct({
   draft: Schema.String,
   reply: Schema.NullOr(Reply),
@@ -82,6 +63,9 @@ const ChatPageModel = Schema.Struct({
   editing: Schema.NullOr(Schema.Struct({ index: Schema.Number, text: Schema.String })),
   deleting: Schema.NullOr(Schema.Struct({ index: Schema.Number, token: Schema.Number })),
   inspecting: Schema.Boolean,
+  about: Schema.Boolean,
+  renaming: Schema.NullOr(Schema.String),
+  confirmingChatDelete: Schema.Boolean,
 });
 type ChatPageModel = typeof ChatPageModel.Type;
 
@@ -142,7 +126,14 @@ const ChatPageDef = Html.component({
       },
     },
   },
-  restore: (model) => ({ ...model, reply: null, editing: null, deleting: null }),
+  restore: (model) => ({
+    ...model,
+    reply: null,
+    editing: null,
+    deleting: null,
+    renaming: null,
+    confirmingChatDelete: false,
+  }),
 });
 
 type State = {
@@ -207,12 +198,6 @@ const growStreamed =
   (reply: Reply | null): Reply | null =>
     reply === null ? null : { ...reply, streamed: grow(reply.streamed) };
 
-const sizeOf = (shown: ReadonlyArray<Shown>) =>
-  shown.reduce(
-    (size, { message }) => size + message.mes.length + (message.extra?.reasoning?.length ?? 0),
-    shown.length,
-  );
-
 const controlsOf = (model: ChatPageModel, page: Page | undefined, branches: boolean): Controls => ({
   busy: replying(model.reply, page) || model.deleting !== null,
   last: (page?.total ?? 0) - 1,
@@ -260,21 +245,6 @@ const whoOf = (h: ViewH): Who => {
   });
 };
 
-const Messages = (
-  h: ViewH,
-  shown: ReadonlyArray<Shown>,
-  portrait: string | undefined,
-  controls: Controls,
-) =>
-  h.div
-    .class(cn("flex-1 overflow-y-auto"))
-    .onMount(ScrollToEnd({ size: sizeOf(shown) }))
-    .children(
-      h.div
-        .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))
-        .children(...shown.map((message) => MessageView(h, portrait, message, controls))),
-    );
-
 const Body = (
   h: ViewH,
   chat: string | undefined,
@@ -288,16 +258,27 @@ const Body = (
       .attr("role", "alert")
       .children("This chat could not be read.");
   if (AsyncResult.isSuccess(h.queries.chats) && chat === undefined) return NoChats(h);
-  return Messages(h, shown, portrait, controls);
+  return MessageList(h, shown, portrait, controls);
 };
 
 const Side = (h: ViewH, model: ChatPageModel, who: Who, total: number, ready: boolean) => {
   if (model.inspecting) return PromptPanel(h, h.queries.prompt, total);
   if (who.portrait !== undefined)
-    return CharacterPanel(h, { card: who.portrait, character: who.character, messages: total });
+    return CharacterPanel(h, {
+      card: who.portrait,
+      character: who.character,
+      messages: total,
+      open: model.about,
+    });
   return (
     who.group !== undefined &&
-    MembersPanel(h, { group: who.group, cast: who.cast, messages: total, ready })
+    MembersPanel(h, {
+      group: who.group,
+      cast: who.cast,
+      messages: total,
+      ready,
+      open: model.about,
+    })
   );
 };
 
@@ -319,10 +300,19 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
       Header(h, {
         pictures: who.pictures,
         name: who.name,
+        edit: AppRoute.print(
+          byOwner<AppRoute>(h.props.owner, {
+            card: (card) => AppRoute.Character({ params: { card } }),
+            group: (group) => AppRoute.Group({ params: { group } }),
+          }),
+        ),
         chat,
         chats,
         total,
         inspecting: model.inspecting,
+        about: model.about,
+        renaming: model.renaming,
+        confirmingDelete: model.confirmingChatDelete,
         auto:
           who.portrait === undefined ? streaming(model.reply) && model.reply?.auto === true : null,
       }),
@@ -358,6 +348,9 @@ export const ChatPageNoDeps = ChatPageDef.make({
     editing: null,
     deleting: null,
     inspecting: false,
+    about: false,
+    renaming: null,
+    confirmingChatDelete: false,
   }),
   update: {
     UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
@@ -393,8 +386,10 @@ export const ChatPageNoDeps = ChatPageDef.make({
       return open === undefined ? $.model : $.run(StopReply.make(open));
     },
     ClickedNewChat: ($) => $.run(CreateChat.make({ owner: $.props.owner })),
-    ClickedInspect: ($) => $.evolve({ inspecting: (on) => !on }),
-    PickedChat: ($, { chat }) => $.run(openChat($.props.owner, chat)),
+    ClickedInspect: ($) => $.evolve({ inspecting: (on) => !on, about: () => false }),
+    ClickedAbout: ($) => $.evolve({ about: (on) => !on, inspecting: () => false }),
+    PickedChat: ($, { chat }) =>
+      $.evolve({ confirmingChatDelete: false }).run(openChat($.props.owner, chat)),
     SavedMessage: ($) => $.model,
     ReceivedText: ($, { text }) =>
       $.evolve({ reply: growStreamed((message) => ({ ...message, mes: message.mes + text })) }),
@@ -475,7 +470,35 @@ export const ChatPageNoDeps = ChatPageDef.make({
         : $.run(PickSwipe.make({ ...open, index, swipe }));
     },
     ChangedChat: ($) => $.model,
-    OpenedChat: ($, { chat }) => $.run(openChat($.props.owner, chat)),
+    OpenedChat: ($, { chat }) =>
+      $.evolve({ confirmingChatDelete: false }).run(openChat($.props.owner, chat)),
+    ClickedRenameChat: ($) => $.evolve({ renaming: target($)?.chat ?? null }),
+    UpdatedChatName: ($, { text }) => $.evolve({ renaming: text }),
+    SubmittedChatName: ($) => {
+      const open = target($);
+      const name = $.model.renaming?.trim() ?? "";
+      if (open === undefined || name === "" || name === open.chat)
+        return $.evolve({ renaming: null });
+      return $.evolve({ renaming: null, notice: "" }).run(RenameChat.make({ ...open, name }));
+    },
+    CancelledChatName: ($) => $.evolve({ renaming: null }),
+    ClickedDeleteChat: ($) => {
+      const open = target($);
+      if (open === undefined || replying($.model.reply, open.page)) return $.model;
+      return $.model.confirmingChatDelete
+        ? $.evolve({ confirmingChatDelete: false }).run(DeleteChat.make(open))
+        : $.evolve({ confirmingChatDelete: true });
+    },
+    DeletedChat: ($) =>
+      $.run(
+        Router.push(
+          AppRoute,
+          byOwner<AppRoute>($.props.owner, {
+            card: (card) => AppRoute.Chat({ params: { card }, search: {} }),
+            group: (group) => AppRoute.GroupChat({ params: { group }, search: {} }),
+          }),
+        ).pipe(Command.asNoop),
+      ),
     FailedChange: ($, { reason }) => $.evolve({ notice: reason }),
   },
   subscriptions: ($) => {
@@ -524,6 +547,8 @@ export const ChatPage = ChatPageNoDeps.pipe(
       EditMessage.layer,
       HideMessage.layer,
       DeleteMessage.layer,
+      RenameChat.layer,
+      DeleteChat.layer,
       PickSwipe.layer,
       WaitForUndo.layer,
       CopyText.layer,

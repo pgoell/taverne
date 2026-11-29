@@ -98,11 +98,15 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls) => {
     );
 };
 
-const FocusAtEnd = Mount.make("FocusAtEnd", { args: {} }, (node: HTMLTextAreaElement) =>
-  Effect.sync(() => {
-    node.focus();
-    node.setSelectionRange(node.value.length, node.value.length);
-  }).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
+/** Focuses a text box on mount, with the caret after its text. */
+export const FocusAtEnd = Mount.make(
+  "FocusAtEnd",
+  { args: {} },
+  (node: HTMLTextAreaElement | HTMLInputElement) =>
+    Effect.sync(() => {
+      node.focus();
+      node.setSelectionRange(node.value.length, node.value.length);
+    }).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
 
 const textButton = cn(

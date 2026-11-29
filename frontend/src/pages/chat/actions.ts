@@ -16,6 +16,13 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ClickedStop: {},
   ClickedNewChat: {},
   ClickedInspect: {},
+  ClickedAbout: {},
+  ClickedRenameChat: {},
+  UpdatedChatName: { text: Schema.String },
+  SubmittedChatName: {},
+  CancelledChatName: {},
+  ClickedDeleteChat: {},
+  DeletedChat: {},
   PickedChat: { chat: Schema.String },
   SavedMessage: { revision: Schema.String },
   ReceivedText: { text: Schema.String },
@@ -254,6 +261,49 @@ export class PickSwipe extends Command.Service<PickSwipe>()("chat/PickSwipe", {
           }),
         );
       };
+    }),
+  );
+}
+
+export class RenameChat extends Command.Service<RenameChat>()("chat/RenameChat", {
+  args: { ...Chat, revision: Schema.String, name: Schema.String },
+  success: ChatPageMessage,
+  invalidates: () => [ChatsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ owner, chat, revision, name }) =>
+        opened(
+          byOwner<Effect.Effect<{ readonly name: string }, unknown>>(owner, {
+            card: (card) => taverne.renameChat(card, chat, { payload: { name, revision } }),
+            group: (group) => taverne.renameGroupChat(group, chat, { payload: { name } }),
+          }),
+        );
+    }),
+  );
+}
+
+export class DeleteChat extends Command.Service<DeleteChat>()("chat/DeleteChat", {
+  args: { ...Chat, revision: Schema.String },
+  success: ChatPageMessage,
+  invalidates: () => [ChatsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ owner, chat, revision }) =>
+        withReason(
+          byOwner<Effect.Effect<unknown, unknown>>(owner, {
+            card: (card) => taverne.deleteChat(card, chat, { params: { revision } }),
+            group: (group) => taverne.deleteGroupChat(group, chat, undefined),
+          }),
+        ).pipe(
+          Effect.match({
+            onSuccess: () => ChatPageMessage.DeletedChat(),
+            onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
+          }),
+        );
     }),
   );
 }

@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Shows prompt caching reading back on the real OpenRouter API, for issues #26
+# and #106. Spends a few cents on the key you give it.
+#
+#   OPENROUTER_API_KEY=sk-or-... mise run cache:real
+#
+# Starts taverne on a scratch data folder, makes a character with a long
+# description and a persona that sits in the prompt (not at a depth), sends
+# three replies through POST /api/characters/{card}/chats/{chat}/reply and
+# prints each turn's done.usage. Then runs the ignored library test
+# caches_the_prefix_on_the_real_api with the same key. Paste the whole output
+# into issue #106. Exit 0 means turns two and three read from the cache.
+set -euo pipefail
+
+cd -- "$(dirname -- "$0")/.."
+
+: "${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY to an OpenRouter key}"
+model=${CACHE_MODEL:-anthropic/claude-haiku-4.5}
+
+out=verify-out/cache-run
+data=$out/data
+log=$out/server.log
+server=
+
+stop() {
+  [ -n "$server" ] || return 0
+  kill -TERM "$server" 2>/dev/null || :
+  wait "$server" 2>/dev/null || :
+  server=
+}
+trap stop EXIT
+
+fail() {
+  printf 'cache run: %s\n' "$1" >&2
+  printf 'cache run: the server log is %s\n' "$log" >&2
+  exit 1
+}
+
+rm -rf "$out"
+mkdir -p "$data"
+cargo build --quiet
+
+: >"$log"
+TAVERNE_DATA=$data TAVERNE_ADDR=127.0.0.1:0 ./target/debug/taverne >/dev/null 2>"$log" &
+server=$!
+
+listening=
+for _ in $(seq 1 200); do
+  if grep -q 'is listening' "$log"; then
+    listening=$(grep -m1 'is listening' "$log")
+    break
+  fi
+  kill -0 "$server" 2>/dev/null || break
+  sleep 0.05
+done
+[ -n "$listening" ] || fail 'the server never logged that it is listening'
+rest=${listening#*addr=}
+api="http://${rest%% *}/api"
+
+call() {
+  local method=$1 path=$2 body=${3:-}
+  curl -sS -f -m 30 -X "$method" -H 'content-type: application/json' \
+    ${body:+--data "$body"} "$api$path" ||
+    fail "$method $path failed"
+}
+
+lore=$(printf 'The harbour town of Wend keeps its lanterns lit from dusk to dawn, and every ship that docks pays one copper to the lamplighters guild. %.0s' $(seq 250))
+card=$(call POST /characters "$(jq -n --arg lore "$lore" \
+  '{name: "Zoe", description: ("Zoe is a lamplighter of Wend.\n\n" + $lore), first_mes: "Evening. Need a light?"}')" |
+  jq -r .stem)
+call PUT /personas/user-default.png \
+  '{"name": "Ada", "description": "Ada is a sailor who just came ashore.", "position": 0}' >/dev/null
+chat=$(call POST "/characters/$card/chats" '{"name": "cache-run"}')
+name=$(jq -r .name <<<"$chat")
+call PUT "/characters/$card/chats/$name/persona" '{"avatar": "user-default.png"}' >/dev/null
+revision=$(call GET "/characters/$card/chats/$name" | jq -r .revision)
+
+printf 'model %s, card %s, chat %s\n' "$model" "$card" "$name"
+cached=()
+turn=0
+for text in 'Hello, Zoe.' 'What do the coppers pay for?' 'Goodnight.'; do
+  turn=$((turn + 1))
+  stream=$out/turn-$turn.sse
+  curl -sS -N -m 120 -X POST -H 'content-type: application/json' \
+    --data "$(jq -n --arg r "$revision" --arg t "$text" --arg m "$model" '{revision: $r, text: $t, model: $m}')" \
+    "$api/characters/$card/chats/$name/reply" >"$stream" ||
+    fail "turn $turn: the reply request failed"
+  done=$(awk '/^event: done/ {getline; sub(/^data: /, ""); print}' "$stream")
+  [ -n "$done" ] || fail "turn $turn: no done event in $stream"
+  error=$(jq -r '.error // empty' <<<"$done")
+  [ -z "$error" ] || fail "turn $turn: $error"
+  revision=$(jq -r .revision <<<"$done")
+  printf 'turn %d done.usage %s cache_break %s\n' "$turn" \
+    "$(jq -c .usage <<<"$done")" "$(jq -c .cache_break <<<"$done")"
+  cached+=("$(jq -r '.usage.cached // 0' <<<"$done")")
+done
+stop
+
+printf '\ncaches_the_prefix_on_the_real_api:\n'
+cargo test --quiet --test provider caches_the_prefix_on_the_real_api -- --ignored --nocapture
+
+[ "${cached[1]}" -gt 0 ] && [ "${cached[2]}" -gt 0 ] ||
+  fail "turns two and three should read from the cache, read ${cached[1]} and ${cached[2]}"
+printf '\nok: turns two and three read %s and %s tokens from the cache\n' "${cached[1]}" "${cached[2]}"
