@@ -185,6 +185,9 @@ fn rename(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
             &tags::character_key(&renamed.stem),
         )
     })?;
+    if call.run.site().card.as_deref() == Some(found.stem.as_str()) {
+        call.run.moved(renamed.stem.clone());
+    }
     if call.named.is_on("chats") {
         rewrite_chats(call, &renamed)?;
     }

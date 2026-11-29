@@ -384,3 +384,39 @@ async fn a_chat_variable_a_script_writes_survives_a_message_the_same_run_sends()
         "Tea, please."
     );
 }
+
+/// The chat variables the file `chat` of the card `card` holds.
+fn variables_of(scene: &Scene, card: &str, chat: &str) -> serde_json::Map<String, Value> {
+    let path = scene
+        .fixture
+        .data()
+        .file(Kind::Chats, &[card, &format!("{chat}.jsonl")])
+        .expect("a chat path");
+    Chat::parse(&scene.fixture.text(&path))
+        .header()
+        .and_then(taverne::format::chat::Header::variables)
+        .cloned()
+        .expect("the chat keeps its variables")
+}
+
+#[tokio::test]
+async fn a_variable_set_after_renamechat_lands_in_the_renamed_file() {
+    let scene = Scene::new("script-renamechat-setvar").await;
+
+    let events = scene.run("/renamechat Tea | /setvar key=mood warm").await;
+
+    assert_eq!(ended(&events)["type"], "done", "{events:?}");
+    assert_eq!(variables_of(&scene, BEA, "Tea")["mood"], "warm");
+}
+
+#[tokio::test]
+async fn a_variable_set_after_rename_char_lands_in_the_moved_chat() {
+    let scene = Scene::new("script-renamechar-setvar").await;
+
+    let events = scene
+        .run("/rename-char Bea II | /setvar key=mood warm | /send hi")
+        .await;
+
+    assert_eq!(ended(&events)["type"], "done", "{events:?}");
+    assert_eq!(variables_of(&scene, "Bea II", &scene.chat)["mood"], "warm");
+}

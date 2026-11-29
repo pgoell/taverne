@@ -171,6 +171,13 @@ impl<'a> Runtime<'a> {
         self.setting.site.chat = chat;
     }
 
+    /// Names the character the run's chat belongs to afresh, which
+    /// `/rename-char` does after it has moved that character's chats into
+    /// the folder of the new name.
+    pub fn moved(&mut self, card: String) {
+        self.setting.site.card = Some(card);
+    }
+
     /// Where the run's events go, and where an effect's answer comes back.
     #[must_use]
     pub fn sink(&self) -> &Sink {
