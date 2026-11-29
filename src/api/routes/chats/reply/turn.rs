@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::Kind;
 use super::media::{self, LeftOut, Pending};
-use super::preset::{Inlining, builder_settings, preset_fields, text_of};
+use super::preset::{Inlining, builder_settings, model_of, preset_fields};
 use super::recall::recall;
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
@@ -41,10 +41,6 @@ use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona, Position};
 use crate::store::worlds::{self, Worlds};
-
-/// `OR_Website`, the model SillyTavern names for "the one the OpenRouter
-/// account picks", which the API itself does not take.
-const ACCOUNT_MODEL: &str = "OR_Website";
 
 /// `chat_metadata.world_info`, the lorebook the chat draws on.
 const CHAT_BOOK: &str = "world_info";
@@ -260,15 +256,7 @@ pub(super) async fn prepare(
             extensions: fields.get("extensions"),
         }),
     });
-    let model = model
-        .or_else(|| text_of(&fields, "openrouter_model"))
-        .filter(|model| !model.is_empty() && model != ACCOUNT_MODEL)
-        .ok_or_else(|| {
-            Error::new(
-                Code::BadRequest,
-                "no model is chosen: pick one from the model list",
-            )
-        })?;
+    let model = model_of(model, &settings, &fields)?;
     let clock = clock();
     let random_seed = random();
     let context_of = |chat: &Chat| {

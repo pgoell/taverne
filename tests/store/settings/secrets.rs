@@ -1,7 +1,7 @@
 use std::fs;
 
 use serde_json::{Value, json};
-use taverne::store::settings::secrets::{OPENROUTER, Secrets};
+use taverne::store::settings::secrets::{OPENROUTER, Secrets, Service};
 
 use super::Scratch;
 
@@ -135,4 +135,44 @@ fn reads_and_migrates_the_flat_file_of_an_older_sillytavern() {
     assert_eq!(secrets.active("api_key_claude"), Some("sk-ant"));
     secrets.remove_active(OPENROUTER);
     assert_eq!(secrets.active(OPENROUTER), Some("sk-or-flat"));
+}
+
+#[test]
+fn keys_are_listed_picked_and_removed_by_id() {
+    let mut secrets = Secrets::parse(r#"{"api_key_claude": "sk-ant-flat"}"#).expect("parses");
+    let claude = Service::Claude.name();
+    secrets.add(claude, "sk-ant-new", "taverne");
+
+    let listed = secrets.list(claude);
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[0].id, listed[0].id.trim());
+    assert!(!listed[0].active && listed[1].active);
+    assert!(secrets.select(claude, &listed[0].id));
+    assert_eq!(secrets.active(claude), Some("sk-ant-flat"));
+    assert!(!secrets.select(claude, "no-such-id"));
+    assert!(secrets.remove(claude, &listed[0].id));
+    assert_eq!(secrets.active(claude), Some("sk-ant-new"));
+    assert!(secrets.remove(claude, &listed[1].id));
+    assert_eq!(secrets.active(claude), None);
+    assert!(secrets.list(claude).is_empty());
+}
+
+#[test]
+fn a_plain_string_key_is_listed_under_its_name_and_can_be_removed() {
+    let mut secrets = Secrets::parse(r#"{"api_key_openrouter": "sk-or-flat"}"#).expect("parses");
+
+    let listed = secrets.list(OPENROUTER);
+
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, OPENROUTER);
+    assert!(secrets.remove(OPENROUTER, OPENROUTER));
+    assert_eq!(secrets.active(OPENROUTER), None);
+}
+
+#[test]
+fn every_provider_has_its_sillytavern_name() {
+    for service in Service::ALL {
+        assert_eq!(Service::from_slug(service.slug()), Some(service));
+        assert!(service.name().starts_with("api_key_"));
+    }
 }

@@ -3,11 +3,119 @@ use std::io;
 
 use serde_json::{Value, json};
 
+use crate::provider::key::Key;
 use crate::store::data_dir::DataDir;
 use crate::store::settings::file::{Settings, SettingsError};
 
 /// The name SillyTavern keeps the OpenRouter key under, `SECRET_KEYS.OPENROUTER`.
 pub const OPENROUTER: &str = "api_key_openrouter";
+
+/// A provider `secrets.json` keeps keys for, by the name SillyTavern's
+/// `SECRET_KEYS` in `src/endpoints/secrets.js` gives it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Service {
+    OpenRouter,
+    OpenAi,
+    Claude,
+    /// Google AI Studio.
+    MakerSuite,
+    MistralAi,
+    Cohere,
+    Perplexity,
+    Groq,
+    DeepSeek,
+    XAi,
+    /// A chat completion server of the user's own choosing.
+    Custom,
+    Vllm,
+    NovelAi,
+    Horde,
+}
+
+impl Service {
+    pub const ALL: [Self; 14] = [
+        Self::OpenRouter,
+        Self::OpenAi,
+        Self::Claude,
+        Self::MakerSuite,
+        Self::MistralAi,
+        Self::Cohere,
+        Self::Perplexity,
+        Self::Groq,
+        Self::DeepSeek,
+        Self::XAi,
+        Self::Custom,
+        Self::Vllm,
+        Self::NovelAi,
+        Self::Horde,
+    ];
+
+    /// The name SillyTavern's settings call the provider by, which is the
+    /// `chat_completion_source` of a chat completion provider.
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::OpenRouter => "openrouter",
+            Self::OpenAi => "openai",
+            Self::Claude => "claude",
+            Self::MakerSuite => "makersuite",
+            Self::MistralAi => "mistralai",
+            Self::Cohere => "cohere",
+            Self::Perplexity => "perplexity",
+            Self::Groq => "groq",
+            Self::DeepSeek => "deepseek",
+            Self::XAi => "xai",
+            Self::Custom => "custom",
+            Self::Vllm => "vllm",
+            Self::NovelAi => "novel",
+            Self::Horde => "horde",
+        }
+    }
+
+    /// The provider SillyTavern calls `slug`, if `secrets.json` keeps keys
+    /// for it.
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|service| service.slug() == slug)
+    }
+
+    /// The name the provider's keys sit under in `secrets.json`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::OpenRouter => OPENROUTER,
+            Self::OpenAi => "api_key_openai",
+            Self::Claude => "api_key_claude",
+            Self::MakerSuite => "api_key_makersuite",
+            Self::MistralAi => "api_key_mistralai",
+            Self::Cohere => "api_key_cohere",
+            Self::Perplexity => "api_key_perplexity",
+            Self::Groq => "api_key_groq",
+            Self::DeepSeek => "api_key_deepseek",
+            Self::XAi => "api_key_xai",
+            Self::Custom => "api_key_custom",
+            Self::Vllm => "api_key_vllm",
+            Self::NovelAi => "api_key_novel",
+            Self::Horde => "api_key_horde",
+        }
+    }
+
+    /// The environment variable whose key overrides the stored one, for the
+    /// providers taverne reads one for.
+    pub fn var(self) -> Option<&'static str> {
+        match self {
+            Self::OpenRouter => Some("OPENROUTER_API_KEY"),
+            Self::OpenAi => Some("OPENAI_API_KEY"),
+            _ => None,
+        }
+    }
+}
+
+/// One key of a provider, as `secrets.json` lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    pub id: String,
+    pub label: String,
+    pub key: Key,
+    pub active: bool,
+}
 
 /// SillyTavern's `secrets.json`, which keeps every provider key under a name
 /// of its own. Since SillyTavern 1.13.2 a name holds a list of
@@ -110,6 +218,76 @@ impl Secrets {
         }
         self.file.set(&[name], Value::Array(entries));
         true
+    }
+
+    /// Every key under `name`, in the order the file lists them. A plain
+    /// string an older SillyTavern wrote is one active entry whose id is the
+    /// name itself, so that it can be picked and removed like any other.
+    pub fn list(&self, name: &str) -> Vec<Entry> {
+        match self.file.at(&[name]) {
+            Some(Value::Array(entries)) => entries
+                .iter()
+                .filter_map(|entry| {
+                    Some(Entry {
+                        id: entry["id"].as_str()?.to_owned(),
+                        label: entry["label"].as_str().unwrap_or_default().to_owned(),
+                        key: Key::new(entry["value"].as_str()?),
+                        active: entry["active"] == true,
+                    })
+                })
+                .collect(),
+            Some(Value::String(value)) => vec![Entry {
+                id: name.to_owned(),
+                label: name.to_owned(),
+                key: Key::new(value.as_str()),
+                active: true,
+            }],
+            _ => Vec::new(),
+        }
+    }
+
+    /// Makes the entry `id` under `name` the active one, as SillyTavern's
+    /// `rotateSecret` does. Answers whether there was such an entry.
+    pub fn select(&mut self, name: &str, id: &str) -> bool {
+        let mut entries = self.entries_by_id(name);
+        if !entries.iter().any(|entry| entry["id"] == id) {
+            return false;
+        }
+        for entry in &mut entries {
+            entry["active"] = Value::Bool(entry["id"] == id);
+        }
+        self.file.set(&[name], Value::Array(entries));
+        true
+    }
+
+    /// Takes the entry `id` under `name` out, as SillyTavern's `deleteSecret`
+    /// with an id does: when it was the active one, the first entry left
+    /// becomes active. Answers whether there was such an entry.
+    pub fn remove(&mut self, name: &str, id: &str) -> bool {
+        let mut entries = self.entries_by_id(name);
+        let Some(at) = entries.iter().position(|entry| entry["id"] == id) else {
+            return false;
+        };
+        entries.remove(at);
+        if entries.is_empty() {
+            self.file.remove(&[name]);
+            return true;
+        }
+        if !entries.iter().any(|entry| entry["active"] == true) {
+            entries[0]["active"] = Value::Bool(true);
+        }
+        self.file.set(&[name], Value::Array(entries));
+        true
+    }
+
+    /// The entries under `name`, with a plain string given the id
+    /// [`Self::list`] shows for it.
+    fn entries_by_id(&self, name: &str) -> Vec<Value> {
+        let mut entries = self.entries(name);
+        if let Some(Value::String(_)) = self.file.at(&[name]) {
+            entries[0]["id"] = Value::from(name);
+        }
+        entries
     }
 
     fn entries(&self, name: &str) -> Vec<Value> {

@@ -14,7 +14,7 @@ use crate::store::chats::Chats;
 use crate::store::data_dir::DataDir;
 use crate::store::index::Index;
 use crate::store::settings::file::Settings;
-use crate::store::settings::secrets::{OPENROUTER, Secrets};
+use crate::store::settings::secrets::{Secrets, Service};
 
 /// What every route works on: the data folder it reads and writes, and the API
 /// root the model list comes from, which a test points at a server of its own.
@@ -126,14 +126,15 @@ impl Shared {
         Ok(Settings::read(&self.data)?)
     }
 
-    /// Reads the settings, hands them to `change`, and writes them back when
+    /// Reads the settings, empty ones when the folder has none yet, hands
+    /// them to `change`, and writes them back when
     /// it reports what to answer with. The file is written once, with every
     /// key it held in its place, so a change to one key cannot drop another.
     pub(crate) fn change_settings<T>(
         &self,
         change: impl FnOnce(&mut Settings) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let mut settings = self.settings()?;
+        let mut settings = Settings::read_or_new(&self.data)?;
         let answer = change(&mut settings)?;
         settings.save(&self.data)?;
         Ok(answer)
@@ -144,12 +145,28 @@ impl Shared {
         Ok(Secrets::read(&self.data)?)
     }
 
-    /// The OpenRouter key in use and where it came from: the
-    /// [`KEY_VAR`] environment variable when it holds one, else the active
-    /// key of `secrets.json`.
-    pub(crate) fn openrouter_key(&self) -> Result<Option<(Key, Source)>, Error> {
+    /// The key in use for `service` and where it came from: its environment
+    /// variable when it has one that holds a key, else the active key of
+    /// `secrets.json`.
+    pub(crate) fn key(&self, service: Service) -> Result<Option<(Key, Source)>, Error> {
         let secrets = self.secrets()?;
-        Ok(Key::pick(KEY_VAR, secrets.active(OPENROUTER)))
+        Ok(picked(service, secrets.active(service.name())))
+    }
+
+    /// The OpenRouter key in use and where it came from.
+    pub(crate) fn openrouter_key(&self) -> Result<Option<(Key, Source)>, Error> {
+        self.key(Service::OpenRouter)
+    }
+}
+
+/// The key of `service`'s environment variable, else `stored`.
+pub(crate) fn picked(service: Service, stored: Option<&str>) -> Option<(Key, Source)> {
+    match service.var() {
+        Some(var) => Key::pick(var, stored),
+        None => {
+            let stored = stored?.trim();
+            (!stored.is_empty()).then(|| (Key::new(stored), Source::Stored))
+        }
     }
 }
 

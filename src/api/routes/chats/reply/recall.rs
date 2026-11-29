@@ -8,23 +8,15 @@ use crate::prompt::injection::vectors::bank;
 use crate::prompt::injection::vectors::recall::{Asked, Memory, Recalled, chat_collection};
 use crate::prompt::injection::vectors::settings::{self as vectors, Source};
 use crate::prompt::world_info::book::Book;
-use crate::provider::key::Key;
 use crate::provider::openrouter::embeddings::Embeddings;
 use crate::store::data_dir::attachments::Attachments;
 use crate::store::index::vectors::Vectors;
 use crate::store::settings::file::Settings;
+use crate::store::settings::secrets::Service;
 
 /// OpenAI's API root, where the `openai` source embeds unless the settings
 /// name another endpoint.
 const OPENAI: &str = "https://api.openai.com/v1";
-
-/// The environment variable that holds an OpenAI key, which wins over the
-/// one `secrets.json` keeps.
-const OPENAI_KEY_VAR: &str = "OPENAI_API_KEY";
-
-/// The `secrets.json` names of the keys each source uses.
-const OPENAI_SECRET: &str = "api_key_openai";
-const VLLM_SECRET: &str = "api_key_vllm";
 
 /// What the turn over `chat` of the card `card` recalls. Retrieval adds to a
 /// prompt that is whole without it, so when it fails, for want of a key or
@@ -72,23 +64,19 @@ pub(super) async fn recall(
 
 /// The client of the source the settings name, with its key.
 fn embeddings(shared: &Shared, source: &Source) -> Result<Embeddings, String> {
-    let secrets = shared.secrets().map_err(|error| error.to_string())?;
+    let key = |service| shared.key(service).map_err(|error| error.to_string());
     match source {
         Source::OpenRouter { model } => {
-            let (key, _) = shared
-                .openrouter_key()
-                .map_err(|error| error.to_string())?
-                .ok_or("no OpenRouter key is set")?;
+            let (key, _) = key(Service::OpenRouter)?.ok_or("no OpenRouter key is set")?;
             Ok(Embeddings::new(shared.models(), Some(key), model).on_openrouter())
         }
         Source::OpenAi { model, url } => {
-            let (key, _) = Key::pick(OPENAI_KEY_VAR, secrets.active(OPENAI_SECRET))
-                .ok_or("no OpenAI key is set")?;
+            let (key, _) = key(Service::OpenAi)?.ok_or("no OpenAI key is set")?;
             let base = url.as_deref().map_or_else(|| OPENAI.to_owned(), versioned);
             Ok(Embeddings::new(base, Some(key), model))
         }
         Source::Vllm { model, url } if !url.is_empty() => {
-            let key = secrets.active(VLLM_SECRET).map(Key::new);
+            let key = key(Service::Vllm)?.map(|(key, _)| key);
             Ok(Embeddings::new(versioned(url), key, model))
         }
         Source::Vllm { .. } => Err("the vLLM source names no endpoint".to_owned()),

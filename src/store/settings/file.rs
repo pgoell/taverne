@@ -72,6 +72,17 @@ impl Settings {
         Self::parse(&text)
     }
 
+    /// Reads the `settings.json` of the data folder, or starts empty settings
+    /// when the folder has none yet, as on the first run.
+    pub fn read_or_new(data: &DataDir) -> Result<Self, SettingsError> {
+        match Self::read(data) {
+            Err(SettingsError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+                Ok(Self { keys: Map::new() })
+            }
+            read => read,
+        }
+    }
+
     /// The settings as SillyTavern writes them.
     pub fn render(&self) -> String {
         let mut text = Vec::new();

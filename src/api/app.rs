@@ -114,6 +114,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::provider::keys::routes())
         .merge(routes::provider::vectors::routes())
         .merge(routes::provider::data_bank::routes())
+        .merge(routes::provider::profiles::routes())
 }
 
 static DOCUMENT: LazyLock<String> = LazyLock::new(|| {
