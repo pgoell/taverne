@@ -11,7 +11,7 @@ use crate::store::data_dir::Kind as Folder;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::presets::folder::Folder as Presets;
 use crate::store::settings::file::Settings;
-use crate::store::settings::source::{Source, model_key};
+use crate::store::settings::profiles::source::{Source, model_key};
 
 /// Which media the preset sends to a model that takes them:
 /// `image_inlining`, `video_inlining` and `audio_inlining` of SillyTavern's

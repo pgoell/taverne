@@ -8,11 +8,12 @@ pub mod personas;
 /// name, switched to at once.
 pub mod profiles;
 
+/// Which quick reply sets are shown, for every chat, one character or one
+/// chat.
+pub mod quick_replies;
+
 /// SillyTavern's `secrets.json`, which keeps the provider API keys.
 pub mod secrets;
-
-/// The chat completion provider the settings connect to, and its model.
-pub mod source;
 
 /// The tags of the character list, which character or group carries which,
 /// and which tags are folders.

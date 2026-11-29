@@ -82,6 +82,27 @@ pub fn evaluate_with(
     variables: &mut Variables,
     each: &dyn Fn(String) -> String,
 ) -> String {
+    evaluate_dynamic(text, context, variables, each, None)
+}
+
+/// Macros a caller answers itself, ahead of the engine's own, as SillyTavern's
+/// `dynamicMacros` are: a script's `{{pipe}}`, `{{var::…}}` and the macros of
+/// its scope. Their answers are text the engine never scans again.
+pub trait Dynamic {
+    /// Whether `name` is one of these macros.
+    fn knows(&self, name: &str) -> bool;
+    /// What `{{name::args…}}` answers, its arguments already resolved.
+    fn answer(&self, name: &str, args: &[String]) -> String;
+}
+
+/// [`evaluate_with`], with `dynamic` answering the macros it knows.
+pub fn evaluate_dynamic(
+    text: &str,
+    context: &Context,
+    variables: &mut Variables,
+    each: &dyn Fn(String) -> String,
+    dynamic: Option<&dyn Dynamic>,
+) -> String {
     if text.is_empty() {
         return String::new();
     }
@@ -92,6 +113,7 @@ pub fn evaluate_with(
         original_used: Cell::new(false),
         drawn: Cell::new(0),
         each,
+        dynamic,
     };
     let resolved = resolve(&prepared, 0, context.rules, &run, variables);
     markers::finish(&resolved)
@@ -112,6 +134,7 @@ struct Run<'a> {
     original_used: Cell<bool>,
     drawn: Cell<u64>,
     each: &'a dyn Fn(String) -> String,
+    dynamic: Option<&'a dyn Dynamic>,
 }
 
 /// Resolves `text`, which starts at `base` in the text the engine was handed,
@@ -203,6 +226,10 @@ impl Walker<'_> {
     }
 
     fn resolve(&mut self, call: &Call, block: Option<&Block>) -> String {
+        if let Some(dynamic) = self.run.dynamic.filter(|dynamic| dynamic.knows(&call.name)) {
+            let args = self.arguments(call);
+            return dynamic.answer(&call.name, &args);
+        }
         let Some(found) = registry::find(&call.name) else {
             let args = self.arguments(call);
             return self.as_written(call, block, &args);

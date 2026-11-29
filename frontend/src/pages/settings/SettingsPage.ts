@@ -1,12 +1,27 @@
 import type { Html } from "@effect/ui/html";
-import { type IconNode, PlugZap, SlidersHorizontal, UserRound } from "lucide";
+import {
+  type IconNode,
+  ImageOff,
+  KeyRound,
+  ListOrdered,
+  PlugZap,
+  SlidersHorizontal,
+  UserRound,
+  Volume2,
+  Zap,
+} from "lucide";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { AppRoute, type SettingsSection } from "../../routes.ts";
-import { Connection } from "./Connection.ts";
+import { Speech } from "./extensions/Speech.ts";
 import { Generation } from "./Generation.ts";
+import { Media } from "./Media.ts";
 import { Personas } from "./Personas.ts";
+import { Connection } from "./profiles/Connection.ts";
+import { Profiles } from "./profiles/Profiles.ts";
+import { Prompts } from "./prompts/Prompts.ts";
+import { QuickReplies } from "./quickReplies/QuickReplies.ts";
 
 const sections: ReadonlyArray<{
   readonly section: SettingsSection;
@@ -15,8 +30,34 @@ const sections: ReadonlyArray<{
 }> = [
   { section: "connection", label: "Connection", icon: PlugZap },
   { section: "generation", label: "Generation", icon: SlidersHorizontal },
+  { section: "prompts", label: "Prompts", icon: ListOrdered },
+  { section: "profiles", label: "Profiles & keys", icon: KeyRound },
   { section: "personas", label: "Personas", icon: UserRound },
+  { section: "speech", label: "Speech", icon: Volume2 },
+  { section: "quick-replies", label: "Quick Replies", icon: Zap },
+  { section: "media", label: "Media", icon: ImageOff },
 ];
+
+const Pane = <M>(h: Html.H<M>, current: SettingsSection) => {
+  switch (current) {
+    case "connection":
+      return Connection(h, { key: "connection" });
+    case "generation":
+      return Generation(h, { key: "generation" });
+    case "prompts":
+      return Prompts(h, { key: "prompts" });
+    case "profiles":
+      return Profiles(h, { key: "profiles" });
+    case "speech":
+      return Speech(h, { key: "speech" });
+    case "personas":
+      return Personas(h, { key: "personas" });
+    case "quick-replies":
+      return QuickReplies(h, { key: "quick-replies" });
+    case "media":
+      return Media(h, { key: "media" });
+  }
+};
 
 /** The settings page: a tab per section, each a component of its own. */
 export const SettingsPage = <M>(h: Html.H<M>, current: SettingsSection) =>
@@ -46,15 +87,5 @@ export const SettingsPage = <M>(h: Html.H<M>, current: SettingsSection) =>
       ),
     h.div
       .class(cn("flex-1 overflow-y-auto"))
-      .children(
-        h.div
-          .class(cn("mx-auto max-w-3xl p-3 sm:p-6"))
-          .children(
-            current === "connection"
-              ? Connection(h, { key: "connection" })
-              : current === "generation"
-                ? Generation(h, { key: "generation" })
-                : Personas(h, { key: "personas" }),
-          ),
-      ),
+      .children(h.div.class(cn("mx-auto max-w-3xl p-3 sm:p-6")).children(Pane(h, current))),
   );

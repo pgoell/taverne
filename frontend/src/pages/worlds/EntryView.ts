@@ -3,7 +3,7 @@ import type { Schema } from "effect";
 import { ChevronDown, Pin, Trash2 } from "lucide";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
-import { input, quietButton } from "../settings/Panel.ts";
+import { input, quietButton } from "../../components/ui/Panel.ts";
 import { WorldsMessage } from "./actions.ts";
 import { type Entry, keys, logics, number, positions, text } from "./entries.ts";
 

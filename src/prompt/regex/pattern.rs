@@ -20,12 +20,12 @@ const FOREIGN_FLAGS: &str = "xXUAJ";
 
 /// A compiled find pattern.
 #[derive(Debug)]
-pub(super) struct Pattern {
+pub struct Pattern {
     regex: Regex,
     /// `g`: every match is replaced, not only the first.
     global: bool,
-    pub groups: usize,
-    pub names: Vec<(String, usize)>,
+    pub(super) groups: usize,
+    pub(super) names: Vec<(String, usize)>,
 }
 
 /// One match: the text of the match and of each group, where it starts in
@@ -46,6 +46,7 @@ impl Pattern {
     /// `/body/flags` is read as a body and flags. Anything else, and a source
     /// whose flags are not ones `regexFromString` knows, is a body with no
     /// flags.
+    #[must_use]
     pub fn parse(source: &str) -> Option<Self> {
         let (body, flags) = split(source)?;
         let valid = !flags.is_empty()
@@ -88,7 +89,7 @@ impl Pattern {
     /// The matches `replace` would replace in `text`: the first, or with `g`
     /// every one, stepping past an empty match by one character as
     /// `AdvanceStringIndex` does.
-    pub fn matches<'t>(&self, text: &'t str) -> Result<Vec<Found<'t>>, RanAway> {
+    pub(super) fn matches<'t>(&self, text: &'t str) -> Result<Vec<Found<'t>>, RanAway> {
         let mut found = Vec::new();
         let mut at = 0;
         let mut counted = (0, 0);
@@ -114,6 +115,66 @@ impl Pattern {
             };
         }
         Ok(found)
+    }
+}
+
+impl Pattern {
+    /// Whether the pattern matches anywhere in `text`, which is JavaScript's
+    /// `RegExp.prototype.test`. A search that runs away counts as no match.
+    #[must_use]
+    pub fn test(&self, text: &str) -> bool {
+        self.matches(text).is_ok_and(|found| !found.is_empty())
+    }
+
+    /// `g`: whether every match counts, not only the first.
+    #[must_use]
+    pub fn is_global(&self) -> bool {
+        self.global
+    }
+
+    /// The groups of each match: the whole match first, then one entry per
+    /// capturing group, which is `None` where the group matched nothing.
+    /// `None` for a search that ran away.
+    #[must_use]
+    pub fn groups_in(&self, text: &str) -> Option<Vec<Vec<Option<String>>>> {
+        let found = self.matches(text).ok()?;
+        Some(
+            found
+                .iter()
+                .map(|one| {
+                    (0..=self.groups)
+                        .map(|at| one.captures.get(at).map(|group| group.as_str().to_owned()))
+                        .collect()
+                })
+                .collect(),
+        )
+    }
+
+    /// `text` with each match replaced by `with`, which may hold `$1`,
+    /// `$<name>`, `$&`, `` $` `` and `$'` as JavaScript's
+    /// `String.prototype.replace` reads them. `None` when the search runs away
+    /// or the answer would pass
+    /// [`MAX_OUTPUT_BYTES`](super::scripts::MAX_OUTPUT_BYTES).
+    #[must_use]
+    pub fn replace_in(&self, text: &str, with: &str) -> Option<String> {
+        let found = self.matches(text).ok()?;
+        let mut out = String::new();
+        let mut last = 0;
+        for one in &found {
+            let whole = one.captures.get(0)?;
+            out.push_str(text.get(last..whole.start())?);
+            let budget = super::scripts::MAX_OUTPUT_BYTES.saturating_sub(out.len());
+            let mut keep = |value: &str| value.to_owned();
+            out.push_str(&super::replace::expand(
+                with, one, text, self, budget, &mut keep,
+            )?);
+            if out.len() > super::scripts::MAX_OUTPUT_BYTES {
+                return None;
+            }
+            last = whole.end();
+        }
+        out.push_str(text.get(last..)?);
+        Some(out)
     }
 }
 

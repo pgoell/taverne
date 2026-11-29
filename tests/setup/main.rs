@@ -21,9 +21,9 @@ use tower::ServiceExt;
 
 mod characters;
 mod chats;
-mod personas;
 mod presets;
 mod provider;
+mod settings;
 mod worlds;
 
 /// The `settings.json` the store tests read: the personas taverne knows, the

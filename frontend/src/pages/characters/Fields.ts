@@ -2,8 +2,8 @@ import type { Html } from "@effect/ui/html";
 import { Plus, X } from "lucide";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
+import { input, Panel, quietButton } from "../../components/ui/Panel.ts";
 import type { CardData } from "../../queries/characters/ReadCard.ts";
-import { input, Panel, quietButton } from "../settings/Panel.ts";
 import { CharacterMessage } from "./actions.ts";
 
 /** One text field of a V2 card, by its key in `data`. */

@@ -46,7 +46,7 @@ async fn an_impersonation_hands_back_the_users_next_message_and_keeps_none_of_it
         json!(revision),
         "the chat file is as it was"
     );
-    assert_eq!(scene.texts(), ["Hello, {{user}}."]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace."]);
     let asked = sent(&scene, 0);
     let last = asked.last().unwrap();
     assert_eq!(last["role"], "system");
@@ -87,13 +87,13 @@ async fn a_quiet_reply_answers_the_instruction_last_and_keeps_neither() {
     assert_eq!(done["text"], "Bea greets {{user}}.");
     assert_eq!(done["index"], Value::Null);
     assert_eq!(done["revision"], json!(revision));
-    assert_eq!(scene.texts(), ["Hello, {{user}}."]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace."]);
     let asked = sent(&scene, 0);
     assert_eq!(
         asked.last().unwrap(),
         &json!({"role": "system", "content": "Sum up the chat with Bea in one line."})
     );
-    assert_eq!(asked[asked.len() - 2]["content"], "Hello, {{user}}.");
+    assert_eq!(asked[asked.len() - 2]["content"], "Hello, Ada Lovelace.");
 }
 
 #[tokio::test]
@@ -134,7 +134,7 @@ async fn an_impersonation_is_prefilled_as_the_user_and_a_quiet_reply_not_at_all(
     );
     let quiet = sent(&scene, 1);
     assert_eq!(quiet.last().unwrap()["content"], "Sum up.");
-    assert_eq!(scene.texts(), ["Hello, {{user}}."]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace."]);
 }
 
 #[tokio::test]
@@ -146,14 +146,14 @@ async fn a_continued_message_takes_the_presets_postfix_before_the_new_text() {
     let continued = scene
         .reply(json!({"revision": revision, "kind": "continue", "model": MODEL}))
         .await;
-    assert_eq!(scene.texts(), ["Hello, {{user}}.\nmore."]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace.\nmore."]);
 
     preset_field(&scene, "continue_postfix", json!(""));
     let revision = done(&continued)["revision"].clone();
     scene
         .reply(json!({"revision": revision, "kind": "continue", "model": MODEL}))
         .await;
-    assert_eq!(scene.texts(), ["Hello, {{user}}.\nmore.Last."]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace.\nmore.Last."]);
 }
 
 /// The events of `GET /api/events` up to the first whose `kind` is `last`.
@@ -261,4 +261,45 @@ async fn an_impersonation_is_nobody_elses_to_see() {
             .all(|change| change["kind"] != "replying" && change["kind"] != "replied"),
         "{seen:?}"
     );
+}
+
+#[tokio::test]
+async fn a_greeting_the_file_still_holds_raw_is_sent_as_shown_and_kept_resolved() {
+    let (scene, _) = Scene::new("reply-raw-greeting", vec![quick(&["Hi."], 0)]).await;
+    let path = scene
+        .fixture
+        .data()
+        .file(Kind::Chats, &[super::BEA, &format!("{}.jsonl", scene.chat)])
+        .unwrap();
+    let held = scene.fixture.text(&path);
+    let raw = held.replace(
+        "Hello, Ada Lovelace.",
+        "Hello, {{user}}. You roll {{random::1::2::3::4::5::6::7::8::9::10::11::12::13::14::15::16::17::18::19::20::21::22::23::24::25::26::27::28::29::30::31::32::33::34::35::36::37::38::39::40::41::42::43::44::45::46::47::48::49::50::51::52::53::54::55::56::57::58::59::60::61::62::63::64::65::66::67::68::69::70::71::72::73::74::75::76::77::78::79::80::81::82::83::84::85::86::87::88::89::90::91::92::93::94::95::96::97::98::99::100}}.",
+    );
+    scene
+        .fixture
+        .data()
+        .write(&path, &mut raw.as_bytes())
+        .unwrap();
+    let (status, page) = crate::get(scene.app.clone(), &scene.path("")).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let shown = page["messages"][0]["mes"].as_str().unwrap().to_owned();
+    assert!(
+        shown.starts_with("Hello, Ada Lovelace. You roll "),
+        "{shown}"
+    );
+
+    let events = scene
+        .reply(json!({"revision": page["revision"], "text": "Hi.", "model": MODEL}))
+        .await;
+
+    assert_eq!(done(&events)["finish"], "stop");
+    let asked = sent(&scene, 0);
+    assert!(
+        asked
+            .iter()
+            .any(|message| message["content"] == shown.as_str()),
+        "the model was not sent the greeting as shown: {asked:?}"
+    );
+    assert_eq!(scene.texts()[0], shown);
 }

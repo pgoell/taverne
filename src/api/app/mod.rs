@@ -136,13 +136,24 @@ fn event(note: &Note) -> Event {
             at the URL a message's `extra` names each by."),
         (name = "personas", description = "The personas the user writes as."),
         (name = "backgrounds", description = "The pictures a chat is shown on."),
+        (name = "media", description = "What messages may show: whether they load pictures, \
+            sound and video from another origin, and which cards settle that for themselves."),
         (name = "presets", description = "The chat completion presets."),
+        (name = "quick-replies", description = "The quick reply sets, and which of them each chat shows. \
+            A set list is read and written whole, in the order its buttons are \
+            drawn in, for every chat, one character or one chat."),
+        (name = "scripts", description = "STscript: running one in a chat, the effects a run \
+            asks its client for, and the commands a command input completes against. \
+            A run streams what it does, and suspends on an effect that returns a value \
+            until the client answers it."),
         (name = "worlds", description = "The lorebooks, and what each is linked to."),
         (name = "connection", description = "The chat completion provider replies come from."),
         (name = "models", description = "The models a chat can be sent to."),
         (name = "keys", description = "The provider API key, set and never read back."),
         (name = "vectors", description = "Vector storage: its settings, and the Data Bank files \
             whose chunks chats draw on."),
+        (name = "speech", description = "Speech: which voice reads a message aloud and how the \
+            text is shaped first. The browser speaks and listens, so only the settings are here."),
     ),
 )]
 struct Description;
@@ -163,17 +174,19 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::characters::tags::routes())
         .merge(routes::characters::stats::routes())
         .merge(routes::characters::groups::routes())
-        .merge(routes::personas::routes())
+        .merge(routes::settings::routes())
         .merge(routes::presets::routes())
+        .merge(routes::presets::quick_replies::routes())
         .merge(routes::worlds::routes())
         .merge(routes::chats::routes())
         .merge(routes::backgrounds::routes())
-        .merge(routes::provider::connection::routes())
-        .merge(routes::provider::models::routes())
-        .merge(routes::provider::keys::routes())
+        .merge(routes::provider::connection::chosen::routes())
+        .merge(routes::provider::connection::models::routes())
+        .merge(routes::provider::connection::keys::routes())
         .merge(routes::provider::vectors::routes())
         .merge(routes::provider::data_bank::routes())
-        .merge(routes::provider::profiles::routes())
+        .merge(routes::provider::connection::profiles::routes())
+        .merge(routes::provider::extensions::speech::routes())
 }
 
 static DOCUMENT: LazyLock<String> = LazyLock::new(|| {

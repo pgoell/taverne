@@ -5,16 +5,12 @@ use crate::store::presets::folder::Folder;
 use crate::store::settings::file::Settings;
 use crate::store::settings::profiles::profile::{Mode, Profile, Profiles};
 use crate::store::settings::profiles::target::Target;
-use crate::store::settings::secrets::{Secrets, Service};
-use crate::store::settings::source::model_key;
+use crate::store::settings::secrets::Secrets;
 
 const MAIN_API: [&str; 1] = ["main_api"];
-const SOURCE: [&str; 2] = ["oai_settings", "chat_completion_source"];
 const CC_PRESET: [&str; 2] = ["oai_settings", "preset_settings_openai"];
-const CUSTOM_URL: [&str; 2] = ["oai_settings", "custom_url"];
 const POST_PROCESSING: [&str; 2] = ["oai_settings", "custom_prompt_post_processing"];
 const TEXTGEN: &str = "textgenerationwebui_settings";
-const TC_TYPE: [&str; 2] = [TEXTGEN, "type"];
 const TC_PRESET: [&str; 2] = [TEXTGEN, "preset"];
 const POWER_USER: &str = "power_user";
 
@@ -45,15 +41,26 @@ pub fn apply(
         .as_deref()
         .map(|api| Target::of(api, profile.mode))
         .or_else(|| Target::current(settings, profile.mode));
-    let main_api = target
-        .as_ref()
-        .map_or_else(|| Target::main_api_of(profile.mode), Target::main_api);
-    settings.set(&MAIN_API, Value::from(main_api));
     match &target {
-        Some(Target::Chat(source)) => apply_chat(profile, source, data, settings, &mut skipped),
-        Some(Target::Text(kind)) => apply_text(profile, kind, data, settings, &mut skipped),
+        Some(target) => target.select(settings),
+        None => settings.set(&MAIN_API, Value::from(Target::main_api_of(profile.mode))),
+    }
+    match &target {
+        Some(Target::Chat(_)) => apply_chat(profile, data, settings, &mut skipped),
+        Some(Target::Text(_)) => preset(
+            profile,
+            data,
+            settings,
+            &mut skipped,
+            Kind::TextGenSettings,
+            &TC_PRESET,
+        ),
         Some(Target::Own(main)) => apply_own(profile, main, data, settings, &mut skipped),
         None => apply_unplaced(profile, data, settings, &mut skipped),
+    }
+    if let Some(target) = &target {
+        put(settings, target.model_path(), &profile.model);
+        put(settings, target.url_path(), &profile.api_url);
     }
     let mut template = |name: &Option<String>, kind, key, state: &Option<String>| {
         if let Some(name) = name {
@@ -120,20 +127,7 @@ pub fn apply(
     skipped
 }
 
-fn apply_chat(
-    profile: &Profile,
-    source: &str,
-    data: &DataDir,
-    settings: &mut Settings,
-    skipped: &mut Skipped,
-) {
-    settings.set(&SOURCE, Value::from(source));
-    if let Some(model) = &profile.model {
-        settings.set(
-            &["oai_settings", &model_key(source)],
-            Value::from(model.as_str()),
-        );
-    }
+fn apply_chat(profile: &Profile, data: &DataDir, settings: &mut Settings, skipped: &mut Skipped) {
     preset(
         profile,
         data,
@@ -142,39 +136,9 @@ fn apply_chat(
         Kind::OpenAiSettings,
         &CC_PRESET,
     );
-    if let Some(url) = &profile.api_url {
-        settings.set(&CUSTOM_URL, Value::from(url.as_str()));
-    }
     if let Some(how) = &profile.prompt_post_processing {
         settings.set(&POST_PROCESSING, Value::from(how.as_str()));
     }
-}
-
-fn apply_text(
-    profile: &Profile,
-    kind: &str,
-    data: &DataDir,
-    settings: &mut Settings,
-    skipped: &mut Skipped,
-) {
-    settings.set(&TC_TYPE, Value::from(kind));
-    if let Some(model) = &profile.model {
-        settings.set(
-            &[TEXTGEN, &format!("{kind}_model")],
-            Value::from(model.as_str()),
-        );
-    }
-    if let Some(url) = &profile.api_url {
-        settings.set(&[TEXTGEN, "server_urls", kind], Value::from(url.as_str()));
-    }
-    preset(
-        profile,
-        data,
-        settings,
-        skipped,
-        Kind::TextGenSettings,
-        &TC_PRESET,
-    );
 }
 
 /// A profile that names no provider while the settings name none either: the
@@ -271,24 +235,17 @@ pub fn capture(settings: &Settings, secrets: &Secrets, mode: Mode, name: &str) -
             .map(|on| on.to_string())
     };
     let target = Target::current(settings, mode);
-    let (model, preset, api_url) = match &target {
-        Some(Target::Chat(source)) => (
-            text(&["oai_settings", &model_key(source)]),
-            text(&CC_PRESET),
-            (source == Service::Custom.slug())
-                .then(|| text(&CUSTOM_URL))
-                .flatten(),
-        ),
-        Some(Target::Text(kind)) => (
-            text(&[TEXTGEN, &format!("{kind}_model")]),
-            text(&TC_PRESET),
-            text(&[TEXTGEN, "server_urls", kind]),
-        ),
-        Some(Target::Own("novel")) => (None, text(&NOVEL_PRESET), None),
-        Some(Target::Own(_)) => (None, text(&KOBOLD_PRESET), None),
-        None if mode == Mode::Cc => (None, text(&CC_PRESET), None),
-        None => (None, text(&TC_PRESET), None),
+    let preset = match &target {
+        Some(Target::Own("novel")) => text(&NOVEL_PRESET),
+        Some(Target::Own(_)) => text(&KOBOLD_PRESET),
+        Some(Target::Chat(_)) => text(&CC_PRESET),
+        Some(Target::Text(_)) => text(&TC_PRESET),
+        None if mode == Mode::Cc => text(&CC_PRESET),
+        None => text(&TC_PRESET),
     };
+    let held = |path: Option<Vec<String>>| text(&borrowed(path.as_deref()?));
+    let model = target.as_ref().and_then(|target| held(target.model_path()));
+    let api_url = target.as_ref().and_then(|target| held(target.url_path()));
     let secret_id = target
         .as_ref()
         .and_then(Target::service)
@@ -321,6 +278,20 @@ pub fn capture(settings: &Settings, secrets: &Secrets, mode: Mode, name: &str) -
     }
 }
 
+/// Puts `value` where `path` names, when the profile gives one and the
+/// connection has somewhere to keep it.
+fn put(settings: &mut Settings, path: Option<Vec<String>>, value: &Option<String>) {
+    let (Some(path), Some(value)) = (path, value) else {
+        return;
+    };
+    settings.set(&borrowed(&path), Value::from(value.as_str()));
+}
+
+/// A path as [`Settings`] takes one.
+fn borrowed(path: &[String]) -> Vec<&str> {
+    path.iter().map(String::as_str).collect()
+}
+
 fn flag(state: Option<&str>) -> Option<bool> {
     match state? {
         "true" | "on" | "1" => Some(true),
@@ -337,7 +308,11 @@ fn exists(data: &DataDir, kind: Kind, name: &str) -> bool {
 
 /// Puts the template `name` of `kind` in `power_user.{key}`, as SillyTavern's
 /// template pickers load one, keeping whether it is on unless `on` says.
-fn load(
+///
+/// A template the folder lacks is left alone and said so in `skipped`, which
+/// is what a profile does with one; STscript's `/instruct` and its like
+/// report that line as the command's refusal.
+pub fn load(
     data: &DataDir,
     settings: &mut Settings,
     kind: Kind,
