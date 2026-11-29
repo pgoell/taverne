@@ -185,7 +185,7 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
                 ),
                 WorldPicker(
                   h,
-                  AsyncResult.getOrElse(h.queries.worlds, () => ({ names: [] })).names,
+                  AsyncResult.getOrElse(h.queries.worlds, () => undefined)?.names,
                   worldOf(data, model.draft),
                 ),
               ),
