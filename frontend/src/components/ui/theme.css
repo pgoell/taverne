@@ -151,13 +151,46 @@
     text-decoration: underline;
   }
   & table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
     border-collapse: collapse;
     margin-bottom: 0.6em;
   }
   & th,
   & td {
+    overflow-wrap: normal;
     border: 1px solid var(--border);
     padding: 0.3em 0.6em;
+  }
+  & :is(img, video, iframe) {
+    max-width: 100%;
+    height: auto;
+  }
+  & :is([style], font[color]) q {
+    color: inherit;
+  }
+  & details {
+    margin-block: 0.4em;
+    border: 1px solid var(--border);
+    border-radius: 0.6em;
+    background: oklch(0 0 0 / 18%);
+    padding: 0.35em 0.8em;
+  }
+  & details details {
+    background: oklch(1 0 0 / 3%);
+  }
+  & summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--primary);
+    list-style-position: inside;
+  }
+  & summary + br {
+    display: none;
+  }
+  & details[open] > summary {
+    margin-bottom: 0.3em;
   }
 }
 

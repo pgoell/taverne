@@ -8,7 +8,7 @@ import { Icon } from "../../../components/ui/Icon.ts";
 import type { ChatPageMessage } from "../actions.ts";
 import { actionable, type Controls, Editor, type Shown, Swipes, Toolbar } from "./Controls.ts";
 import { authorOf, type Message, sentAt, shownText } from "./Message.ts";
-import { Prose } from "./Prose.ts";
+import { Prose } from "./prose/Prose.ts";
 
 type H = Html.H<ChatPageMessage>;
 
