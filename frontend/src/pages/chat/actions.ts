@@ -14,6 +14,7 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   AskedReply: { kind: AskedKind },
   ClickedStop: {},
   ClickedNewChat: {},
+  ClickedInspect: {},
   PickedChat: { chat: Schema.String },
   SavedMessage: { revision: Schema.String },
   ReceivedText: { text: Schema.String },

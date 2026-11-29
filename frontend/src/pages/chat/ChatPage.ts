@@ -9,6 +9,7 @@ import { glass } from "../../components/ui/glass.ts";
 import { ReadCharacter } from "../../queries/characters/ReadCharacter.ts";
 import { ListChats } from "../../queries/chats/ListChats.ts";
 import { ReadChat } from "../../queries/chats/ReadChat.ts";
+import { ReadPrompt } from "../../queries/chats/ReadPrompt.ts";
 import { AppRoute } from "../../routes.ts";
 import {
   type AskedKind,
@@ -29,6 +30,7 @@ import { Composer, Header, primaryButton } from "./ChatFrame.ts";
 import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
 import { Message, type ChatPage as Page } from "./messages/Message.ts";
 import { MessageView } from "./messages/MessageView.ts";
+import { PromptPanel } from "./PromptPanel.ts";
 import { UndoBar } from "./UndoBar.ts";
 
 const Reply = Schema.Struct({
@@ -70,6 +72,7 @@ const ChatPageModel = Schema.Struct({
   notice: Schema.String,
   editing: Schema.NullOr(Schema.Struct({ index: Schema.Number, text: Schema.String })),
   deleting: Schema.NullOr(Schema.Number),
+  inspecting: Schema.Boolean,
 });
 type ChatPageModel = typeof ChatPageModel.Type;
 
@@ -92,6 +95,20 @@ const ChatPageDef = Html.component({
           AsyncResult.getOrElse(queries.chats, () => []),
         );
         return chat === undefined ? undefined : { card: props.card, chat };
+      },
+    },
+    prompt: {
+      query: ReadPrompt,
+      debounce: "400 millis",
+      args: ({ props, queries, model }) => {
+        const chat = chatName(
+          props.chat,
+          AsyncResult.getOrElse(queries.chats, () => []),
+        );
+        const page = AsyncResult.getOrElse(queries.page, () => undefined);
+        return !model.inspecting || chat === undefined || page === undefined
+          ? undefined
+          : { card: props.card, chat, revision: page.revision, text: model.draft };
       },
     },
   },
@@ -261,7 +278,14 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   };
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
     h.main.class(cn(glass, "relative flex min-w-0 flex-1 flex-col overflow-hidden")).children(
-      Header(h, { card, name: character?.name ?? card, chat, chats, total: page?.total ?? 0 }),
+      Header(h, {
+        card,
+        name: character?.name ?? card,
+        chat,
+        chats,
+        total: page?.total ?? 0,
+        inspecting: model.inspecting,
+      }),
       AsyncResult.isFailure(h.queries.page) || AsyncResult.isFailure(h.queries.chats)
         ? h.p
             .class(cn("m-auto text-destructive"))
@@ -301,7 +325,9 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         ready: page !== undefined,
       }),
     ),
-    CharacterPanel(h, { card, character, messages: page?.total ?? 0 }),
+    model.inspecting
+      ? PromptPanel(h, h.queries.prompt, page?.total ?? 0)
+      : CharacterPanel(h, { card, character, messages: page?.total ?? 0 }),
   );
 });
 
@@ -309,7 +335,14 @@ const openChat = (card: string, chat: string) =>
   Router.push(AppRoute, AppRoute.Chat({ params: { card }, search: { chat } })).pipe(Command.asNoop);
 
 const ChatPageNoDepsInner = ChatPageDef.make({
-  init: () => ({ draft: "", reply: null, notice: "", editing: null, deleting: null }),
+  init: () => ({
+    draft: "",
+    reply: null,
+    notice: "",
+    editing: null,
+    deleting: null,
+    inspecting: false,
+  }),
   update: {
     UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
     SubmittedDraft: submittedDraft,
@@ -319,6 +352,7 @@ const ChatPageNoDepsInner = ChatPageDef.make({
       return open === undefined ? $.model : $.run(StopReply.make(open));
     },
     ClickedNewChat: ($) => $.run(CreateChat.make({ card: $.props.card })),
+    ClickedInspect: ($) => $.evolve({ inspecting: (on) => !on }),
     PickedChat: ($, { chat }) => $.run(openChat($.props.card, chat)),
     SavedMessage: ($) => $.model,
     ReceivedText: ($, { text }) =>
@@ -425,6 +459,7 @@ export const ChatPage = ChatPageNoDeps.pipe(
       ListChats.layer,
       ReadCharacter.layer,
       ReadChat.layer,
+      ReadPrompt.layer,
       StreamReply.layer,
       StopReply.layer,
       CreateChat.layer,

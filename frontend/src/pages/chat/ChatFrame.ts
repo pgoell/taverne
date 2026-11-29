@@ -1,5 +1,5 @@
 import type { Html } from "@effect/ui/html";
-import { SendHorizontal, Square } from "lucide";
+import { ScrollText, SendHorizontal, Square } from "lucide";
 import type { Chats_Summary } from "../../api/generated.ts";
 import { thumbnailUrl } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
@@ -19,6 +19,7 @@ export const Header = (
     readonly chat: string | undefined;
     readonly chats: ReadonlyArray<Chats_Summary>;
     readonly total: number;
+    readonly inspecting: boolean;
   },
 ) =>
   h.header.class(cn("flex h-14 shrink-0 items-center gap-3 border-b border-border px-5")).children(
@@ -48,8 +49,22 @@ export const Header = (
       .attr("type", "button")
       .on("click", ChatPageMessage.ClickedNewChat())
       .children("New chat"),
+    h.button
+      .class(
+        cn(
+          "ml-auto flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+          options.inspecting && "bg-accent text-foreground",
+        ),
+      )
+      .attrs({
+        type: "button",
+        "aria-pressed": options.inspecting ? "true" : "false",
+        title: "See the prompt the next reply would be sent",
+      })
+      .on("click", ChatPageMessage.ClickedInspect())
+      .children(Icon(h, ScrollText, "size-3.5"), "Prompt"),
     h.span
-      .class(cn("ml-auto rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground"))
+      .class(cn("rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground"))
       .children(`${options.total} ${options.total === 1 ? "message" : "messages"}`),
   );
 
