@@ -22,7 +22,7 @@
 //! then reads the same text, so [`build`] resolves them once as well and
 //! resolves each prompt's own macros where it goes in.
 //!
-//! Out of scope: tool calls, media, text completion, the quiet prompt and the
+//! Out of scope: tool calls, media, text completion and the
 //! per-provider changes a request takes on its way out other than
 //! OpenRouter's, which [`request`] makes.
 
@@ -109,7 +109,7 @@ pub struct Request<'a> {
     pub injections: &'a Prompts,
     pub settings: &'a Settings,
     /// Which turn the prompt asks for.
-    pub kind: Kind,
+    pub kind: Kind<'a>,
     /// The members' names in a group chat, `None` in a character's chat. An
     /// example line may open with any of them.
     pub group: Option<&'a [String]>,
@@ -186,20 +186,13 @@ pub fn build(mut request: Request<'_>) -> Built {
 }
 
 /// The assistant prefill as the request's last message, which the reply then
-/// starts from. A continue that sends the message to continue last carries
-/// the prefill in that message instead.
+/// starts from.
 fn assistant_prefill(
     request: &Request<'_>,
     fields: &Context,
     variables: &mut Variables,
 ) -> Option<Message> {
-    let settings = request.settings;
-    let prefill = match request.kind {
-        Kind::Impersonate => &settings.assistant_impersonation,
-        Kind::Continue if settings.continue_prefill => return None,
-        Kind::Normal | Kind::Continue => &settings.assistant_prefill,
-    };
-    let text = evaluate(prefill, fields, variables);
+    let text = evaluate(request.settings.prefill(request.kind)?, fields, variables);
     (!text.is_empty()).then(|| {
         Message::new(
             Role::Assistant,
@@ -235,7 +228,7 @@ impl Filling<'_, '_> {
         for identifier in FIRST {
             self.add(identifier)?;
         }
-        let mut control = self.impersonation();
+        let mut control = self.control();
         self.budget.take(tokens(&control));
         for identifier in SYSTEM {
             self.add(identifier)?;
@@ -283,12 +276,19 @@ impl Filling<'_, '_> {
         Ok(())
     }
 
-    /// The impersonation prompt, which only the persona's turn sends.
-    fn impersonation(&mut self) -> Vec<Message> {
-        if self.request.kind != Kind::Impersonate {
-            return Vec::new();
+    /// The control prompts, which go after everything else.
+    fn control(&mut self) -> Vec<Message> {
+        match self.request.kind {
+            Kind::Impersonate => self.prompt_message(IMPERSONATE).into_iter().collect(),
+            Kind::Quiet(instruction) => {
+                let text = evaluate(instruction, self.fields, self.variables);
+                if text.is_empty() {
+                    return Vec::new();
+                }
+                vec![self.message(Role::System, text, Source::QuietPrompt)]
+            }
+            Kind::Normal | Kind::Continue => Vec::new(),
         }
-        self.prompt_message(IMPERSONATE).into_iter().collect()
     }
 
     /// A prompt of the collection as one message, wherever it then goes.

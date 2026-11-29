@@ -110,7 +110,8 @@ fn others<'a>(group: Option<&'a [String]>, speaker: &'a str) -> impl Iterator<It
 /// `reply` cleaned up for a turn of `kind`. `stops` are the turn's stop
 /// strings: a reply that ends in the start of one loses that start. `group`
 /// holds every member's name in a group chat, where the reply is cut where
-/// another member starts to speak.
+/// another member starts to speak. A quiet turn keeps an unfinished last
+/// sentence, as `Generate` shows it with `displayIncompleteSentences`.
 pub fn clean(
     reply: &str,
     options: &Options,
@@ -121,13 +122,8 @@ pub fn clean(
     group: Option<&[String]>,
 ) -> String {
     let impersonate = kind == Kind::Impersonate;
-    let mut out = reply.to_owned();
-    if kind == Kind::Normal && !options.user_prompt_bias.is_empty() {
-        out = format!(
-            "{}{out}",
-            evaluate(&options.user_prompt_bias, context, variables)
-        );
-    }
+    let quiet = matches!(kind, Kind::Quiet(_));
+    let mut out = biased(reply, options, context, variables, kind);
     for stop in stops.iter().filter(|stop| !stop.is_empty()) {
         cut_partial_stop(&mut out, stop);
     }
@@ -166,13 +162,29 @@ pub fn clean(
     if impersonate {
         out = out.trim().to_owned();
     }
-    if options.trim_sentences {
+    if options.trim_sentences && !quiet {
         out = trim_to_end_sentence(&out);
     }
     if options.trim_spaces {
         out = out.trim().to_owned();
     }
     out
+}
+
+/// `reply` after "Start reply with", which the model was given to go on
+/// from, for a turn that sends it.
+fn biased(
+    reply: &str,
+    options: &Options,
+    context: &Context,
+    variables: &mut Variables,
+    kind: Kind,
+) -> String {
+    if matches!(kind, Kind::Continue | Kind::Impersonate) || options.user_prompt_bias.is_empty() {
+        return reply.to_owned();
+    }
+    let bias = evaluate(&options.user_prompt_bias, context, variables);
+    format!("{bias}{reply}")
 }
 
 /// Empties a reply that opens with the other speaker's name, and cuts it
