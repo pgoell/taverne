@@ -3,7 +3,7 @@
 //! info activation, the injection pass and the chat completion builder, in the
 //! order SillyTavern's `Generate` in `public/script.js` runs them.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use serde_json::Value;
 
@@ -48,6 +48,7 @@ use crate::prompt::regex::script::Placement;
 use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
 use crate::provider::backend::Request;
+use crate::script::tools::Actions;
 use crate::store::characters::Characters;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::personas::Position;
@@ -443,7 +444,14 @@ pub(super) async fn prepare(
     let prompt = built.messages;
     let pending = media::pending(&prompt, &prompted);
     let tools = if builder.function_calling {
-        Tools::read(&settings)
+        let actions = Actions::new(
+            shared,
+            cast.ensemble
+                .as_ref()
+                .map_or_else(|| Some(card.to_owned()), |_| None),
+            chat_id,
+        );
+        Tools::read(&settings, Some(Arc::new(actions)))
     } else {
         Tools::default()
     };

@@ -210,6 +210,24 @@ impl Memory<'_> {
         Ok(out)
     }
 
+    /// The chunks of `collections` that come closest to `query`, best first,
+    /// each with the collection it lies in, which is what
+    /// `queryMultipleCollections` answers `/db-search`.
+    pub async fn search(
+        &self,
+        collections: &[String],
+        query: &str,
+        top: usize,
+        threshold: f32,
+    ) -> Result<Vec<Found>, RecallError> {
+        let Some(vector) = self.embeddings.embed(&[query.to_owned()]).await?.pop() else {
+            return Ok(Vec::new());
+        };
+        Ok(self
+            .store
+            .query(&self.space(), collections, &vector, top, threshold)?)
+    }
+
     fn query(
         &self,
         collections: &[String],
@@ -260,7 +278,17 @@ impl Memory<'_> {
     /// `ingestDataBankAttachments`: embeds each file the store holds nothing
     /// of yet, and answers the collections of every file. A file that cannot
     /// be read is left out.
-    async fn ingest(&self, bank: &[BankFile], files: &Files) -> Result<Vec<String>, RecallError> {
+    /// Embeds the chunks of the Data Bank's files that the store does not
+    /// hold yet, and answers the collection each file's chunks lie in.
+    ///
+    /// SillyTavern's `ingestDataBankAttachments` embeds whether or not file
+    /// retrieval is switched on for a prompt, which is why this takes the
+    /// chunking settings rather than reading them off [`Settings::files`].
+    pub async fn ingest(
+        &self,
+        bank: &[BankFile],
+        files: &Files,
+    ) -> Result<Vec<String>, RecallError> {
         let mut collections = Vec::new();
         for file in bank {
             let collection = file_collection(&file.url);

@@ -339,3 +339,69 @@ async fn after_five_rounds_of_calls_the_model_is_asked_without_tools() {
     assert_eq!(texts[7], "Enough rolling.");
     assert_eq!(done(&events)["index"], 7);
 }
+
+#[tokio::test]
+async fn the_model_calls_a_tool_a_script_registered_and_its_closure_answers() {
+    let answers = vec![
+        calling(&[("call_1", "shout", r#"{"message":"hello"}"#)]),
+        quick(&["Said it."], 0),
+    ];
+    let (scene, revision) = Scene::new("reply-tools-scripted", answers).await;
+    offer_tools(&scene);
+    let registered = scene
+        .script(concat!(
+            r#"/let key=schema {"type":"object","properties":{"message":{"type":"string"}}} |"#,
+            r#" /tools-register name=shout displayName=Shout description="Says a thing louder.""#,
+            r#" parameters={{var::schema}} {: /pass {{var::arg.message}}! :}"#,
+        ))
+        .await;
+    assert_eq!(
+        registered.last().expect("an event").0,
+        "done",
+        "{registered:?}"
+    );
+
+    let events = scene
+        .reply(json!({"revision": revision, "text": "Say hello.", "model": MODEL}))
+        .await;
+
+    let offered = scene.fake.bodies()[0]["tools"].clone();
+    let names: Vec<&str> = offered
+        .as_array()
+        .expect("the request offers tools")
+        .iter()
+        .map(|tool| tool["function"]["name"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(names, ["roll_dice", "shout"]);
+    assert_eq!(
+        offered[1]["function"]["parameters"],
+        json!({"type": "object", "properties": {"message": {"type": "string"}}})
+    );
+    assert_eq!(named(&events, "tools")[0]["failed"], json!([]));
+    let invocation = &kept_calls(&scene)["extra"]["tool_invocations"][0];
+    assert_eq!(invocation["name"], "shout");
+    assert_eq!(invocation["displayName"], "Shout");
+    assert_eq!(invocation["result"], "hello!");
+    assert_eq!(scene.texts().last().expect("a reply"), "Said it.");
+}
+
+#[tokio::test]
+async fn a_tool_a_script_unregistered_is_no_longer_offered() {
+    let (scene, revision) = Scene::new("reply-tools-gone", vec![quick(&["Hi."], 0)]).await;
+    offer_tools(&scene);
+    scene
+        .script(concat!(
+            r#"/tools-register name=shout description="Says a thing louder.""#,
+            r#" parameters={"type":"object"} {: /pass :} |"#,
+            r#" /tools-unregister shout"#,
+        ))
+        .await;
+
+    let _events = scene
+        .reply(json!({"revision": revision, "text": "Say hello.", "model": MODEL}))
+        .await;
+
+    let offered = scene.fake.bodies()[0]["tools"].clone();
+    assert_eq!(offered.as_array().expect("tools").len(), 1);
+    assert_eq!(offered[0]["function"]["name"], "roll_dice");
+}
