@@ -1,0 +1,297 @@
+import { Command, Component, Head, Router } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { Layer, Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
+import { Download, ImageUp, MessageCircle, Star, Trash2 } from "lucide";
+import { pictureUrl, Taverne } from "../../api/Taverne.ts";
+import { cn } from "../../components/ui/cn.ts";
+import { glass } from "../../components/ui/glass.ts";
+import { Icon } from "../../components/ui/Icon.ts";
+import { type CardData, ReadCard } from "../../queries/characters/ReadCard.ts";
+import { AppRoute, chatUrl } from "../../routes.ts";
+import { input, Note, Panel, quietButton, saveButton } from "../settings/Panel.ts";
+import { CharacterMessage, CreateCard, DeleteCard, ReplacePicture, SaveCard } from "./actions.ts";
+import { advanced, Field, fieldOf, Greetings, story, textOf, textsOf } from "./Fields.ts";
+
+const CharacterModel = Schema.Struct({
+  draft: Schema.Record(Schema.String, Schema.Json),
+  status: Schema.String,
+  error: Schema.String,
+  confirmingDelete: Schema.Boolean,
+  picture: Schema.Number,
+});
+type CharacterModel = typeof CharacterModel.Type;
+
+const CharacterDef = Html.component({
+  name: "CharacterPage",
+  props: Schema.Struct({ card: Schema.NullOr(Schema.String) }),
+  model: CharacterModel,
+  message: CharacterMessage,
+  queries: {
+    card: {
+      query: ReadCard,
+      args: ({ props }) => (props.card === null ? undefined : { card: props.card }),
+    },
+  },
+});
+
+type H = Html.H<CharacterMessage>;
+
+const sideButton = cn(quietButton, "w-full justify-start");
+
+const Portrait = (h: H, card: string | null, picture: number) =>
+  h.div
+    .class(
+      cn(
+        "relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-border bg-black/30 shadow-2xl",
+      ),
+    )
+    .children(
+      card !== null &&
+        h.div
+          .class(cn("absolute inset-0 bg-cover bg-center bg-(image:--picture)"))
+          .style({ "--picture": `url("${pictureUrl(card)}?v=${picture}")` }),
+      card === null
+        ? h.p
+            .class(
+              cn(
+                "absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted-foreground",
+              ),
+            )
+            .children("Add a picture once the character is created.")
+        : h.label
+            .class(
+              cn(
+                "absolute inset-x-3 bottom-3 flex cursor-pointer items-center justify-center gap-2 rounded-md bg-black/60 py-2 text-sm backdrop-blur transition-colors hover:bg-black/75",
+              ),
+            )
+            .children(
+              Icon(h, ImageUp, "size-4"),
+              "Change picture",
+              h.input
+                .class(cn("sr-only"))
+                .attrs({ type: "file", accept: "image/png,image/jpeg,image/webp,image/gif" })
+                .value("")
+                .on("change", ({ files }) => CharacterMessage.ChosePicture({ files })),
+            ),
+    );
+
+const Side = (h: H, card: string | null, data: CardData, model: CharacterModel) => {
+  const fav = (data.extensions as { fav?: unknown } | undefined)?.fav === true;
+  return h.aside.class(cn("flex w-72 shrink-0 flex-col gap-3")).children(
+    Portrait(h, card, model.picture),
+    card !== null &&
+      h.div.class(cn("flex flex-col gap-0.5")).children(
+        h.button
+          .class(cn(sideButton, fav && "text-dialogue"))
+          .attr("type", "button")
+          .on("click", CharacterMessage.ClickedFavourite())
+          .children(
+            Icon(h, Star, cn("size-4", fav && "fill-current")),
+            fav ? "Favourite" : "Add to favourites",
+          ),
+        h.a
+          .class(sideButton)
+          .attr("href", chatUrl(card))
+          .children(Icon(h, MessageCircle, "size-4"), "Chat"),
+        h.a
+          .class(sideButton)
+          .attrs({
+            href: `/api/characters/${encodeURIComponent(card)}/export`,
+            download: `${card}.png`,
+          })
+          .children(Icon(h, Download, "size-4"), "Export card"),
+        h.button
+          .class(
+            cn(sideButton, "hover:text-destructive", model.confirmingDelete && "text-destructive"),
+          )
+          .attr("type", "button")
+          .on("click", CharacterMessage.ClickedDelete())
+          .children(
+            Icon(h, Trash2, "size-4"),
+            model.confirmingDelete ? "Click again to delete" : "Delete character",
+          ),
+      ),
+  );
+};
+
+const tagsText = (value: unknown) => textsOf(value).join(", ");
+
+const view = CharacterDef.fragment((h, model: CharacterModel) => {
+  const card = h.props.card;
+  const data = AsyncResult.getOrElse(h.queries.card, () => ({}) as CardData);
+  const value = (key: string) => textOf(fieldOf(data, model.draft, key));
+  const dirty = Object.keys(model.draft).length > 0;
+  const name = value("name");
+  return h.main.class(cn(glass, "flex min-w-0 flex-1 flex-col overflow-hidden")).children(
+    h.header
+      .class(cn("flex h-14 shrink-0 items-center gap-3 border-b border-border px-5"))
+      .children(
+        h.h1
+          .class(cn("font-serif text-lg"))
+          .children(card === null ? "New character" : name || card),
+        h.span.class(cn("flex-1")),
+        Note(h, model.error, "error"),
+        Note(h, model.status),
+        dirty &&
+          h.button
+            .class(quietButton)
+            .attr("type", "button")
+            .on("click", CharacterMessage.ClickedDiscard())
+            .children("Discard"),
+        h.button
+          .class(saveButton)
+          .attr("type", "button")
+          .disabled(card === null ? name.trim() === "" : !dirty)
+          .on("click", CharacterMessage.ClickedSave())
+          .children(card === null ? "Create character" : "Save"),
+      ),
+    AsyncResult.isFailure(h.queries.card)
+      ? h.p
+          .class(cn("m-auto text-destructive"))
+          .attr("role", "alert")
+          .children("This card could not be read.")
+      : h.div.class(cn("flex-1 overflow-y-auto")).children(
+          h.div.class(cn("mx-auto flex max-w-6xl gap-6 px-6 py-6")).children(
+            Side(h, card, data, model),
+            h.div.class(cn("flex min-w-0 flex-1 flex-col gap-4")).children(
+              Panel(
+                h,
+                "Character",
+                "The name in chats and the tags the gallery filters by.",
+              ).children(
+                Field(h, { key: "name", label: "Name", hint: "", rows: 1 }, name),
+                h.label.class(cn("flex flex-col gap-1.5")).children(
+                  h.span.class(cn("text-sm font-medium")).children("Tags"),
+                  h.input
+                    .class(input)
+                    .attr("placeholder", "fantasy, slow burn, …")
+                    .value(tagsText(fieldOf(data, model.draft, "tags")))
+                    .on("input", ({ value }) => CharacterMessage.UpdatedTags({ text: value })),
+                ),
+              ),
+              Panel(h, "Story", "What the model reads about them on every reply.").children(
+                ...story.map((field) => Field(h, field, value(field.key))),
+              ),
+              Greetings(
+                h,
+                value("first_mes"),
+                textsOf(fieldOf(data, model.draft, "alternate_greetings")),
+              ),
+              h.details
+                .class(cn("group rounded-xl border border-border bg-glass-strong"))
+                .children(
+                  h.summary
+                    .class(cn("cursor-pointer list-none px-5 py-4 font-semibold select-none"))
+                    .children("Advanced"),
+                  h.div
+                    .class(cn("flex flex-col gap-4 px-5 pb-5"))
+                    .children(...advanced.map((field) => Field(h, field, value(field.key)))),
+                ),
+            ),
+          ),
+        ),
+  );
+});
+
+const greetingsOf = ($: {
+  model: CharacterModel;
+  queries: { card: AsyncResult.AsyncResult<CardData, string> };
+}) =>
+  textsOf(
+    fieldOf(
+      AsyncResult.getOrElse($.queries.card, () => ({}) as CardData),
+      $.model.draft,
+      "alternate_greetings",
+    ),
+  );
+
+const openPage = (route: AppRoute) => Router.push(AppRoute, route).pipe(Command.asNoop);
+
+const CharacterNoDepsInner = CharacterDef.make({
+  init: () => ({ draft: {}, status: "", error: "", confirmingDelete: false, picture: Date.now() }),
+  update: {
+    UpdatedField: ($, { key, value }) =>
+      $.evolve({ draft: (draft) => ({ ...draft, [key]: value }), status: "" }),
+    UpdatedTags: ($, { text }) =>
+      $.evolve({
+        draft: (draft) => ({
+          ...draft,
+          tags: text
+            .split(",")
+            .map((tag) => tag.trim())
+            .filter((tag) => tag !== ""),
+        }),
+        status: "",
+      }),
+    UpdatedGreeting: ($, { index, text }) =>
+      $.evolve({
+        draft: (draft) => ({
+          ...draft,
+          alternate_greetings: greetingsOf($).map((old, at) => (at === index ? text : old)),
+        }),
+      }),
+    ClickedAddGreeting: ($) =>
+      $.evolve({ draft: (draft) => ({ ...draft, alternate_greetings: [...greetingsOf($), ""] }) }),
+    ClickedRemoveGreeting: ($, { index }) =>
+      $.evolve({
+        draft: (draft) => ({
+          ...draft,
+          alternate_greetings: greetingsOf($).filter((_, at) => at !== index),
+        }),
+      }),
+    ClickedSave: ($) => {
+      const card = $.props.card;
+      const step = $.evolve({ status: "", error: "" });
+      return card === null
+        ? step.run(CreateCard.make({ data: $.model.draft }))
+        : step.run(SaveCard.make({ card, fields: $.model.draft }));
+    },
+    ClickedDiscard: ($) => $.evolve({ draft: {}, status: "", error: "" }),
+    ClickedFavourite: ($) => {
+      const card = $.props.card;
+      const data = AsyncResult.getOrElse($.queries.card, () => ({}) as CardData);
+      const fav = (data.extensions as { fav?: unknown } | undefined)?.fav === true;
+      return card === null
+        ? $.model
+        : $.run(SaveCard.make({ card, fields: { extensions: { fav: !fav } } }));
+    },
+    ChosePicture: ($, { files }) => {
+      const card = $.props.card;
+      const file = files[0];
+      return card === null || file === undefined
+        ? $.model
+        : $.evolve({ error: "" }).run(ReplacePicture.make({ card, file }));
+    },
+    ClickedDelete: ($) => {
+      const card = $.props.card;
+      if (card === null) return $.model;
+      return $.model.confirmingDelete
+        ? $.evolve({ confirmingDelete: false }).run(DeleteCard.make({ card }))
+        : $.evolve({ confirmingDelete: true });
+    },
+    SucceededSave: ($) => $.evolve({ draft: {}, status: "Saved.", error: "" }),
+    SucceededPicture: ($) => $.evolve({ picture: Date.now(), status: "Picture changed." }),
+    OpenedCard: ($, { card }) =>
+      $.evolve({ draft: {} }).run(openPage(AppRoute.Character({ params: { card } }))),
+    DeletedCard: ($) => $.run(openPage(AppRoute.Home())),
+    FailedChange: ($, { reason }) => $.evolve({ error: reason, status: "" }),
+  },
+  head: ({ props }) => [Head.title(props.card ?? "New character")],
+  view,
+});
+
+/** The editor for one character's card, or for a new one when `card` is null. */
+export const CharacterPageNoDeps = CharacterNoDepsInner;
+
+export const CharacterPage = CharacterPageNoDeps.pipe(
+  Component.provide(
+    Layer.mergeAll(
+      ReadCard.layer,
+      SaveCard.layer,
+      CreateCard.layer,
+      ReplacePicture.layer,
+      DeleteCard.layer,
+    ).pipe(Layer.provide(Taverne.layer())),
+  ),
+);

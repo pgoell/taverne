@@ -1,10 +1,10 @@
-import { Component, Head, UiSchema } from "@effect/ui";
+import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Layer, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Star } from "lucide";
+import { FileUp, Pencil, Plus, Star } from "lucide";
 import type { Characters_Entry, Chats_RecentChat } from "../api/generated.ts";
-import { pictureUrl, Taverne } from "../api/Taverne.ts";
+import { pictureUrl, Taverne, uploadOf, withReason } from "../api/Taverne.ts";
 import { ago } from "../components/ago.ts";
 import { Snippet } from "../components/Snippet.ts";
 import { cn } from "../components/ui/cn.ts";
@@ -12,7 +12,8 @@ import { glass } from "../components/ui/glass.ts";
 import { Icon } from "../components/ui/Icon.ts";
 import { ListCharacters } from "../queries/characters/ListCharacters.ts";
 import { RecentChats } from "../queries/chats/RecentChats.ts";
-import { chatUrl } from "../routes.ts";
+import { CharactersTag } from "../queries/tags.ts";
+import { AppRoute, chatUrl } from "../routes.ts";
 
 const Filter = Schema.Union([
   Schema.TaggedStruct("All", {}),
@@ -23,9 +24,35 @@ type Filter = typeof Filter.Type;
 
 export const HomeMessage = UiSchema.TaggedEnum({
   ClickedFilter: { filter: Filter },
+  ChoseCard: { files: Schema.Array(Schema.instanceOf(File)) },
+  SucceededImport: { card: Schema.String },
+  FailedImport: { reason: Schema.String },
 });
 
-const HomeModel = Schema.Struct({ filter: Filter });
+class ImportCard extends Command.Service<ImportCard>()("home/ImportCard", {
+  args: { file: Schema.instanceOf(File) },
+  success: HomeMessage,
+  invalidates: () => [CharactersTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ file }) =>
+        uploadOf(file).pipe(
+          Effect.flatMap((upload) => withReason(taverne.upload.importCharacter(upload))),
+          Effect.match({
+            onSuccess: (answer) =>
+              HomeMessage.SucceededImport({
+                card: (Array.isArray(answer) ? answer[0] : answer).stem,
+              }),
+            onFailure: (reason) => HomeMessage.FailedImport({ reason }),
+          }),
+        );
+    }),
+  );
+}
+
+const HomeModel = Schema.Struct({ filter: Filter, notice: Schema.String });
 type HomeModel = typeof HomeModel.Type;
 
 const picture = (card: string) => ({ "--picture": `url("${pictureUrl(card)}")` });
@@ -71,20 +98,34 @@ const Hero = <M>(h: Html.H<M>, chat: Chats_RecentChat) =>
     );
 
 const CharacterCard = <M>(h: Html.H<M>, character: Characters_Entry, recent: string) =>
-  h.a
+  h.div
     .class(
       cn(
-        "group relative block aspect-[2/3] overflow-hidden rounded-xl border border-border bg-muted bg-cover bg-center bg-(image:--picture) transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-xl hover:shadow-black/40",
+        "group relative aspect-[2/3] overflow-hidden rounded-xl border border-border bg-muted bg-cover bg-center bg-(image:--picture) transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-xl hover:shadow-black/40",
       ),
     )
     .style(picture(character.stem))
-    .attr("href", chatUrl(character.stem))
     .children(
+      h.a
+        .class(cn("absolute inset-0"))
+        .attrs({ href: chatUrl(character.stem), "aria-label": `Chat with ${character.name}` }),
+      h.a
+        .class(
+          cn(
+            "absolute top-2.5 left-2.5 flex size-7 items-center justify-center rounded-full bg-black/45 text-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/70",
+          ),
+        )
+        .attrs({
+          href: AppRoute.print(AppRoute.Character({ params: { card: character.stem } })),
+          "aria-label": `Edit ${character.name}`,
+          title: "Edit",
+        })
+        .children(Icon(h, Pencil, "size-3.5")),
       character.fav &&
         h.span
           .class(
             cn(
-              "absolute top-2.5 right-2.5 flex size-7 items-center justify-center rounded-full bg-black/45 text-dialogue",
+              "pointer-events-none absolute top-2.5 right-2.5 flex size-7 items-center justify-center rounded-full bg-black/45 text-dialogue",
             ),
           )
           .attr("aria-label", "Favourite")
@@ -92,7 +133,7 @@ const CharacterCard = <M>(h: Html.H<M>, character: Characters_Entry, recent: str
       h.div
         .class(
           cn(
-            "absolute inset-x-0 bottom-0 bg-linear-to-b from-transparent to-background/95 px-3 pt-12 pb-3",
+            "pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-b from-transparent to-background/95 px-3 pt-12 pb-3",
           ),
         )
         .children(
@@ -127,6 +168,10 @@ const lastChats = (chats: ReadonlyArray<Chats_RecentChat>): ReadonlyMap<string, 
   return last;
 };
 
+const smallButton = cn(
+  "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+);
+
 const HomeDef = Html.component({
   name: "Home",
   model: HomeModel,
@@ -152,6 +197,27 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
           h.div.class(cn("mb-3 flex items-center gap-2")).children(
             h.h2.class(cn("text-base font-semibold")).children("Characters"),
             h.span.class(cn("text-sm text-muted-foreground")).children(String(characters.length)),
+            h.label.class(cn(smallButton, "cursor-pointer")).children(
+              Icon(h, FileUp, "size-3.5"),
+              "Import",
+              h.input
+                .class(cn("sr-only"))
+                .attrs({
+                  type: "file",
+                  accept: ".png,.json,.charx,.byaf,image/png,application/json",
+                })
+                .value("")
+                .on("change", ({ files }) => HomeMessage.ChoseCard({ files })),
+            ),
+            h.a
+              .class(smallButton)
+              .attr("href", AppRoute.print(AppRoute.NewCharacter()))
+              .children(Icon(h, Plus, "size-3.5"), "New"),
+            model.notice !== "" &&
+              h.span
+                .class(cn("text-sm text-destructive"))
+                .attr("role", "alert")
+                .children(model.notice),
             h.div.class(cn("ml-auto flex flex-wrap gap-1.5")).children(
               ...filters(characters).map((filter) =>
                 h.button
@@ -184,14 +250,25 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
 
 /** The landing page: the last chat to continue, then every character as a portrait card. */
 export const HomeNoDeps = HomeDef.make({
-  init: () => ({ filter: { _tag: "All" } }),
-  update: { ClickedFilter: ($, { filter }) => $.evolve({ filter }) },
+  init: () => ({ filter: { _tag: "All" }, notice: "" }),
+  update: {
+    ClickedFilter: ($, { filter }) => $.evolve({ filter }),
+    ChoseCard: ($, { files }) => {
+      const file = files[0];
+      return file === undefined ? $.model : $.evolve({ notice: "" }).run(ImportCard.make({ file }));
+    },
+    SucceededImport: ($, { card }) =>
+      $.run(Router.push(AppRoute, AppRoute.Character({ params: { card } })).pipe(Command.asNoop)),
+    FailedImport: ($, { reason }) => $.evolve({ notice: reason }),
+  },
   head: () => [Head.title("Home")],
   view,
 });
 
 export const Home = HomeNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(ListCharacters.layer, RecentChats.layer).pipe(Layer.provide(Taverne.layer())),
+    Layer.mergeAll(ListCharacters.layer, RecentChats.layer, ImportCard.layer).pipe(
+      Layer.provide(Taverne.layer()),
+    ),
   ),
 );

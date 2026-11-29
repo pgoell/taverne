@@ -5,10 +5,12 @@ const pattern = /(\*[^*]+\*|"[^"]+")/g;
 
 /**
  * A line of roleplay text as a preview: `*actions*` in muted italics and
- * `"speech"` in the dialogue colour, everything else as typed.
+ * `"speech"` in the dialogue colour, bold and underline marks dropped, everything
+ * else as typed.
  */
 export const Snippet = <M>(h: Html.H<M>, text: string) =>
   text
+    .replace(/\*\*|__/g, "")
     .split(pattern)
     .filter((part) => part !== "")
     .map((part) =>
