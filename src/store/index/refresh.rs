@@ -18,6 +18,10 @@ type Seen = (i64, i64);
 /// A file the folder holds now.
 struct Found {
     path: PathBuf,
+    /// Whether it is a group chat, which lies in `group chats` rather than
+    /// in a card's folder.
+    group: bool,
+    /// The card's folder, empty for a group chat.
     card: String,
     file: String,
     seen: Seen,
@@ -25,7 +29,7 @@ struct Found {
 
 /// Brings the `card` table in line with the characters folder.
 pub(super) fn cards(db: &mut Connection, data: &DataDir) -> Result<(), IndexError> {
-    let found = stat(data.cards()?);
+    let found = stat(data.cards()?, false);
     let tx = db.transaction()?;
     let mut known: HashMap<String, Seen> = HashMap::new();
     {
@@ -67,19 +71,21 @@ pub(super) fn cards(db: &mut Connection, data: &DataDir) -> Result<(), IndexErro
     Ok(tx.commit()?)
 }
 
-/// Brings the `chat` and `message` tables in line with the chats folder: the
-/// chats of every card, so that the chats one refresh stores, in the order of
+/// Brings the `chat` and `message` tables in line with the chats folders: the
+/// chats of every card and every group chat, so that the chats one refresh stores, in the order of
 /// their last change, always come after those of the refreshes before it.
 pub(super) fn chats(db: &mut Connection, data: &DataDir) -> Result<(), IndexError> {
-    let found = stat(data.files(Kind::Chats, "jsonl")?);
+    let mut found = stat(data.files(Kind::Chats, "jsonl")?, false);
+    found.extend(stat(data.files(Kind::GroupChats, "jsonl")?, true));
     let tx = db.transaction()?;
-    let mut known: HashMap<(String, String), (i64, Seen)> = HashMap::new();
+    let mut known: HashMap<(bool, String, String), (i64, Seen)> = HashMap::new();
     {
-        let mut rows = tx.prepare_cached("SELECT id, card, file, modified, size FROM chat")?;
+        let mut rows =
+            tx.prepare_cached("SELECT id, in_group, card, file, modified, size FROM chat")?;
         let read = rows.query_map([], |row| {
             Ok((
-                (row.get(1)?, row.get(2)?),
-                (row.get(0)?, (row.get(3)?, row.get(4)?)),
+                (row.get(1)?, row.get(2)?, row.get(3)?),
+                (row.get(0)?, (row.get(4)?, row.get(5)?)),
             ))
         })?;
         for row in read {
@@ -89,7 +95,7 @@ pub(super) fn chats(db: &mut Connection, data: &DataDir) -> Result<(), IndexErro
     }
     let mut changed = Vec::new();
     for file in found {
-        let before = known.remove(&(file.card.clone(), file.file.clone()));
+        let before = known.remove(&(file.group, file.card.clone(), file.file.clone()));
         match before {
             Some((_, seen)) if seen == file.seen => (),
             Some((id, _)) => {
@@ -126,10 +132,11 @@ fn store(tx: &Transaction<'_>, file: &Found) -> Result<(), IndexError> {
     let text = String::from_utf8_lossy(&raw);
     let info = ChatInfo::of(&file.path, &found, &text);
     tx.prepare_cached(
-        "INSERT INTO chat (card, file, modified, size, file_size, items, mes, last_mes)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        "INSERT INTO chat (in_group, card, file, modified, size, file_size, items, mes, last_mes)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
     )?
     .execute(params![
+        file.group,
         file.card,
         file.file,
         file.seen.0,
@@ -157,9 +164,9 @@ fn forget(tx: &Transaction<'_>, id: i64) -> Result<(), IndexError> {
     Ok(())
 }
 
-/// The files of `paths` that are still there, each with the folder above it
-/// and what it looks like now.
-fn stat(paths: Vec<PathBuf>) -> Vec<Found> {
+/// The files of `paths` that are still there, each with the folder above it,
+/// or none when they are group chats, and what it looks like now.
+fn stat(paths: Vec<PathBuf>, group: bool) -> Vec<Found> {
     paths
         .into_iter()
         .filter_map(|path| {
@@ -173,7 +180,12 @@ fn stat(paths: Vec<PathBuf>) -> Vec<Found> {
                 });
             let size = i64::try_from(found.len()).unwrap_or(i64::MAX);
             Some(Found {
-                card: name(path.parent()?),
+                group,
+                card: if group {
+                    String::new()
+                } else {
+                    name(path.parent()?)
+                },
                 file: name(&path),
                 seen: (modified, size),
                 path,

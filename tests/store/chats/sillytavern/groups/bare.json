@@ -1,0 +1,16 @@
+{
+    "id": "1767603787042",
+    "name": "New Group",
+    "members": [],
+    "allow_self_responses": false,
+    "activation_strategy": 0,
+    "generation_mode": 0,
+    "disabled_members": [],
+    "chat_id": "1767603787042",
+    "chats": [
+        "1767603787042"
+    ],
+    "auto_mode_delay": 5,
+    "generation_mode_join_prefix": "",
+    "generation_mode_join_suffix": ""
+}

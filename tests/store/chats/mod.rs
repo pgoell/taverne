@@ -8,6 +8,7 @@ use taverne::store::data_dir::{DataDir, Kind};
 use crate::Scratch;
 
 mod backups;
+mod groups;
 mod list;
 mod rename;
 mod save;

@@ -1,0 +1,26 @@
+{
+    "id": "1767603787042",
+    "name": "Lone \ud83d half",
+    "members": [],
+    "allow_self_responses": true,
+    "activation_strategy": 3,
+    "generation_mode": 1,
+    "disabled_members": [
+        "Bob.png"
+    ],
+    "fav": true,
+    "chat_id": "2026-01-05@09h03m07s042ms",
+    "chats": [
+        "2026-01-05@09h03m07s042ms",
+        "second"
+    ],
+    "auto_mode_delay": 5,
+    "generation_mode_join_prefix": "",
+    "generation_mode_join_suffix": "",
+    "hideMutedSprites": false,
+    "date_added": 1767603787042.1235,
+    "create_date": "2026-01-05T09:03:07.042Z",
+    "date_last_chat": 0,
+    "chat_size": 0,
+    "extensions": {}
+}
