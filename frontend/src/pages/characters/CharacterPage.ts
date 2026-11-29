@@ -2,16 +2,24 @@ import { Command, Component, Head, Router } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Download, ImageUp, MessageCircle, Star, Trash2 } from "lucide";
+import { Copy, Download, ImageUp, MessageCircle, Star, Trash2 } from "lucide";
 import { pictureUrl, Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
+import { Unsaved } from "../../components/unsaved/Unsaved.ts";
 import { type CardData, ReadCard } from "../../queries/characters/ReadCard.ts";
 import { ListWorlds } from "../../queries/worlds/ListWorlds.ts";
 import { AppRoute, chatUrl } from "../../routes.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../settings/Panel.ts";
-import { CharacterMessage, CreateCard, DeleteCard, ReplacePicture, SaveCard } from "./actions.ts";
+import {
+  CharacterMessage,
+  CreateCard,
+  DeleteCard,
+  DuplicateCard,
+  ReplacePicture,
+  SaveCard,
+} from "./actions.ts";
 import {
   advanced,
   Field,
@@ -23,6 +31,7 @@ import {
   WorldPicker,
   worldOf,
 } from "./Fields.ts";
+import { TagPicker } from "./TagPicker.ts";
 
 const CharacterModel = Schema.Struct({
   draft: Schema.Record(Schema.String, Schema.Json),
@@ -114,6 +123,11 @@ const Side = (h: H, card: string | null, data: CardData, model: CharacterModel) 
           })
           .children(Icon(h, Download, "size-4"), "Export card"),
         h.button
+          .class(sideButton)
+          .attr("type", "button")
+          .on("click", CharacterMessage.ClickedDuplicate())
+          .children(Icon(h, Copy, "size-4"), "Duplicate"),
+        h.button
           .class(
             cn(sideButton, "hover:text-destructive", model.confirmingDelete && "text-destructive"),
           )
@@ -124,6 +138,7 @@ const Side = (h: H, card: string | null, data: CardData, model: CharacterModel) 
             model.confirmingDelete ? "Click again to delete" : "Delete character",
           ),
       ),
+    card !== null && TagPicker(h, { key: card, props: { card } }),
   );
 };
 
@@ -210,6 +225,7 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
             ),
           ),
         ),
+    Unsaved(h, { props: { dirty } }),
   );
 });
 
@@ -314,6 +330,12 @@ export const CharacterPageNoDeps = CharacterDef.make({
     OpenedCard: ($, { card }) =>
       $.evolve({ draft: {} }).run(openPage(AppRoute.Character({ params: { card } }))),
     DeletedCard: ($) => $.run(openPage(AppRoute.Home())),
+    ClickedDuplicate: ($) =>
+      $.props.card === null
+        ? $.model
+        : $.evolve({ status: "", error: "", confirmingDelete: false }).run(
+            DuplicateCard.make({ card: $.props.card }),
+          ),
     FailedChange: ($, { reason }) => $.evolve({ error: reason, status: "" }),
   },
   head: ({ props }) => [Head.title(props.card ?? "New character")],
@@ -329,6 +351,7 @@ export const CharacterPage = CharacterPageNoDeps.pipe(
       CreateCard.layer,
       ReplacePicture.layer,
       DeleteCard.layer,
+      DuplicateCard.layer,
     ).pipe(Layer.provide(Taverne.layer())),
   ),
 );

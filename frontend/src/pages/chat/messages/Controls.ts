@@ -34,6 +34,8 @@ export interface Controls {
   readonly busy: boolean;
   readonly last: number;
   readonly editing: { readonly index: number; readonly text: string } | null;
+  /** Whether a message can start a new chat from it, which only a character's chat can. */
+  readonly branches: boolean;
 }
 
 type H = Html.H<ChatPageMessage>;
@@ -78,7 +80,8 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls) => {
         IconButton(h, FastForward, "Continue", ChatPageMessage.AskedReply({ kind: "continue" })),
       IconButton(h, Pencil, "Edit", ChatPageMessage.ClickedEdit({ index, text: message.mes })),
       IconButton(h, Copy, "Copy", ChatPageMessage.ClickedCopy({ text: shownText(message) })),
-      IconButton(h, GitBranch, "Branch from here", ChatPageMessage.ClickedBranch({ index })),
+      controls.branches &&
+        IconButton(h, GitBranch, "Branch from here", ChatPageMessage.ClickedBranch({ index })),
       IconButton(
         h,
         hidden ? Eye : EyeOff,
@@ -95,11 +98,15 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls) => {
     );
 };
 
-const FocusAtEnd = Mount.make("FocusAtEnd", { args: {} }, (node: HTMLTextAreaElement) =>
-  Effect.sync(() => {
-    node.focus();
-    node.setSelectionRange(node.value.length, node.value.length);
-  }).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
+/** Focuses a text box on mount, with the caret after its text. */
+export const FocusAtEnd = Mount.make(
+  "FocusAtEnd",
+  { args: {} },
+  (node: HTMLTextAreaElement | HTMLInputElement) =>
+    Effect.sync(() => {
+      node.focus();
+      node.setSelectionRange(node.value.length, node.value.length);
+    }).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
 );
 
 const textButton = cn(

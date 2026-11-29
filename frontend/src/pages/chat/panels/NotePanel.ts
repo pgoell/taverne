@@ -6,6 +6,7 @@ import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { glass } from "../../../components/ui/glass.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
+import { byOwner, Owner } from "../../../queries/chats/Owner.ts";
 import { ChatsTag } from "../../../queries/tags.ts";
 import { Note } from "../messages/Message.ts";
 
@@ -28,7 +29,7 @@ export const NotePanelEvents = UiSchema.TaggedEnum({ RequestedClose: {} });
 
 class SaveNote extends Command.Service<SaveNote>()("chat/SaveNote", {
   args: {
-    card: Schema.String,
+    owner: Owner,
     chat: Schema.String,
     revision: Schema.String,
     prompt: Schema.String,
@@ -43,8 +44,13 @@ class SaveNote extends Command.Service<SaveNote>()("chat/SaveNote", {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card, chat, ...payload }) =>
-        withReason(taverne.setChatNote(card, chat, { payload })).pipe(
+      return ({ owner, chat, ...payload }) =>
+        withReason(
+          byOwner<Effect.Effect<unknown, unknown>>(owner, {
+            card: (card) => taverne.setChatNote(card, chat, { payload }),
+            group: (group) => taverne.setGroupChatNote(group, chat, { payload }),
+          }),
+        ).pipe(
           Effect.match({
             onSuccess: () => NotePanelMessage.SucceededSave(),
             onFailure: (reason) => NotePanelMessage.FailedSave({ reason }),
@@ -115,7 +121,7 @@ type NotePanelModel = typeof NotePanelModel.Type;
 const NotePanelDef = Html.component({
   name: "NotePanel",
   props: Schema.Struct({
-    card: Schema.String,
+    owner: Owner,
     chat: Schema.String,
     revision: Schema.String,
     note: Note,
@@ -317,7 +323,7 @@ const NotePanelNoDeps = NotePanelDef.make({
       if (draft === null) return $.model;
       return $.evolve({ status: "Saving…", error: "" }).run(
         SaveNote.make({
-          card: $.props.card,
+          owner: $.props.owner,
           chat: $.props.chat,
           revision: $.props.revision,
           ...draft,

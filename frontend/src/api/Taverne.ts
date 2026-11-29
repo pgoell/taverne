@@ -147,3 +147,7 @@ export const pictureUrl = (card: string): string => `${characterPath(card)}/pict
 
 /** The URL of a character's 96 by 144 thumbnail. */
 export const thumbnailUrl = (card: string): string => `${characterPath(card)}/thumbnail`;
+
+/** The URL of a persona's thumbnail, the picture file `avatar` names. */
+export const personaThumbnailUrl = (avatar: string): string =>
+  `/api/personas/${encodeURIComponent(avatar)}/thumbnail`;

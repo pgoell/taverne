@@ -2,6 +2,7 @@ import { Query } from "@effect/ui";
 import { Effect, Schema, Stream } from "effect";
 import { Changes } from "../../api/Changes.ts";
 import type { Change } from "../../api/generated.ts";
+import { Owner } from "./Owner.ts";
 
 /** A reply arriving in a chat that another device or tab asked for. */
 export const Arriving = Schema.Struct({
@@ -11,8 +12,10 @@ export const Arriving = Schema.Struct({
 });
 export type Arriving = typeof Arriving.Type;
 
-const of = (card: string, chat: string) => (change: Change) =>
-  "chat" in change && change.chat === chat && (change.card ?? null) === card;
+const of = (owner: Owner, chat: string) => (change: Change) =>
+  "chat" in change &&
+  change.chat === chat &&
+  (change.card ?? null) === ("card" in owner ? owner.card : null);
 
 /**
  * Applies a change to what is arriving: a new piece shows, and the reply
@@ -41,17 +44,17 @@ export const arrivingAfter = (change: Change): Stream.Stream<Arriving | null> =>
  * only while it streams none of its own.
  */
 export class RemoteReply extends Query.StreamService<RemoteReply>()("queries/RemoteReply", {
-  args: { card: Schema.String, chat: Schema.String },
+  args: { owner: Owner, chat: Schema.String },
   success: Schema.NullOr(Arriving),
   idleTimeToLive: "5 seconds",
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const changes = yield* Changes;
-      return ({ card, chat }) =>
+      return ({ owner, chat }) =>
         Stream.concat(
           Stream.make(null),
-          changes.stream.pipe(Stream.filter(of(card, chat)), Stream.switchMap(arrivingAfter)),
+          changes.stream.pipe(Stream.filter(of(owner, chat)), Stream.switchMap(arrivingAfter)),
         );
     }),
   );

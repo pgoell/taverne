@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-only",
       "identifier": "AGPL-3.0-only"
     },
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "paths": {
     "/api/backgrounds": {
@@ -783,7 +783,7 @@
           "chats"
         ],
         "summary": "Starts a chat with a card, on its first message or on one of its\nalternate greetings.",
-        "description": "The chat is written as SillyTavern starts one, with the user's default\npersona's name, and the greeting keeps its macros, which resolve when it is\nshown.",
+        "description": "The chat is written as SillyTavern starts one, with the user's default\npersona's name. The greeting it opens on has its macros resolved, while\nthe other greetings among its swipes keep theirs until each is picked.",
         "operationId": "createChat",
         "parameters": [
           {
@@ -846,7 +846,7 @@
           "chats"
         ],
         "summary": "One page of a chat, the newest messages when no page is named.",
-        "description": "A long chat opens on its last page, and the client asks for the pages\nbefore it as the user scrolls up.",
+        "description": "A long chat opens on its last page, and the client asks for the pages\nbefore it as the user scrolls up. The character's first message shows with\nits macros resolved, as SillyTavern shows it, also where the file still\nholds them.",
         "operationId": "readChat",
         "parameters": [
           {
@@ -1333,6 +1333,7 @@
           "chats"
         ],
         "summary": "Adds a message at the end of a chat.",
+        "description": "A message the user sends has its macros resolved, as SillyTavern resolves\nthem in what the user sends.",
         "operationId": "appendMessage",
         "parameters": [
           {
@@ -1414,6 +1415,7 @@
           "chats"
         ],
         "summary": "Replaces a message's text, and the text of the swipe it shows.",
+        "description": "The new text has its macros resolved, as SillyTavern's edit resolves them.",
         "operationId": "editMessage",
         "parameters": [
           {
@@ -1839,6 +1841,7 @@
           "chats"
         ],
         "summary": "Shows one of a message's swipes.",
+        "description": "A greeting picked on the chat's first message has its macros resolved, as\nSillyTavern resolves them when it shows that message.",
         "operationId": "pickSwipe",
         "parameters": [
           {
@@ -3678,7 +3681,7 @@
           "groups"
         ],
         "summary": "Starts a chat in the group, on one greeting per member.",
-        "description": "The chat is named for the moment it was started, becomes the one the group\nis on, and is written at once, so that it has a revision to change it\nagainst. Each member's greeting keeps its macros, which resolve when it is\nshown.",
+        "description": "The chat is named for the moment it was started, becomes the one the group\nis on, and is written at once, so that it has a revision to change it\nagainst. Each member's greeting has its macros resolved for that member.",
         "operationId": "startGroupChat",
         "parameters": [
           {
@@ -3721,6 +3724,7 @@
           "groups"
         ],
         "summary": "One page of a group's chat, the newest messages when no page is named.",
+        "description": "The first message shows with its macros resolved for the member who sent\nit, also where the file still holds them.",
         "operationId": "readGroupChat",
         "parameters": [
           {

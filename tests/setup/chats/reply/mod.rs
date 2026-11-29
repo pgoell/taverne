@@ -130,7 +130,7 @@ async fn sends_a_message_and_saves_the_streamed_reply_with_its_tokens() {
     let (scene, revision) = Scene::new("reply-send", vec![quick(&["Hello", " again."], 100)]).await;
 
     let events = scene
-        .reply(json!({"revision": revision, "text": "Hi, Bea.", "model": MODEL}))
+        .reply(json!({"revision": revision, "text": "Hi, {{char}}.", "model": MODEL}))
         .await;
 
     assert_eq!(events[0].0, "saved");
@@ -147,7 +147,7 @@ async fn sends_a_message_and_saves_the_streamed_reply_with_its_tokens() {
     assert_eq!(done["message"]["extra"]["usage"]["cached"], 100);
     assert_eq!(
         scene.texts(),
-        ["Hello, {{user}}.", "Hi, Bea.", "Hello again."]
+        ["Hello, Ada Lovelace.", "Hi, Bea.", "Hello again."]
     );
     let chat = scene.file();
     assert!(chat.message(1).unwrap().speaker().is_user());
@@ -178,7 +178,7 @@ async fn regenerates_swipes_and_continues_the_last_reply() {
     let regenerated = scene
         .reply(json!({"revision": revision, "kind": "regenerate", "model": MODEL}))
         .await;
-    assert_eq!(scene.texts(), ["Hello, {{user}}.", "Hi.", "Second."]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace.", "Hi.", "Second."]);
     let asked = &scene.fake.bodies()[1]["messages"];
     assert_eq!(
         asked.as_array().unwrap().last().unwrap()["content"],
@@ -206,7 +206,7 @@ async fn regenerates_swipes_and_continues_the_last_reply() {
     assert_eq!(done(&continued)["index"], 2);
     assert_eq!(
         scene.texts(),
-        ["Hello, {{user}}.", "Hi.", "Third. And more."]
+        ["Hello, Ada Lovelace.", "Hi.", "Third. And more."]
     );
     assert_eq!(
         scene.file().message(2).unwrap().extra().unwrap()["model"],
@@ -340,7 +340,7 @@ async fn a_model_error_mid_stream_keeps_the_text_before_it_and_says_what_failed(
             .contains("fell over"),
         "{done}"
     );
-    assert_eq!(scene.texts(), ["Hello, {{user}}.", "Go on.", "Half a"]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace.", "Go on.", "Half a"]);
 }
 
 #[tokio::test]
@@ -355,7 +355,7 @@ async fn a_refused_request_keeps_the_users_message_and_adds_no_reply() {
     let done = done(&events);
     assert_eq!(done["finish"], "failed");
     assert!(done["index"].is_null());
-    assert_eq!(scene.texts(), ["Hello, {{user}}.", "Hello?"]);
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace.", "Hello?"]);
     assert_eq!(done["revision"], events[0].1["revision"]);
 }
 
@@ -374,7 +374,7 @@ async fn the_dry_run_shows_the_messages_the_real_run_sends() {
     assert_eq!(status, StatusCode::OK, "{prompt}");
     assert_eq!(
         scene.texts(),
-        ["Hello, {{user}}."],
+        ["Hello, Ada Lovelace."],
         "a dry run changes nothing"
     );
     assert!(scene.fake.bodies().is_empty(), "a dry run asks no model");
@@ -576,7 +576,7 @@ async fn regex_scripts_rewrite_what_is_stored_and_what_is_sent() {
     assert_eq!(
         scene.texts(),
         [
-            "Hello, {{user}}.",
+            "Hello, Ada Lovelace.",
             "Ada Lovelace: My color is secret.",
             "A color."
         ]

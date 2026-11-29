@@ -4,6 +4,7 @@ import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Taverne, withReason } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
+import { Unsaved } from "../../components/unsaved/Unsaved.ts";
 import { ListPresets } from "../../queries/settings/ListPresets.ts";
 import { Preset, ReadPreset } from "../../queries/settings/ReadPreset.ts";
 import { SettingsTag } from "../../queries/tags.ts";
@@ -246,6 +247,7 @@ const view = GenerationDef.fragment((h, model: GenerationModel) => {
         .on("click", GenerationMessage.ClickedSave())
         .children("Save preset"),
     ),
+    Unsaved(h, { props: { dirty } }),
   );
 });
 
