@@ -1,0 +1,176 @@
+use serde_json::{Map, Value};
+
+use crate::chat::date::{self, SendDate, Timestamp};
+
+/// Whether a value counts as true in JavaScript, which is how SillyTavern reads
+/// the flags on a message.
+pub(crate) fn is_truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(flag) => *flag,
+        Value::Number(number) => number.as_f64() != Some(0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+    }
+}
+
+/// Who sent a message: the `name` a chat file holds, with `is_user` choosing the
+/// variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Speaker<S> {
+    /// The character, or the narrator.
+    Character(S),
+    /// The person at the keyboard.
+    User(S),
+}
+
+impl<S> Speaker<S> {
+    /// The name, whoever sent it.
+    pub fn name(&self) -> &S {
+        match self {
+            Self::Character(name) | Self::User(name) => name,
+        }
+    }
+
+    /// Whether the person at the keyboard sent it.
+    #[must_use]
+    pub fn is_user(&self) -> bool {
+        matches!(self, Self::User(_))
+    }
+}
+
+/// A message in a chat. Reads the keys `ChatMessage` names in
+/// `public/global.d.ts`, and leaves every other key where it is.
+#[derive(Debug, Clone, Copy)]
+pub struct Message<'a>(&'a Map<String, Value>);
+
+impl<'a> Message<'a> {
+    pub(crate) fn new(fields: &'a Map<String, Value>) -> Self {
+        Self(fields)
+    }
+
+    /// Who sent it. A message with no `name` reads as an empty name.
+    #[must_use]
+    pub fn speaker(&self) -> Speaker<&'a str> {
+        let name = self
+            .0
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if self.flag("is_user") {
+            Speaker::User(name)
+        } else {
+            Speaker::Character(name)
+        }
+    }
+
+    /// Whether SillyTavern leaves this message out of the prompt, which is the
+    /// `is_system` flag its `coreChat` filters on in `public/script.js`.
+    #[must_use]
+    pub fn hidden(&self) -> bool {
+        self.flag("is_system")
+    }
+
+    /// The text shown for the message: `mes`.
+    ///
+    /// A chat that held a lone surrogate escape carries it in the private form
+    /// [`crate::chat::parse`] gave it, which only [`crate::chat::render`] turns
+    /// back into an escape. Rust has no `str` for a lone surrogate, so that form
+    /// is what a reader sees.
+    #[must_use]
+    pub fn text(&self) -> &'a str {
+        self.0
+            .get("mes")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+    }
+
+    /// When it was sent, in whichever form the file holds.
+    #[must_use]
+    pub fn send_date(&self) -> Option<SendDate> {
+        self.0.get("send_date").and_then(date::read)
+    }
+
+    /// How many swipes it holds. A message that was never swiped holds none.
+    #[must_use]
+    pub fn swipe_count(&self) -> usize {
+        self.swipes().map_or(0, Vec::len)
+    }
+
+    /// The text of one swipe.
+    #[must_use]
+    pub fn swipe(&self, index: usize) -> Option<&'a str> {
+        self.swipes()?.get(index)?.as_str()
+    }
+
+    /// Which swipe `mes` shows, clamped into range the way SillyTavern clamps
+    /// `swipe_id` before it uses it.
+    #[must_use]
+    pub fn shown_swipe(&self) -> Option<usize> {
+        let last = self.swipe_count().checked_sub(1)?;
+        let shown = self.0.get("swipe_id").and_then(Value::as_i64).unwrap_or(0);
+        Some(usize::try_from(shown).unwrap_or(0).min(last))
+    }
+
+    /// `extra`, the open bag of data SillyTavern hangs off a message.
+    #[must_use]
+    pub fn extra(&self) -> Option<&'a Map<String, Value>> {
+        self.0.get("extra").and_then(Value::as_object)
+    }
+
+    fn flag(&self, key: &str) -> bool {
+        self.0.get(key).is_some_and(is_truthy)
+    }
+
+    fn swipes(&self) -> Option<&'a Vec<Value>> {
+        self.0.get("swipes").and_then(Value::as_array)
+    }
+}
+
+/// A message to append to a chat.
+#[derive(Debug, Clone)]
+pub struct NewMessage {
+    /// Who sent it.
+    pub speaker: Speaker<String>,
+    /// Whether to keep it out of the prompt.
+    pub hidden: bool,
+    /// When it was sent. Written as the ISO string SillyTavern writes.
+    pub sent_at: Timestamp,
+    /// The text of the message.
+    pub text: String,
+    /// `extra`, empty unless the caller fills it.
+    pub extra: Map<String, Value>,
+}
+
+impl NewMessage {
+    /// A message that goes into the prompt and carries no `extra`.
+    #[must_use]
+    pub fn new(speaker: Speaker<String>, text: String, sent_at: Timestamp) -> Self {
+        Self {
+            speaker,
+            hidden: false,
+            sent_at,
+            text,
+            extra: Map::new(),
+        }
+    }
+
+    /// The keys in the order `sendMessageAsUser` and `getFirstMessage` write
+    /// them in `public/script.js`.
+    pub(crate) fn into_fields(self) -> Map<String, Value> {
+        let is_user = self.speaker.is_user();
+        let mut fields = Map::new();
+        fields.insert(
+            "name".to_owned(),
+            Value::String(match self.speaker {
+                Speaker::Character(name) | Speaker::User(name) => name,
+            }),
+        );
+        fields.insert("is_user".to_owned(), Value::Bool(is_user));
+        fields.insert("is_system".to_owned(), Value::Bool(self.hidden));
+        fields.insert("send_date".to_owned(), Value::String(self.sent_at.to_iso()));
+        fields.insert("mes".to_owned(), Value::String(self.text));
+        fields.insert("extra".to_owned(), Value::Object(self.extra));
+        fields
+    }
+}
