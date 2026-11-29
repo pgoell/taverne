@@ -5,3 +5,6 @@ pub mod parse;
 /// Running a script: the scope chain, the pipe, and what a run tells its
 /// reader.
 pub mod run;
+/// One script run in a character's chat: the chat it sees, its macros, and
+/// its two variable stores saved back.
+pub mod session;
