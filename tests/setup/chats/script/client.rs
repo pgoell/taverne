@@ -172,6 +172,14 @@ async fn the_command_list_names_every_command_with_the_arguments_it_reads() {
     assert_eq!(severity["kind"], "text");
     assert_eq!(severity["required"], false);
     assert_eq!(severity["values"][1], "warning");
+    let sendas = named("sendas");
+    let sendas: Vec<&str> = sendas["named"]
+        .as_array()
+        .expect("sendas reads named arguments")
+        .iter()
+        .filter_map(|arg| arg["name"].as_str())
+        .collect();
+    assert!(sendas.contains(&"name"), "{sendas:?}");
     let names: Vec<&str> = listed
         .iter()
         .map(|one| one["name"].as_str().expect("a name"))

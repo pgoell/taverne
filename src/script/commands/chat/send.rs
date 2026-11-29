@@ -3,7 +3,7 @@ use serde_json::{Map, Value as Json};
 use super::{NARRATOR_TYPE, as_character, card_named, change, place, read, returned, warned};
 use crate::api::routes::chats::now;
 use crate::format::chat::Chat;
-use crate::script::commands::{Act, Answer, Call, Command};
+use crate::script::commands::{Act, Answer, Arg, Call, Command, Kind};
 use crate::script::parse::Shape;
 use crate::script::run::error::Error;
 use crate::script::run::value::Value;
@@ -41,25 +41,25 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["send"],
         shape: RAW,
-        named: &[],
+        named: &[NAME, COMPACT, AT, RETURN],
         act: Act::Later(send),
     },
     Command {
         names: &["sendas"],
         shape: RAW,
-        named: &[],
+        named: &[NAME_NEEDED, AVATAR, COMPACT, AT, RETURN],
         act: Act::Later(send_as),
     },
     Command {
         names: &["sys", "nar"],
         shape: RAW,
-        named: &[],
+        named: &[NAME, COMPACT, AT, RETURN],
         act: Act::Later(narrate),
     },
     Command {
         names: &["comment"],
         shape: RAW,
-        named: &[],
+        named: &[COMPACT, AT, RETURN],
         act: Act::Later(comment),
     },
     Command {
@@ -69,6 +69,24 @@ pub const COMMANDS: &[Command] = &[
         act: Act::Now(narrator_name),
     },
 ];
+
+const NAME: Arg = Arg::text("name");
+const NAME_NEEDED: Arg = NAME.needed();
+const AVATAR: Arg = Arg::text("avatar");
+const COMPACT: Arg = Arg::text("compact").of(Kind::Bool);
+const AT: Arg = Arg::text("at").of(Kind::Number);
+const RETURN: Arg = Arg::text("return").among(&[
+    "pipe",
+    "object",
+    "none",
+    "console",
+    "popup-html",
+    "popup-text",
+    "chat-html",
+    "chat-text",
+    "toast-html",
+    "toast-text",
+]);
 
 /// The shape of the four commands that take the text of a message:
 /// `rawQuotes`, so that a quoted message keeps its quotes.
