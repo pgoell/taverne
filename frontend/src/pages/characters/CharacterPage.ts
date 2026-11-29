@@ -10,8 +10,14 @@ import { Icon } from "../../components/ui/Icon.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../../components/ui/Panel.ts";
 import { Unsaved } from "../../components/unsaved/Unsaved.ts";
 import { type CardData, ReadCard } from "../../queries/characters/ReadCard.ts";
+import {
+  type MediaPolicy,
+  policyOf,
+  ReadExternalMedia,
+} from "../../queries/settings/ReadExternalMedia.ts";
 import { ListWorlds } from "../../queries/worlds/ListWorlds.ts";
 import { AppRoute, chatUrl } from "../../routes.ts";
+import { Prose, render } from "../chat/messages/prose/Prose.ts";
 import {
   CharacterMessage,
   CreateCard,
@@ -25,6 +31,7 @@ import {
   Field,
   fieldOf,
   Greetings,
+  notes,
   story,
   textOf,
   textsOf,
@@ -53,10 +60,23 @@ const CharacterDef = Html.component({
       args: ({ props }) => (props.card === null ? undefined : { card: props.card }),
     },
     worlds: { query: ListWorlds, args: () => ({}) },
+    media: { query: ReadExternalMedia, args: () => ({}) },
   },
 });
 
 type H = Html.H<CharacterMessage>;
+
+/** The creator notes as a chat shows them, over the box they are written in. */
+export const CreatorNotes = (h: H, text: string, media: MediaPolicy) =>
+  Panel(h, notes.label, "How the card's creator means it to be used. Markdown and HTML.").children(
+    text.trim() !== "" &&
+      Prose(
+        h,
+        render(text, media),
+        "min-w-0 rounded-lg border border-border bg-background/40 px-4 py-3 text-sm",
+      ),
+    Field(h, { ...notes, label: "Source" }, text),
+  );
 
 const sideButton = cn(quietButton, "w-full justify-start");
 
@@ -204,6 +224,14 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
                   worldOf(data, model.draft),
                 ),
               ),
+              CreatorNotes(
+                h,
+                value("creator_notes"),
+                policyOf(
+                  AsyncResult.getOrElse(h.queries.media, () => undefined),
+                  card ?? undefined,
+                ),
+              ),
               Panel(h, "Story", "What the model reads about them on every reply.").children(
                 ...story.map((field) => Field(h, field, value(field.key))),
               ),
@@ -347,6 +375,7 @@ export const CharacterPage = CharacterPageNoDeps.pipe(
     Layer.mergeAll(
       ReadCard.layer,
       ListWorlds.layer,
+      ReadExternalMedia.layer,
       SaveCard.layer,
       CreateCard.layer,
       ReplacePicture.layer,

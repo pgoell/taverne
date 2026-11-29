@@ -4,6 +4,7 @@ import type { Reply_Prompt } from "../../../api/generated.ts";
 import type { Group } from "../../../queries/characters/ListGroups.ts";
 import type { Character } from "../../../queries/characters/ReadCharacter.ts";
 import type { Owner } from "../../../queries/chats/Owner.ts";
+import type { MediaPolicy } from "../../../queries/settings/ReadExternalMedia.ts";
 import { ChatPageMessage } from "../actions.ts";
 import type { ChatPage as Page } from "../messages/Message.ts";
 import { CharacterPanel } from "./CharacterPanel.ts";
@@ -37,6 +38,8 @@ export const SidePanel = (
     /** Whether a member can be asked to speak now. */
     readonly ready: boolean;
     readonly prompt: AsyncResult.AsyncResult<Reply_Prompt, string>;
+    /** Whether the character's creator notes load media from another origin. */
+    readonly media: MediaPolicy;
   },
 ) => {
   if (options.inspecting) return PromptPanel(h, options.prompt, options.messages);
@@ -54,6 +57,7 @@ export const SidePanel = (
       character: options.character,
       messages: options.messages,
       open: options.about,
+      media: options.media,
     });
   return (
     options.group !== undefined &&
