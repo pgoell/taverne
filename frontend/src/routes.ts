@@ -12,6 +12,7 @@ export const AppRoute = Route.union({
     params: { card: Schema.String },
     search: { chat: Schema.optional(Schema.String) },
   }),
+  Search: Route.make("/search", { search: { q: Schema.optional(Schema.String) } }),
   NewCharacter: Route.make("/characters/new"),
   Character: Route.make("/characters/:card", { params: { card: Schema.String } }),
   Worlds: Route.make("/worlds", { search: { name: Schema.optional(Schema.String) } }),
