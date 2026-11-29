@@ -325,3 +325,74 @@ async fn auto_mode_keeps_the_rounds_going_until_stopped() {
     assert!(said.len() >= 7, "two rounds of three answered: {said:?}");
     assert!(streamed(&events).starts_with("Line 0."));
 }
+
+#[tokio::test]
+async fn a_regenerate_that_cannot_be_built_answers_400_and_keeps_the_round() {
+    let answers = vec![
+        quick(&["One."], 0),
+        quick(&["Two."], 0),
+        quick(&["Three."], 0),
+    ];
+    let (party, revision) = Party::new("group-regenerate-unbuilt", answers, 5).await;
+    let first = party
+        .reply(json!({"revision": revision, "text": "Hello, all.", "model": MODEL}))
+        .await;
+    let revision = named(&first, "round")[0]["revision"].clone();
+    let mut settings = party.fixture.settings();
+    settings["oai_settings"]
+        .as_object_mut()
+        .unwrap()
+        .remove("preset_settings_openai");
+    let path = party.fixture.data().settings();
+    party
+        .fixture
+        .data()
+        .write(&path, &mut settings.to_string().as_bytes())
+        .expect("the settings are written");
+
+    let (status, _) = ask(
+        party.app.clone(),
+        "POST",
+        &party.path(""),
+        Some(json!({"revision": revision, "kind": "regenerate", "model": MODEL})),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let texts: Vec<String> = party.said().into_iter().map(|(_, text)| text).collect();
+    assert_eq!(texts, ["Hello, all.", "One.", "Two.", "Three."]);
+    assert_eq!(party.fake.bodies().len(), 3);
+}
+
+#[tokio::test]
+async fn the_prompt_of_a_regenerate_leaves_the_whole_last_round_out() {
+    let answers = vec![
+        quick(&["One."], 0),
+        quick(&["Two."], 0),
+        quick(&["Three."], 0),
+    ];
+    let (party, revision) = Party::new("group-regenerate-prompt", answers, 5).await;
+    let first = party
+        .reply(json!({"revision": revision, "text": "Hello, all.", "model": MODEL}))
+        .await;
+    let revision = named(&first, "round")[0]["revision"].clone();
+
+    let (status, body) = ask(
+        party.app.clone(),
+        "POST",
+        &party.path("/prompt"),
+        Some(json!({"revision": revision, "kind": "regenerate", "model": MODEL})),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["member"], "Dot.png");
+    let shown = contents(&body);
+    assert!(
+        !shown
+            .iter()
+            .any(|text| text.contains("One.") || text.contains("Two.")),
+        "{shown:?}"
+    );
+    assert_eq!(party.said().len(), 4, "the preview changes nothing");
+}

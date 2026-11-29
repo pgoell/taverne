@@ -150,6 +150,55 @@ struct Choice<'a> {
     member: Option<&'a str>,
 }
 
+/// The chat a round reads and the kind of turn it takes: a regenerate reads
+/// the chat without its last round and answers it afresh, as
+/// `regenerateGroup` does.
+fn round_view(mut held: Chat, kind: Kind) -> (Chat, Kind) {
+    if !matches!(kind, Kind::Regenerate) {
+        return (held, kind);
+    }
+    for index in last_round(&held) {
+        let _gone = held.delete(index);
+    }
+    (held, Kind::Send)
+}
+
+/// The first member the round picks, or the one `asked` names, and the turn
+/// they would answer with. `None` when no member would answer.
+fn first_turn(
+    shared: &Shared,
+    ensemble: &Ensemble,
+    chat: &str,
+    held: Chat,
+    sent: Option<NewMessage>,
+    asked: &GroupAsked,
+) -> Result<Option<(String, turn::Turn)>, Error> {
+    let (held, kind) = round_view(held, asked.asked.kind);
+    let choice = Choice {
+        kind,
+        input: &asked.asked.text,
+        auto: asked.auto,
+        member: asked.member.as_deref(),
+    };
+    let Some(member) = picked(ensemble, &held, choice).into_iter().next() else {
+        return Ok(None);
+    };
+    let cast = Cast {
+        speaker: member.strip_suffix(".png").unwrap_or(&member).to_owned(),
+        ensemble: Some(ensemble.clone()),
+    };
+    let turn = turn::prepare(
+        shared,
+        &cast,
+        chat,
+        held,
+        sent,
+        kind,
+        asked.asked.model.clone(),
+    )?;
+    Ok(Some((member, turn)))
+}
+
 /// `regenerateGroup`: the messages of the chat's last round come off its end,
 /// back to the user's last message, before a new round answers.
 fn drop_last_round(shared: &Shared, chat: &str, revision: Revision) -> Result<Revision, Error> {
@@ -346,7 +395,7 @@ impl Rounds {
                     &cast,
                     &self.chat,
                     opened.chat,
-                    self.pending.take(),
+                    self.pending.clone(),
                     kind,
                     self.model.clone(),
                 )
@@ -376,7 +425,8 @@ impl Rounds {
     /// Saves `message`, else the user's message still pending, and moves the
     /// revision on past it.
     fn save_pending(&mut self, message: Option<NewMessage>) -> Result<(), Error> {
-        let message = message.or_else(|| self.pending.take());
+        let pending = self.pending.take();
+        let message = message.or(pending);
         self.revision = save_user(
             &self.line.shared,
             &Home::Group,
@@ -433,7 +483,8 @@ async fn reply(
             var: KEY_VAR.to_owned(),
         })?;
     let ensemble = ensemble(&shared, &group, &chat)?;
-    let (_, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
+    let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
+    let _checked = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked)?;
     let (out, events) = mpsc::channel(64);
     let mut revision = Revision::new(asked.asked.revision.clone());
     let mut kind = asked.asked.kind;
@@ -518,29 +569,8 @@ async fn prompt(
 ) -> Result<Rendered<GroupPrompt>, Error> {
     let ensemble = ensemble(&shared, &group, &chat)?;
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
-    let choice = Choice {
-        kind: asked.asked.kind,
-        input: &asked.asked.text,
-        auto: asked.auto,
-        member: asked.member.as_deref(),
-    };
-    let member = picked(&ensemble, &held, choice)
-        .into_iter()
-        .next()
+    let (member, mut turn) = first_turn(&shared, &ensemble, &chat, held, sent, &asked)?
         .ok_or_else(|| Error::new(Code::BadRequest, "no member of the group would answer"))?;
-    let cast = Cast {
-        speaker: member.strip_suffix(".png").unwrap_or(&member).to_owned(),
-        ensemble: Some(ensemble),
-    };
-    let mut turn = turn::prepare(
-        &shared,
-        &cast,
-        &chat,
-        held,
-        sent,
-        asked.asked.kind,
-        asked.asked.model,
-    )?;
     turn.attach(&shared).await;
     Ok(Rendered(
         StatusCode::OK,
