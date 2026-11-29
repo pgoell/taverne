@@ -88,7 +88,8 @@ created, a reply starting and a world info entry activating all happen inside
 the server, next to the chats store, the reply route and
 [the activation pass](../../src/prompt/world_info/activation/mod.rs). Startup is
 the server starting. Only chat change is a client event, and the frontend
-reports it with the same call it uses to open a chat.
+reports it from the quick reply bar, which sends the chat it shows once per
+card and chat.
 
 That is the strongest argument for putting the runtime in the server. If the
 runtime lived in the browser, `executeBeforeGeneration` could not run before the
