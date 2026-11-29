@@ -91,6 +91,7 @@ impl Pattern {
     pub fn matches<'t>(&self, text: &'t str) -> Result<Vec<Found<'t>>, RanAway> {
         let mut found = Vec::new();
         let mut at = 0;
+        let mut counted = (0, 0);
         while at <= text.len() {
             let Some(captures) = self
                 .regex
@@ -100,7 +101,8 @@ impl Pattern {
                 break;
             };
             let whole = captures.get(0).map_or(at..at, |m| m.range());
-            let offset = text[..whole.start].encode_utf16().count();
+            let offset = counted.1 + text[counted.0..whole.start].encode_utf16().count();
+            counted = (whole.start, offset);
             found.push(Found { captures, offset });
             if !self.global {
                 break;

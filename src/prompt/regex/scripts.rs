@@ -275,7 +275,7 @@ impl Scripts {
         context: &Context,
         variables: &mut Variables,
     ) -> String {
-        if script.disabled || script.find.is_empty() {
+        if script.disabled || script.find.is_empty() || text.is_empty() {
             return text.to_owned();
         }
         let source = match script.substitute {

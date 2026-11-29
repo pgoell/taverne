@@ -246,6 +246,21 @@ fn the_scripts_run_in_turn_each_on_what_the_last_left() {
 }
 
 #[test]
+fn a_text_one_script_empties_stays_empty() {
+    let scripts = Scripts::new(vec![
+        script(json!({ "findRegex": "/^DROP.*$/", "replaceString": "" })),
+        script(json!({ "findRegex": "/^/", "replaceString": "[WI] " })),
+    ]);
+    let found = scripts.apply(
+        "DROP me",
+        &at(Placement::AiOutput, Stage::Stored),
+        &context(),
+        &mut Variables::default(),
+    );
+    assert_eq!(found, "");
+}
+
+#[test]
 fn the_scripts_come_global_then_preset_then_character_where_allowed() {
     let named = |name: &str| json!([{ "scriptName": name, "findRegex": "/x/", "placement": [2] }]);
     let mut card = Card::default();
