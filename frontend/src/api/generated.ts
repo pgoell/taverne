@@ -4774,7 +4774,8 @@ readonly "readQuickReplySet": {
 * 
 * The keys are written in the order they arrive, with the bytes
 * SillyTavern's own save writes, so a set read through this API and sent back
-* lands as the same file.
+* lands as the same file. The `name` key is set to the name in the path,
+* since SillyTavern knows a set by that key rather than by its file name.
 */
 readonly "saveQuickReplySet": {
     <Config extends OperationConfig | undefined = undefined>(name: (typeof SaveQuickReplySetPathParams.Encoded)["name"], options: { readonly payload: typeof SaveQuickReplySetRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SaveQuickReplySet400", SaveQuickReplySet400>, R>;
@@ -4788,7 +4789,7 @@ readonly "deleteQuickReplySet": {
     <Config extends OperationConfig | undefined = undefined>(name: (typeof DeleteQuickReplySetPathParams.Encoded)["name"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DeleteQuickReplySet404", DeleteQuickReplySet404>, R>;
   }
   /**
-* Moves a quick reply set to another name.
+* Moves a quick reply set to another name, its file and its `name` key both.
 * 
 * The set lists that name the old set are left alone, so a set a list names
 * goes missing from it until the list is written again, which is what

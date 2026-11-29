@@ -114,7 +114,8 @@ async fn read(
 ///
 /// The keys are written in the order they arrive, with the bytes
 /// SillyTavern's own save writes, so a set read through this API and sent back
-/// lands as the same file.
+/// lands as the same file. The `name` key is set to the name in the path,
+/// since SillyTavern knows a set by that key rather than by its file name.
 #[utoipa::path(
     put,
     path = "/quick-replies/sets/{name}",
@@ -132,17 +133,18 @@ async fn save(
     Path(name): Path<String>,
     Json(body): Json<Value>,
 ) -> Result<StatusCode, Error> {
-    let Value::Object(fields) = body else {
+    let Value::Object(mut fields) = body else {
         return Err(Error::new(
             Code::BadRequest,
             "a quick reply set is a JSON object of its keys",
         ));
     };
+    fields.insert("name".into(), Value::String(name.clone()));
     sets(&shared).save(&name, &fields)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Moves a quick reply set to another name.
+/// Moves a quick reply set to another name, its file and its `name` key both.
 ///
 /// The set lists that name the old set are left alone, so a set a list names
 /// goes missing from it until the list is written again, which is what
@@ -165,7 +167,11 @@ async fn rename(
     Path(name): Path<String>,
     Json(renamed): Json<Renamed>,
 ) -> Result<StatusCode, Error> {
-    sets(&shared).rename(&name, &renamed.name)?;
+    let sets = sets(&shared);
+    sets.rename(&name, &renamed.name)?;
+    let mut fields = sets.read(&renamed.name)?;
+    fields.insert("name".into(), Value::String(renamed.name.clone()));
+    sets.save(&renamed.name, &fields)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

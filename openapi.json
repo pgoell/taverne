@@ -6066,7 +6066,7 @@
           "quick-replies"
         ],
         "summary": "Writes a quick reply set, over a set of that name if there is one.",
-        "description": "The keys are written in the order they arrive, with the bytes\nSillyTavern's own save writes, so a set read through this API and sent back\nlands as the same file.",
+        "description": "The keys are written in the order they arrive, with the bytes\nSillyTavern's own save writes, so a set read through this API and sent back\nlands as the same file. The `name` key is set to the name in the path,\nsince SillyTavern knows a set by that key rather than by its file name.",
         "operationId": "saveQuickReplySet",
         "parameters": [
           {
@@ -6148,7 +6148,7 @@
         "tags": [
           "quick-replies"
         ],
-        "summary": "Moves a quick reply set to another name.",
+        "summary": "Moves a quick reply set to another name, its file and its `name` key both.",
         "description": "The set lists that name the old set are left alone, so a set a list names\ngoes missing from it until the list is written again, which is what\nSillyTavern's own rename leaves behind.",
         "operationId": "renameQuickReplySet",
         "parameters": [

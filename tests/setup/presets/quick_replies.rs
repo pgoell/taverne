@@ -76,7 +76,7 @@ async fn a_set_sent_back_unchanged_lands_as_the_same_file() {
 
     assert_eq!(status, StatusCode::NO_CONTENT);
     let written = fixture.text(&named(&fixture.data(), Kind::QuickReplies, "Copy.json"));
-    assert_eq!(written, wrote());
+    assert_eq!(written, wrote().replacen("\"Every Field\"", "\"Copy\"", 1));
 }
 
 #[tokio::test]
@@ -114,8 +114,8 @@ async fn moves_a_set_to_another_name_and_refuses_one_that_is_taken() {
     assert_eq!(body["names"], json!(["Moved"]));
     assert_eq!(
         fixture.text(&named(&fixture.data(), Kind::QuickReplies, "Moved.json")),
-        wrote(),
-        "the set changed as it moved"
+        wrote().replacen("\"Every Field\"", "\"Moved\"", 1),
+        "the set changed as it moved, or kept its old name"
     );
 
     put(
