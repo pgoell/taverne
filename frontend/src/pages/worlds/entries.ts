@@ -1,0 +1,120 @@
+import type { Schema } from "effect";
+
+/** A lorebook file: `entries` keyed by uid, and every other key it holds. */
+export type World = { readonly [key: string]: Schema.Json };
+
+/** One entry of a lorebook, with every key SillyTavern or another tool wrote. */
+export type Entry = { readonly [key: string]: Schema.Json };
+
+/** Where SillyTavern puts an entry's content, by its `position` number. */
+export const positions: ReadonlyArray<{ readonly value: number; readonly label: string }> = [
+  { value: 0, label: "Before character" },
+  { value: 1, label: "After character" },
+  { value: 5, label: "Before examples" },
+  { value: 6, label: "After examples" },
+  { value: 2, label: "Before author's note" },
+  { value: 3, label: "After author's note" },
+  { value: 4, label: "At depth" },
+  { value: 7, label: "Outlet" },
+];
+
+/** How secondary keys combine with the primary ones, by `selectiveLogic`. */
+export const logics: ReadonlyArray<{ readonly value: number; readonly label: string }> = [
+  { value: 0, label: "and any" },
+  { value: 3, label: "and all" },
+  { value: 2, label: "not any" },
+  { value: 1, label: "not all" },
+];
+
+const isRecord = (value: unknown): value is { readonly [key: string]: Schema.Json } =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A lorebook's entries, ordered as SillyTavern lists them: `displayIndex`, then uid. */
+export const entriesOf = (world: World): ReadonlyArray<readonly [string, Entry]> => {
+  const entries = isRecord(world.entries) ? world.entries : {};
+  const order = (entry: Schema.Json) =>
+    isRecord(entry) && typeof entry.displayIndex === "number" ? entry.displayIndex : 0;
+  return Object.entries(entries)
+    .filter((pair): pair is [string, Entry] => isRecord(pair[1]))
+    .sort(([a, x], [b, y]) => order(x) - order(y) || Number(a) - Number(b));
+};
+
+/** A field's text, or empty. */
+export const text = (entry: Entry, key: string): string => {
+  const value = entry[key];
+  return typeof value === "string" ? value : "";
+};
+
+/** A field's number, or `fallback`. */
+export const number = (entry: Entry, key: string, fallback: number): number => {
+  const value = entry[key];
+  return typeof value === "number" ? value : fallback;
+};
+
+/** A field's list of keys, or none. */
+export const keys = (entry: Entry, key: string): ReadonlyArray<string> => {
+  const value = entry[key];
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+};
+
+/** The lorebook with one entry's field set, every other key kept. */
+export const withField = (world: World, uid: string, key: string, value: Schema.Json): World => {
+  const entries = isRecord(world.entries) ? world.entries : {};
+  const entry = isRecord(entries[uid]) ? entries[uid] : {};
+  return { ...world, entries: { ...entries, [uid]: { ...entry, [key]: value } } };
+};
+
+/** The lorebook without one entry. */
+export const withoutEntry = (world: World, uid: string): World => {
+  const entries = isRecord(world.entries) ? { ...world.entries } : {};
+  delete entries[uid];
+  return { ...world, entries };
+};
+
+/** The fields SillyTavern gives a new entry (`newWorldInfoEntryTemplate`). */
+const template = {
+  key: [],
+  keysecondary: [],
+  comment: "",
+  content: "",
+  constant: false,
+  vectorized: false,
+  selective: true,
+  selectiveLogic: 0,
+  addMemo: true,
+  order: 100,
+  position: 0,
+  disable: false,
+  ignoreBudget: false,
+  excludeRecursion: false,
+  preventRecursion: false,
+  delayUntilRecursion: false,
+  probability: 100,
+  useProbability: true,
+  depth: 4,
+  outletName: "",
+  group: "",
+  groupOverride: false,
+  groupWeight: 100,
+  scanDepth: null,
+  caseSensitive: null,
+  matchWholeWords: null,
+  useGroupScoring: null,
+  automationId: "",
+  role: 0,
+  sticky: null,
+  cooldown: null,
+  delay: null,
+  triggers: [],
+} satisfies Entry;
+
+/** The lorebook with a new, empty entry at its end, and that entry's uid. */
+export const withNewEntry = (world: World): readonly [World, string] => {
+  const present = entriesOf(world);
+  const uid = present.reduce((top, [id]) => Math.max(top, Number(id) + 1), 0);
+  const entry = { ...template, uid, displayIndex: present.length };
+  const entries = isRecord(world.entries) ? world.entries : {};
+  return [{ ...world, entries: { ...entries, [String(uid)]: entry } }, String(uid)];
+};

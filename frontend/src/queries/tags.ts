@@ -8,3 +8,6 @@ export const SettingsTag = Query.Tag("settings");
 
 /** Every query that reads character cards: a change to a card refetches them. */
 export const CharactersTag = Query.Tag("characters");
+
+/** Every query that reads lorebooks: a change to one refetches them. */
+export const WorldsTag = Query.Tag("worlds");
