@@ -10,8 +10,6 @@
 //! The swipes of a greeting keep their macros, so each greeting picked later
 //! is filled with the names of that moment.
 
-use std::hash::{DefaultHasher, Hash, Hasher};
-
 use serde_json::Value;
 
 use crate::format::card::Card;
@@ -203,7 +201,13 @@ pub(in crate::api::routes) fn clock() -> Clock {
 /// The seed `{{random}}` and its kin draw on in a chat's greeting, fixed by
 /// the chat's name.
 pub(in crate::api::routes) fn seed(chat_id: &str) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    chat_id.hash(&mut hasher);
-    hasher.finish()
+    chat_id.bytes().fold(FNV_OFFSET, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(FNV_PRIME)
+    })
 }
+
+/// FNV-1a, 64 bits (<http://www.isthe.com/chongo/tech/comp/fnv/index.html>),
+/// which hashes a name to the same number on every build, as `std`'s hasher
+/// does not promise to.
+const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0100_0000_01b3;

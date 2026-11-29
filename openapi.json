@@ -3652,6 +3652,7 @@
           "groups"
         ],
         "summary": "One page of a group's chat, the newest messages when no page is named.",
+        "description": "The first message shows with its macros resolved for the member who sent\nit, also where the file still holds them.",
         "operationId": "readGroupChat",
         "parameters": [
           {

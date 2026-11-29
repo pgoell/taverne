@@ -192,6 +192,9 @@ async fn create(
 }
 
 /// One page of a group's chat, the newest messages when no page is named.
+///
+/// The first message shows with its macros resolved for the member who sent
+/// it, also where the file still holds them.
 #[utoipa::path(
     get,
     path = "/groups/{group}/chats/{chat}",
@@ -209,7 +212,16 @@ async fn read(
     Asked(paging): Asked<Paging>,
 ) -> Result<Rendered<Page>, Error> {
     holding(&shared, &group, &chat)?;
-    let opened = shared.chats().open(Folder::Group, &chat)?;
+    let mut opened = shared.chats().open(Folder::Group, &chat)?;
+    Filling::of_message(
+        &shared.settings()?,
+        &Characters::new(shared.data().clone()),
+        Folder::Group,
+        &opened.chat,
+        &chat,
+        0,
+    )
+    .fill_greeting(&mut opened.chat);
     Ok(Rendered(StatusCode::OK, paged(&opened, &paging)))
 }
 

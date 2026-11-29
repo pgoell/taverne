@@ -4093,6 +4093,9 @@ readonly "startGroupChat": {
   }
   /**
 * One page of a group's chat, the newest messages when no page is named.
+* 
+* The first message shows with its macros resolved for the member who sent
+* it, also where the file still holds them.
 */
 readonly "readGroupChat": {
     <Config extends OperationConfig | undefined = undefined>(group: (typeof ReadGroupChatPathParams.Encoded)["group"], chat: (typeof ReadGroupChatPathParams.Encoded)["chat"], options: { readonly params?: typeof ReadGroupChatParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadGroupChat200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadGroupChat404", ReadGroupChat404>, R>;
