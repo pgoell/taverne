@@ -246,6 +246,25 @@ impl Chat {
         swipe::sync_to_mes(fields, swipe)
     }
 
+    /// Puts each of `fields` in a message's `extra`, over what it held under
+    /// the same key. Returns `false` when there is no such message.
+    #[must_use]
+    pub fn set_extra(&mut self, index: usize, fields: Map<String, Value>) -> bool {
+        let Some(message) = self.fields_mut(index) else {
+            return false;
+        };
+        let extra = message
+            .entry("extra")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !extra.is_object() {
+            *extra = Value::Object(Map::new());
+        }
+        if let Some(extra) = extra.as_object_mut() {
+            extra.extend(fields);
+        }
+        true
+    }
+
     /// Puts `variables` in `chat_metadata.variables`, where SillyTavern saves
     /// the chat's own variables. Returns `false` for a chat with no header
     /// line, which has nowhere to keep them.

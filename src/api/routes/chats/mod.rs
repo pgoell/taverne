@@ -8,6 +8,7 @@ mod files;
 mod forks;
 mod messages;
 mod metadata;
+mod reply;
 
 /// Every route over chats: whole chats, their messages, and what one chat
 /// alone is set up with.
@@ -17,6 +18,7 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .merge(forks::routes())
         .merge(messages::routes())
         .merge(metadata::routes())
+        .merge(reply::routes())
 }
 
 const CARD: &str = "The card's file name without `.png`.";

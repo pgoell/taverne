@@ -107,6 +107,9 @@ pub enum Source {
     /// `send_if_empty`, the user message that follows a chat the character
     /// spoke last in.
     EmptyUserMessage,
+    /// `continue_nudge_prompt`, which asks the model to go on with the last
+    /// message rather than answer it.
+    ContinueNudge,
 }
 
 /// One message of the request.
@@ -123,7 +126,7 @@ pub struct Message {
 
 impl Message {
     /// A message and its cost under `model`'s tokenizer.
-    pub(super) fn new(
+    pub fn new(
         role: Role,
         text: String,
         source: Source,
