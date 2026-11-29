@@ -1,0 +1,241 @@
+//! The strings a reply stops at, as SillyTavern's `getStoppingStrings`
+//! gathers them for a text completion API, and what the reply goes through
+//! before it reaches the chat, as its `cleanUpMessage` and
+//! `trimToEndSentence` write it
+//! (<https://github.com/SillyTavern/SillyTavern/blob/release/public/script.js>,
+//! <https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/utils.js>)
+//! for a one-on-one chat with no regex scripts.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use crate::prompt::build::text_completion::build::collapse;
+use crate::prompt::build::text_completion::options::{Kind, Options};
+use crate::prompt::macros::context::Context;
+use crate::prompt::macros::context::variables::Variables;
+use crate::prompt::macros::engine::evaluate;
+use crate::prompt::template::instruct::Instruct;
+
+static TRAILING_SPACE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)[^\S\r\n]+$").expect("the pattern compiles"));
+
+static EMOJI: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\p{Emoji_Presentation}|\p{Extended_Pictographic}").expect("the pattern compiles")
+});
+
+const END_OF_TEXT: &str = "<|endoftext|>";
+
+/// The marks `trimToEndSentence` takes as the end of a sentence.
+const SENTENCE_ENDS: [char; 19] = [
+    '.', '!', '?', '*', '"', ')', '}', '`', ']', '$', '。', '！', '？', '”', '）', '】', '’', '」',
+    '_',
+];
+
+/// The stop strings for a turn of `kind`: the speakers' names when the
+/// context template asks for them, the instruct template's sequences, the
+/// context template's markers, then the user's own, each once and none empty.
+/// `last_is_user` says whether the chat's newest message is the persona's.
+pub fn stops(
+    options: &Options,
+    context: &Context,
+    variables: &mut Variables,
+    kind: Kind,
+    last_is_user: bool,
+) -> Vec<String> {
+    let mut found = Vec::new();
+    let template = &options.context;
+    if template.names_as_stop_strings {
+        let char = format!("\n{}:", context.char);
+        let user = format!("\n{}:", context.user);
+        found.push(if kind == Kind::Impersonate {
+            char.clone()
+        } else {
+            user.clone()
+        });
+        found.push(user);
+        if kind == Kind::Continue && last_is_user {
+            found.push(char);
+        }
+    }
+    if let Some(instruct) = &options.instruct {
+        found.extend(instruct.stop_sequences(context, variables));
+    }
+    if template.use_stop_strings {
+        for marker in [&template.chat_start, &template.example_separator] {
+            if !marker.is_empty() {
+                found.push(format!("\n{}", evaluate(marker, context, variables)));
+            }
+        }
+    }
+    for stop in &options.custom_stops {
+        found.push(if options.custom_stops_macro {
+            evaluate(stop, context, variables)
+        } else {
+            stop.clone()
+        });
+    }
+    if options.single_line {
+        found.insert(0, "\n".to_owned());
+    }
+    let mut unique: Vec<String> = Vec::with_capacity(found.len());
+    for stop in found {
+        if !stop.is_empty() && !unique.contains(&stop) {
+            unique.push(stop);
+        }
+    }
+    unique
+}
+
+/// `reply` cleaned up for a turn of `kind`. `stops` are the turn's stop
+/// strings: a reply that ends in the start of one loses that start.
+pub fn clean(
+    reply: &str,
+    options: &Options,
+    context: &Context,
+    variables: &mut Variables,
+    kind: Kind,
+    stops: &[String],
+) -> String {
+    let impersonate = kind == Kind::Impersonate;
+    let mut out = reply.to_owned();
+    if kind == Kind::Normal && !options.user_prompt_bias.is_empty() {
+        out = format!(
+            "{}{out}",
+            evaluate(&options.user_prompt_bias, context, variables)
+        );
+    }
+    for stop in stops.iter().filter(|stop| !stop.is_empty()) {
+        cut_partial_stop(&mut out, stop);
+    }
+    if options.collapse_newlines {
+        out = collapse(&out);
+    }
+    out = TRAILING_SPACE.replace_all(&out, "").into_owned();
+    let (own, other) = if impersonate {
+        (&context.user, &context.char)
+    } else {
+        (&context.char, &context.user)
+    };
+    let (own_shows, other_shows) = if impersonate {
+        (options.allow_name1_display, options.allow_name2_display)
+    } else {
+        (options.allow_name2_display, options.allow_name1_display)
+    };
+    if !other_shows {
+        drop_other_speaker(&mut out, other);
+    }
+    cut_at(&mut out, END_OF_TEXT);
+    if let Some(instruct) = &options.instruct {
+        drop_sequences(&mut out, instruct, impersonate);
+    }
+    if !options.allow_name2_display {
+        out = drop_line_names(&out, &context.char);
+    }
+    if !own_shows && let Some(rest) = out.strip_prefix(&format!("{own}:")) {
+        out = rest.trim_start().to_owned();
+    }
+    if impersonate {
+        out = out.trim().to_owned();
+    }
+    if options.trim_sentences {
+        out = trim_to_end_sentence(&out);
+    }
+    if options.trim_spaces {
+        out = out.trim().to_owned();
+    }
+    out
+}
+
+/// Empties a reply that opens with the other speaker's name, and cuts it
+/// where a line does: the model has started writing the other side's turn.
+fn drop_other_speaker(out: &mut String, other: &str) {
+    if other.is_empty() {
+        return;
+    }
+    if out.starts_with(&format!("{other}:")) {
+        out.clear();
+    }
+    if let Some(at) = out.find(&format!("\n{other}:")) {
+        out.truncate(at);
+    }
+}
+
+/// Cuts the reply at the instruct template's stop and input sequences, and
+/// takes out the reply sequences that leaked into it.
+fn drop_sequences(out: &mut String, instruct: &Instruct, impersonate: bool) {
+    cut_at(out, &instruct.stop_sequence);
+    if !instruct.input_sequence.trim().is_empty() {
+        cut_at(out, &instruct.input_sequence);
+    }
+    if !instruct.sequences_as_stop_strings {
+        return;
+    }
+    let sequences = if impersonate {
+        vec![&instruct.input_sequence]
+    } else {
+        vec![&instruct.output_sequence, &instruct.last_output_sequence]
+    };
+    for line in sequences
+        .into_iter()
+        .flat_map(|sequence| sequence.split('\n'))
+        .filter(|line| !line.trim().is_empty())
+    {
+        *out = out.replace(line, "");
+    }
+}
+
+/// Takes off the longest start of `stop` that `text` ends in.
+fn cut_partial_stop(text: &mut String, stop: &str) {
+    let ends = stop
+        .char_indices()
+        .map(|(at, character)| at + character.len_utf8())
+        .rev();
+    for end in ends {
+        if text.ends_with(&stop[..end]) {
+            text.truncate(text.len() - end);
+            return;
+        }
+    }
+}
+
+fn cut_at(text: &mut String, mark: &str) {
+    if mark.is_empty() {
+        return;
+    }
+    if let Some(at) = text.find(mark) {
+        text.truncate(at);
+    }
+}
+
+/// `replace(new RegExp('(^|\n)' + name + ':\\s*', 'g'), '$1')`.
+fn drop_line_names(text: &str, name: &str) -> String {
+    let pattern = format!(r"(^|\n){}:\s*", regex::escape(name));
+    match Regex::new(&pattern) {
+        Ok(found) => found.replace_all(text, "$1").into_owned(),
+        Err(_) => text.to_owned(),
+    }
+}
+
+/// `trimToEndSentence`: `text` up to its last sentence end, or the emoji or
+/// mark after the whitespace that ends it, without trailing whitespace.
+pub fn trim_to_end_sentence(text: &str) -> String {
+    let characters: Vec<char> = text.chars().collect();
+    let mut last = None;
+    for (at, character) in characters.iter().enumerate().rev() {
+        let emoji = EMOJI.is_match(character.encode_utf8(&mut [0; 4]));
+        if SENTENCE_ENDS.contains(character) || emoji {
+            let after_space = at > 0 && characters[at - 1].is_whitespace();
+            last = Some(if !emoji && after_space { at - 1 } else { at });
+            break;
+        }
+    }
+    match last {
+        None => text.trim_end().to_owned(),
+        Some(at) => characters[..=at]
+            .iter()
+            .collect::<String>()
+            .trim_end()
+            .to_owned(),
+    }
+}

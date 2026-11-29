@@ -1,0 +1,99 @@
+{
+    "settings": {
+        "firstRun": false,
+        "username": "Ada",
+        "main_api": "textgenerationwebui",
+        "max_context": 4096,
+        "amount_gen": 300,
+        "active_character": "Bob.png",
+        "user_avatar": "ada.png",
+        "textgenerationwebui_settings": {
+            "type": "ooba",
+            "server_urls": {
+                "ooba": "http://127.0.0.1:5123"
+            },
+            "streaming": false
+        },
+        "power_user": {
+            "tokenizer": 0,
+            "token_padding": 64,
+            "instruct": {
+                "input_sequence": "<|im_start|>user",
+                "output_sequence": "<|im_start|>assistant",
+                "last_output_sequence": "",
+                "system_sequence": "<|im_start|>system",
+                "stop_sequence": "<|im_end|>",
+                "wrap": true,
+                "macro": true,
+                "names_behavior": "force",
+                "activation_regex": "",
+                "first_output_sequence": "",
+                "skip_examples": false,
+                "output_suffix": "<|im_end|>\n",
+                "input_suffix": "<|im_end|>\n",
+                "system_suffix": "<|im_end|>\n",
+                "user_alignment_message": "",
+                "system_same_as_user": false,
+                "last_system_sequence": "",
+                "first_input_sequence": "",
+                "last_input_sequence": "",
+                "sequences_as_stop_strings": true,
+                "story_string_prefix": "<|im_start|>system",
+                "story_string_suffix": "<|im_end|>\n",
+                "name": "ChatML",
+                "enabled": true,
+                "preset": "ChatML"
+            },
+            "context": {
+                "story_string": "{{#if anchorBefore}}{{anchorBefore}}\n{{/if}}{{#if system}}{{system}}\n{{/if}}{{#if wiBefore}}{{wiBefore}}\n{{/if}}{{#if description}}{{description}}\n{{/if}}{{#if personality}}{{personality}}\n{{/if}}{{#if scenario}}{{scenario}}\n{{/if}}{{#if wiAfter}}{{wiAfter}}\n{{/if}}{{#if persona}}{{persona}}\n{{/if}}{{#if anchorAfter}}{{anchorAfter}}\n{{/if}}{{trim}}",
+                "example_separator": "",
+                "chat_start": "",
+                "use_stop_strings": false,
+                "names_as_stop_strings": true,
+                "story_string_position": 0,
+                "story_string_depth": 1,
+                "story_string_role": 0,
+                "always_force_name2": true,
+                "trim_sentences": false,
+                "single_line": false,
+                "name": "ChatML",
+                "preset": "ChatML"
+            },
+            "personas": {
+                "ada.png": "Ada"
+            },
+            "persona_descriptions": {
+                "ada.png": {
+                    "description": "{{user}} is a courier who hates boats.",
+                    "position": 0,
+                    "depth": 2,
+                    "role": 0,
+                    "lorebook": "",
+                    "title": ""
+                }
+            },
+            "persona_description": "{{user}} is a courier who hates boats.",
+            "persona_description_position": 0,
+            "persona_description_depth": 2,
+            "persona_description_role": 0,
+            "user_prompt_bias": ""
+        }
+    },
+    "cases": [
+        {
+            "name": "normal",
+            "type": "normal",
+            "reply": "Bob: Then read it to me.   \nMy eyes are old\n<|im_start|>user\nAda: ok"
+        },
+        {
+            "name": "continue",
+            "type": "continue",
+            "reply": " It smells of salt."
+        },
+        {
+            "name": "impersonate",
+            "type": "impersonate",
+            "reply": "Ada: It is from your sister.  "
+        }
+    ]
+}
