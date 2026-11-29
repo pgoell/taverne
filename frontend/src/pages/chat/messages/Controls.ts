@@ -75,7 +75,7 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls) => {
   return h.div
     .class(
       cn(
-        "flex items-center gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
+        "flex flex-wrap items-center justify-end gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
       ),
     )
     .children(

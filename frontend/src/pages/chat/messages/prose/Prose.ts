@@ -6,6 +6,7 @@ import type { StateCore, Token } from "markdown-it";
 import MarkdownIt from "markdown-it";
 import { cn } from "../../../../components/ui/cn.ts";
 import type { MediaPolicy } from "../../../../queries/settings/ReadExternalMedia.ts";
+import { keepMadeUpTags } from "./tags.ts";
 
 const quotes = /("|“|”)/;
 
@@ -47,19 +48,36 @@ markdown.core.ruler.push("dialogue", (state) => {
 });
 
 /**
- * What a message may hold: the tags Markdown makes, and the media SillyTavern
- * renders in a message. `object`, `embed`, `iframe`, `svg`, `form` and
- * `script` are not among them, so neither a plugin surface nor a script can be
- * written into a reply.
+ * markdown-it reads a tag name as letters, digits and `-` only, as CommonMark
+ * says (https://spec.commonmark.org/0.31.2/#tag-name), so it would show
+ * `<internal_states>` as text where SillyTavern's showdown keeps it as HTML.
+ */
+const underscore = "-u005f-";
+const spellTags = (text: string) =>
+  text.replace(/<(\/?)([A-Za-z][\w-]*)/g, (tag, slash: string, name: string) =>
+    name.includes("_") ? `<${slash}${name.replaceAll("_", underscore)}` : tag,
+  );
+const respellTags = (html: string) => html.replaceAll(underscore, "_");
+
+/**
+ * What a message may hold: the tags Markdown makes, the ones a preset writes
+ * by hand, and the media SillyTavern renders in a message. `object`, `embed`,
+ * `iframe`, `svg`, `form` and `script` are not among them, so neither a plugin
+ * surface nor a script can be written into a reply. A tag no one has heard of
+ * is kept by [`keepMadeUpTags`] instead, which cannot reach a known tag this
+ * list leaves out.
  */
 const tags = [
   "a",
+  "b",
   "blockquote",
   "br",
   "code",
   "del",
+  "details",
   "div",
   "em",
+  "font",
   "h1",
   "h2",
   "h3",
@@ -77,6 +95,7 @@ const tags = [
   "span",
   "strong",
   "sub",
+  "summary",
   "sup",
   "table",
   "tbody",
@@ -93,16 +112,20 @@ const tags = [
 
 /**
  * The attributes that survive. `srcset`, `poster` and `style` are left out
- * rather than weighed, because each one is a second way to name a URL.
+ * rather than weighed, because each one is a second way to name a URL; the
+ * `style` that colours a tag named after a colour is set after this list is
+ * applied, and holds a colour name and nothing else.
  */
 const attributes = [
   "alt",
   "class",
+  "color",
   "controls",
   "height",
   "href",
   "loop",
   "muted",
+  "open",
   "src",
   "title",
   "type",
@@ -180,6 +203,11 @@ const shown = (element: Element): Element => {
     : element;
 };
 
+/**
+ * The note's own class. A message cannot write it: [`keepMadeUpTags`] renames
+ * every class an author writes to `custom-<name>`, and the note is made here,
+ * after that pass, so no message can claim media was held back when none was.
+ */
 const BLOCKED = "media-blocked";
 
 const note = () => {
@@ -190,30 +218,12 @@ const note = () => {
 };
 
 /**
- * Every class a message wrote, under `custom-`, as SillyTavern's own sanitize
- * hook renames them in `public/scripts/chats.js`
- * (<https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/chats.js>).
- * A message cannot then name the note's class and claim media was held back
- * when none was.
- */
-const rename = (fragment: DocumentFragment) => {
-  for (const element of fragment.querySelectorAll("[class]")) {
-    const renamed = (element.getAttribute("class") ?? "")
-      .split(/\s+/)
-      .filter((name) => name !== "")
-      .map((name) => `custom-${name}`);
-    element.setAttribute("class", renamed.join(" "));
-  }
-};
-
-/**
  * Puts a note where each piece of media the policy keeps out was, so that a
  * reader sees it was held back rather than that the message was short. A `src`
  * on any other tag goes, because the attribute list cannot name a tag.
  */
 const hold = (fragment: DocumentFragment, policy: MediaPolicy): boolean => {
   const held = new Set<Element>();
-  rename(fragment);
   for (const element of fragment.querySelectorAll("[src]")) {
     if (!element.matches(media)) element.removeAttribute("src");
   }
@@ -233,6 +243,9 @@ const hold = (fragment: DocumentFragment, policy: MediaPolicy): boolean => {
   return held.size > 0;
 };
 
+const purify = DOMPurify(globalThis.window);
+keepMadeUpTags(purify);
+
 /** A message's Markdown, ready to put in the document. */
 export interface Rendered {
   readonly html: string;
@@ -241,12 +254,14 @@ export interface Rendered {
 }
 
 /**
- * A message's Markdown as safe HTML: `"speech"` wrapped in `<q>` so the theme
- * can colour it, and its pictures, sound and video kept out when `policy`
- * blocks them, each with a note left where it was.
+ * A message's Markdown and HTML as safe HTML, as SillyTavern shows it:
+ * scripts, handlers and comments go, `<details>`, `<font>` and made-up tags
+ * stay, `"speech"` is wrapped in `<q>` so the theme can colour it, and its
+ * pictures, sound and video are kept out when `policy` blocks them, each with
+ * a note left where it was.
  */
 export const render = (text: string, policy: MediaPolicy): Rendered => {
-  const fragment = DOMPurify.sanitize(markdown.render(text), {
+  const fragment = purify.sanitize(respellTags(markdown.render(spellTags(text))), {
     ALLOWED_TAGS: tags,
     ALLOWED_ATTR: attributes,
     ADD_DATA_URI_TAGS: ["img"],
