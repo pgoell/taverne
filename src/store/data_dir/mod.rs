@@ -1,3 +1,7 @@
+/// Reading every file of a data folder, to see what the code makes of a real
+/// SillyTavern folder.
+pub mod check;
+
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
@@ -227,6 +231,22 @@ impl DataDir {
         list(&self.path(Kind::Characters), "png")
     }
 
+    /// The files of `kind`'s folder whose extension is `extension`, sorted by
+    /// name. [`Kind::Chats`] holds a folder per card rather than files, so its
+    /// files come from those folders, every chat of every card. A folder that
+    /// was never written to holds no file.
+    pub fn files(&self, kind: Kind, extension: &str) -> Result<Vec<PathBuf>, DataDirError> {
+        let folder = self.path(kind);
+        if kind != Kind::Chats {
+            return list(&folder, extension);
+        }
+        let mut found = Vec::new();
+        for card in folders(&folder)? {
+            found.extend(list(&card, extension)?);
+        }
+        Ok(found)
+    }
+
     /// The presets `kind` holds: the `.json` files of its folder, sorted by
     /// file name. A folder SillyTavern never wrote to holds none.
     pub fn presets(&self, kind: Kind) -> Result<Vec<PathBuf>, DataDirError> {
@@ -320,7 +340,7 @@ fn sync_folder(_folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn list(folder: &Path, extension: &str) -> Result<Vec<PathBuf>, DataDirError> {
+fn entries(folder: &Path) -> Result<Vec<PathBuf>, DataDirError> {
     let read = match fs::read_dir(folder) {
         Ok(read) => read,
         Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -333,19 +353,32 @@ fn list(folder: &Path, extension: &str) -> Result<Vec<PathBuf>, DataDirError> {
     };
     let mut found = Vec::new();
     for entry in read {
-        let path = entry
-            .map_err(|source| DataDirError::Io {
-                path: folder.to_path_buf(),
-                source,
-            })?
-            .path();
+        found.push(
+            entry
+                .map_err(|source| DataDirError::Io {
+                    path: folder.to_path_buf(),
+                    source,
+                })?
+                .path(),
+        );
+    }
+    found.sort();
+    Ok(found)
+}
+
+fn list(folder: &Path, extension: &str) -> Result<Vec<PathBuf>, DataDirError> {
+    let mut found = entries(folder)?;
+    found.retain(|path| {
         let named = path
             .extension()
             .is_some_and(|found| found.eq_ignore_ascii_case(extension));
-        if named && path.is_file() {
-            found.push(path);
-        }
-    }
-    found.sort();
+        named && path.is_file()
+    });
+    Ok(found)
+}
+
+fn folders(folder: &Path) -> Result<Vec<PathBuf>, DataDirError> {
+    let mut found = entries(folder)?;
+    found.retain(|path| path.is_dir());
     Ok(found)
 }
