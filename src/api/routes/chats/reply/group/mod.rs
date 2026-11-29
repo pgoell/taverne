@@ -20,13 +20,14 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use pick::{Choice, First, drop_last_round, first_turn, picked};
+use streamed::{GroupEvent, GroupStreamed};
 
 use super::run::Reply;
 use super::turn;
 use super::turn::cast::{Cast, Ensemble, Home};
-use super::{Asked, Ended, Kind, Prompt, Slot, event, opened, save_user};
+use super::{Asked, Ended, Kind, Prompt, Slot, opened, save_user};
 use crate::api::error::{Code, Error, Failure, Json};
-use crate::api::routes::characters::groups::holding;
+use crate::api::routes::characters::groups::{GROUP, holding};
 use crate::api::routes::chats::answer::Rendered;
 use crate::api::routes::chats::{CHAT, now};
 use crate::api::state::Shared;
@@ -38,8 +39,7 @@ use crate::store::chats::Revision;
 use crate::store::settings::secrets::Service;
 
 mod pick;
-
-const GROUP: &str = "The group's id.";
+mod streamed;
 
 /// A round of replies to ask a group for.
 #[derive(Debug, Deserialize, ToSchema)]
@@ -201,7 +201,7 @@ impl Rounds {
         if members.is_empty()
             && let Err(error) = self.save_pending(None)
         {
-            let _gone = self.line.out.send(event("failed", &error)).await;
+            let _gone = self.line.out.send(GroupEvent::Failed(error).event()).await;
             return true;
         }
         let round_id = now().unix_millis();
@@ -222,7 +222,7 @@ impl Rounds {
             revision: self.revision.to_string(),
             members: answered,
         };
-        let _gone = self.line.out.send(event("round", &round)).await;
+        let _gone = self.line.out.send(GroupEvent::Round(round).event()).await;
         false
     }
 
@@ -265,7 +265,7 @@ impl Rounds {
         }) {
             Ok(turn) => turn,
             Err(error) => {
-                let _gone = self.line.out.send(event("failed", &error)).await;
+                let _gone = self.line.out.send(GroupEvent::Failed(error).event()).await;
                 return true;
             }
         };
@@ -275,7 +275,11 @@ impl Rounds {
             member: member.to_owned(),
             name: turn.character.clone(),
         };
-        let _gone = self.line.out.send(event("speaker", &speaker)).await;
+        let _gone = self
+            .line
+            .out
+            .send(GroupEvent::Speaker(speaker).event())
+            .await;
         let done = self.line.answer(turn, &self.revision).await;
         self.revision = Revision::new(done.revision.clone());
         matches!(done.finish, Ended::Stopped | Ended::Failed) || self.line.is_gone()
@@ -342,7 +346,7 @@ impl Rounds {
     params(("group" = String, Path, description = GROUP), ("chat" = String, Path, description = CHAT)),
     request_body = GroupAsked,
     responses(
-        (status = OK, description = "The replies, as server-sent events.", content_type = "text/event-stream", body = String),
+        (status = OK, description = "The replies, as server-sent events.", content_type = "text/event-stream", body = GroupStreamed),
         (status = BAD_REQUEST, description = "No model or preset is chosen, or the chat has no message to swipe or continue.", body = Failure),
         (status = NOT_FOUND, description = "No such group or chat.", body = Failure),
         (status = CONFLICT, description = "The chat changed since that revision, or a reply to it is under way.", body = Failure),

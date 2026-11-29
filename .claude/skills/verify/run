@@ -43,7 +43,6 @@ mkdir -p "$out"
 rm -rf "$data"
 mkdir -p "$data"
 cargo build --quiet
-before=$(find "$data" | sort)
 
 # TAVERNE_DATA is always set and always this scratch folder: unset, taverne
 # reads ./data, which on a contributor's machine can be a real SillyTavern
@@ -69,6 +68,9 @@ rest=${listening#*data=}
 folder=${rest%% *}
 [ "$folder" = "$data/default-user" ] ||
   fail "the server read $folder; a verify run reads $data/default-user only"
+grep -q 'first run: wrote settings.json' "$log" ||
+  fail 'the server did not set the empty data folder up on its first run'
+before=$(find "$data" | sort)
 
 ask /api/health
 [ "$code" = 200 ] || fail "GET /api/health answered $code"
@@ -79,6 +81,12 @@ ask /api/openapi.json
 [ "$code" = 200 ] || fail "GET /api/openapi.json answered $code"
 cmp -s "$answer" openapi.json ||
   fail 'the served document is not the openapi.json of this checkout; run `mise run openapi`'
+
+ask /api/presets/chat-completion
+[ "$code" = 200 ] || fail "GET /api/presets/chat-completion answered $code"
+presets=$body
+[ "$presets" = '{"names":["Default"],"active":"Default"}' ] ||
+  fail "a first run left the presets at $presets"
 
 ask /api/no-such-route
 [ "$code" = 404 ] || fail "GET /api/no-such-route answered $code"
@@ -105,7 +113,9 @@ taverne verify
 build    cargo build, dev profile
 launch   ./target/debug/taverne, TAVERNE_DATA=$data TAVERNE_ADDR=127.0.0.1:0
 launch   logged data=$folder, the scratch dev folder and no other
+launch   first run wrote settings.json and the shipped Default preset
 doctor   GET /api/health 200 $health
+drive    GET /api/presets/chat-completion 200 $presets
 drive    GET /api/openapi.json 200, byte for byte the openapi.json of this checkout
 drive    GET /api/no-such-route 404 $missing
 drive    $data held $kept files before the drive and $kept after it

@@ -9,6 +9,7 @@ use taverne::store::presets::sysprompt::Sysprompt;
 use taverne::store::presets::text_completion::TextCompletion;
 
 mod chat_completion;
+mod default;
 mod shipped;
 
 struct Scratch {
