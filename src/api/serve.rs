@@ -70,8 +70,8 @@ impl Config {
 pub async fn serve(config: Config) -> Result<(), StartError> {
     let listener = TcpListener::bind(config.addr).await?;
     announce(listener.local_addr()?, &config.data);
-    let shared = Shared::new(config.data, BASE).with_hosts(config.hosts);
-    axum::serve(listener, app::router(shared))
+    let shared = Shared::new(config.data, BASE);
+    axum::serve(listener, app::router(shared, config.hosts))
         .with_graceful_shutdown(signalled())
         .await?;
     info!("taverne stopped");

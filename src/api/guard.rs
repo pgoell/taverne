@@ -131,12 +131,14 @@ impl Default for Hosts {
 }
 
 impl Hosts {
-    /// The loopback names and `names`, each a host name or IP address without
-    /// a port, such as the name the reverse proxy serves taverne under.
+    /// The loopback names and `names`, each a host name or IP address, such as
+    /// the name the reverse proxy serves taverne under. A port on a name is
+    /// dropped, as it is from `Host`, and an IPv6 address may come with or
+    /// without its brackets.
     pub fn new(names: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
         let given = names
             .into_iter()
-            .map(|name| comparable(name.as_ref().trim()))
+            .map(|name| comparable(without_port(&bracketed(name.as_ref().trim()))))
             .filter(|name| !name.is_empty());
         let mut names: Vec<String> = LOOPBACK.iter().map(|name| (*name).to_owned()).collect();
         names.extend(given);
@@ -159,6 +161,13 @@ impl Hosts {
     fn allows(&self, host: &str) -> bool {
         let name = comparable(without_port(host));
         self.names.contains(&name)
+    }
+}
+
+fn bracketed(name: &str) -> String {
+    match name.parse::<std::net::Ipv6Addr>() {
+        Ok(v6) => format!("[{v6}]"),
+        Err(_) => name.to_owned(),
     }
 }
 

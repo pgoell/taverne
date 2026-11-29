@@ -1,5 +1,5 @@
 use std::any::Any;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use axum::Router;
 use axum::extract::Request;
@@ -16,7 +16,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::error::{Code, Error, Failure};
-use crate::api::guard;
+use crate::api::guard::{self, Hosts};
 use crate::api::routes;
 use crate::api::state::Shared;
 
@@ -175,15 +175,17 @@ pub fn wrap(routes: Router) -> Router {
 
 /// taverne's HTTP app: every route under `/api`, each working on `shared`, the
 /// OpenAPI document that describes them at `/api/openapi.json`, [`wrap`]
-/// around the lot, and outside it the refusal of a host name `shared` does not
-/// answer to, which logs a warning of its own.
-pub fn router(shared: Shared) -> Router {
+/// around the lot, and outside it the refusal of a host name not in `hosts`,
+/// which logs a warning of its own.
+pub fn router(shared: Shared, hosts: Hosts) -> Router {
     let (routes, _) = parts();
-    let hosts = shared.hosts();
     wrap(
         routes
             .with_state(shared)
             .route("/api/openapi.json", get(describe)),
     )
-    .layer(middleware::from_fn_with_state(hosts, guard::known_host))
+    .layer(middleware::from_fn_with_state(
+        Arc::new(hosts),
+        guard::known_host,
+    ))
 }

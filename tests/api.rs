@@ -30,7 +30,10 @@ async fn ask(app: Router, request: Request<Body>) -> (StatusCode, Value) {
 /// folder is the temp folder, which is there and which nothing writes to.
 fn app() -> Router {
     let data = DataDir::open(&std::env::temp_dir()).expect("the data folder opens");
-    router(Shared::new(data, "http://127.0.0.1:1/api/v1"))
+    router(
+        Shared::new(data, "http://127.0.0.1:1/api/v1"),
+        Hosts::default(),
+    )
 }
 
 fn asking(path: &str) -> Request<Body> {
@@ -399,7 +402,7 @@ async fn a_write_whose_body_a_page_may_send_unasked_answers_bad_request() {
 async fn only_the_loopback_names_and_the_given_ones_are_answered() {
     let data = DataDir::open(&std::env::temp_dir()).expect("the data folder opens");
     let shared = Shared::new(data, "http://127.0.0.1:1/api/v1");
-    let app = router(shared.with_hosts(Hosts::new(["Taverne.example"])));
+    let app = router(shared, Hosts::new(["Taverne.example:443", "::2"]));
     for (host, expected) in [
         ("localhost:8000", StatusCode::OK),
         ("127.0.0.1", StatusCode::OK),
@@ -407,7 +410,8 @@ async fn only_the_loopback_names_and_the_given_ones_are_answered() {
         ("taverne.EXAMPLE.:443", StatusCode::OK),
         ("evil.test", StatusCode::FORBIDDEN),
         ("127.0.0.1.evil.test", StatusCode::FORBIDDEN),
-        ("[::2]:8000", StatusCode::FORBIDDEN),
+        ("[::2]:8000", StatusCode::OK),
+        ("[::3]:8000", StatusCode::FORBIDDEN),
     ] {
         let request = Request::builder()
             .uri("/api/health")
