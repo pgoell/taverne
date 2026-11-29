@@ -63,12 +63,6 @@ impl Split {
         })
     }
 
-    /// Whether nothing has gone through yet.
-    #[must_use]
-    pub fn untouched(&self) -> bool {
-        self.state == State::Start && self.held.is_empty()
-    }
-
     /// The pieces `chunk` lets out. Text that could still be the start of a
     /// marker, or whitespace that trimming may drop, is held for the next
     /// chunk.

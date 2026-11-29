@@ -81,9 +81,10 @@ impl Reply {
         Some(CacheBreak::of(found))
     }
 
-    /// The reply's events, its text through `split` when there is one. Text
-    /// the model sends after reasoning of its own is not split, as
-    /// SillyTavern parses no reply that brought its reasoning apart.
+    /// The reply's events, its text through `split` when there is one. A
+    /// model that sends reasoning of its own before any text has passed ends
+    /// the split, as SillyTavern parses no reply that brought its reasoning
+    /// apart.
     async fn receive(&self, mut split: Option<Split>) -> Arrived {
         let mut arrived = Arrived::default();
         let client = Client::new(self.key.clone(), self.shared.models());
@@ -148,10 +149,12 @@ impl Reply {
                 self.take(parts, arrived).await;
             }
             Event::Reasoning(text) => {
-                if split.as_ref().is_some_and(Split::untouched) {
-                    *split = None;
-                }
                 arrived.kind.get_or_insert(Kind::Model);
+                if arrived.text.is_empty()
+                    && let Some(mut dropped) = split.take()
+                {
+                    self.take(dropped.finish(), arrived).await;
+                }
                 self.take(vec![Part::Reasoning(text)], arrived).await;
             }
             Event::Finish(finish) => arrived.finish = Some(finish),

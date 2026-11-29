@@ -81,3 +81,43 @@ async fn reasoning_the_model_sends_apart_is_stored_as_the_models() {
     assert_eq!(message["extra"]["reasoning_type"], "model");
     assert_eq!(message["mes"], "<think>\nnot mine\n</think>Hi.");
 }
+
+/// A stream of reasoning the model sends apart, then `texts`.
+fn native(reasoning: &str, texts: &[&str]) -> Answer {
+    let mut pieces = vec![data(
+        &json!({"choices": [{"delta": {"reasoning": reasoning}}]}),
+    )];
+    pieces.extend(reply(texts, 0));
+    Answer::Stream {
+        pieces,
+        pause: QUICK,
+    }
+}
+
+#[tokio::test]
+async fn continuing_open_reasoning_with_a_model_that_reasons_apart_keeps_the_answer_as_text() {
+    let answers = vec![
+        native("first half", &[]),
+        native(" second half", &["Hello."]),
+    ];
+    let (scene, revision) = Scene::new("reply-reasoning-continue", answers).await;
+    think_aloud(&scene);
+
+    let events = scene
+        .reply(json!({"revision": revision, "text": "Hi.", "model": MODEL}))
+        .await;
+    let first = done(&events);
+    assert_eq!(first["message"]["mes"], "");
+    assert_eq!(first["message"]["extra"]["reasoning"], "first half");
+
+    let revision = first["revision"].as_str().unwrap().to_owned();
+    let events = scene
+        .reply(json!({"revision": revision, "kind": "continue", "text": "", "model": MODEL}))
+        .await;
+
+    assert_eq!(streamed(&events), "Hello.");
+    let message = &done(&events)["message"];
+    assert_eq!(message["mes"], "Hello.");
+    assert_eq!(message["extra"]["reasoning"], "first half second half");
+    assert_eq!(message["extra"]["reasoning_type"], "model");
+}
