@@ -1,13 +1,19 @@
-use axum::extract::{Path, State};
+use axum::body::Bytes;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::StatusCode;
+use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::error::{Code, Error, Failure, Json};
+use crate::api::routes::characters::pictures::{Cropping, LARGEST_PICTURE, shown};
 use crate::api::state::Shared;
+use crate::format::picture::as_png;
 use crate::store::data_dir::Kind;
+use crate::store::pictures::{Album, Pictures};
 use crate::store::settings::personas::{self, Persona, Position, Role};
 
 /// What a persona is, apart from which picture file names it. The numbers are
@@ -215,6 +221,112 @@ async fn pick_default(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The file names of every picture in the `User Avatars` folder, whether a
+/// persona has it or not.
+#[utoipa::path(
+    get,
+    path = "/personas/pictures",
+    tag = "personas",
+    responses((status = OK, description = "The file names, sorted.", body = Vec<String>)),
+)]
+async fn pictures(State(shared): State<Shared>) -> Result<axum::Json<Vec<String>>, Error> {
+    Ok(axum::Json(album(&shared).list(Album::Personas)?))
+}
+
+/// A persona's picture in full size.
+#[utoipa::path(
+    get,
+    path = "/personas/{avatar}/picture",
+    tag = "personas",
+    params(("avatar" = String, Path, description = "The persona's picture file name.")),
+    responses(
+        (status = OK, description = "The picture.", body = Vec<u8>, content_type = "image/png"),
+        (status = NOT_FOUND, description = "No picture of that name.", body = Failure),
+    ),
+)]
+async fn picture(
+    State(shared): State<Shared>,
+    Path(avatar): Path<String>,
+) -> Result<Response, Error> {
+    Ok(shown(album(&shared).read(Album::Personas, &avatar)?))
+}
+
+/// Writes a persona's picture, over the one of that name if there is one.
+///
+/// The picture is stored as a PNG, as SillyTavern stores it, whatever format
+/// it came in, and may be cropped, and resized to 512 by 768, on the way in.
+/// Its thumbnail is made again on the next request for it. No persona needs to
+/// have the name yet.
+#[utoipa::path(
+    put,
+    path = "/personas/{avatar}/picture",
+    tag = "personas",
+    params(
+        ("avatar" = String, Path, description = "The persona's picture file name, such as `user.png`."),
+        Cropping,
+    ),
+    request_body(content = Vec<u8>, content_type = "image/png"),
+    responses(
+        (status = NO_CONTENT, description = "The picture is written."),
+        (status = BAD_REQUEST, description = "The body is no picture, the crop is not one, or the name is no picture's.", body = Failure),
+    ),
+)]
+async fn replace_picture(
+    State(shared): State<Shared>,
+    Path(avatar): Path<String>,
+    cropping: Result<Query<Cropping>, QueryRejection>,
+    body: Bytes,
+) -> Result<StatusCode, Error> {
+    let png = as_png(&body, Cropping::read(cropping)?)?;
+    album(&shared).write(Album::Personas, &avatar, &png)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Removes a persona's picture and its thumbnail. The persona stays, and shows
+/// the default picture.
+#[utoipa::path(
+    delete,
+    path = "/personas/{avatar}/picture",
+    tag = "personas",
+    params(("avatar" = String, Path, description = "The persona's picture file name.")),
+    responses(
+        (status = NO_CONTENT, description = "The picture is gone."),
+        (status = NOT_FOUND, description = "No picture of that name.", body = Failure),
+    ),
+)]
+async fn delete_picture(
+    State(shared): State<Shared>,
+    Path(avatar): Path<String>,
+) -> Result<StatusCode, Error> {
+    album(&shared).delete(Album::Personas, &avatar)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A persona's picture as a small thumbnail, cropped to 96 by 144.
+///
+/// The thumbnail is kept where SillyTavern keeps its own, and made again once
+/// the picture changes after it.
+#[utoipa::path(
+    get,
+    path = "/personas/{avatar}/thumbnail",
+    tag = "personas",
+    params(("avatar" = String, Path, description = "The persona's picture file name.")),
+    responses(
+        (status = OK, description = "The thumbnail.", body = Vec<u8>, content_type = "image/jpeg"),
+        (status = NOT_FOUND, description = "No picture of that name.", body = Failure),
+    ),
+)]
+async fn thumbnail(
+    State(shared): State<Shared>,
+    Path(avatar): Path<String>,
+) -> Result<Response, Error> {
+    Ok(shown(album(&shared).thumbnail(Album::Personas, &avatar)?))
+}
+
+fn album(shared: &Shared) -> Pictures {
+    Pictures::new(shared.data().clone())
+}
+
 fn missing(avatar: &str) -> Error {
     Error::new(Code::NotFound, format!("no persona {avatar:?}"))
 }
@@ -232,4 +344,8 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .routes(routes!(list))
         .routes(routes!(pick_default))
         .routes(routes!(write, delete))
+        .routes(routes!(pictures))
+        .routes(routes!(picture, replace_picture, delete_picture))
+        .routes(routes!(thumbnail))
+        .layer(DefaultBodyLimit::max(LARGEST_PICTURE))
 }

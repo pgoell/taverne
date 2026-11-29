@@ -8,8 +8,8 @@ use taverne::store::data_dir::Kind;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
-use super::{picture, send};
 use crate::{CARD, Fixture, ask, named};
+use crate::{picture, send};
 
 /// A ZIP archive of `files`, each deflated.
 pub fn archive(files: &[(&str, &[u8])]) -> Vec<u8> {
