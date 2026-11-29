@@ -5,7 +5,7 @@ use std::process::Command;
 
 use taverne::store::data_dir::{DataDir, DataDirError, Kind};
 
-use crate::Scratch;
+use crate::{Scratch, names};
 
 struct Breaks {
     left: usize,
@@ -21,21 +21,6 @@ impl Read for Breaks {
         self.left -= take;
         Ok(take)
     }
-}
-
-fn names(folder: &Path) -> Vec<String> {
-    let mut found: Vec<String> = fs::read_dir(folder)
-        .expect("the folder is readable")
-        .map(|entry| {
-            entry
-                .expect("an entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .collect();
-    found.sort();
-    found
 }
 
 #[test]

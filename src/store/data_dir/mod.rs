@@ -1,3 +1,7 @@
+/// Reading every file of a data folder, to see what the code makes of a real
+/// SillyTavern folder.
+pub mod check;
+
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};

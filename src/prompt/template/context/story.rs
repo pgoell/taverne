@@ -1,0 +1,150 @@
+use super::handlebars::{Scope, Template};
+use super::preset::Position;
+use crate::prompt::macros::context::Context;
+use crate::prompt::macros::engine;
+
+/// The story string's parameters that the macro [`Context`] does not already
+/// carry. The character's fields, the persona and the names come from the
+/// [`Context`], so no caller fills a value twice.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Story {
+    /// `{{system}}`: the system prompt.
+    pub system: String,
+    /// `{{wiBefore}}` and `{{loreBefore}}`: the world info above the
+    /// character.
+    pub wi_before: String,
+    /// `{{wiAfter}}` and `{{loreAfter}}`: the world info below the character.
+    pub wi_after: String,
+    /// `{{anchorBefore}}`: what an extension injects ahead of the prompt.
+    pub anchor_before: String,
+    /// `{{anchorAfter}}`: what an extension injects at the top of the prompt.
+    pub anchor_after: String,
+}
+
+/// Whether a rendered story string ends in a newline.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Ending {
+    /// Append a newline, unless the story string is empty or already ends in
+    /// one.
+    Newline,
+    /// Leave the story string as it came out.
+    AsIs,
+}
+
+impl Ending {
+    /// What SillyTavern's `renderStoryString` does at the end of the output
+    /// (`public/scripts/power-user.js`): a story string that goes into the
+    /// chat keeps its own ending, and so does one that instruct mode gives a
+    /// suffix of its own.
+    ///
+    /// `instruct_newline` is SillyTavern's `!instruct.enabled ||
+    /// (instruct.wrap && !instruct.story_string_suffix)`, which belongs to the
+    /// instruct settings rather than to the context preset, so it comes in as
+    /// one answer rather than as three settings this module would have to know
+    /// about.
+    pub fn of(position: Position, instruct_newline: bool) -> Self {
+        if position == Position::InChat || !instruct_newline {
+            Self::AsIs
+        } else {
+            Self::Newline
+        }
+    }
+}
+
+impl Story {
+    /// Renders the story string, in the three passes SillyTavern runs.
+    ///
+    /// First the macros in the parameters: SillyTavern's callers put every
+    /// card field through `baseChatReplace` before they build the parameters
+    /// (`getCharacterCardFieldsLazy` in `public/script.js`), which resolves
+    /// macros and drops every `\r`. The names, the world info and the anchors
+    /// skip this pass, because SillyTavern has already resolved those where
+    /// they are read.
+    ///
+    /// Then Handlebars over the template, where a name the parameters do not
+    /// carry is resolved as a macro and `{{trim}}` writes itself back.
+    ///
+    /// Then the macros once more, over the whole output, which is also what
+    /// removes `{{trim}}` and the newlines around it. The leading newlines go,
+    /// and `ending` decides the trailing one.
+    ///
+    /// ```
+    /// use taverne::prompt::macros::context::Context;
+    /// use taverne::prompt::template::context::handlebars::Template;
+    /// use taverne::prompt::template::context::preset::Position;
+    /// use taverne::prompt::template::context::story::{Ending, Story};
+    ///
+    /// let context = Context {
+    ///     user: "Ada".to_owned(),
+    ///     char: "Bob".to_owned(),
+    ///     description: "{{user}}'s friend".to_owned(),
+    ///     ..Context::default()
+    /// };
+    /// let template = Template::parse("{{#if description}}{{description}}{{/if}}{{trim}}").unwrap();
+    /// let story = Story::default();
+    /// let ending = Ending::of(Position::InPrompt, true);
+    /// assert_eq!(story.render(&template, &context, ending), "Ada's friend\n");
+    /// ```
+    pub fn render(&self, template: &Template, context: &Context, ending: Ending) -> String {
+        let params = Params::new(self, context);
+        let written = template.render(&params);
+        let resolved = engine::evaluate(&written, context);
+        let mut out = resolved.trim_start_matches('\n').to_owned();
+        if ending == Ending::Newline && !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        out
+    }
+}
+
+/// The names a story string can read, with the first pass already run over
+/// the values that take it. Every name SillyTavern's `storyStringParams`
+/// carries is bound, so a template that reads one of them never reaches the
+/// macro engine for it, not even when the value is empty.
+struct Params<'a> {
+    bound: Vec<(&'static str, String)>,
+    context: &'a Context,
+}
+
+impl<'a> Params<'a> {
+    fn new(story: &Story, context: &'a Context) -> Self {
+        let examples = resolved(&context.mes_examples, context);
+        Self {
+            bound: vec![
+                ("description", resolved(&context.description, context)),
+                ("personality", resolved(&context.personality, context)),
+                ("persona", resolved(&context.persona, context)),
+                ("scenario", resolved(&context.scenario, context)),
+                ("system", resolved(&story.system, context)),
+                ("char", context.char.clone()),
+                ("user", context.user.clone()),
+                ("wiBefore", story.wi_before.clone()),
+                ("wiAfter", story.wi_after.clone()),
+                ("loreBefore", story.wi_before.clone()),
+                ("loreAfter", story.wi_after.clone()),
+                ("anchorBefore", story.anchor_before.clone()),
+                ("anchorAfter", story.anchor_after.clone()),
+                ("mesExamples", examples.clone()),
+                ("mesExamplesRaw", examples),
+            ],
+            context,
+        }
+    }
+}
+
+impl Scope for Params<'_> {
+    fn value(&self, name: &str) -> Option<&str> {
+        self.bound
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, found)| found.as_str())
+    }
+
+    fn unbound(&self, name: &str) -> String {
+        engine::evaluate(&format!("{{{{{name}}}}}"), self.context)
+    }
+}
+
+fn resolved(text: &str, context: &Context) -> String {
+    engine::evaluate(text, context).replace('\r', "")
+}

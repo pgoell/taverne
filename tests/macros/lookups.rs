@@ -203,3 +203,11 @@ fn the_first_original_of_a_run_consumes_it() {
     assert_eq!(evaluate("{{original}}", &context), "the old text");
     assert_eq!(evaluate("{{original}}", &context), "the old text");
 }
+
+#[test]
+fn the_context_template_markers_read_the_context() {
+    let context = fixture();
+    assert_eq!(evaluate("{{chatStart}}", &context), "***");
+    assert_eq!(evaluate("{{exampleSeparator}}", &context), "---");
+    assert_eq!(evaluate("{{chatSeparator}}", &context), "---");
+}

@@ -4,11 +4,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use taverne::store::data_dir::DataDir;
 
+mod characters;
 mod check;
 mod data_dir;
+mod settings;
 
-/// A folder of its own under the temp folder, with the data folder a test
-/// writes its fixture into. Everything goes when the test ends, sealed or not.
+/// A folder of its own for one test, removed when the test ends, sealed or not.
 pub struct Scratch {
     pub root: PathBuf,
 }
@@ -59,4 +60,20 @@ fn permit(path: &Path, read_only: bool) {
         how.set_readonly(read_only);
         drop(fs::set_permissions(path, how));
     }
+}
+
+/// The names in `folder`, sorted, so that a test can say what is left there.
+pub fn names(folder: &Path) -> Vec<String> {
+    let mut found: Vec<String> = fs::read_dir(folder)
+        .expect("the folder is readable")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    found.sort();
+    found
 }

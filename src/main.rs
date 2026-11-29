@@ -2,7 +2,7 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
 
-use taverne::store::check;
+use taverne::store::data_dir::check;
 use taverne::store::data_dir::{DataDir, DataDirError};
 
 const USAGE: &str = "usage: taverne | taverne check <folder> [--names]";
