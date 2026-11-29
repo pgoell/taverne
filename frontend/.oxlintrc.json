@@ -1,0 +1,9 @@
+{
+  "jsPlugins": ["@shadcn/lint"],
+  "ignorePatterns": ["src/api/generated.ts", "dist/**"],
+  "settings": { "shadcn": { "css": "src/components/ui/theme.css" } },
+  "rules": {
+    "shadcn/no-raw-colors": "error",
+    "shadcn/no-unknown-classes": "error"
+  }
+}

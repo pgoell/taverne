@@ -37,7 +37,7 @@ flag "--names" help="Name the files that failed"
 run = 'cargo run -q --release -- check "$usage_folder" ${usage_names:+--names}'
 
 [tasks.lint]
-description = "Format-check, clippy, dependency checks, biome and tsc"
+description = "Format-check, clippy, dependency checks, biome, tsc and the class lint"
 run = [
   "cargo fmt --check",
   "cargo clippy --all-targets -- -D warnings",
@@ -45,6 +45,7 @@ run = [
   "cargo machete",
   "cd frontend && bun --bun run biome check",
   "cd frontend && bun --bun run tsc --noEmit",
+  "cd frontend && bun run lint:classes",
 ]
 
 [tasks.fmt]

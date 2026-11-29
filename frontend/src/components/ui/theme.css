@@ -1,0 +1,164 @@
+@import "tailwindcss";
+@import "@fontsource-variable/noto-sans";
+@import "@fontsource-variable/noto-sans/wght-italic.css";
+@import "@fontsource/noto-serif/500.css";
+
+@source "../..";
+
+:root {
+  color-scheme: dark;
+  --radius: 0.875rem;
+  --background: oklch(0.155 0.012 275);
+  --foreground: oklch(0.935 0.008 270);
+  --glass: oklch(0.17 0.015 275 / 62%);
+  --glass-strong: oklch(0.2 0.018 275 / 74%);
+  --card: oklch(0.2 0.018 275 / 74%);
+  --card-foreground: oklch(0.935 0.008 270);
+  --popover: oklch(0.2 0.018 275 / 92%);
+  --popover-foreground: oklch(0.935 0.008 270);
+  --primary: oklch(0.74 0.09 250);
+  --primary-foreground: oklch(0.155 0.012 275);
+  --secondary: oklch(1 0 0 / 7%);
+  --secondary-foreground: oklch(0.935 0.008 270);
+  --muted: oklch(1 0 0 / 7%);
+  --muted-foreground: oklch(0.72 0.02 265);
+  --accent: oklch(1 0 0 / 8%);
+  --accent-foreground: oklch(0.935 0.008 270);
+  --destructive: oklch(0.7 0.17 22);
+  --border: oklch(1 0 0 / 8%);
+  --input: oklch(0 0 0 / 30%);
+  --ring: oklch(0.74 0.09 250);
+  --dialogue: oklch(0.82 0.07 75);
+  --emphasis: oklch(0.85 0.012 265);
+}
+
+@theme inline {
+  --font-sans: "Noto Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Noto Serif", ui-serif, Georgia, serif;
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-glass: var(--glass);
+  --color-glass-strong: var(--glass-strong);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-dialogue: var(--dialogue);
+  --color-emphasis: var(--emphasis);
+}
+
+@utility scene {
+  filter: blur(28px) brightness(0.5) saturate(1.15);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #app {
+    @apply h-full;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+@utility prose-chat {
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  & p {
+    margin-block: 0 0.6em;
+  }
+  & p:last-child {
+    margin-bottom: 0;
+  }
+  & em {
+    color: var(--emphasis);
+  }
+  & strong {
+    color: var(--foreground);
+    font-weight: 600;
+  }
+  & q {
+    quotes: none;
+    color: var(--dialogue);
+  }
+  & h1,
+  & h2,
+  & h3 {
+    border-left: 3px solid var(--primary);
+    padding-left: 0.6em;
+    margin-block: 0.2em 0.6em;
+    font-size: 1em;
+    font-weight: 600;
+  }
+  & ul,
+  & ol {
+    padding-left: 1.4em;
+    margin-bottom: 0.6em;
+  }
+  & ul {
+    list-style: disc;
+  }
+  & ol {
+    list-style: decimal;
+  }
+  & code {
+    font-size: 0.88em;
+    background: oklch(0 0 0 / 30%);
+    border-radius: 0.3em;
+    padding: 0.1em 0.35em;
+  }
+  & pre {
+    background: oklch(0 0 0 / 35%);
+    border: 1px solid var(--border);
+    border-radius: 0.6em;
+    padding: 0.8em 1em;
+    overflow-x: auto;
+    margin-bottom: 0.6em;
+  }
+  & pre code {
+    background: none;
+    padding: 0;
+  }
+  & blockquote {
+    border-left: 2px solid var(--border);
+    padding-left: 0.8em;
+    color: var(--muted-foreground);
+  }
+  & a {
+    color: var(--primary);
+    text-decoration: underline;
+  }
+  & table {
+    border-collapse: collapse;
+    margin-bottom: 0.6em;
+  }
+  & th,
+  & td {
+    border: 1px solid var(--border);
+    padding: 0.3em 0.6em;
+  }
+}
+
+@utility mask-fade-left {
+  mask-image: linear-gradient(to right, transparent, #000 55%);
+}
