@@ -42,28 +42,35 @@ pub struct ChatInfo {
     pub last_mes: Value,
 }
 
-/// Reads the chat file at `path` the way `getChatInfo` reads it.
-pub(super) fn of(path: &Path) -> io::Result<ChatInfo> {
-    let found = fs::metadata(path)?;
-    let mut info = ChatInfo {
-        file_id: part(path.file_stem()),
-        file_name: part(path.file_name()),
-        file_size: format_bytes(found.len()),
-        chat_items: 0,
-        mes: EMPTY_CHAT.to_owned(),
-        last_mes: Value::String(changed(&found).to_iso()),
-    };
-    if found.len() == 0 {
-        return Ok(info);
+impl ChatInfo {
+    /// Reads the chat file at `path` the way `getChatInfo` reads it.
+    pub fn read(path: &Path) -> io::Result<Self> {
+        let found = fs::metadata(path)?;
+        let raw = if found.len() == 0 {
+            Vec::new()
+        } else {
+            fs::read(path)?
+        };
+        Ok(Self::of(path, &found, &String::from_utf8_lossy(&raw)))
     }
-    let raw = fs::read(path)?;
-    let text = String::from_utf8_lossy(&raw);
-    let read = lines(&text);
-    let Some(last) = read.last().filter(|line| !line.is_empty()) else {
-        return Ok(info);
-    };
-    fill(&mut info, read.len(), last);
-    Ok(info)
+
+    /// What [`Self::read`] gives for the file at `path` that `found` describes
+    /// and that holds `text`, for a caller that has read the file already.
+    pub fn of(path: &Path, found: &Metadata, text: &str) -> Self {
+        let mut info = Self {
+            file_id: part(path.file_stem()),
+            file_name: part(path.file_name()),
+            file_size: format_bytes(found.len()),
+            chat_items: 0,
+            mes: EMPTY_CHAT.to_owned(),
+            last_mes: Value::String(changed(found).to_iso()),
+        };
+        let read = lines(text);
+        if let Some(last) = read.last().filter(|line| !line.is_empty()) {
+            fill(&mut info, read.len(), last);
+        }
+        info
+    }
 }
 
 /// Takes the counts and the preview off the last line. A line that is no chat
