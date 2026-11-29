@@ -1,7 +1,7 @@
 use serde_json::Value;
 use taverne::format::chat;
 use taverne::store::data_dir::Kind;
-use taverne::store::personas::{self, Persona, Position, Role};
+use taverne::store::settings::personas::{self, Persona, Position, Role};
 
 use super::{STORED, Scratch, stored};
 
