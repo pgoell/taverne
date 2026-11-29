@@ -1,15 +1,15 @@
 use super::{Command, given, refused, settings, template};
-use crate::api::routes::chats::now;
 use crate::format::chat::Chat;
 use crate::prompt::build::reasoning::split::{Piece, Split};
 use crate::prompt::build::reasoning::stored::{Kind, Reasoning};
 use crate::prompt::build::reasoning::template::Settings as Reasoned;
 use crate::prompt::macros::engine::evaluate;
+use crate::script::commands::chat::{change, folder};
 use crate::script::commands::{Act, Call};
 use crate::script::parse::Shape;
 use crate::script::run::error::Error;
 use crate::script::run::value::{Value, number};
-use crate::store::chats::Folder;
+use crate::store::chats::ChatError;
 use crate::store::data_dir::Kind as Templates;
 
 /// Reasoning: a message's block, the template that marks one, and splitting
@@ -66,34 +66,24 @@ fn get(call: &mut Call<'_, '_>) -> Result<Value, Error> {
 /// block is marked as written by hand, as SillyTavern marks one.
 fn set(call: &mut Call<'_, '_>) -> Result<Value, Error> {
     let text = call.text();
-    let opened = opened(call)?;
-    let Some(at) = place(call.named.text("at").as_deref(), &opened.chat) else {
-        return Ok(Value::default());
-    };
+    let wanted = call.named.text("at");
     let reasoning = Reasoning {
         text: text.clone(),
         duration: None,
         kind: Some(Kind::Manual),
     };
-    let home = home(call)?;
-    let written = call
-        .run
-        .state()
-        .chats()
-        .change(
-            Folder::Card(&home.0),
-            &home.1,
-            &opened.revision,
-            now(),
-            |chat| {
-                if !chat.set_extra(at, reasoning.to_extra()) {
-                    return Err(crate::store::chats::ChatError::NoMessage(at));
-                }
-                Ok(())
-            },
-        )
-        .map_err(refused);
-    written?;
+    let mut written = None;
+    change(call.run, |chat| {
+        written = place(wanted.as_deref(), chat);
+        match written {
+            Some(at) if chat.set_extra(at, reasoning.to_extra()) => Ok(()),
+            Some(at) => Err(ChatError::NoMessage(at)),
+            None => Ok(()),
+        }
+    })?;
+    if written.is_none() {
+        return Ok(Value::default());
+    }
     Ok(Value::Text(text))
 }
 
@@ -190,33 +180,11 @@ fn place(wanted: Option<&str>, chat: &Chat) -> Option<usize> {
     (at < chat.len()).then_some(at)
 }
 
-/// The chat the run belongs to.
+/// The chat the run belongs to, read afresh.
 fn chat(call: &Call<'_, '_>) -> Result<Chat, Error> {
-    let (card, name) = home(call)?;
     call.run
         .state()
         .chats()
-        .read(Folder::Card(&card), &name)
+        .read(folder(call.run), &call.run.site().chat)
         .map_err(refused)
-}
-
-/// The chat the run belongs to, with the revision a write is held against.
-fn opened(call: &Call<'_, '_>) -> Result<crate::store::chats::Opened, Error> {
-    let (card, name) = home(call)?;
-    call.run
-        .state()
-        .chats()
-        .open(Folder::Card(&card), &name)
-        .map_err(refused)
-}
-
-/// Which card and chat the run belongs to. A group chat has no card, and
-/// these commands have no chat to work on without one.
-fn home(call: &Call<'_, '_>) -> Result<(String, String), Error> {
-    let site = call.run.site();
-    let card = site
-        .card
-        .clone()
-        .ok_or_else(|| Error::refused("this run belongs to no character's chat"))?;
-    Ok((card, site.chat.clone()))
 }

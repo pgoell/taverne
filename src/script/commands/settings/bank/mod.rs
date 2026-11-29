@@ -21,8 +21,8 @@ use crate::api::routes::chats::now;
 use crate::format::chat::Header;
 use crate::prompt::injection::vectors::bank::{self, CHAT_KEY, Shelf as Settled};
 use crate::script::commands::Call;
+use crate::script::commands::chat::{change as changed, folder};
 use crate::script::run::error::Error;
-use crate::store::chats::Folder;
 use crate::store::data_dir::attachments::Attachments;
 
 /// Which shelf of the Data Bank a command works on.
@@ -146,19 +146,26 @@ pub(super) fn url_of(entry: &Json) -> String {
 
 /// The avatar of the card the run's chat belongs to, `<card>.png`, which is
 /// how `extension_settings.character_attachments` keys a character's shelf.
+///
+/// A group chat belongs to no one card and so has no such shelf, which is
+/// where SillyTavern finds no `this_chid` either.
 fn avatar(call: &Call<'_, '_>) -> Result<String, Error> {
-    let (card, _) = home(call)?;
+    let card = call
+        .run
+        .site()
+        .card
+        .as_deref()
+        .ok_or_else(|| Error::refused("this run belongs to no character's chat"))?;
     Ok(format!("{card}.png"))
 }
 
 /// The chat's own `chat_metadata.attachments`, as the chat file holds it.
 fn chat_list(call: &Call<'_, '_>) -> Result<Option<Json>, Error> {
-    let (card, chat) = home(call)?;
     let held = call
         .run
         .state()
         .chats()
-        .read(Folder::Card(&card), &chat)
+        .read(folder(call.run), &call.run.site().chat)
         .map_err(refused)?;
     Ok(held
         .header()
@@ -167,23 +174,18 @@ fn chat_list(call: &Call<'_, '_>) -> Result<Option<Json>, Error> {
         .cloned())
 }
 
+/// Writes the chat's own list back through the store, which reads the chat
+/// again when another writer changed it in between.
 fn write_chat(call: &Call<'_, '_>, list: Json) -> Result<(), Error> {
-    let (card, chat) = home(call)?;
-    call.run
-        .state()
-        .chats()
-        .set_metadata(Folder::Card(&card), &chat, CHAT_KEY, Some(list))
-        .map_err(refused)?;
-    Ok(())
-}
-
-fn home(call: &Call<'_, '_>) -> Result<(String, String), Error> {
-    let site = call.run.site();
-    let card = site
-        .card
-        .clone()
-        .ok_or_else(|| Error::refused("this run belongs to no character's chat"))?;
-    Ok((card, site.chat.clone()))
+    changed(call.run, |chat| {
+        if chat.set_metadata(CHAT_KEY, Some(list.clone())) {
+            Ok(())
+        } else {
+            Err(crate::store::chats::ChatError::NoHeader(
+                call.run.site().chat.clone(),
+            ))
+        }
+    })
 }
 
 /// Keeps `text` as a file of the Data Bank named `name` and answers the entry
