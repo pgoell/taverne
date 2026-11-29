@@ -17,6 +17,9 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .merge(metadata::routes())
 }
 
+const CARD: &str = "The card's file name without `.png`.";
+const CHAT: &str = "The chat's file name without `.jsonl`.";
+
 /// The moment a change is made, which dates new messages and swipes and
 /// throttles backups.
 fn now() -> Timestamp {

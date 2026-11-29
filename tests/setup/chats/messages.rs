@@ -211,6 +211,14 @@ async fn adds_a_swipe_and_picks_it() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = put(
+        fixture.app(),
+        &route(BEA, &chat, "/messages/5/swipe"),
+        json!({"revision": picked["revision"], "swipe": 0}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 /// A chat SillyTavern wrote holds escapes `serde_json` refuses. A change

@@ -149,8 +149,10 @@ fn store(tx: &Transaction<'_>, file: &Found) -> Result<(), IndexError> {
     let id = tx.last_insert_rowid();
     let chat = Chat::parse(&text);
     let mut add = tx.prepare_cached("INSERT INTO message (rowid, text) VALUES (?1, ?2)")?;
-    for (place, message) in (0..=u32::MAX).zip(chat.messages()) {
-        add.execute(params![id << 32 | i64::from(place), message.text()])?;
+    for (place, at) in (0..=u32::MAX).zip(0..chat.len()) {
+        if let Some(message) = chat.message(at) {
+            add.execute(params![id << 32 | i64::from(place), message.text()])?;
+        }
     }
     Ok(())
 }

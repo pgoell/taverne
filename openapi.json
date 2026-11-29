@@ -987,7 +987,7 @@
             }
           },
           "404": {
-            "description": "No such chat.",
+            "description": "No such chat or message.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1078,7 +1078,7 @@
             }
           },
           "404": {
-            "description": "No such chat.",
+            "description": "No such chat or message.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2812,7 +2812,7 @@
               "string",
               "null"
             ],
-            "description": "The chat's file name without `.jsonl`; SillyTavern's\n`<character> - <date>` when left out."
+            "description": "The chat's file name without `.jsonl`, less what no file name can\nhold; SillyTavern's `<character> - <date>` when left out."
           }
         }
       },

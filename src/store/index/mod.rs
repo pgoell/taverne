@@ -15,7 +15,7 @@ use super::data_dir::{DataDir, DataDirError, Kind};
 
 /// Bumped whenever [`SCHEMA`] changes; an index of another version is thrown
 /// away and built again from the files.
-const VERSION: i64 = 2;
+const VERSION: i64 = 3;
 
 const SCHEMA: &str = "
     CREATE TABLE card (

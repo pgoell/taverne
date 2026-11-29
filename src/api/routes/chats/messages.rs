@@ -7,7 +7,7 @@ use utoipa_axum::routes;
 
 use super::answer::{Asked, Rendered};
 use super::files::Seen;
-use super::now;
+use super::{CARD, CHAT, now};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::format::chat::{Chat, NewMessage, Speaker};
@@ -78,8 +78,6 @@ pub struct Added {
     pub index: usize,
 }
 
-const CARD: &str = "The card's file name without `.png`.";
-const CHAT: &str = "The chat's file name without `.jsonl`.";
 const INDEX: &str = "The message's index, counted from 0 after the header.";
 
 /// Makes `edit` to the chat, against revision `seen`.
@@ -217,7 +215,7 @@ async fn hide(
     responses(
         (status = CREATED, description = "The swipe is added.", body = Added),
         (status = BAD_REQUEST, description = "The message is not one SillyTavern swipes.", body = Failure),
-        (status = NOT_FOUND, description = "No such chat.", body = Failure),
+        (status = NOT_FOUND, description = "No such chat or message.", body = Failure),
         (status = CONFLICT, description = "The chat changed since that revision.", body = Failure),
     ),
 )]
@@ -227,6 +225,7 @@ async fn add_swipe(
     Json(swiped): Json<Swiped>,
 ) -> Result<Rendered<Added>, Error> {
     let (swipe, revision) = changed(&shared, &card, &chat, swiped.revision, |held| {
+        found(held.message(index).is_some(), index)?;
         held.add_swipe(index, &swiped.text, now())
             .ok_or(ChatError::NoSwipe(index))
     })?;
@@ -249,7 +248,7 @@ async fn add_swipe(
     responses(
         (status = OK, description = "The message shows that swipe.", body = Changed),
         (status = BAD_REQUEST, description = "No such swipe.", body = Failure),
-        (status = NOT_FOUND, description = "No such chat.", body = Failure),
+        (status = NOT_FOUND, description = "No such chat or message.", body = Failure),
         (status = CONFLICT, description = "The chat changed since that revision.", body = Failure),
     ),
 )]
@@ -259,6 +258,7 @@ async fn pick_swipe(
     Json(picked): Json<Picked>,
 ) -> Result<Rendered<Changed>, Error> {
     let ((), revision) = changed(&shared, &card, &chat, picked.revision, |held| {
+        found(held.message(index).is_some(), index)?;
         held.pick_swipe(index, picked.swipe)
             .then_some(())
             .ok_or(ChatError::NoSwipe(index))

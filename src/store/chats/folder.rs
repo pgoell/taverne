@@ -192,10 +192,16 @@ impl Chats {
     }
 
     /// Starts the chat `chats/<card>/<chat>.jsonl` as SillyTavern starts a new
-    /// one, and answers its revision. Fails with [`ChatError::Taken`] when the
-    /// character has a chat of that name, and with [`ChatError::NoGreeting`]
-    /// when the card has no such greeting.
-    pub fn create(&self, card: &str, chat: &str, from: Start<'_>) -> Result<Revision, ChatError> {
+    /// one, and answers the name the file ended up with, which is `chat` once
+    /// it is safe to put in a path, and its revision. Fails with
+    /// [`ChatError::Taken`] when the character has a chat of that name, and
+    /// with [`ChatError::NoGreeting`] when the card has no such greeting.
+    pub fn create(
+        &self,
+        card: &str,
+        chat: &str,
+        from: Start<'_>,
+    ) -> Result<(String, Revision), ChatError> {
         let _writing = self.writing();
         let path = self.path(Folder::Card(card), chat)?;
         if path.exists() {
@@ -203,7 +209,7 @@ impl Chats {
         }
         let body = Chat::from_lines(start::lines(from)?).render();
         self.data.write(&path, &mut body.as_bytes())?;
-        Ok(Revision::of(body.as_bytes()))
+        Ok((stem_of(&path), Revision::of(body.as_bytes())))
     }
 
     /// Writes `held` to `<chat>.jsonl` of `folder` and backs it up, as
@@ -278,11 +284,7 @@ impl Chats {
             return Err(ChatError::Taken(to.to_owned()));
         }
         fs::rename(&old, &new).map_err(|source| ChatError::Io { path: old, source })?;
-        Ok(new
-            .file_stem()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned())
+        Ok(stem_of(&new))
     }
 
     /// Removes `<chat>.jsonl`. Fails when there is no such chat.
@@ -416,6 +418,13 @@ fn integrity_of(held: &Chat) -> Option<&Value> {
         .metadata()?
         .get("integrity")
         .filter(|slug| is_truthy(slug))
+}
+
+fn stem_of(path: &Path) -> String {
+    path.file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn as_text(held: &Chat) -> String {

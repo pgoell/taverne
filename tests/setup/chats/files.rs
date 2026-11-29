@@ -226,3 +226,40 @@ async fn a_text_export_writes_a_lone_surrogate_as_the_replacement_character() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(text, "Ada: half a face: \u{FFFD}\n\n");
 }
+
+/// A name holds what no file name can. The answer names the chat as the file
+/// is named, which is what the list and every other route name it by.
+#[tokio::test]
+async fn a_new_chat_is_answered_by_the_name_its_file_took() {
+    let fixture = Fixture::new("chats-start-safe-name");
+    bea(&fixture);
+
+    let (name, _) = start(&fixture, BEA, json!({"name": "First: evening?"})).await;
+
+    assert_eq!(name, "First evening");
+    let (_, listed) = get(fixture.app(), &format!("/api/characters/{BEA}/chats")).await;
+    assert_eq!(listed[0]["name"], name);
+}
+
+/// A line that is no JSON object still takes its place among the messages, so
+/// a hit's index is the one the message routes take.
+#[tokio::test]
+async fn a_search_hit_counts_messages_as_the_message_routes_do() {
+    let fixture = Fixture::new("chats-search-places");
+    let text = concat!(
+        r#"{"user_name":"User","character_name":"Ada","chat_metadata":{}}"#,
+        "\n[1]\n",
+        r#"{"name":"Ada","is_user":false,"mes":"needle"}"#,
+    );
+    let path = fixture
+        .data()
+        .file(Kind::Chats, &[CARD, "Odd.jsonl"])
+        .unwrap();
+    fixture.data().write(&path, &mut text.as_bytes()).unwrap();
+
+    let (_, found) = get(fixture.app(), "/api/chats/search?q=needle").await;
+
+    assert_eq!(found[0]["message"], 1);
+    let (_, page) = get(fixture.app(), &route(CARD, "Odd", "")).await;
+    assert_eq!(page["messages"][1]["mes"], "needle");
+}

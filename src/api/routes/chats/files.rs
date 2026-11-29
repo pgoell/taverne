@@ -8,7 +8,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::answer::{Asked, Rendered};
-use super::now;
+use super::{CARD, CHAT, now};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::store::characters::Characters;
@@ -102,8 +102,8 @@ pub struct Started {
     /// the alternate greetings in order. An empty first message is not one.
     #[serde(default)]
     pub greeting: usize,
-    /// The chat's file name without `.jsonl`; SillyTavern's
-    /// `<character> - <date>` when left out.
+    /// The chat's file name without `.jsonl`, less what no file name can
+    /// hold; SillyTavern's `<character> - <date>` when left out.
     #[serde(default)]
     pub name: Option<String>,
 }
@@ -168,7 +168,8 @@ pub enum Form {
     /// `<name>: <text>` per message, leaving out hidden ones.
     #[default]
     Txt,
-    /// The file as it is.
+    /// The chat as SillyTavern writes the file: one JSON object per line and
+    /// no newline at the end, whatever line ends the file on disk has.
     Jsonl,
 }
 
@@ -180,9 +181,6 @@ pub struct Exported {
     #[serde(default)]
     pub format: Form,
 }
-
-const CARD: &str = "The card's file name without `.png`.";
-const CHAT: &str = "The chat's file name without `.jsonl`.";
 
 /// Every chat of one card, sorted by name.
 #[utoipa::path(
@@ -311,7 +309,7 @@ async fn create(
     let name = started
         .name
         .unwrap_or_else(|| format!("{} - {}", found.card.name, humanized(now)));
-    let revision = shared.chats().create(
+    let (name, revision) = shared.chats().create(
         &card,
         &name,
         Start {
