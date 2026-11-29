@@ -36,6 +36,10 @@ flag "--names" help="Name the files that failed"
 '''
 run = 'cargo run -q --release -- check "$usage_folder" ${usage_names:+--names}'
 
+[tasks."cache:real"]
+description = "Three real replies through OpenRouter showing cached tokens from turn two (needs OPENROUTER_API_KEY)"
+run = "scripts/real-cache-run"
+
 [tasks.lint]
 description = "Format-check, clippy, dependency checks, biome, tsc and the class lint"
 run = [
