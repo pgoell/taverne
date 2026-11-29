@@ -33,6 +33,12 @@ describe("placesOf", () => {
     expect(places[2]?.prompt?.marker).toBe(true);
   });
 
+  it("shows every prompt as off when only another character's order exists", () => {
+    const places = placesOf({ ...preset, prompt_order: preset.prompt_order.slice(0, 1) });
+    expect(ids(places)).toEqual(["main", "chatHistory", "jailbreak", "extra"]);
+    expect(places.every((place) => !place.enabled)).toBe(true);
+  });
+
   it("reads a preset without prompts or order as empty", () => {
     expect(placesOf({})).toEqual([]);
   });

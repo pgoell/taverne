@@ -22,7 +22,7 @@ export interface Placed {
 
 /**
  * SillyTavern's prompt manager reads the order kept for this character id
- * (`dummyId` in public/scripts/openai.js), and the server writes that one.
+ * (`dummyId` in public/scripts/openai.js) and no other, as the server does.
  */
 const ORDER_CHARACTER = 100001;
 
@@ -53,14 +53,12 @@ const promptOf = (value: unknown): Prompt | undefined => {
 
 const list = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : []);
 
-const orderOf = (preset: Preset): ReadonlyArray<unknown> => {
-  const orders = list(preset.prompt_order).map(record);
-  const chosen =
-    orders.find((order) => order.character_id === ORDER_CHARACTER) ??
-    orders[orders.length - 1] ??
-    {};
-  return list(chosen.order);
-};
+const orderOf = (preset: Preset): ReadonlyArray<unknown> =>
+  list(
+    list(preset.prompt_order)
+      .map(record)
+      .find((order) => order.character_id === ORDER_CHARACTER)?.order,
+  );
 
 /**
  * Every prompt of the preset in the order the prompt manager keeps, then the
