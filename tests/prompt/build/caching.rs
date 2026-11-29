@@ -36,7 +36,7 @@ fn preset(main: &str) -> Preset {
             { "identifier": "main", "name": "Main Prompt", "system_prompt": true, "role": "system", "content": main },
             { "identifier": "dialogueExamples", "name": "Chat Examples", "system_prompt": true, "marker": true },
             { "identifier": "chatHistory", "name": "Chat History", "system_prompt": true, "marker": true },
-            { "identifier": "jailbreak", "name": "Post-History Instructions", "system_prompt": true, "role": "system", "content": "Stay in character." },
+            { "identifier": "jailbreak", "name": "Post-History Instructions", "system_prompt": true, "role": "system", "content": "Stay in character. It is {{time}}." },
         ],
         "prompt_order": [{
             "character_id": ORDER_CHARACTER,
@@ -133,8 +133,10 @@ fn first_kept(messages: &[Message]) -> Option<usize> {
     })
 }
 
-/// Ten turns of a chat too long for the budget: every request starts with the
-/// one before it up to that one's breakpoint in the history, and its own
+/// Ten turns of a chat too long for the budget, on a step wide enough that the
+/// start of the history does not move in them, and with the clock read after
+/// the history: every request starts with the one before it up to that one's
+/// breakpoint in the history, and its own
 /// deeper breakpoint lands on the same message, so it reads the prefix the
 /// turn before wrote.
 #[test]
