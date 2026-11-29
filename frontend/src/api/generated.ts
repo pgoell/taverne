@@ -57,9 +57,13 @@ export type Chats_Named = { readonly "name": string, readonly "revision": string
 
 export const Chats_Named = Schema.StructWithRest(Schema.Struct({ "name": Schema.String, "revision": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A chat and the revision a change to it names.", "identifier": "chats.Named" })
 
-export type Chats_Page = { readonly "header"?: Schema.Json, readonly "messages": globalThis.ReadonlyArray<Schema.Json>, readonly "revision": string, readonly "start": number, readonly "total": number } & { readonly [x: string]: Schema.Json }
+export type Chats_Note = { readonly "depth": number, readonly "interval": number, readonly "position": number, readonly "prompt": string, readonly "role": number } & { readonly [x: string]: Schema.Json }
 
-export const Chats_Page = Schema.StructWithRest(Schema.Struct({ "header": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value", "description": "The chat's first line, `chat_metadata` and all, or nothing for a file\nthat has none." })), "messages": Schema.Array(Schema.Json.annotate({ "expected": "JSON value" })).annotate({ "description": "The messages, every key as the file holds it." }), "revision": Schema.String.annotate({ "description": "What every change to the chat sends back, so that a change made\nagainst an older read is refused." }), "start": Schema.Number.annotate({ "description": "The index of the page's first message." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "total": Schema.Number.annotate({ "description": "How many messages the whole chat holds." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One page of a chat.", "identifier": "chats.Page" })
+export const Chats_Note = Schema.StructWithRest(Schema.Struct({ "depth": Schema.Number.annotate({ "description": "`note_depth`: how many messages from the end it goes in at, for\nposition 1.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "interval": Schema.Number.annotate({ "description": "`note_interval`: the note goes in every this many messages the persona\nsends. Zero or less turns it off, and one puts it in every turn.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "position": Schema.Number.annotate({ "description": "`note_position`: 0 after the main prompt, 1 in the chat `depth`\nmessages from the end, 2 before the main prompt, -1 nowhere.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "prompt": Schema.String.annotate({ "description": "`note_prompt`: the text, with its macros left unresolved." }), "role": Schema.Number.annotate({ "description": "`note_role`: whose turn it goes in as, for position 1: 0 system, 1\nuser, 2 assistant.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The author's note of one chat, the five keys\n`public/scripts/extensions/authors-note.js` keeps in `chat_metadata`. A\nread answers the note the prompt builder would use: the chat's own keys\nover the defaults in `extension_settings.note`.", "identifier": "chats.Note" })
+
+export type Chats_Page = { readonly "header"?: Schema.Json, readonly "messages": globalThis.ReadonlyArray<Schema.Json>, readonly "note": Chats_Note, readonly "revision": string, readonly "start": number, readonly "total": number } & { readonly [x: string]: Schema.Json }
+
+export const Chats_Page = Schema.StructWithRest(Schema.Struct({ "header": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value", "description": "The chat's first line, `chat_metadata` and all, or nothing for a file\nthat has none." })), "messages": Schema.Array(Schema.Json.annotate({ "expected": "JSON value" })).annotate({ "description": "The messages, every key as the file holds it." }), "note": Schema.suspend((): Schema.Codec<Chats_Note> => Chats_Note).annotate({ "description": "The author's note the chat is read with, so that a client shows the\nnote in force without reading the settings for its defaults." }), "revision": Schema.String.annotate({ "description": "What every change to the chat sends back, so that a change made\nagainst an older read is refused." }), "start": Schema.Number.annotate({ "description": "The index of the page's first message." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "total": Schema.Number.annotate({ "description": "How many messages the whole chat holds." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One page of a chat.", "identifier": "chats.Page" })
 
 export type Chats_Background = { readonly "name"?: string | null } & { readonly [x: string]: Schema.Json }
 
@@ -137,9 +141,21 @@ export type Chats_Renamed = { readonly "name": string, readonly "revision": stri
 
 export const Chats_Renamed = Schema.StructWithRest(Schema.Struct({ "name": Schema.String, "revision": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A new name for a chat.", "identifier": "chats.Renamed" })
 
+export type Chats_Noted = { readonly "depth": number, readonly "interval": number, readonly "position": number, readonly "prompt": string, readonly "role": number, readonly "revision": string } & { readonly [x: string]: Schema.Json }
+
+export const Chats_Noted = Schema.StructWithRest(Schema.Struct({ "depth": Schema.Number.annotate({ "description": "`note_depth`: how many messages from the end it goes in at, for\nposition 1.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "interval": Schema.Number.annotate({ "description": "`note_interval`: the note goes in every this many messages the persona\nsends. Zero or less turns it off, and one puts it in every turn.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "position": Schema.Number.annotate({ "description": "`note_position`: 0 after the main prompt, 1 in the chat `depth`\nmessages from the end, 2 before the main prompt, -1 nowhere.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "prompt": Schema.String.annotate({ "description": "`note_prompt`: the text, with its macros left unresolved." }), "role": Schema.Number.annotate({ "description": "`note_role`: whose turn it goes in as, for position 1: 0 system, 1\nuser, 2 assistant.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "revision": Schema.String.annotate({ "description": "The revision the chat was last read at." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A new author's note for a chat.", "identifier": "chats.Noted" })
+
 export type Chats_Locked = { readonly "avatar"?: string | null } & { readonly [x: string]: Schema.Json }
 
 export const Chats_Locked = Schema.StructWithRest(Schema.Struct({ "avatar": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The avatar of a persona, or nothing to leave the chat to the default\npersona." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Which persona a chat is written with.", "identifier": "chats.Locked" })
+
+export type Quick_replies_Shown = { readonly "is_visible"?: boolean, readonly "set": string } & { readonly [x: string]: Schema.Json }
+
+export const Quick_replies_Shown = Schema.StructWithRest(Schema.Struct({ "is_visible": Schema.optionalKey(Schema.Boolean), "set": Schema.String.annotate({ "description": "The name of a set, whether or not a file of that name is there." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One set of a set list: which set, and whether its buttons are shown.", "identifier": "quick_replies.Shown" })
+
+export type Quick_replies_Picked = { readonly "sets": globalThis.ReadonlyArray<Quick_replies_Shown> } & { readonly [x: string]: Schema.Json }
+
+export const Quick_replies_Picked = Schema.StructWithRest(Schema.Struct({ "sets": Schema.Array(Quick_replies_Shown) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The sets a set list holds, in the order their buttons are drawn in.", "identifier": "quick_replies.Picked" })
 
 export type Reply_Kind = "send" | "regenerate" | "swipe" | "continue" | "impersonate" | "quiet"
 
@@ -185,6 +201,18 @@ export type Reply_Prompt = { readonly "exceeded"?: string | null, readonly "left
 
 export const Reply_Prompt = Schema.StructWithRest(Schema.Struct({ "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt a reply would be asked with, as the provider would get it.", "identifier": "reply.Prompt" })
 
+export type Script_Asked = { readonly "script": string } & { readonly [x: string]: Schema.Json }
+
+export const Script_Asked = Schema.StructWithRest(Schema.Struct({ "script": Schema.String.annotate({ "description": "The script, as a user would type it into the chat input." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A script to run.", "identifier": "script.Asked" })
+
+export type Script_Streamed = { readonly "text": string, readonly "type": "output" } & { readonly [x: string]: Schema.Json } | { readonly "answer"?: number | null, readonly "command": string, readonly "data": { readonly [x: string]: Schema.Json }, readonly "type": "effect" } & { readonly [x: string]: Schema.Json } | { readonly "pipe": string, readonly "type": "done" } & { readonly [x: string]: Schema.Json } | { readonly "column"?: number | null, readonly "command"?: string | null, readonly "line"?: number | null, readonly "message": string, readonly "quiet": boolean, readonly "type": "error" } & { readonly [x: string]: Schema.Json }
+
+export const Script_Streamed = Schema.Union([Schema.StructWithRest(Schema.Struct({ "text": Schema.String, "type": Schema.Literal("output") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "An `output` event: text a command wrote for the client to show." }), Schema.StructWithRest(Schema.Struct({ "answer": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The ticket a reply carries, when the run waits for one.", "format": "int64" })), "command": Schema.String, "data": Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })), "type": Schema.Literal("effect") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "An `effect` event: something only the client can do, such as a toast or a\ndialog. `command` names the command that asked and `data` is what it asked\nwith, in the shape that command's group defines." }), Schema.StructWithRest(Schema.Struct({ "pipe": Schema.String.annotate({ "description": "The value the last command left in the pipe." }), "type": Schema.Literal("done") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The `done` event, which ends the stream: the run finished." }), Schema.StructWithRest(Schema.Struct({ "column": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The column it stands at, counted from 1." })), "command": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The command that refused, when the failure names one." })), "line": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The line it stands on, counted from 1." })), "message": Schema.String, "quiet": Schema.Boolean.annotate({ "description": "Whether `/abort quiet=true` asked for the message to stay hidden." }), "type": Schema.Literal("error") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The `error` event, which ends the stream: the run stopped before its last\ncommand." })], { mode: "oneOf" }).annotate({ "description": "One event of a script run, as the event's data. Its `type` is the event's\nname, so a client that reads only the data can tell `done` from `error`.", "identifier": "script.Streamed" })
+
+export type Script_Answered = { readonly "value": string } & { readonly [x: string]: Schema.Json }
+
+export const Script_Answered = Schema.StructWithRest(Schema.Struct({ "value": Schema.String.annotate({ "description": "What the client did: the text `/input` was given, the label `/buttons`\nwas pressed on, the handle `/loader-show` handed out. An empty text is\na cancelled dialog, which is what SillyTavern's commands return for\none." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The value an effect was waiting for.", "identifier": "script.Answered" })
+
 export type Chats_Linked = { readonly "name"?: string | null } & { readonly [x: string]: Schema.Json }
 
 export const Chats_Linked = Schema.StructWithRest(Schema.Struct({ "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The name of a lorebook, or nothing to leave the chat without one." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Which lorebook a chat draws on.", "identifier": "chats.Linked" })
@@ -213,9 +241,9 @@ export type Data_bank_Switched = { readonly "disabled": boolean, readonly "url":
 
 export const Data_bank_Switched = Schema.StructWithRest(Schema.Struct({ "disabled": Schema.Boolean, "url": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A file switched off or back on.", "identifier": "data_bank.Switched" })
 
-export type Change = { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "chat", readonly "revision"?: string | null } & { readonly [x: string]: Schema.Json } | { readonly "card": string, readonly "kind": "character" } & { readonly [x: string]: Schema.Json } | { readonly "group": string, readonly "kind": "group" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "world", readonly "world": string } & { readonly [x: string]: Schema.Json } | { readonly "kind": "preset", readonly "preset": string } & { readonly [x: string]: Schema.Json } | { readonly "kind": "persona" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "background" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "settings" } & { readonly [x: string]: Schema.Json } | { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "replying", readonly "reasoning": string, readonly "speaker": string, readonly "text": string } & { readonly [x: string]: Schema.Json } | { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "replied" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "resync" } & { readonly [x: string]: Schema.Json }
+export type Change = { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "chat", readonly "revision"?: string | null } & { readonly [x: string]: Schema.Json } | { readonly "card": string, readonly "kind": "character" } & { readonly [x: string]: Schema.Json } | { readonly "group": string, readonly "kind": "group" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "world", readonly "world": string } & { readonly [x: string]: Schema.Json } | { readonly "kind": "preset", readonly "preset": string } & { readonly [x: string]: Schema.Json } | { readonly "kind": "quick_reply_set", readonly "set": string } & { readonly [x: string]: Schema.Json } | { readonly "kind": "persona" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "background" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "settings" } & { readonly [x: string]: Schema.Json } | { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "replying", readonly "reasoning": string, readonly "speaker": string, readonly "text": string } & { readonly [x: string]: Schema.Json } | { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "replied" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "resync" } & { readonly [x: string]: Schema.Json }
 
-export const Change = Schema.Union([Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("chat"), "revision": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The chat's revision now, or none once it is gone." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A chat was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.String.annotate({ "description": "The card's file name without `.png`." }), "kind": Schema.Literal("character") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A card, or the folder of its chats, was written, made, renamed or\ndeleted." }), Schema.StructWithRest(Schema.Struct({ "group": Schema.String.annotate({ "description": "The group's id." }), "kind": Schema.Literal("group") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A group was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("world"), "world": Schema.String.annotate({ "description": "The lorebook's name." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A lorebook was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("preset"), "preset": Schema.String.annotate({ "description": "The preset's name." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A chat completion preset was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("persona") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A persona's picture was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("background") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A background was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("settings") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The settings or the keys changed." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("replying"), "reasoning": Schema.String, "speaker": Schema.String.annotate({ "description": "The name of the character who replies." }), "text": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A reply to a chat is arriving: all of it that arrived so far. These\ncome at most a few times a second, and are never sent again to a\nreader that reconnects." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("replied") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The reply to a chat ended. A `chat` change follows when it went into\nthe chat." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("resync") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Changes were missed, so whatever the reader holds may be stale: read\nit all again." })], { mode: "oneOf" }).annotate({ "description": "Something in the data folder changed, by taverne or by any other writer,\nSillyTavern and hand edits included; or a reply is arriving.", "identifier": "Change" })
+export const Change = Schema.Union([Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("chat"), "revision": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The chat's revision now, or none once it is gone." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A chat was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.String.annotate({ "description": "The card's file name without `.png`." }), "kind": Schema.Literal("character") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A card, or the folder of its chats, was written, made, renamed or\ndeleted." }), Schema.StructWithRest(Schema.Struct({ "group": Schema.String.annotate({ "description": "The group's id." }), "kind": Schema.Literal("group") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A group was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("world"), "world": Schema.String.annotate({ "description": "The lorebook's name." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A lorebook was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("preset"), "preset": Schema.String.annotate({ "description": "The preset's name." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A chat completion preset was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("quick_reply_set"), "set": Schema.String.annotate({ "description": "The set's name." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A quick reply set was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("persona") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A persona's picture was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("background") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A background was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("settings") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The settings or the keys changed." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("replying"), "reasoning": Schema.String, "speaker": Schema.String.annotate({ "description": "The name of the character who replies." }), "text": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A reply to a chat is arriving: all of it that arrived so far. These\ncome at most a few times a second, and are never sent again to a\nreader that reconnects." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("replied") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The reply to a chat ended. A `chat` change follows when it went into\nthe chat." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("resync") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Changes were missed, so whatever the reader holds may be stale: read\nit all again." })], { mode: "oneOf" }).annotate({ "description": "Something in the data folder changed, by taverne or by any other writer,\nSillyTavern and hand edits included; or a reply is arriving.", "identifier": "Change" })
 
 export type Groups_Strategy = "natural" | "list" | "manual" | "pooled"
 
@@ -285,6 +313,22 @@ export type Keys_Given = { readonly "key": string, readonly "label"?: string | n
 
 export const Keys_Given = Schema.StructWithRest(Schema.Struct({ "key": Schema.String, "label": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The name SillyTavern's key list shows it by, `taverne` when left out." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A key to use from now on.", "identifier": "keys.Given" })
 
+export type Media_External = { readonly "allowed": globalThis.ReadonlyArray<string>, readonly "forbid": boolean, readonly "forbidden": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
+
+export const Media_External = Schema.StructWithRest(Schema.Struct({ "allowed": Schema.Array(Schema.String).annotate({ "description": "The cards whose chats load external media whatever `forbid` says." }), "forbid": Schema.Boolean.annotate({ "description": "Whether external media is kept out of the chats of every card that does\nnot allow it for itself." }), "forbidden": Schema.Array(Schema.String).annotate({ "description": "The cards whose chats load none whatever `forbid` says." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Whether messages may load pictures, sound and video from another origin.\n\nThe cards are named by their file name without `.png`. A group that settles\nexternal media for itself keeps its entry in `settings.json` and is left out\nhere.", "identifier": "media.External" })
+
+export type Media_Switch = { readonly "forbid": boolean }
+
+export const Media_Switch = Schema.Struct({ "forbid": Schema.Boolean }).annotate({ "description": "Which way to throw the switch.", "identifier": "media.Switch" })
+
+export type Media_Choice = "global" | "allowed" | "forbidden"
+
+export const Media_Choice = Schema.Literals(["global", "allowed", "forbidden"]).annotate({ "description": "What a card settles about external media for itself, over the switch.", "identifier": "media.Choice" })
+
+export type Media_Settling = { readonly "choice": Media_Choice }
+
+export const Media_Settling = Schema.Struct({ "choice": Media_Choice }).annotate({ "description": "What one card settles.", "identifier": "media.Settling" })
+
 export type Models_Shown = { readonly "completion_price": number, readonly "context_length": number, readonly "id": string, readonly "inputs": globalThis.ReadonlyArray<string>, readonly "name": string, readonly "prompt_price": number } & { readonly [x: string]: Schema.Json }
 
 export const Models_Shown = Schema.StructWithRest(Schema.Struct({ "completion_price": Schema.Number.annotate({ "description": "US dollars per reply token.", "format": "double" }).check(Schema.isFinite().annotate({ "expected": "a finite number" })), "context_length": Schema.Number.annotate({ "description": "How many tokens of prompt and reply together the model takes, 0 when\nthe provider does not say.", "format": "int32" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "id": Schema.String.annotate({ "description": "The id a request names the model by." }), "inputs": Schema.Array(Schema.String).annotate({ "description": "What the model takes besides text: `image`, `video` or `audio`." }), "name": Schema.String, "prompt_price": Schema.Number.annotate({ "description": "US dollars per prompt token.", "format": "double" }).check(Schema.isFinite().annotate({ "expected": "a finite number" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One model: what to name it in a request, what to show a person, and what it\ncosts.", "identifier": "models.Shown" })
@@ -348,6 +392,38 @@ export const Profiles_Captured = Schema.StructWithRest(Schema.Struct({ "mode": S
 export type Profiles_Applied = { readonly "profile": Profiles_Profile, readonly "skipped": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
 
 export const Profiles_Applied = Schema.StructWithRest(Schema.Struct({ "profile": Profiles_Profile, "skipped": Schema.Array(Schema.String).annotate({ "description": "The settings the profile names that were left as they were, and why:\na preset, template or key the data folder lacks, or a setting taverne\ndoes not switch yet." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A profile as applied.", "identifier": "profiles.Applied" })
+
+export type Quick_replies_Listed = { readonly "names": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
+
+export const Quick_replies_Listed = Schema.StructWithRest(Schema.Struct({ "names": Schema.Array(Schema.String) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Every quick reply set of the `QuickReplies` folder.", "identifier": "quick_replies.Listed" })
+
+export type Quick_replies_Renamed = { readonly "name": string } & { readonly [x: string]: Schema.Json }
+
+export const Quick_replies_Renamed = Schema.StructWithRest(Schema.Struct({ "name": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The name to move a set to.", "identifier": "quick_replies.Renamed" })
+
+export type Quick_replies_Switched = { readonly "is_combined": boolean, readonly "is_enabled": boolean, readonly "is_popout": boolean, readonly "show_popout_button": boolean } & { readonly [x: string]: Schema.Json }
+
+export const Quick_replies_Switched = Schema.StructWithRest(Schema.Struct({ "is_combined": Schema.Boolean.annotate({ "description": "Whether every set's buttons share one row rather than a row each." }), "is_enabled": Schema.Boolean.annotate({ "description": "Whether the quick reply bar is shown at all." }), "is_popout": Schema.Boolean.annotate({ "description": "Whether the bar stands in a window of its own." }), "show_popout_button": Schema.Boolean.annotate({ "description": "Whether the button that opens that window is shown." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The switches of the quick reply bar.", "identifier": "quick_replies.Switched" })
+
+export type Quick_replies_Setup = { readonly "sets": globalThis.ReadonlyArray<Quick_replies_Shown>, readonly "switches": Quick_replies_Switched } & { readonly [x: string]: Schema.Json }
+
+export const Quick_replies_Setup = Schema.StructWithRest(Schema.Struct({ "sets": Schema.Array(Quick_replies_Shown).annotate({ "description": "The sets every chat shows, on top of the character's and the chat's own." }), "switches": Quick_replies_Switched }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The quick reply settings every chat starts from.", "identifier": "quick_replies.Setup" })
+
+export type Script_Named = { readonly "kind": string, readonly "name": string, readonly "required": boolean, readonly "values": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
+
+export const Script_Named = Schema.StructWithRest(Schema.Struct({ "kind": Schema.String.annotate({ "description": "What it takes: `text`, `number`, `bool`, `list`, `dictionary`,\n`var_name` or `closure`." }), "name": Schema.String.annotate({ "description": "The argument's name, which a command input completes with its `=`." }), "required": Schema.Boolean.annotate({ "description": "Whether a call has to write it." }), "values": Schema.Array(Schema.String).annotate({ "description": "The values it takes, for an argument that takes a fixed set, and empty\nfor one that takes any value." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A `key=value` argument a command reads.", "identifier": "script.Named" })
+
+export type Script_Listed = { readonly "command": string, readonly "name": string, readonly "named": globalThis.ReadonlyArray<Script_Named>, readonly "takes_text": boolean } & { readonly [x: string]: Schema.Json }
+
+export const Script_Listed = Schema.StructWithRest(Schema.Struct({ "command": Schema.String.annotate({ "description": "The name the command is registered under, which is `name` itself\nunless this one is an alias of it." }), "name": Schema.String.annotate({ "description": "The name as a script writes it, without its `/`." }), "named": Schema.Array(Script_Named).annotate({ "description": "Its `key=value` arguments, in the order the command declares them." }), "takes_text": Schema.Boolean.annotate({ "description": "Whether the command reads an unnamed argument of its own." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One name a script can call, and what the command under it reads.", "identifier": "script.Listed" })
+
+export type Speech_System = { readonly "pitch"?: number | null, readonly "rate"?: number | null, readonly "voiceMap"?: { readonly [x: string]: string } | null }
+
+export const Speech_System = Schema.Struct({ "pitch": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "How high, from 0 to 2.", "format": "double" })), "rate": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "How fast, from 0.1 to 2.", "format": "double" })), "voiceMap": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.String).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })), Schema.Null]).annotate({ "description": "The voice that reads for each character, by the name the browser lists\nit under. `[Default Voice]` sends a character to whatever the voice of\nthat name is, and `disabled` keeps it quiet. A change carries the whole\nmap, so a character can be taken out of it." })) }).annotate({ "description": "The `System` provider's settings: which of the browser's voices reads for\nwhom, and how fast and how high.", "identifier": "speech.System" })
+
+export type Speech_Settings = { readonly "System"?: Speech_System | null, readonly "auto_generation"?: boolean | null, readonly "currentProvider"?: string | null, readonly "enabled"?: boolean | null, readonly "narrate_dialogues_only"?: boolean | null, readonly "narrate_quoted_only"?: boolean | null, readonly "narrate_translated_only"?: boolean | null, readonly "narrate_user"?: boolean | null, readonly "pass_asterisks"?: boolean | null, readonly "skip_codeblocks"?: boolean | null, readonly "skip_tags"?: boolean | null }
+
+export const Speech_Settings = Schema.Struct({ "System": Schema.optionalKey(Schema.Union([Schema.suspend((): Schema.Codec<Speech_System> => Speech_System).annotate({ "description": "What the browser's own voices are set up with." }), Schema.Null], { mode: "oneOf" })), "auto_generation": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether each reply is read aloud as it arrives." })), "currentProvider": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Which provider speaks. taverne speaks with the browser's own voices,\n`System`, whatever this names." })), "enabled": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether the chat offers to speak at all." })), "narrate_dialogues_only": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether what stands between asterisks is dropped rather than read." })), "narrate_quoted_only": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether only what stands inside quotes is read." })), "narrate_translated_only": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a message that carries a translation is read in that\ntranslation." })), "narrate_user": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether what the user sends is read aloud too." })), "pass_asterisks": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether the asterisks are left in the text rather than taken out." })), "skip_codeblocks": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a fenced code block is dropped." })), "skip_tags": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a tag and everything between it and its close is dropped." })) }).annotate({ "description": "The speech settings, under the names SillyTavern's `extension_settings.tts`\ngives them. An answer carries every one; a change carries only the ones it\nchanges, and keys taverne knows nothing about, other providers' among\nthem, stay in the file as they are.", "identifier": "speech.Settings" })
 
 export type Stats_Usage = { readonly "chat_size"?: number | null, readonly "date_first_chat"?: number | null, readonly "date_last_chat"?: number | null, readonly "non_user_msg_count"?: number | null, readonly "non_user_word_count"?: number | null, readonly "total_gen_time"?: number | null, readonly "total_swipe_count"?: number | null, readonly "user_msg_count"?: number | null, readonly "user_word_count"?: number | null } & { readonly [x: string]: Schema.Json }
 
@@ -893,6 +969,26 @@ export type RenameChat409 = Failure
 
 export const RenameChat409 = Failure
 
+export type SetChatNotePathParams = { readonly "card": string, readonly "chat": string }
+
+export const SetChatNotePathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
+
+export type SetChatNoteRequestJson = Chats_Noted
+
+export const SetChatNoteRequestJson = Chats_Noted
+
+export type SetChatNote200 = Chats_Changed
+
+export const SetChatNote200 = Chats_Changed
+
+export type SetChatNote404 = Failure
+
+export const SetChatNote404 = Failure
+
+export type SetChatNote409 = Failure
+
+export const SetChatNote409 = Failure
+
 export type LockChatPersonaPathParams = { readonly "card": string, readonly "chat": string }
 
 export const LockChatPersonaPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
@@ -904,6 +1000,30 @@ export const LockChatPersonaRequestJson = Chats_Locked
 export type LockChatPersona404 = Failure
 
 export const LockChatPersona404 = Failure
+
+export type ReadChatQuickRepliesPathParams = { readonly "card": string, readonly "chat": string }
+
+export const ReadChatQuickRepliesPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
+
+export type ReadChatQuickReplies200 = Quick_replies_Picked
+
+export const ReadChatQuickReplies200 = Quick_replies_Picked
+
+export type ReadChatQuickReplies404 = Failure
+
+export const ReadChatQuickReplies404 = Failure
+
+export type PickChatQuickRepliesPathParams = { readonly "card": string, readonly "chat": string }
+
+export const PickChatQuickRepliesPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
+
+export type PickChatQuickRepliesRequestJson = Quick_replies_Picked
+
+export const PickChatQuickRepliesRequestJson = Quick_replies_Picked
+
+export type PickChatQuickReplies404 = Failure
+
+export const PickChatQuickReplies404 = Failure
 
 export type ReplyPathParams = { readonly "card": string, readonly "chat": string }
 
@@ -960,6 +1080,38 @@ export const ReplyPrompt404 = Failure
 export type ReplyPrompt409 = Failure
 
 export const ReplyPrompt409 = Failure
+
+export type RunScriptPathParams = { readonly "card": string, readonly "chat": string }
+
+export const RunScriptPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
+
+export type RunScriptRequestJson = Script_Asked
+
+export const RunScriptRequestJson = Script_Asked
+
+export type RunScript200Sse = Script_Streamed
+
+export const RunScript200Sse = Script_Streamed
+
+export type RunScript404 = Failure
+
+export const RunScript404 = Failure
+
+export type RunScript409 = Failure
+
+export const RunScript409 = Failure
+
+export type AnswerScriptEffectPathParams = { readonly "card": string, readonly "chat": string, readonly "ticket": number }
+
+export const AnswerScriptEffectPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String, "ticket": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) })
+
+export type AnswerScriptEffectRequestJson = Script_Answered
+
+export const AnswerScriptEffectRequestJson = Script_Answered
+
+export type AnswerScriptEffect404 = Failure
+
+export const AnswerScriptEffect404 = Failure
 
 export type LinkChatWorldPathParams = { readonly "card": string, readonly "chat": string }
 
@@ -1088,6 +1240,22 @@ export const ReplacePicture400 = Failure
 export type ReplacePicture404 = Failure
 
 export const ReplacePicture404 = Failure
+
+export type ReadCharacterQuickRepliesPathParams = { readonly "card": string }
+
+export const ReadCharacterQuickRepliesPathParams = Schema.Struct({ "card": Schema.String })
+
+export type ReadCharacterQuickReplies200 = Quick_replies_Picked
+
+export const ReadCharacterQuickReplies200 = Quick_replies_Picked
+
+export type PickCharacterQuickRepliesPathParams = { readonly "card": string }
+
+export const PickCharacterQuickRepliesPathParams = Schema.Struct({ "card": Schema.String })
+
+export type PickCharacterQuickRepliesRequestJson = Quick_replies_Picked
+
+export const PickCharacterQuickRepliesRequestJson = Quick_replies_Picked
 
 export type RenameCharacterPathParams = { readonly "card": string }
 
@@ -1457,6 +1625,26 @@ export type RenameGroupChat404 = Failure
 
 export const RenameGroupChat404 = Failure
 
+export type SetGroupChatNotePathParams = { readonly "group": string, readonly "chat": string }
+
+export const SetGroupChatNotePathParams = Schema.Struct({ "group": Schema.String, "chat": Schema.String })
+
+export type SetGroupChatNoteRequestJson = Chats_Noted
+
+export const SetGroupChatNoteRequestJson = Chats_Noted
+
+export type SetGroupChatNote200 = Chats_Changed
+
+export const SetGroupChatNote200 = Chats_Changed
+
+export type SetGroupChatNote404 = Failure
+
+export const SetGroupChatNote404 = Failure
+
+export type SetGroupChatNote409 = Failure
+
+export const SetGroupChatNote409 = Failure
+
 export type GroupReplyPathParams = { readonly "group": string, readonly "chat": string }
 
 export const GroupReplyPathParams = Schema.Struct({ "group": Schema.String, "chat": Schema.String })
@@ -1588,6 +1776,34 @@ export const PickKey200 = Keys_Shown
 export type PickKey404 = Failure
 
 export const PickKey404 = Failure
+
+export type ShowExternalMedia200 = Media_External
+
+export const ShowExternalMedia200 = Media_External
+
+export type SwitchExternalMediaRequestJson = Media_Switch
+
+export const SwitchExternalMediaRequestJson = Media_Switch
+
+export type SwitchExternalMedia200 = Media_External
+
+export const SwitchExternalMedia200 = Media_External
+
+export type SettleExternalMediaPathParams = { readonly "card": string }
+
+export const SettleExternalMediaPathParams = Schema.Struct({ "card": Schema.String })
+
+export type SettleExternalMediaRequestJson = Media_Settling
+
+export const SettleExternalMediaRequestJson = Media_Settling
+
+export type SettleExternalMedia200 = Media_External
+
+export const SettleExternalMedia200 = Media_External
+
+export type SettleExternalMedia400 = Failure
+
+export const SettleExternalMedia400 = Failure
 
 export type ListModels200 = Models_Listed
 
@@ -1808,6 +2024,90 @@ export const ApplyProfile200 = Profiles_Applied
 export type ApplyProfile404 = Failure
 
 export const ApplyProfile404 = Failure
+
+export type ListQuickReplySets200 = Quick_replies_Listed
+
+export const ListQuickReplySets200 = Quick_replies_Listed
+
+export type ReadQuickReplySetPathParams = { readonly "name": string }
+
+export const ReadQuickReplySetPathParams = Schema.Struct({ "name": Schema.String })
+
+export type ReadQuickReplySet200 = { readonly [x: string]: Schema.Json }
+
+export const ReadQuickReplySet200 = Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" }))
+
+export type ReadQuickReplySet404 = Failure
+
+export const ReadQuickReplySet404 = Failure
+
+export type SaveQuickReplySetPathParams = { readonly "name": string }
+
+export const SaveQuickReplySetPathParams = Schema.Struct({ "name": Schema.String })
+
+export type SaveQuickReplySetRequestJson = { readonly [x: string]: Schema.Json }
+
+export const SaveQuickReplySetRequestJson = Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" }))
+
+export type SaveQuickReplySet400 = Failure
+
+export const SaveQuickReplySet400 = Failure
+
+export type DeleteQuickReplySetPathParams = { readonly "name": string }
+
+export const DeleteQuickReplySetPathParams = Schema.Struct({ "name": Schema.String })
+
+export type DeleteQuickReplySet404 = Failure
+
+export const DeleteQuickReplySet404 = Failure
+
+export type RenameQuickReplySetPathParams = { readonly "name": string }
+
+export const RenameQuickReplySetPathParams = Schema.Struct({ "name": Schema.String })
+
+export type RenameQuickReplySetRequestJson = Quick_replies_Renamed
+
+export const RenameQuickReplySetRequestJson = Quick_replies_Renamed
+
+export type RenameQuickReplySet400 = Failure
+
+export const RenameQuickReplySet400 = Failure
+
+export type RenameQuickReplySet404 = Failure
+
+export const RenameQuickReplySet404 = Failure
+
+export type ReadQuickReplySettings200 = Quick_replies_Setup
+
+export const ReadQuickReplySettings200 = Quick_replies_Setup
+
+export type PickQuickReplySetsRequestJson = Quick_replies_Picked
+
+export const PickQuickReplySetsRequestJson = Quick_replies_Picked
+
+export type SetQuickReplySwitchesRequestJson = Quick_replies_Switched
+
+export const SetQuickReplySwitchesRequestJson = Quick_replies_Switched
+
+export type ListScriptCommands200 = globalThis.ReadonlyArray<Script_Listed>
+
+export const ListScriptCommands200 = Schema.Array(Script_Listed)
+
+export type ShowSpeechSettings200 = Speech_Settings
+
+export const ShowSpeechSettings200 = Speech_Settings
+
+export type ChangeSpeechSettingsRequestJson = Speech_Settings
+
+export const ChangeSpeechSettingsRequestJson = Speech_Settings
+
+export type ChangeSpeechSettings200 = Speech_Settings
+
+export const ChangeSpeechSettings200 = Speech_Settings
+
+export type ChangeSpeechSettings400 = Failure
+
+export const ChangeSpeechSettings400 = Failure
 
 export type ReadStats200 = Stats_Shown
 
@@ -2522,11 +2822,41 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "setChatNote": (card, chat, options: Parameters<TaverneApi["setChatNote"]>[2]) => __makePathRequest(HttpClientRequest.put, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/note").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(SetChatNote200),
+      "404": decodeError("SetChatNote404", SetChatNote404),
+      "409": decodeError("SetChatNote409", SetChatNote409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "lockChatPersona": (card, chat, options: Parameters<TaverneApi["lockChatPersona"]>[2]) => __makePathRequest(HttpClientRequest.put, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/persona").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
       "404": decodeError("LockChatPersona404", LockChatPersona404),
+      "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "readChatQuickReplies": (card, chat, options: Parameters<TaverneApi["readChatQuickReplies"]>[2]) => __makePathRequest(HttpClientRequest.get, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/quick-replies").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ReadChatQuickReplies200),
+      "404": decodeError("ReadChatQuickReplies404", ReadChatQuickReplies404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "pickChatQuickReplies": (card, chat, options: Parameters<TaverneApi["pickChatQuickReplies"]>[2]) => __makePathRequest(HttpClientRequest.put, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/quick-replies").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "404": decodeError("PickChatQuickReplies404", PickChatQuickReplies404),
       "204": () => Effect.void,
       orElse: unexpectedStatus
     }))
@@ -2566,6 +2896,32 @@ export const make = <E, R>(
       "400": decodeError("ReplyPrompt400", ReplyPrompt400),
       "404": decodeError("ReplyPrompt404", ReplyPrompt404),
       "409": decodeError("ReplyPrompt409", ReplyPrompt409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "runScript": (card, chat, options: Parameters<TaverneApi["runScript"]>[2]) => __makePathRequest(HttpClientRequest.post, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/script").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "404": decodeError("RunScript404", RunScript404),
+      "409": decodeError("RunScript409", RunScript409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "runScriptSse": (card, chat, options) => Stream.unwrap(__makePathRequest(HttpClientRequest.post, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/script").pipe(
+    Effect.map((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      sseRequest(RunScript200Sse)
+    ))
+  )),
+    "answerScriptEffect": (card, chat, ticket, options: Parameters<TaverneApi["answerScriptEffect"]>[3]) => __makePathRequest(HttpClientRequest.post, [card, chat, ticket], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/script/answers/" + __encodePathParam("ticket", ticket, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "404": decodeError("AnswerScriptEffect404", AnswerScriptEffect404),
+      "204": () => Effect.void,
       orElse: unexpectedStatus
     }))
     ))
@@ -2666,6 +3022,23 @@ export const make = <E, R>(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "400": decodeError("ReplacePicture400", ReplacePicture400),
       "404": decodeError("ReplacePicture404", ReplacePicture404),
+      "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "readCharacterQuickReplies": (card, options: Parameters<TaverneApi["readCharacterQuickReplies"]>[1]) => __makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/quick-replies").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ReadCharacterQuickReplies200),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "pickCharacterQuickReplies": (card, options: Parameters<TaverneApi["pickCharacterQuickReplies"]>[1]) => __makePathRequest(HttpClientRequest.put, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/quick-replies").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
       "204": () => Effect.void,
       orElse: unexpectedStatus
     }))
@@ -2937,6 +3310,17 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "setGroupChatNote": (group, chat, options: Parameters<TaverneApi["setGroupChatNote"]>[2]) => __makePathRequest(HttpClientRequest.put, [group, chat], () => "/api/groups/" + __encodePathParam("group", group, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/note").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(SetGroupChatNote200),
+      "404": decodeError("SetGroupChatNote404", SetGroupChatNote404),
+      "409": decodeError("SetGroupChatNote409", SetGroupChatNote409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "groupReply": (group, chat, options: Parameters<TaverneApi["groupReply"]>[2]) => __makePathRequest(HttpClientRequest.post, [group, chat], () => "/api/groups/" + __encodePathParam("group", group, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/reply").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
@@ -3030,6 +3414,29 @@ export const make = <E, R>(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(PickKey200),
       "404": decodeError("PickKey404", PickKey404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "showExternalMedia": (options: Parameters<TaverneApi["showExternalMedia"]>[0]) => HttpClientRequest.get("/api/media/external").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ShowExternalMedia200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "switchExternalMedia": (options: Parameters<TaverneApi["switchExternalMedia"]>[0]) => HttpClientRequest.put("/api/media/external").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(SwitchExternalMedia200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "settleExternalMedia": (card, options: Parameters<TaverneApi["settleExternalMedia"]>[1]) => __makePathRequest(HttpClientRequest.put, [card], () => "/api/media/external/" + __encodePathParam("card", card, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(SettleExternalMedia200),
+      "400": decodeError("SettleExternalMedia400", SettleExternalMedia400),
       orElse: unexpectedStatus
     }))
     ))
@@ -3240,6 +3647,91 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "listQuickReplySets": (options: Parameters<TaverneApi["listQuickReplySets"]>[0]) => HttpClientRequest.get("/api/quick-replies/sets").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ListQuickReplySets200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "readQuickReplySet": (name, options: Parameters<TaverneApi["readQuickReplySet"]>[1]) => __makePathRequest(HttpClientRequest.get, [name], () => "/api/quick-replies/sets/" + __encodePathParam("name", name, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ReadQuickReplySet200),
+      "404": decodeError("ReadQuickReplySet404", ReadQuickReplySet404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "saveQuickReplySet": (name, options: Parameters<TaverneApi["saveQuickReplySet"]>[1]) => __makePathRequest(HttpClientRequest.put, [name], () => "/api/quick-replies/sets/" + __encodePathParam("name", name, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "400": decodeError("SaveQuickReplySet400", SaveQuickReplySet400),
+      "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "deleteQuickReplySet": (name, options: Parameters<TaverneApi["deleteQuickReplySet"]>[1]) => __makePathRequest(HttpClientRequest.delete, [name], () => "/api/quick-replies/sets/" + __encodePathParam("name", name, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "404": decodeError("DeleteQuickReplySet404", DeleteQuickReplySet404),
+      "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "renameQuickReplySet": (name, options: Parameters<TaverneApi["renameQuickReplySet"]>[1]) => __makePathRequest(HttpClientRequest.put, [name], () => "/api/quick-replies/sets/" + __encodePathParam("name", name, "simple", false) + "/name").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "400": decodeError("RenameQuickReplySet400", RenameQuickReplySet400),
+      "404": decodeError("RenameQuickReplySet404", RenameQuickReplySet404),
+      "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "readQuickReplySettings": (options: Parameters<TaverneApi["readQuickReplySettings"]>[0]) => HttpClientRequest.get("/api/quick-replies/settings").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ReadQuickReplySettings200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "pickQuickReplySets": (options: Parameters<TaverneApi["pickQuickReplySets"]>[0]) => HttpClientRequest.put("/api/quick-replies/settings/sets").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ),
+    "setQuickReplySwitches": (options: Parameters<TaverneApi["setQuickReplySwitches"]>[0]) => HttpClientRequest.put("/api/quick-replies/settings/switches").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ),
+    "listScriptCommands": (options: Parameters<TaverneApi["listScriptCommands"]>[0]) => HttpClientRequest.get("/api/script/commands").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ListScriptCommands200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "showSpeechSettings": (options: Parameters<TaverneApi["showSpeechSettings"]>[0]) => HttpClientRequest.get("/api/speech/settings").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ShowSpeechSettings200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "changeSpeechSettings": (options: Parameters<TaverneApi["changeSpeechSettings"]>[0]) => HttpClientRequest.put("/api/speech/settings").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ChangeSpeechSettings200),
+      "400": decodeError("ChangeSpeechSettings400", ChangeSpeechSettings400),
+      orElse: unexpectedStatus
+    }))
+    ),
     "readStats": (options: Parameters<TaverneApi["readStats"]>[0]) => HttpClientRequest.get("/api/stats").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ReadStats200),
@@ -3591,8 +4083,8 @@ readonly "listChats": {
 * alternate greetings.
 * 
 * The chat is written as SillyTavern starts one, with the user's default
-* persona's name, and the greeting keeps its macros, which resolve when it is
-* shown.
+* persona's name. The greeting it opens on has its macros resolved, while
+* the other greetings among its swipes keep theirs until each is picked.
 */
 readonly "createChat": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof CreateChatPathParams.Encoded)["card"], options: { readonly payload: typeof CreateChatRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreateChat201, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"CreateChat400", CreateChat400> | TaverneApiError<"CreateChat404", CreateChat404>, R>;
@@ -3602,7 +4094,9 @@ readonly "createChat": {
 * One page of a chat, the newest messages when no page is named.
 * 
 * A long chat opens on its last page, and the client asks for the pages
-* before it as the user scrolls up.
+* before it as the user scrolls up. The character's first message shows with
+* its macros resolved, as SillyTavern shows it, also where the file still
+* holds them.
 */
 readonly "readChat": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadChatPathParams.Encoded)["card"], chat: (typeof ReadChatPathParams.Encoded)["chat"], options: { readonly params?: typeof ReadChatParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadChat200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadChat404", ReadChat404>, R>;
@@ -3672,6 +4166,9 @@ readonly "convertChatToGroup": {
   }
   /**
 * Adds a message at the end of a chat.
+* 
+* A message the user sends has its macros resolved, as SillyTavern resolves
+* them in what the user sends.
 */
 readonly "appendMessage": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof AppendMessagePathParams.Encoded)["card"], chat: (typeof AppendMessagePathParams.Encoded)["chat"], options: { readonly payload: typeof AppendMessageRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<AppendMessage201, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"AppendMessage400", AppendMessage400> | TaverneApiError<"AppendMessage404", AppendMessage404> | TaverneApiError<"AppendMessage409", AppendMessage409>, R>;
@@ -3679,6 +4176,8 @@ readonly "appendMessage": {
   }
   /**
 * Replaces a message's text, and the text of the swipe it shows.
+* 
+* The new text has its macros resolved, as SillyTavern's edit resolves them.
 */
 readonly "editMessage": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof EditMessagePathParams.Encoded)["card"], chat: (typeof EditMessagePathParams.Encoded)["chat"], index: (typeof EditMessagePathParams.Encoded)["index"], options: { readonly payload: typeof EditMessageRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<EditMessage200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"EditMessage404", EditMessage404> | TaverneApiError<"EditMessage409", EditMessage409>, R>;
@@ -3725,6 +4224,9 @@ readonly "hideMessage": {
   }
   /**
 * Shows one of a message's swipes.
+* 
+* A greeting picked on the chat's first message has its macros resolved, as
+* SillyTavern resolves them when it shows that message.
 */
 readonly "pickSwipe": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof PickSwipePathParams.Encoded)["card"], chat: (typeof PickSwipePathParams.Encoded)["chat"], index: (typeof PickSwipePathParams.Encoded)["index"], options: { readonly payload: typeof PickSwipeRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<PickSwipe200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"PickSwipe400", PickSwipe400> | TaverneApiError<"PickSwipe404", PickSwipe404> | TaverneApiError<"PickSwipe409", PickSwipe409>, R>;
@@ -3746,6 +4248,18 @@ readonly "renameChat": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof RenameChatPathParams.Encoded)["card"], chat: (typeof RenameChatPathParams.Encoded)["chat"], options: { readonly payload: typeof RenameChatRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<RenameChat200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RenameChat400", RenameChat400> | TaverneApiError<"RenameChat404", RenameChat404> | TaverneApiError<"RenameChat409", RenameChat409>, R>;
   }
   /**
+* Sets the author's note of one chat.
+* 
+* The note goes in the prompt every `interval` messages the persona sends,
+* where `position` says and, in the chat, at `depth` as `role`. It is written
+* under SillyTavern's own five `chat_metadata` keys, so SillyTavern reads the
+* same note back.
+*/
+readonly "setChatNote": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof SetChatNotePathParams.Encoded)["card"], chat: (typeof SetChatNotePathParams.Encoded)["chat"], options: { readonly payload: typeof SetChatNoteRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SetChatNote200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetChatNote404", SetChatNote404> | TaverneApiError<"SetChatNote409", SetChatNote409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof SetChatNotePathParams.Encoded)["card"], chat: (typeof SetChatNotePathParams.Encoded)["chat"], options: { readonly payload: typeof SetChatNoteRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SetChatNote200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetChatNote404", SetChatNote404> | TaverneApiError<"SetChatNote409", SetChatNote409>, R>;
+  }
+  /**
 * Locks a persona to one chat.
 * 
 * The chat is written with that persona whatever the default and the selected
@@ -3755,6 +4269,25 @@ readonly "renameChat": {
 readonly "lockChatPersona": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof LockChatPersonaPathParams.Encoded)["card"], chat: (typeof LockChatPersonaPathParams.Encoded)["chat"], options: { readonly payload: typeof LockChatPersonaRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"LockChatPersona404", LockChatPersona404>, R>;
     <Config extends OperationConfig | undefined = undefined>(card: (typeof LockChatPersonaPathParams.Encoded)["card"], chat: (typeof LockChatPersonaPathParams.Encoded)["chat"], options: { readonly payload: typeof LockChatPersonaRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"LockChatPersona404", LockChatPersona404>, R>;
+  }
+  /**
+* The sets one chat shows on top of the ones every chat and its character
+* show, which live in the chat's own `chat_metadata`.
+*/
+readonly "readChatQuickReplies": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadChatQuickRepliesPathParams.Encoded)["card"], chat: (typeof ReadChatQuickRepliesPathParams.Encoded)["chat"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadChatQuickReplies200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadChatQuickReplies404", ReadChatQuickReplies404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadChatQuickRepliesPathParams.Encoded)["card"], chat: (typeof ReadChatQuickRepliesPathParams.Encoded)["chat"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ReadChatQuickReplies200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadChatQuickReplies404", ReadChatQuickReplies404>, R>;
+  }
+  /**
+* Picks the sets one chat shows on top of the ones every chat and its
+* character show.
+* 
+* The list goes in the chat's `chat_metadata.quickReply`, where SillyTavern
+* keeps it, so the same chat shows the same sets there.
+*/
+readonly "pickChatQuickReplies": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof PickChatQuickRepliesPathParams.Encoded)["card"], chat: (typeof PickChatQuickRepliesPathParams.Encoded)["chat"], options: { readonly payload: typeof PickChatQuickRepliesRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"PickChatQuickReplies404", PickChatQuickReplies404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof PickChatQuickRepliesPathParams.Encoded)["card"], chat: (typeof PickChatQuickRepliesPathParams.Encoded)["chat"], options: { readonly payload: typeof PickChatQuickRepliesRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"PickChatQuickReplies404", PickChatQuickReplies404>, R>;
   }
   /**
 * Asks for the character's reply and streams it.
@@ -3798,6 +4331,52 @@ readonly "stopReply": {
 readonly "replyPrompt": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReplyPromptPathParams.Encoded)["card"], chat: (typeof ReplyPromptPathParams.Encoded)["chat"], options: { readonly payload: typeof ReplyPromptRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ReplyPrompt200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReplyPrompt400", ReplyPrompt400> | TaverneApiError<"ReplyPrompt404", ReplyPrompt404> | TaverneApiError<"ReplyPrompt409", ReplyPrompt409>, R>;
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReplyPromptPathParams.Encoded)["card"], chat: (typeof ReplyPromptPathParams.Encoded)["chat"], options: { readonly payload: typeof ReplyPromptRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ReplyPrompt200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReplyPrompt400", ReplyPrompt400> | TaverneApiError<"ReplyPrompt404", ReplyPrompt404> | TaverneApiError<"ReplyPrompt409", ReplyPrompt409>, R>;
+  }
+  /**
+* Runs a script in one chat and streams what it does.
+* 
+* The stream is `text/event-stream`. An `output` event (`Output`) carries
+* text a command wrote, an `effect` event (`Effect`) something only the
+* client can do, and the stream ends with one `done` event (`Done`) carrying
+* the last command's value, or one `error` event (`Failed`) naming the
+* command, the line and the column the run stopped at. A `/setvar` is saved
+* into the chat's `chat_metadata.variables` and a `/setglobalvar` into
+* `settings.json` once the run ends, whichever way it ends. Closing the
+* stream ends the run.
+*/
+readonly "runScript": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof RunScriptPathParams.Encoded)["card"], chat: (typeof RunScriptPathParams.Encoded)["chat"], options: { readonly payload: typeof RunScriptRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RunScript404", RunScript404> | TaverneApiError<"RunScript409", RunScript409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof RunScriptPathParams.Encoded)["card"], chat: (typeof RunScriptPathParams.Encoded)["chat"], options: { readonly payload: typeof RunScriptRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RunScript404", RunScript404> | TaverneApiError<"RunScript409", RunScript409>, R>;
+  }
+  /**
+* Runs a script in one chat and streams what it does.
+* 
+* The stream is `text/event-stream`. An `output` event (`Output`) carries
+* text a command wrote, an `effect` event (`Effect`) something only the
+* client can do, and the stream ends with one `done` event (`Done`) carrying
+* the last command's value, or one `error` event (`Failed`) naming the
+* command, the line and the column the run stopped at. A `/setvar` is saved
+* into the chat's `chat_metadata.variables` and a `/setglobalvar` into
+* `settings.json` once the run ends, whichever way it ends. Closing the
+* stream ends the run.
+*/
+readonly "runScriptSse": (card: (typeof RunScriptPathParams.Encoded)["card"], chat: (typeof RunScriptPathParams.Encoded)["chat"], options: { readonly payload: typeof RunScriptRequestJson.Encoded }) => Stream.Stream<{ readonly event: string; readonly id: string | undefined; readonly data: RunScript200Sse }, E | HttpClientError.HttpClientError | SchemaError | Sse.Retry | Sse.SseError, R | typeof RunScript200Sse.DecodingServices>
+  /**
+* Hands the suspended run the value its effect was waiting for.
+* 
+* A run that sent an `effect` event carrying an `answer` ticket is suspended
+* until this route brings the value back, which it then hands the next
+* command in the pipe. The client that reads the run's stream is the client
+* that answers: the answer reaches the run of the chat in the path, and
+* closing that stream ends the run instead.
+* 
+* An answer to a ticket the run has already moved past, to a run that has
+* ended, or to a chat running no script at all, is `not_found` and is
+* dropped rather than given to the wrong command.
+*/
+readonly "answerScriptEffect": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof AnswerScriptEffectPathParams.Encoded)["card"], chat: (typeof AnswerScriptEffectPathParams.Encoded)["chat"], ticket: (typeof AnswerScriptEffectPathParams.Encoded)["ticket"], options: { readonly payload: typeof AnswerScriptEffectRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"AnswerScriptEffect404", AnswerScriptEffect404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof AnswerScriptEffectPathParams.Encoded)["card"], chat: (typeof AnswerScriptEffectPathParams.Encoded)["chat"], ticket: (typeof AnswerScriptEffectPathParams.Encoded)["ticket"], options: { readonly payload: typeof AnswerScriptEffectRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"AnswerScriptEffect404", AnswerScriptEffect404>, R>;
   }
   /**
 * Links a lorebook to one chat.
@@ -3897,6 +4476,23 @@ readonly "readPictureStream": (card: (typeof ReadPicturePathParams.Encoded)["car
 readonly "replacePicture": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReplacePicturePathParams.Encoded)["card"], options: { readonly params?: typeof ReplacePictureParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReplacePicture400", ReplacePicture400> | TaverneApiError<"ReplacePicture404", ReplacePicture404>, R>;
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReplacePicturePathParams.Encoded)["card"], options: { readonly params?: typeof ReplacePictureParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReplacePicture400", ReplacePicture400> | TaverneApiError<"ReplacePicture404", ReplacePicture404>, R>;
+  }
+  /**
+* The sets one character shows on top of the ones every chat shows.
+*/
+readonly "readCharacterQuickReplies": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadCharacterQuickRepliesPathParams.Encoded)["card"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadCharacterQuickReplies200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadCharacterQuickRepliesPathParams.Encoded)["card"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ReadCharacterQuickReplies200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Picks the sets one character shows on top of the ones every chat shows.
+* 
+* An empty list takes the character out of the settings, which is what
+* SillyTavern's own save does with a character that shows no set of its own.
+*/
+readonly "pickCharacterQuickReplies": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof PickCharacterQuickRepliesPathParams.Encoded)["card"], options: { readonly payload: typeof PickCharacterQuickRepliesRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof PickCharacterQuickRepliesPathParams.Encoded)["card"], options: { readonly payload: typeof PickCharacterQuickRepliesRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
 * Renames a character, moving its PNG and its chats folder to the new name.
@@ -4075,8 +4671,7 @@ readonly "listGroupChats": {
 * 
 * The chat is named for the moment it was started, becomes the one the group
 * is on, and is written at once, so that it has a revision to change it
-* against. Each member's greeting keeps its macros, which resolve when it is
-* shown.
+* against. Each member's greeting has its macros resolved for that member.
 */
 readonly "startGroupChat": {
     <Config extends OperationConfig | undefined = undefined>(group: (typeof StartGroupChatPathParams.Encoded)["group"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<StartGroupChat201, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"StartGroupChat404", StartGroupChat404>, R>;
@@ -4084,6 +4679,9 @@ readonly "startGroupChat": {
   }
   /**
 * One page of a group's chat, the newest messages when no page is named.
+* 
+* The first message shows with its macros resolved for the member who sent
+* it, also where the file still holds them.
 */
 readonly "readGroupChat": {
     <Config extends OperationConfig | undefined = undefined>(group: (typeof ReadGroupChatPathParams.Encoded)["group"], chat: (typeof ReadGroupChatPathParams.Encoded)["chat"], options: { readonly params?: typeof ReadGroupChatParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadGroupChat200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadGroupChat404", ReadGroupChat404>, R>;
@@ -4161,6 +4759,16 @@ readonly "addGroupSwipe": {
 readonly "renameGroupChat": {
     <Config extends OperationConfig | undefined = undefined>(group: (typeof RenameGroupChatPathParams.Encoded)["group"], chat: (typeof RenameGroupChatPathParams.Encoded)["chat"], options: { readonly payload: typeof RenameGroupChatRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<RenameGroupChat200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RenameGroupChat400", RenameGroupChat400> | TaverneApiError<"RenameGroupChat404", RenameGroupChat404>, R>;
     <Config extends OperationConfig | undefined = undefined>(group: (typeof RenameGroupChatPathParams.Encoded)["group"], chat: (typeof RenameGroupChatPathParams.Encoded)["chat"], options: { readonly payload: typeof RenameGroupChatRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<RenameGroupChat200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RenameGroupChat400", RenameGroupChat400> | TaverneApiError<"RenameGroupChat404", RenameGroupChat404>, R>;
+  }
+  /**
+* Sets the author's note of one group chat.
+* 
+* Writes the same five `chat_metadata` keys the character route writes, so
+* SillyTavern reads the same note back.
+*/
+readonly "setGroupChatNote": {
+    <Config extends OperationConfig | undefined = undefined>(group: (typeof SetGroupChatNotePathParams.Encoded)["group"], chat: (typeof SetGroupChatNotePathParams.Encoded)["chat"], options: { readonly payload: typeof SetGroupChatNoteRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SetGroupChatNote200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetGroupChatNote404", SetGroupChatNote404> | TaverneApiError<"SetGroupChatNote409", SetGroupChatNote409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(group: (typeof SetGroupChatNotePathParams.Encoded)["group"], chat: (typeof SetGroupChatNotePathParams.Encoded)["chat"], options: { readonly payload: typeof SetGroupChatNoteRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SetGroupChatNote200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetGroupChatNote404", SetGroupChatNote404> | TaverneApiError<"SetGroupChatNote409", SetGroupChatNote409>, R>;
   }
   /**
 * Asks the group's members for their replies and streams them.
@@ -4266,6 +4874,35 @@ readonly "removeKey": {
 readonly "pickKey": {
     <Config extends OperationConfig | undefined = undefined>(provider: (typeof PickKeyPathParams.Encoded)["provider"], id: (typeof PickKeyPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<PickKey200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"PickKey404", PickKey404>, R>;
     <Config extends OperationConfig | undefined = undefined>(provider: (typeof PickKeyPathParams.Encoded)["provider"], id: (typeof PickKeyPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<PickKey200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"PickKey404", PickKey404>, R>;
+  }
+  /**
+* Whether messages may load media from another origin, and which cards settle
+* it for themselves.
+*/
+readonly "showExternalMedia": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowExternalMedia200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowExternalMedia200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Throws the switch for every card that settles nothing of its own.
+* 
+* It is `power_user.forbid_external_media` of `settings.json`, so SillyTavern
+* reads the same switch.
+*/
+readonly "switchExternalMedia": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SwitchExternalMediaRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SwitchExternalMedia200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SwitchExternalMediaRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SwitchExternalMedia200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Settles external media for one card, whichever way the switch is thrown.
+* 
+* `global` takes the card out of both of SillyTavern's override lists, so the
+* switch decides for it again. A card that was renamed or deleted keeps the
+* entry it had, as it does in SillyTavern.
+*/
+readonly "settleExternalMedia": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof SettleExternalMediaPathParams.Encoded)["card"], options: { readonly payload: typeof SettleExternalMediaRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SettleExternalMedia200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SettleExternalMedia400", SettleExternalMedia400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof SettleExternalMediaPathParams.Encoded)["card"], options: { readonly payload: typeof SettleExternalMediaRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SettleExternalMedia200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SettleExternalMedia400", SettleExternalMedia400>, R>;
   }
   /**
 * The models OpenRouter offers, in the order it lists them.
@@ -4486,6 +5123,112 @@ readonly "deleteProfile": {
 readonly "applyProfile": {
     <Config extends OperationConfig | undefined = undefined>(id: (typeof ApplyProfilePathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ApplyProfile200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ApplyProfile404", ApplyProfile404>, R>;
     <Config extends OperationConfig | undefined = undefined>(id: (typeof ApplyProfilePathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ApplyProfile200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ApplyProfile404", ApplyProfile404>, R>;
+  }
+  /**
+* Every quick reply set the `QuickReplies` folder holds.
+*/
+readonly "listQuickReplySets": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListQuickReplySets200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListQuickReplySets200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* One quick reply set, as its file holds it.
+* 
+* Every key of the file comes back, in the order the file has them, so that a
+* client can send it back unchanged. A set SillyTavern wrote before its quick
+* reply rewrite comes back migrated, as SillyTavern itself reads it.
+*/
+readonly "readQuickReplySet": {
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof ReadQuickReplySetPathParams.Encoded)["name"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadQuickReplySet200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadQuickReplySet404", ReadQuickReplySet404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof ReadQuickReplySetPathParams.Encoded)["name"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ReadQuickReplySet200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadQuickReplySet404", ReadQuickReplySet404>, R>;
+  }
+  /**
+* Writes a quick reply set, over a set of that name if there is one.
+* 
+* The keys are written in the order they arrive, with the bytes
+* SillyTavern's own save writes, so a set read through this API and sent back
+* lands as the same file. The `name` key is set to the name in the path,
+* since SillyTavern knows a set by that key rather than by its file name.
+*/
+readonly "saveQuickReplySet": {
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof SaveQuickReplySetPathParams.Encoded)["name"], options: { readonly payload: typeof SaveQuickReplySetRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SaveQuickReplySet400", SaveQuickReplySet400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof SaveQuickReplySetPathParams.Encoded)["name"], options: { readonly payload: typeof SaveQuickReplySetRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SaveQuickReplySet400", SaveQuickReplySet400>, R>;
+  }
+  /**
+* Deletes a quick reply set.
+*/
+readonly "deleteQuickReplySet": {
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof DeleteQuickReplySetPathParams.Encoded)["name"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DeleteQuickReplySet404", DeleteQuickReplySet404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof DeleteQuickReplySetPathParams.Encoded)["name"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DeleteQuickReplySet404", DeleteQuickReplySet404>, R>;
+  }
+  /**
+* Moves a quick reply set to another name, its file and its `name` key both.
+* 
+* The set lists that name the old set are left alone, so a set a list names
+* goes missing from it until the list is written again, which is what
+* SillyTavern's own rename leaves behind.
+*/
+readonly "renameQuickReplySet": {
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof RenameQuickReplySetPathParams.Encoded)["name"], options: { readonly payload: typeof RenameQuickReplySetRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RenameQuickReplySet400", RenameQuickReplySet400> | TaverneApiError<"RenameQuickReplySet404", RenameQuickReplySet404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof RenameQuickReplySetPathParams.Encoded)["name"], options: { readonly payload: typeof RenameQuickReplySetRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RenameQuickReplySet400", RenameQuickReplySet400> | TaverneApiError<"RenameQuickReplySet404", RenameQuickReplySet404>, R>;
+  }
+  /**
+* The switches of the quick reply bar, and the sets every chat shows.
+*/
+readonly "readQuickReplySettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadQuickReplySettings200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ReadQuickReplySettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Picks the sets every chat shows, and the order their buttons are drawn in.
+* 
+* A name no file has is written as SillyTavern writes it, and SillyTavern
+* leaves it out of the bar until a set has it.
+*/
+readonly "pickQuickReplySets": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof PickQuickReplySetsRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof PickQuickReplySetsRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Sets the switches of the quick reply bar.
+*/
+readonly "setQuickReplySwitches": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SetQuickReplySwitchesRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SetQuickReplySwitchesRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Every name a script can call, sorted, each with the arguments its command
+* reads.
+* 
+* This is what a command input completes against, so the server holds the
+* one registry rather than the frontend keeping a copy of it: `/sen`
+* completes to `/send`, and `/sendas ` offers `name=`. An alias is a name of
+* its own here, with `command` naming what it calls. A command whose
+* arguments are not declared yet lists none.
+*/
+readonly "listScriptCommands": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListScriptCommands200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListScriptCommands200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* The speech settings, each at SillyTavern's default where `settings.json`
+* holds none.
+*/
+readonly "showSpeechSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowSpeechSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowSpeechSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Changes the speech settings named, and leaves the rest.
+* 
+* They are kept in `settings.json` where SillyTavern keeps them, so both read
+* the same. A change under `System` changes only the keys it names, so the
+* voice map survives a change of rate and the other way round, and the
+* settings of a provider taverne cannot speak with are never touched.
+*/
+readonly "changeSpeechSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeSpeechSettingsRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChangeSpeechSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeSpeechSettings400", ChangeSpeechSettings400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeSpeechSettingsRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChangeSpeechSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeSpeechSettings400", ChangeSpeechSettings400>, R>;
   }
   /**
 * The usage stats of every character, as SillyTavern keeps them in

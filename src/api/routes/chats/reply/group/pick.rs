@@ -127,6 +127,7 @@ pub(super) async fn first_turn(
     let cast = Cast {
         speaker: member.strip_suffix(".png").unwrap_or(member).to_owned(),
         ensemble: Some(ensemble.clone()),
+        home: None,
     };
     let turn = turn::prepare(
         shared,
@@ -138,6 +139,7 @@ pub(super) async fn first_turn(
             kind,
             instruction: &asked.asked.text,
             model: asked.asked.model.clone(),
+            variables: None,
         },
     )
     .await?;

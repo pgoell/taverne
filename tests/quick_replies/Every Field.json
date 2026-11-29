@@ -1,0 +1,54 @@
+{
+    "version": 2,
+    "name": "Every Field",
+    "disableSend": true,
+    "placeBeforeInput": true,
+    "injectInput": true,
+    "color": "rgba(128, 0, 255, 0.8)",
+    "onlyBorderColor": true,
+    "qrList": [
+        {
+            "id": 1,
+            "icon": "fa-solid fa-rocket",
+            "showLabel": true,
+            "label": "Launch",
+            "title": "Send the launch script",
+            "message": "/echo Launching |",
+            "contextList": [
+                {
+                    "set": "Other",
+                    "isChained": true
+                }
+            ],
+            "preventAutoExecute": false,
+            "isHidden": false,
+            "executeOnStartup": true,
+            "executeOnUser": true,
+            "executeOnAi": true,
+            "executeOnChatChange": true,
+            "executeOnGroupMemberDraft": true,
+            "executeOnNewChat": true,
+            "executeBeforeGeneration": true,
+            "automationId": "launch"
+        },
+        {
+            "id": 2,
+            "showLabel": false,
+            "label": "Quiet",
+            "title": "",
+            "message": "/echo quiet |",
+            "contextList": [],
+            "preventAutoExecute": true,
+            "isHidden": true,
+            "executeOnStartup": false,
+            "executeOnUser": false,
+            "executeOnAi": false,
+            "executeOnChatChange": false,
+            "executeOnGroupMemberDraft": false,
+            "executeOnNewChat": false,
+            "executeBeforeGeneration": false,
+            "automationId": ""
+        }
+    ],
+    "idIndex": 2
+}

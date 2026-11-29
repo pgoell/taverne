@@ -290,6 +290,30 @@ pub fn by_avatar(settings: &Settings, avatar: &str) -> Option<Persona> {
     ))
 }
 
+/// What the persona is bound to, `persona_descriptions[<avatar>].connections`
+/// of SillyTavern's `public/scripts/personas.js`: one
+/// `{"type": "character", "id": "<avatar>.png"}` or
+/// `{"type": "group", "id": "<group id>"}` per binding
+/// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/personas.js#L1735>).
+///
+/// Taverne does not read a binding for the prompt, so [`Persona`] does not
+/// carry it; these two reach it where it lies, and [`save`] leaves it alone.
+pub fn connections(settings: &Settings, avatar: &str) -> Vec<Value> {
+    settings
+        .at(&[POWER_USER, DESCRIPTIONS, avatar, "connections"])
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// Writes what the persona `avatar` is bound to, over whatever was there.
+pub fn set_connections(settings: &mut Settings, avatar: &str, connections: Vec<Value>) {
+    settings.set(
+        &[POWER_USER, DESCRIPTIONS, avatar, "connections"],
+        Value::Array(connections),
+    );
+}
+
 fn built(avatar: &str, name: &str, described: Option<&Value>) -> Persona {
     Persona {
         avatar: avatar.to_owned(),

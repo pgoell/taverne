@@ -1,30 +1,68 @@
+import { Component, Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
-import { EyeOff } from "lucide";
+import { Effect, Schema, Stream } from "effect";
+import { EyeOff, ImageOff } from "lucide";
+import type { Personas_Shown } from "../../../api/generated.ts";
 import { pictureUrl, thumbnailUrl } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
-import type { ChatPageMessage } from "../actions.ts";
+import type { ChatMedia, MediaPolicy } from "../../../queries/settings/ReadExternalMedia.ts";
+import { ChatPageMessage } from "../actions.ts";
+import { initialsOf, PersonaFace, userPicture } from "../persona/Persona.ts";
 import { actionable, type Controls, Editor, type Shown, Swipes, Toolbar } from "./Controls.ts";
-import { type Message, sentAt, shownText } from "./Message.ts";
-import { Prose } from "./Prose.ts";
+import { messageAttribute, ScrollToMessage } from "./jump.ts";
+import { authorOf, type Message, sentAt, shownText } from "./Message.ts";
+import { Prose, render } from "./prose/Prose.ts";
 
 type H = Html.H<ChatPageMessage>;
 
-const pill = cn("rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground");
+/** What every message of a chat is drawn with, besides the message itself. */
+interface Drawn {
+  /** The card a message falls back on for its portrait, nothing in a group. */
+  readonly portrait: string | undefined;
+  readonly controls: Controls;
+  /** Who the reader writes as, for the face on their own messages. */
+  readonly persona: Personas_Shown | undefined;
+  /** Whether a message loads pictures, sound and video from another origin. */
+  readonly media: ChatMedia;
+}
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
-    .join("");
+/**
+ * What stands under a message whose media was held back: what happened, and
+ * the one button that settles it for this character. A group settles nothing
+ * of its own, so there it only says what happened.
+ */
+const BlockedMedia = (h: H, card: string | undefined) =>
+  h.div
+    .class(
+      cn(
+        "mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-border bg-glass px-3 py-2 text-xs text-muted-foreground backdrop-blur-sm",
+      ),
+    )
+    .attr("role", "status")
+    .children(
+      Icon(h, ImageOff, "size-4 shrink-0"),
+      h.span.class(cn("min-w-0 flex-1")).children("External media in this message was blocked."),
+      card !== undefined &&
+        h.button
+          .class(
+            cn(
+              "inline-flex h-7 shrink-0 items-center rounded-md bg-primary px-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90",
+            ),
+          )
+          .attr("type", "button")
+          .on("click", ChatPageMessage.ClickedAllowMedia())
+          .children("Allow for this character"),
+    );
+
+const pill = cn("rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground");
 
 const Avatar = (h: H, card: string) =>
   h.img
     .class(cn("size-[38px] shrink-0 rounded-full object-cover ring-2 ring-border"))
     .attrs({ src: thumbnailUrl(card), alt: "" });
 
-const Reasoning = (h: H, message: Message, streaming: boolean) => {
+const Reasoning = (h: H, message: Message, streaming: boolean, media: MediaPolicy) => {
   const reasoning = message.extra?.reasoning ?? "";
   if (reasoning === "") return undefined;
   const seconds = Math.round((message.extra?.reasoning_duration ?? 0) / 1000);
@@ -41,7 +79,7 @@ const Reasoning = (h: H, message: Message, streaming: boolean) => {
               ? `Thought for ${seconds} seconds`
               : "Thoughts",
         ),
-      Prose(h, reasoning, "px-3 pb-3 text-muted-foreground"),
+      Prose(h, render(reasoning, media), "px-3 pb-3 text-muted-foreground"),
     );
 };
 
@@ -61,18 +99,38 @@ const editingText = (shown: Shown, controls: Controls) =>
     ? controls.editing.text
     : undefined;
 
-const CharacterMessage = (h: H, card: string, shown: Shown, controls: Controls) => {
+const Initials = (h: H, name: string, className: string) =>
+  h.div
+    .class(
+      cn(
+        "flex size-[38px] shrink-0 items-center justify-center rounded-full text-sm font-semibold ring-2 ring-border",
+        className,
+      ),
+    )
+    .attr("aria-hidden", "true")
+    .children(initialsOf(name));
+
+const CharacterMessage = (
+  h: H,
+  portrait: string | undefined,
+  shown: Shown,
+  controls: Controls,
+  media: ChatMedia,
+) => {
   const { message, streaming } = shown;
+  const card = authorOf(message) ?? portrait;
   const text = shownText(message);
+  const prose = render(text, media.policy);
   const edited = editingText(shown, controls);
   const hidden = message.is_system === true;
   return h.article
     .class(cn("group flex flex-col"))
+    .attr(messageAttribute, String(shown.index))
     .children(
       h.header
-        .class(cn("mb-2 flex items-center gap-2.5"))
+        .class(cn("mb-2 flex flex-wrap items-center gap-2.5"))
         .children(
-          Avatar(h, card),
+          card === undefined ? Initials(h, message.name, "bg-muted") : Avatar(h, card),
           h.div.children(
             h.div
               .class(cn("flex items-center gap-2 font-semibold"))
@@ -87,7 +145,7 @@ const CharacterMessage = (h: H, card: string, shown: Shown, controls: Controls) 
               .children(`#${shown.index} · ${sentAt(message)}`),
           ),
           actionable(shown, controls) &&
-            h.div.class(cn("ml-auto")).children(Toolbar(h, shown, controls)),
+            h.div.class(cn("ml-auto max-w-full")).children(Toolbar(h, shown, controls)),
         ),
       h.div
         .class(
@@ -97,22 +155,24 @@ const CharacterMessage = (h: H, card: string, shown: Shown, controls: Controls) 
           ),
         )
         .children(
-          h.div
-            .class(
-              cn(
-                "mask-fade-left pointer-events-none absolute inset-y-0 right-0 w-44 bg-cover bg-[center_20%] bg-(image:--picture) opacity-25 sm:w-72 sm:opacity-95",
-              ),
-            )
-            .style({ "--picture": `url("${pictureUrl(card)}")` }),
+          card !== undefined &&
+            h.div
+              .class(
+                cn(
+                  "mask-fade-left pointer-events-none absolute inset-y-0 right-0 w-44 bg-cover bg-[center_20%] bg-(image:--picture) opacity-25 sm:w-72 sm:opacity-95",
+                ),
+              )
+              .style({ "--picture": `url("${pictureUrl(card)}")` }),
           h.div
             .class(cn("relative"))
             .children(
-              Reasoning(h, message, streaming),
+              Reasoning(h, message, streaming, media.policy),
               Prose(
                 h,
-                text,
+                prose,
                 cn("text-[15.5px]", (text === "" || edited !== undefined) && "hidden"),
               ),
+              prose.blocked && edited === undefined && BlockedMedia(h, media.card),
               streaming && text === "" && Caret(h),
               edited !== undefined && Editor(h, edited),
             ),
@@ -121,8 +181,15 @@ const CharacterMessage = (h: H, card: string, shown: Shown, controls: Controls) 
     );
 };
 
-const UserMessage = (h: H, shown: Shown, controls: Controls) => {
+const UserMessage = (
+  h: H,
+  shown: Shown,
+  controls: Controls,
+  persona: Personas_Shown | undefined,
+  media: ChatMedia,
+) => {
   const edited = editingText(shown, controls);
+  const prose = render(shownText(shown.message), media.policy);
   const hidden = shown.message.is_system === true;
   return h.article
     .class(
@@ -131,15 +198,13 @@ const UserMessage = (h: H, shown: Shown, controls: Controls) => {
         edited === undefined ? "max-w-[92%] sm:max-w-[75%]" : "w-[92%] sm:w-[75%]",
       ),
     )
+    .attr(messageAttribute, String(shown.index))
     .children(
-      h.div
-        .class(
-          cn(
-            "flex size-[38px] shrink-0 items-center justify-center rounded-full bg-primary/25 text-sm font-semibold ring-2 ring-border",
-          ),
-        )
-        .attr("aria-hidden", "true")
-        .children(initials(shown.message.name)),
+      PersonaFace(h, {
+        picture: userPicture(shown.message, persona),
+        name: shown.message.name,
+        className: "size-[38px] text-sm",
+      }),
       h.div
         .class(
           cn(
@@ -151,7 +216,8 @@ const UserMessage = (h: H, shown: Shown, controls: Controls) => {
           h.div
             .class(cn("mb-1 flex items-center gap-2 text-xs text-muted-foreground"))
             .children(`${shown.message.name} · ${sentAt(shown.message)}`, hidden && HiddenPill(h)),
-          Prose(h, shownText(shown.message), cn("text-[15.5px]", edited !== undefined && "hidden")),
+          Prose(h, prose, cn("text-[15.5px]", edited !== undefined && "hidden")),
+          prose.blocked && edited === undefined && BlockedMedia(h, media.card),
           edited !== undefined && Editor(h, edited),
         ),
       actionable(shown, controls) &&
@@ -161,15 +227,75 @@ const UserMessage = (h: H, shown: Shown, controls: Controls) => {
     );
 };
 
-const SystemMessage = (h: H, shown: Shown) =>
+const SystemMessage = (h: H, shown: Shown, media: MediaPolicy) =>
   h.article
     .class(cn("mx-auto max-w-[80%] text-center text-sm text-muted-foreground"))
-    .children(Prose(h, shownText(shown.message)));
+    .attr(messageAttribute, String(shown.index))
+    .children(Prose(h, render(shownText(shown.message), media)));
 
-/** One message of the chat: the character's on an Echo card with its portrait, the user's as a bubble. */
-export const MessageView = (h: H, card: string, shown: Shown, controls: Controls) =>
+/**
+ * One message of the chat: a character's on an Echo card with its portrait,
+ * the user's as a bubble with their persona's face. A group's message shows
+ * the member who wrote it, any other `portrait`.
+ */
+const MessageView = (h: H, shown: Shown, options: Drawn) =>
   shown.message.extra?.type === "narrator"
-    ? SystemMessage(h, shown)
+    ? SystemMessage(h, shown, options.media.policy)
     : shown.message.is_user === true
-      ? UserMessage(h, shown, controls)
-      : CharacterMessage(h, card, shown, controls);
+      ? UserMessage(h, shown, options.controls, options.persona, options.media)
+      : CharacterMessage(h, options.portrait, shown, options.controls, options.media);
+
+/**
+ * Holds the list at its end: on mount, as messages grow, and as the box itself
+ * shrinks under something that takes room below it, such as the quick reply
+ * bar once its sets have been read.
+ */
+const ScrollToEnd = Mount.make(
+  "ScrollToEnd",
+  { args: { size: Schema.Number } },
+  (node: HTMLElement, _args, changes) => {
+    const pin = () => {
+      if (node.scrollHeight - node.scrollTop - node.clientHeight < 240) {
+        node.scrollTop = node.scrollHeight;
+      }
+    };
+    return Effect.sync(() => {
+      node.scrollTop = node.scrollHeight;
+      new ResizeObserver(pin).observe(node);
+    }).pipe(
+      Effect.andThen(Stream.runForEach(changes, () => Effect.sync(pin))),
+      Effect.andThen(Effect.never),
+      Effect.as(Component.noop),
+    );
+  },
+);
+
+const sizeOf = (shown: ReadonlyArray<Shown>) =>
+  shown.reduce(
+    (size, { message }) => size + message.mes.length + (message.extra?.reasoning?.length ?? 0),
+    shown.length,
+  );
+
+/** The scroller the list opens with: to the message a search hit names, else to the end. */
+const scrollerFor = (at: number | undefined, size: number) =>
+  at === undefined ? ScrollToEnd({ size }) : ScrollToMessage({ at, size });
+
+/** The chat's messages in a column that follows the newest while the reader is near the end. */
+export const MessageList = (
+  h: H,
+  shown: ReadonlyArray<Shown>,
+  options: Drawn & {
+    /** The message a search hit opened the chat on, which the column jumps to. */
+    readonly at: number | undefined;
+    /** What stands in the composer, whose growth moves the end the column follows. */
+    readonly draft: string;
+  },
+) =>
+  h.div
+    .class(cn("flex-1 overflow-x-hidden overflow-y-auto"))
+    .onMount(scrollerFor(options.at, sizeOf(shown) + options.draft.length))
+    .children(
+      h.div
+        .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))
+        .children(...shown.map((message) => MessageView(h, message, options))),
+    );

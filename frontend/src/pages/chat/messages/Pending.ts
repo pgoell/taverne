@@ -1,0 +1,233 @@
+import { Schema } from "effect";
+import type { Arriving } from "../../../queries/chats/RemoteReply.ts";
+import type { AskedKind } from "../actions.ts";
+import type { Shown } from "./Controls.ts";
+import { type ChatPage, Message } from "./Message.ts";
+
+/**
+ * A reply this page asked for and shows before the page holds it: the user's
+ * message, the turns a group's members already finished, and the one still
+ * arriving. They stand at `base` and after, where the chat will hold them.
+ */
+export const Reply = Schema.Struct({
+  user: Schema.NullOr(Message),
+  earlier: Schema.Array(Message),
+  streamed: Message,
+  done: Schema.Boolean,
+  base: Schema.Number,
+  from: Schema.String,
+  last: Schema.NullOr(Schema.String),
+  revision: Schema.NullOr(Schema.String),
+  auto: Schema.Boolean,
+});
+export type Reply = typeof Reply.Type;
+
+const said = (message: Message) => message.mes !== "" || (message.extra?.reasoning ?? "") !== "";
+
+/** The messages a reply adds, in order; a finished turn that said nothing was never saved. */
+const pendingOf = (reply: Reply): ReadonlyArray<Message> => [
+  ...(reply.user === null ? [] : [reply.user]),
+  ...reply.earlier.filter(said),
+  ...((reply.done && !said(reply.streamed)) || reply.streamed.name === "" ? [] : [reply.streamed]),
+];
+
+/**
+ * A group member's message without the `Name:` the model may open it with,
+ * which the server takes off as it saves the turn.
+ */
+const unnamed = (message: Message): Message => {
+  const prefix = `${message.name}:`;
+  return message.original_avatar !== undefined && message.mes.startsWith(prefix)
+    ? { ...message, mes: message.mes.slice(prefix.length).trimStart() }
+    : message;
+};
+
+/** The turns a reply said, in order and as the chat shows them, for reading aloud. */
+export const spokenTurns = (reply: Reply): ReadonlyArray<Message> =>
+  [...reply.earlier, reply.streamed].filter((turn) => turn.mes !== "").map(unnamed);
+
+/** Whether a reply is still arriving. */
+export const streaming = (reply: Reply | null) => reply !== null && reply.revision === null;
+
+/**
+ * Whether a reply is on screen that the page does not show yet: still
+ * arriving, or ended but not read back whole.
+ */
+export const replying = (reply: Reply | null, page: ChatPage | undefined) =>
+  reply !== null &&
+  (reply.revision === null ||
+    page?.revision === reply.from ||
+    (page !== undefined &&
+      page.revision !== reply.revision &&
+      page.total < reply.base + pendingOf(reply).length));
+
+const lastOf = (page: ChatPage) => page.messages[page.messages.length - 1];
+
+const streamedFrom = (name: string, avatar?: string): Message => ({
+  name,
+  is_user: false,
+  mes: "",
+  send_date: Date.now(),
+  ...(avatar === undefined ? {} : { original_avatar: avatar }),
+});
+
+const swipeOf = (message: Message): Message => {
+  const swipes = message.swipes ?? [message.mes];
+  return { ...message, mes: "", extra: {}, swipes: [...swipes, ""], swipe_id: swipes.length };
+};
+
+const continued = ({ extra, ...message }: Message): Message => {
+  const { display_text: _shown, ...kept } = extra ?? {};
+  return { ...message, extra: kept };
+};
+
+/**
+ * Where a group's regenerated round starts, as the server's `last_round`
+ * finds it: back to a user's or hidden message, or one of another round.
+ */
+const lastRound = (page: ChatPage): number => {
+  const messages = page.messages;
+  const round = lastOf(page)?.extra?.gen_id;
+  let at = messages.length;
+  while (at > 0) {
+    const message = messages[at - 1];
+    if (message === undefined || message.is_user === true || message.is_system === true) break;
+    const own = message.extra?.gen_id;
+    if (round !== undefined && own !== undefined && own !== round) break;
+    at -= 1;
+  }
+  return page.start + at;
+};
+
+/** What starts a reply: who asks and how, the page it is asked at, and who answers. */
+export interface Ask {
+  readonly kind: "send" | AskedKind;
+  readonly text: string;
+  readonly page: ChatPage;
+  /** The character who answers, or null in a group, where the server names each speaker. */
+  readonly speaker: string | null;
+  readonly user: string;
+  readonly auto: boolean;
+}
+
+/** The reply an ask starts, or undefined when the chat has nothing for it to act on. */
+export const started = (ask: Ask): Reply | undefined => {
+  const { kind, page } = ask;
+  const last = lastOf(page);
+  const fresh = streamedFrom(ask.speaker ?? "");
+  const reply = (base: number, streamed: Message, user: Message | null = null): Reply => ({
+    user,
+    earlier: [],
+    streamed,
+    done: false,
+    base,
+    from: page.revision,
+    last: null,
+    revision: null,
+    auto: ask.auto,
+  });
+  if (kind === "send") {
+    const text = ask.text.trim();
+    const user =
+      text === "" ? null : { name: ask.user, is_user: true, mes: text, send_date: Date.now() };
+    return reply(page.total, fresh, user);
+  }
+  if (last === undefined) return kind === "regenerate" ? reply(page.total, fresh) : undefined;
+  const at = page.total - 1;
+  switch (kind) {
+    case "regenerate":
+      if (last.is_user === true) return reply(page.total, fresh);
+      return ask.speaker === null
+        ? reply(lastRound(page), fresh)
+        : reply(at, streamedFrom(last.name));
+    case "swipe":
+      return last.is_user === true ? undefined : reply(at, swipeOf(last));
+    case "continue":
+      return reply(at, continued(last));
+  }
+};
+
+/** The reply once a group names the member who speaks next. */
+export const spokenBy = (reply: Reply, member: string, name: string): Reply => {
+  if (reply.done) {
+    return {
+      ...reply,
+      earlier: [...reply.earlier, reply.streamed],
+      streamed: streamedFrom(name, member),
+      done: false,
+    };
+  }
+  return reply.streamed.name === ""
+    ? { ...reply, streamed: { ...reply.streamed, name, original_avatar: member } }
+    : reply;
+};
+
+/** The reply once the turn arriving has ended at `revision`. */
+export const turnEnded = (reply: Reply, revision: string): Reply => ({
+  ...reply,
+  done: true,
+  last: revision,
+});
+
+/** The reply once it has ended at `revision`, or null when it changed nothing. */
+export const ended = (reply: Reply | null, revision: string | null): Reply | null => {
+  if (reply === null || reply.revision !== null) return reply;
+  const at = revision ?? reply.last ?? reply.from;
+  return at === reply.from ? null : { ...reply, done: true, revision: at };
+};
+
+/** The messages to draw: the page's, and over and after them the reply it does not hold yet. */
+export const shownMessages = (
+  page: ChatPage | undefined,
+  reply: Reply | null,
+  deleting: number | null,
+): ReadonlyArray<Shown> => {
+  const start = page?.start ?? 0;
+  const stored = (page?.messages ?? [])
+    .map(
+      (message, offset): Shown => ({
+        key: String(start + offset),
+        index: start + offset,
+        message,
+        streaming: false,
+        stored: true,
+      }),
+    )
+    .filter(({ index }) => index !== deleting);
+  if (reply === null || !replying(reply, page)) return stored;
+  const pending = pendingOf(reply).map(
+    (message, offset): Shown => ({
+      key: String(reply.base + offset),
+      index: reply.base + offset,
+      message: unnamed(message),
+      streaming: !reply.done && message === reply.streamed,
+      stored: false,
+    }),
+  );
+  if (page === undefined || page.revision === reply.from)
+    return [...stored.filter(({ index }) => index < reply.base), ...pending];
+  return [...stored, ...pending.filter(({ index }) => index >= page.total)];
+};
+
+/** The messages on screen, then the reply arriving from elsewhere while this page streams none. */
+export const withRemote = (
+  shown: ReadonlyArray<Shown>,
+  page: ChatPage | undefined,
+  arriving: Arriving | null,
+): ReadonlyArray<Shown> => {
+  if (arriving === null || page === undefined) return shown;
+  return [
+    ...shown,
+    {
+      key: "remote-reply",
+      index: page.start + page.messages.length,
+      message: {
+        name: arriving.speaker,
+        mes: arriving.text,
+        ...(arriving.reasoning === "" ? {} : { extra: { reasoning: arriving.reasoning } }),
+      },
+      streaming: true,
+      stored: false,
+    },
+  ];
+};

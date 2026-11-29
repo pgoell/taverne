@@ -32,7 +32,7 @@
   },
   {
     "role": "assistant",
-    "content": "Hello, {{user}}.",
+    "content": "Hello, Ada Lovelace.",
     "source": {
       "kind": "chat_message",
       "index": 0

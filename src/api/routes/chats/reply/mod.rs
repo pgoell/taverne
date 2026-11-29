@@ -24,6 +24,7 @@ use utoipa_axum::routes;
 
 use super::answer::Rendered;
 use super::messages::attachments::Attached;
+use super::messages::filling;
 use super::{CARD, CHAT, now};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::{Replies, Shared};
@@ -38,6 +39,8 @@ use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Revision;
 use crate::store::settings::secrets::Service;
 use media::LeftOut;
+pub(crate) use run::ask::{Answered, Asking, generate, interrupt};
+pub(crate) use run::raw::{Bare, bare};
 use turn::cast::{Cast, Home};
 use turn::tools::Called;
 
@@ -419,7 +422,7 @@ fn opened(
     }
     let sent = match asked.kind {
         Kind::Send if !asked.text.trim().is_empty() || !asked.attachments.is_empty() => {
-            let user = turn::user_name(&shared.settings()?, &held);
+            let user = filling::user_name(&shared.settings()?, &held);
             let mut message = NewMessage::new(Speaker::User(user), asked.text.clone(), now());
             asked
                 .attachments
@@ -473,6 +476,7 @@ async fn reply(
     let cast = Cast {
         speaker: card,
         ensemble: None,
+        home: None,
     };
     let home = cast.home();
     let (held, sent) = opened(&shared, &home, &chat, &asked)?;
@@ -561,6 +565,7 @@ async fn prompt(
     let cast = Cast {
         speaker: card,
         ensemble: None,
+        home: None,
     };
     let (held, sent) = opened(&shared, &cast.home(), &chat, &asked)?;
     let mut turn =

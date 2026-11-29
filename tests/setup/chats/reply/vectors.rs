@@ -8,7 +8,7 @@ use taverne::store::index::vectors::Vectors;
 use tokio::net::TcpListener;
 
 use super::posted;
-use crate::chats::attachments::upload;
+use crate::chats::messages::attachments::upload;
 use crate::chats::{BEA, bea, route, start};
 use crate::{Fixture, ask, delete};
 
@@ -319,4 +319,127 @@ async fn without_a_key_the_turn_goes_on_without_recall() {
     assert!(!text.contains("Past events"), "{text}");
     assert!(text.contains("I lost my sword by the river."), "{text}");
     assert!(scene.embedder.taken().is_empty());
+}
+
+/// A chat with Bea, an embedder of its own and nothing in the Data Bank, for
+/// the commands that put a file in and search it.
+struct Banked {
+    fixture: Fixture,
+    embedder: Embedder,
+    chat: String,
+}
+
+impl Banked {
+    async fn new(label: &str) -> Self {
+        let fixture = Fixture::new(label);
+        bea(&fixture);
+        let (chat, _revision) = start(&fixture, BEA, json!({})).await;
+        let data = fixture.data();
+        let mut settings = fixture.settings();
+        settings["extension_settings"]["vectors"] = json!({
+            "source": "openrouter",
+            "openrouter_model": MODEL,
+            "size_threshold_db": 0,
+            "chunk_size_db": 40,
+        });
+        data.write(&data.settings(), &mut settings.to_string().as_bytes())
+            .unwrap();
+        let embedder = Embedder::start().await;
+        let made = Self {
+            fixture,
+            embedder,
+            chat,
+        };
+        let (status, _) = ask(
+            made.app(),
+            "PUT",
+            "/api/keys/openrouter",
+            Some(json!({"key": "sk-or-v1-test"})),
+        )
+        .await;
+        assert!(status.is_success());
+        made
+    }
+
+    fn app(&self) -> Router {
+        self.fixture.app_asking(&self.embedder.base)
+    }
+
+    /// Runs `script` in the chat and answers what its last command left in
+    /// the pipe.
+    async fn run(&self, script: &str) -> String {
+        use http_body_util::BodyExt;
+        use tower::ServiceExt;
+        let answer = self
+            .app()
+            .oneshot(posted(
+                &route(BEA, &self.chat, "/script"),
+                &json!({"script": script}),
+            ))
+            .await
+            .unwrap();
+        let bytes = answer.into_body().collect().await.unwrap().to_bytes();
+        let events = crate::chats::reply::fake::events(std::str::from_utf8(&bytes).unwrap());
+        let (kind, last) = events.last().expect("an event").clone();
+        assert_eq!(kind, "done", "{script} stopped: {last}");
+        last["pipe"].as_str().unwrap_or_default().to_owned()
+    }
+}
+
+#[tokio::test]
+async fn db_search_finds_the_file_db_add_put_in_the_data_bank() {
+    let scene = Banked::new("db-search").await;
+
+    let url = scene
+        .run("/db-add source=global name=notes.txt The sword was forged in a storm.")
+        .await;
+    assert!(url.starts_with("/user/files/"), "{url}");
+    let other = scene
+        .run("/db-add source=global name=other.txt The garden grows bread wheat.")
+        .await;
+
+    let found = scene.run("/db-search sword").await;
+
+    assert_eq!(
+        serde_json::from_str::<Value>(&found).unwrap(),
+        json!([url]),
+        "{found}"
+    );
+    assert_eq!(
+        scene.run("/db-search return=chunks sword").await.trim(),
+        "The sword was forged in a storm."
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(&scene.run("/db-search bread").await).unwrap(),
+        json!([other])
+    );
+}
+
+#[tokio::test]
+async fn db_purge_drops_the_chunks_so_the_next_search_embeds_them_again() {
+    let scene = Banked::new("db-purge").await;
+    let url = scene
+        .run("/db-add source=global name=notes.txt The sword was forged in a storm.")
+        .await;
+    scene.run("/db-ingest").await;
+    let collection = format!("file:{url}");
+    assert_eq!(
+        Vectors::new(&scene.fixture.data())
+            .hashes(SPACE, &collection)
+            .unwrap()
+            .len(),
+        1
+    );
+    let _embedded = scene.embedder.taken();
+
+    assert_eq!(scene.run("/db-purge").await, "");
+
+    assert!(
+        Vectors::new(&scene.fixture.data())
+            .hashes(SPACE, &collection)
+            .unwrap()
+            .is_empty()
+    );
+    scene.run("/db-ingest").await;
+    assert_eq!(scene.embedder.taken(), ["The sword was forged in a storm."]);
 }

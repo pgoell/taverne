@@ -23,6 +23,18 @@ pub enum Mode {
     Tc,
 }
 
+impl Mode {
+    /// Which kind of API the settings connect to now, by their `main_api`.
+    /// A folder that names none reads as text completion, which is what
+    /// SillyTavern's own `main_api` starts as.
+    pub fn in_force(settings: &Settings) -> Self {
+        match settings.at(&["main_api"]).and_then(Value::as_str) {
+            Some("openai") => Self::Cc,
+            _ => Self::Tc,
+        }
+    }
+}
+
 /// A connection profile, as the connection manager writes it: a provider,
 /// model, preset and templates under one name. Each setting is the value of
 /// the slash command it is named after, and one left out is not touched when

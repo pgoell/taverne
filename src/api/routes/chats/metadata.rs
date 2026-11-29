@@ -1,13 +1,21 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use super::answer::Rendered;
+use super::messages::Changed;
+use super::{CARD, CHAT, now};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
+use crate::format::chat::Header;
+use crate::prompt::injection::note;
+use crate::prompt::injection::prompts::Place;
+use crate::store::chats::{ChatError, Folder, Opened, Revision};
+use crate::store::settings::personas::Role;
 
 /// `chat_metadata.persona`, the avatar of the persona the chat is written
 /// with, as SillyTavern's `public/scripts/personas.js` locks it.
@@ -164,6 +172,124 @@ fn encode_uri_component(text: &str) -> String {
     out
 }
 
+/// The author's note of one chat, the five keys
+/// `public/scripts/extensions/authors-note.js` keeps in `chat_metadata`. A
+/// read answers the note the prompt builder would use: the chat's own keys
+/// over the defaults in `extension_settings.note`.
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[schema(as = chats::Note)]
+pub struct Note {
+    /// `note_prompt`: the text, with its macros left unresolved.
+    pub prompt: String,
+    /// `note_interval`: the note goes in every this many messages the persona
+    /// sends. Zero or less turns it off, and one puts it in every turn.
+    pub interval: i64,
+    /// `note_position`: 0 after the main prompt, 1 in the chat `depth`
+    /// messages from the end, 2 before the main prompt, -1 nowhere.
+    pub position: i64,
+    /// `note_depth`: how many messages from the end it goes in at, for
+    /// position 1.
+    pub depth: i64,
+    /// `note_role`: whose turn it goes in as, for position 1: 0 system, 1
+    /// user, 2 assistant.
+    pub role: i64,
+}
+
+impl From<&note::Note> for Note {
+    fn from(held: &note::Note) -> Self {
+        Self {
+            prompt: held.text.clone(),
+            interval: held.interval,
+            position: held.place.number(),
+            depth: held.depth,
+            role: held.role.number(),
+        }
+    }
+}
+
+impl From<Note> for note::Note {
+    fn from(sent: Note) -> Self {
+        Self {
+            text: sent.prompt,
+            interval: sent.interval,
+            place: Place::of(sent.position),
+            depth: sent.depth,
+            role: Role::of(sent.role),
+        }
+    }
+}
+
+/// A new author's note for a chat.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = chats::Noted)]
+pub struct Noted {
+    /// The revision the chat was last read at.
+    pub revision: String,
+    #[serde(flatten)]
+    pub note: Note,
+}
+
+/// The author's note `opened` is read with, which is the one its next reply
+/// would carry.
+pub(crate) fn note_of(shared: &Shared, opened: &Opened) -> Result<Note, Error> {
+    let settings = shared.settings()?;
+    Ok(Note::from(&note::Note::read(
+        opened.chat.header().and_then(Header::metadata),
+        &settings,
+    )))
+}
+
+/// Writes `sent` into the `chat_metadata` of `chat`, at the revision it names.
+pub(crate) fn noted<'a>(
+    shared: &Shared,
+    folder: impl Into<Folder<'a>>,
+    chat: &str,
+    sent: Noted,
+) -> Result<Rendered<Changed>, Error> {
+    let seen = Revision::new(sent.revision);
+    let note = note::Note::from(sent.note);
+    let (_, revision) = shared.chats().change(folder, chat, &seen, now(), |held| {
+        let Some(metadata) = held.metadata_mut() else {
+            return Err(ChatError::NoHeader(chat.to_owned()));
+        };
+        note.write(metadata);
+        Ok(())
+    })?;
+    Ok(Rendered(
+        StatusCode::OK,
+        Changed {
+            revision: revision.to_string(),
+        },
+    ))
+}
+
+/// Sets the author's note of one chat.
+///
+/// The note goes in the prompt every `interval` messages the persona sends,
+/// where `position` says and, in the chat, at `depth` as `role`. It is written
+/// under SillyTavern's own five `chat_metadata` keys, so SillyTavern reads the
+/// same note back.
+#[utoipa::path(
+    put,
+    path = "/characters/{card}/chats/{chat}/note",
+    operation_id = "setChatNote",
+    tag = "chats",
+    params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT)),
+    request_body = Noted,
+    responses(
+        (status = OK, description = "The chat's revision after the change.", body = Changed),
+        (status = NOT_FOUND, description = "No such chat.", body = Failure),
+        (status = CONFLICT, description = "The chat changed since that revision.", body = Failure),
+    ),
+)]
+async fn set_note(
+    State(shared): State<Shared>,
+    Path((card, chat)): Path<(String, String)>,
+    Json(sent): Json<Noted>,
+) -> Result<Rendered<Changed>, Error> {
+    noted(&shared, card.as_str(), &chat, sent)
+}
+
 fn written(
     shared: &Shared,
     card: &str,
@@ -181,4 +307,5 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .routes(routes!(lock_persona))
         .routes(routes!(link_world))
         .routes(routes!(lock_background))
+        .routes(routes!(set_note))
 }

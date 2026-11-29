@@ -62,6 +62,58 @@ impl Kept {
             Self::Cooldown => Timer::Cooldown,
         }
     }
+
+    /// The timer `name` names, `isValidEffectType` without its `delay`, which
+    /// the header keeps nothing for.
+    fn named(name: &str) -> Option<Self> {
+        match name.trim().to_lowercase().as_str() {
+            "sticky" => Some(Self::Sticky),
+            "cooldown" => Some(Self::Cooldown),
+            _ => None,
+        }
+    }
+}
+
+/// How long the timer `name` still has to run for `entry` of `book`: the
+/// message count it ends at, or `None` when `stored` keeps none.
+///
+/// `stored` is the chat's own `chat_metadata.timedWorldInfo`. This is
+/// `getEffectMetadata` with no activation pass around it, which is what
+/// `/wi-get-timed-effect` asks. The timer is named by the same key and hashed
+/// over the same fields the pass uses, so the pass reads back what a script
+/// wrote and a script reads back what the pass wrote.
+pub(crate) fn kept(stored: &Value, book: &str, entry: &Entry, name: &str) -> Option<usize> {
+    let kept = Kept::named(name)?;
+    let weighed = Weighed::new(book, entry);
+    let held = ensured_of(stored);
+    let found = effect(held.get(kept.key())?.get(weighed.key())?)?;
+    (found.hash == weighed.hash).then_some(found.end)
+}
+
+/// `chat_metadata.timedWorldInfo` with the timer `name` started or dropped for
+/// `entry` of `book`, `setTimedEffect`. The entry's own count says how long it
+/// runs, and `messages` is how long the chat is, which the timer counts from.
+/// `None` when `name` names no timer the chat keeps.
+pub(crate) fn set_kept(
+    stored: &Value,
+    book: &str,
+    entry: &Entry,
+    name: &str,
+    on: bool,
+    messages: usize,
+) -> Option<Value> {
+    let kept = Kept::named(name)?;
+    let weighed = Weighed::new(book, entry);
+    let mut timed = Timed {
+        messages,
+        stored: ensured_of(stored),
+        running: Vec::new(),
+    };
+    timed.map(kept).shift_remove(&weighed.key());
+    if on {
+        timed.store(kept, &weighed, false);
+    }
+    Some(Value::Object(timed.stored))
 }
 
 /// An entry the pass weighs, with the book it came from and the hash a stored
@@ -255,7 +307,11 @@ impl Timed {
 /// every value that is not an object dropped, so that a hand-written chat file
 /// reads as far as it can.
 fn ensured(header: &Value) -> Map<String, Value> {
-    let held = &header[METADATA][TIMED];
+    ensured_of(&header[METADATA][TIMED])
+}
+
+/// The same, over `chat_metadata.timedWorldInfo` itself.
+fn ensured_of(held: &Value) -> Map<String, Value> {
     Kept::ALL
         .into_iter()
         .map(|kept| {

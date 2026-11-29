@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { stemOf } from "../../../queries/chats/Owner.ts";
 
 /**
  * The part of a SillyTavern chat message the chat view draws. A file holds
@@ -13,6 +14,8 @@ export const Message = Schema.Struct({
   send_date: Schema.optionalKey(Schema.Json),
   swipes: Schema.optionalKey(Schema.Array(Schema.String)),
   swipe_id: Schema.optionalKey(Schema.Number),
+  original_avatar: Schema.optionalKey(Schema.String),
+  force_avatar: Schema.optionalKey(Schema.String),
   extra: Schema.optionalKey(
     Schema.Struct({
       reasoning: Schema.optionalKey(Schema.String),
@@ -20,10 +23,25 @@ export const Message = Schema.Struct({
       display_text: Schema.optionalKey(Schema.String),
       token_count: Schema.optionalKey(Schema.Number),
       type: Schema.optionalKey(Schema.String),
+      gen_id: Schema.optionalKey(Schema.Json),
     }),
   ),
 });
 export type Message = typeof Message.Type;
+
+/**
+ * The author's note a chat is read with: its own five `chat_metadata` keys
+ * where it has them, and the defaults the settings keep where it does not. The
+ * numbers are SillyTavern's own, which the author's note panel names.
+ */
+export const Note = Schema.Struct({
+  prompt: Schema.String,
+  interval: Schema.Number,
+  position: Schema.Number,
+  depth: Schema.Number,
+  role: Schema.Number,
+});
+export type Note = typeof Note.Type;
 
 /** One page of a chat: its messages and the revision a change must name. */
 export const ChatPage = Schema.Struct({
@@ -31,6 +49,9 @@ export const ChatPage = Schema.Struct({
   total: Schema.Number,
   start: Schema.Number,
   messages: Schema.Array(Message),
+  /** The chat's first line, which carries `chat_metadata`. */
+  header: Schema.optionalKey(Schema.Json),
+  note: Note,
 });
 export type ChatPage = typeof ChatPage.Type;
 
@@ -46,3 +67,9 @@ export const sentAt = (message: Message): string => {
     ? ""
     : new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 };
+
+/** The card stem of the character who wrote a message in a group's chat, when it names one. */
+export const authorOf = (message: Message): string | undefined =>
+  message.original_avatar === undefined || message.original_avatar === ""
+    ? undefined
+    : stemOf(message.original_avatar);
