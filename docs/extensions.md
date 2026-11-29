@@ -49,6 +49,8 @@ token counting (#21, merged). `gallery` and `assets` are not planned.
 
 ## Translation (`translate`)
 
+Issue #142.
+
 **Server.** `POST /api/translate {text, to, from?}` translates with the
 backend `extension_settings.translate.provider` names and returns `{text}`.
 First backends: `google` (the keyless `translate.googleapis.com` endpoint
@@ -66,6 +68,8 @@ A settings panel picks provider, languages, mode and DeepL endpoint, and
 stores the DeepL key.
 
 ## Captioning (`caption`)
+
+Issue #143.
 
 **Server.** `POST /api/caption {url, prompt?}` takes an attachment the user
 uploaded (`/user/images/...`, from #53), sends it to
@@ -85,6 +89,8 @@ see pictures still know what was sent.
 
 ## Expressions (`expressions`)
 
+Issue #144.
+
 **Server.** Sprites are files in the character's folder in SillyTavern's
 layout, `characters/<name>/<label>.<ext>` and `<label>-<n>.<ext>` for
 alternates. Routes: list a character's sprites, upload one (a picture or a
@@ -103,6 +109,8 @@ background. The character editor gets a sprites tab: upload, replace, delete,
 custom labels (`extension_settings.expressions.custom`).
 
 ## Image generation (`sd`)
+
+Issue #145.
 
 **Server.** `src/provider/openrouter/images.rs` asks an OpenRouter model whose
 output modalities include `image` (`modalities: ["image"]`, `image_config.
@@ -131,6 +139,8 @@ model, size, prefixes and edits the templates. More backends (ComfyUI,
 Automatic1111, NovelAI, Pollinations) follow if asked for.
 
 ## Speech (`tts` and speech recognition)
+
+Issue #146.
 
 **Server.** None for the first backend. A later server-side backend
 (OpenAI-compatible `/audio/speech`, ElevenLabs) gets
