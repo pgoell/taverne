@@ -332,3 +332,22 @@ async fn an_api_alias_points_where_sillytaverns_api_command_does() {
     .await;
     assert_eq!(captured["api"], "openrouter-text");
 }
+
+#[tokio::test]
+async fn a_setting_the_profile_excludes_is_left_as_it_was() {
+    let fixture = stocked("profiles-exclude");
+    let (_, made) = post(
+        &fixture,
+        "/api/profiles",
+        json!({"name": "P", "api": "openrouter", "model": "x/excluded", "preset": "Terse", "exclude": ["model"]}),
+    )
+    .await;
+
+    let path = format!("/api/profiles/{}/apply", made["id"].as_str().unwrap());
+    let (status, applied) = post(&fixture, &path, json!({})).await;
+
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let settings = fixture.settings();
+    assert!(settings["oai_settings"]["openrouter_model"].is_null());
+    assert_eq!(settings["oai_settings"]["preset_settings_openai"], "Terse");
+}

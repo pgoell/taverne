@@ -121,6 +121,38 @@ pub struct Profile {
     pub other: Map<String, Value>,
 }
 
+impl Profile {
+    /// The profile without the settings its `exclude` names.
+    #[must_use]
+    pub fn included(&self) -> Self {
+        let mut kept = self.clone();
+        for key in &self.exclude {
+            let field = match key.as_str() {
+                "api" => &mut kept.api,
+                "preset" => &mut kept.preset,
+                "api-url" => &mut kept.api_url,
+                "model" => &mut kept.model,
+                "proxy" => &mut kept.proxy,
+                "sysprompt" => &mut kept.sysprompt,
+                "sysprompt-state" => &mut kept.sysprompt_state,
+                "instruct" => &mut kept.instruct,
+                "context" => &mut kept.context,
+                "instruct-state" => &mut kept.instruct_state,
+                "tokenizer" => &mut kept.tokenizer,
+                "stop-strings" => &mut kept.stop_strings,
+                "start-reply-with" => &mut kept.start_reply_with,
+                "reasoning-template" => &mut kept.reasoning_template,
+                "prompt-post-processing" => &mut kept.prompt_post_processing,
+                "secret-id" => &mut kept.secret_id,
+                "regex-preset" => &mut kept.regex_preset,
+                _ => continue,
+            };
+            *field = None;
+        }
+        kept
+    }
+}
+
 /// The connection profiles the settings hold.
 pub struct Profiles;
 

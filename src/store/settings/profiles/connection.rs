@@ -28,13 +28,16 @@ pub type Skipped = Vec<String>;
 /// preset, templates and key, each where SillyTavern keeps it, so that
 /// SillyTavern opens on the same connection. A setting that names a preset,
 /// template or key the data folder lacks is skipped and said so, as the
-/// connection manager goes on after its warning.
+/// connection manager goes on after its warning. A setting the profile's
+/// `exclude` names is not applied.
 pub fn apply(
     profile: &Profile,
     data: &DataDir,
     settings: &mut Settings,
     secrets: &mut Secrets,
 ) -> Skipped {
+    let selected = &profile.id;
+    let profile = &profile.included();
     let mut skipped = Skipped::new();
     let target = profile
         .api
@@ -111,7 +114,7 @@ pub fn apply(
             skipped.push(format!("{key}: taverne does not switch it yet"));
         }
     }
-    Profiles::select(settings, Some(&profile.id));
+    Profiles::select(settings, Some(selected));
     skipped
 }
 
