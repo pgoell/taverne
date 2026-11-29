@@ -1,0 +1,17 @@
+[
+    {
+        "label": "above-the-story-string",
+        "before": "Keep Ada guessing.",
+        "after": ""
+    },
+    {
+        "label": "below-the-story-string",
+        "before": "",
+        "after": "Keep Ada guessing."
+    },
+    {
+        "label": "below-the-story-string-with-another-extension",
+        "before": "",
+        "after": "Keep Ada guessing.\nZoe remembers the gate."
+    }
+]

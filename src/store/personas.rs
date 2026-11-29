@@ -60,12 +60,24 @@ pub enum Role {
 }
 
 impl Role {
-    fn of(number: i64) -> Self {
+    /// Reads the number the settings or a chat's metadata hold.
+    pub fn of(number: i64) -> Self {
         match number {
             0 => Self::System,
             1 => Self::User,
             2 => Self::Assistant,
             other => Self::Other(other),
+        }
+    }
+
+    /// The number this role is stored as. A role taverne knows no name for
+    /// answers the number it was read from, so a round trip leaves it alone.
+    pub fn number(self) -> i64 {
+        match self {
+            Self::System => 0,
+            Self::User => 1,
+            Self::Assistant => 2,
+            Self::Other(other) => other,
         }
     }
 }

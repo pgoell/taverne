@@ -1,0 +1,18 @@
+<|im_start|>assistant
+Zoe: The gate stands open.<|im_end|>
+<|im_start|>user
+Ada: I step through it.<|im_end|>
+<|im_start|>assistant
+Zoe: Zoe never lies.<|im_end|>
+<|im_start|>assistant
+Zoe: Dust lifts from the floor.<|im_end|>
+<|im_start|>user
+Ada: Ada is a surveyor.<|im_end|>
+<|im_start|>system
+Lore above.
+Keep Ada guessing.
+Signed, Zoe.
+Lore below.
+The hall is flooded.<|im_end|>
+<|im_start|>user
+Ada: What is in the hall?<|im_end|>
