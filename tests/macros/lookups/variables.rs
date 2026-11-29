@@ -4,7 +4,7 @@ use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::macros::engine::evaluate;
 use taverne::store::settings::file::Settings;
 
-use super::fixture;
+use crate::fixture;
 
 /// Which of the two stores a row is run against. Every row is run against
 /// both, with the `global` names of the macros in the second pass, because the
@@ -15,13 +15,18 @@ enum Store {
     Global,
 }
 
-/// The five pairs of names, chat form first.
-const FAMILIES: [(&str, &str); 5] = [
+/// The pairs of names, chat form first. A name that carries another as its
+/// start, such as `setvarkey`, is rewritten by the shorter pair.
+const FAMILIES: [(&str, &str); 9] = [
     ("getvar", "getglobalvar"),
     ("setvar", "setglobalvar"),
     ("addvar", "addglobalvar"),
     ("incvar", "incglobalvar"),
     ("decvar", "decglobalvar"),
+    ("hasvar", "hasglobalvar"),
+    ("deletevar", "deleteglobalvar"),
+    ("varexists", "globalvarexists"),
+    ("flushvar", "flushglobalvar"),
 ];
 
 /// One row of the table: what it shows, the store the text starts against, the
@@ -251,6 +256,146 @@ fn every_variable_macro_reads_and_writes_its_store() {
             start: json!({}),
             input: "{{getvar}} {{setvar::mood}}",
             want: "{{getvar}} {{setvar::mood}}",
+            after: json!({}),
+        },
+        Row {
+            shows: "getvar reads a stored number the way JavaScript writes it",
+            start: json!({ "n": " 5 " }),
+            input: "{{getvar::n}}",
+            want: "5",
+            after: json!({ "n": " 5 " }),
+        },
+        Row {
+            shows: "getvar drops a trailing zero, as Number does",
+            start: json!({ "n": "1.50" }),
+            input: "{{getvar::n}}",
+            want: "1.5",
+            after: json!({ "n": "1.50" }),
+        },
+        Row {
+            shows: "hasvar before and after a name is set",
+            start: json!({}),
+            input: "[{{hasvar::mood}}]{{setvar::mood::warm}}[{{hasvar::mood}}]",
+            want: "[false][true]",
+            after: json!({ "mood": "warm" }),
+        },
+        Row {
+            shows: "deletevar takes a name out and writes nothing",
+            start: json!({ "mood": "warm" }),
+            input: "[{{deletevar::mood}}][{{hasvar::mood}}][{{getvar::mood}}]",
+            want: "[][false][]",
+            after: json!({}),
+        },
+        Row {
+            shows: "deletevar leaves a name nobody set alone",
+            start: json!({}),
+            input: "[{{deletevar::nothing}}]",
+            want: "[]",
+            after: json!({}),
+        },
+        Row {
+            shows: "setvarkey makes a list when the key is a number",
+            start: json!({}),
+            input: "{{setvarkey::seen::0::a}}{{setvarkey::seen::1::b}}{{getvar::seen}}",
+            want: r#"["a","b"]"#,
+            after: json!({ "seen": r#"["a","b"]"# }),
+        },
+        Row {
+            shows: "setvarkey leaves the places it skipped empty",
+            start: json!({}),
+            input: "{{setvarkey::seen::2::c}}{{getvar::seen}}",
+            want: r#"[null,null,"c"]"#,
+            after: json!({ "seen": r#"[null,null,"c"]"# }),
+        },
+        Row {
+            shows: "setvarkey makes an object for any other key",
+            start: json!({}),
+            input: "{{setvarkey::card::name::Bob}}{{getvar::card}}",
+            want: r#"{"name":"Bob"}"#,
+            after: json!({ "card": r#"{"name":"Bob"}"# }),
+        },
+        Row {
+            shows: "setvarkey writes over the place it names",
+            start: json!({}),
+            input: "{{setvarkey::seen::0::a}}{{setvarkey::seen::0::z}}{{getvar::seen}}",
+            want: r#"["z"]"#,
+            after: json!({ "seen": r#"["z"]"# }),
+        },
+        Row {
+            shows: "setvarkey makes the list but holds no place below zero",
+            start: json!({}),
+            input: "{{setvarkey::seen::-1::x}}{{getvar::seen}}",
+            want: "[]",
+            after: json!({ "seen": "[]" }),
+        },
+        Row {
+            shows: "setvarkey leaves a name holding no list or object alone",
+            start: json!({ "plain": "warm" }),
+            input: "{{setvarkey::plain::0::x}}{{getvar::plain}}",
+            want: "warm",
+            after: json!({ "plain": "warm" }),
+        },
+        Row {
+            shows: "getvarkey reads a place of a list",
+            start: json!({ "seen": r#"["a","b"]"# }),
+            input: "[{{getvarkey::seen::1}}]",
+            want: "[b]",
+            after: json!({ "seen": r#"["a","b"]"# }),
+        },
+        Row {
+            shows: "getvarkey reads a field of an object",
+            start: json!({ "card": r#"{"name":"Bob"}"# }),
+            input: "[{{getvarkey::card::name}}][{{getvarkey::card::age}}]",
+            want: "[Bob][]",
+            after: json!({ "card": r#"{"name":"Bob"}"# }),
+        },
+        Row {
+            shows: "getvarkey reads a number of a list as a number",
+            start: json!({ "seen": "[1,2]" }),
+            input: "{{getvarkey::seen::0}}",
+            want: "1",
+            after: json!({ "seen": "[1,2]" }),
+        },
+        Row {
+            shows: "getvarkey on a list wants a number for a key",
+            start: json!({ "seen": r#"["a","b"]"# }),
+            input: "[{{getvarkey::seen::nope}}]",
+            want: "[]",
+            after: json!({ "seen": r#"["a","b"]"# }),
+        },
+        Row {
+            shows: "getvarkey on a name nobody set reads as nothing",
+            start: json!({}),
+            input: "[{{getvarkey::nothing::0}}]",
+            want: "[]",
+            after: json!({}),
+        },
+        Row {
+            shows: "getvarkey on a name holding no list or object reads the name",
+            start: json!({ "plain": "warm" }),
+            input: "{{getvarkey::plain::0}}",
+            want: "warm",
+            after: json!({ "plain": "warm" }),
+        },
+        Row {
+            shows: "the key form answers to its index spelling too",
+            start: json!({}),
+            input: "{{setvarindex::seen::0::a}}{{getvarindex::seen::0}}",
+            want: "a",
+            after: json!({ "seen": r#"["a"]"# }),
+        },
+        Row {
+            shows: "addvar and getvarkey work on the same list",
+            start: json!({ "seen": r#"["a"]"# }),
+            input: "{{addvar::seen::b}}{{getvarkey::seen::1}}",
+            want: "b",
+            after: json!({ "seen": r#"["a","b"]"# }),
+        },
+        Row {
+            shows: "the exists and flush spellings reach the same macros",
+            start: json!({ "mood": "warm" }),
+            input: "[{{varexists::mood}}]{{flushvar::mood}}[{{varexists::mood}}]",
+            want: "[true][false]",
             after: json!({}),
         },
     ]);

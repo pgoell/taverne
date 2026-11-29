@@ -1,6 +1,7 @@
 use std::fs;
 
 use serde_json::{Map, json};
+use taverne::prompt::macros::context::Rules;
 use taverne::store::settings::file::{Settings, SettingsError};
 
 use super::{STORED, Scratch, stored};
@@ -108,4 +109,34 @@ fn settings_without_variables_hold_none_until_they_are_written() {
         settings.render(),
         "{\n    \"extension_settings\": {\n        \"variables\": {\n            \"global\": {\n                \"mood\": \"warm\"\n            }\n        }\n    }\n}"
     );
+}
+
+#[test]
+fn settings_that_say_nothing_about_the_macro_engine_get_the_current_one() {
+    let settings = Settings::parse("{}").expect("empty settings parse");
+    assert_eq!(settings.macro_rules(), Rules::Current);
+    assert_eq!(stored().macro_rules(), Rules::Current);
+}
+
+#[test]
+fn the_macro_engine_switch_reads_and_writes_the_key_sillytavern_holds_it_in() {
+    let mut settings = Settings::parse("{}").expect("empty settings parse");
+
+    settings.set_macro_rules(Rules::Legacy);
+
+    assert_eq!(settings.macro_rules(), Rules::Legacy);
+    assert_eq!(
+        settings.render(),
+        "{\n    \"power_user\": {\n        \"experimental_macro_engine\": false\n    }\n}"
+    );
+
+    settings.set_macro_rules(Rules::Current);
+    assert_eq!(settings.macro_rules(), Rules::Current);
+}
+
+#[test]
+fn settings_whose_macro_engine_key_is_no_boolean_get_the_current_engine() {
+    let settings = Settings::parse(r#"{"power_user":{"experimental_macro_engine":"yes"}}"#)
+        .expect("the settings parse");
+    assert_eq!(settings.macro_rules(), Rules::Current);
 }
