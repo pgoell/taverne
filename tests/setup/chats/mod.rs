@@ -11,6 +11,7 @@ use crate::{Fixture, ask};
 mod files;
 mod messages;
 mod metadata;
+mod reply;
 
 /// A card with a first message and two alternate greetings.
 pub const BEA: &str = "Bea";

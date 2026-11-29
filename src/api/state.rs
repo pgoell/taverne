@@ -1,6 +1,10 @@
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use tokio::sync::Notify;
+
 use crate::api::error::Error;
+use crate::prompt::build::chat_completion::message::Message;
 use crate::provider::key::{Key, Source};
 use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Chats;
@@ -17,6 +21,7 @@ pub struct Shared {
     chats: Arc<Chats>,
     index: Arc<Mutex<Option<Arc<Index>>>>,
     models: String,
+    replies: Arc<Replies>,
 }
 
 impl Shared {
@@ -26,6 +31,7 @@ impl Shared {
         Self {
             chats: Arc::new(Chats::new(data.clone())),
             index: Arc::default(),
+            replies: Arc::default(),
             data,
             models: models.into(),
         }
@@ -58,6 +64,11 @@ impl Shared {
         &self.models
     }
 
+    /// The replies under way, and the prompt each chat sent last.
+    pub(crate) fn replies(&self) -> &Arc<Replies> {
+        &self.replies
+    }
+
     /// The settings as the file holds them.
     pub(crate) fn settings(&self) -> Result<Settings, Error> {
         Ok(Settings::read(&self.data)?)
@@ -87,5 +98,48 @@ impl Shared {
     pub(crate) fn openrouter_key(&self) -> Result<Option<(Key, Source)>, Error> {
         let secrets = self.secrets()?;
         Ok(Key::pick(KEY_VAR, secrets.active(OPENROUTER)))
+    }
+}
+
+/// The replies under way, at most one per chat, each with the signal that
+/// stops it; and the prompt each chat sent last, which the next turn's prompt
+/// is held against to find where the provider's cached prefix broke.
+#[derive(Debug, Default)]
+pub(crate) struct Replies {
+    running: Mutex<HashMap<String, Arc<Notify>>>,
+    sent: Mutex<HashMap<String, Vec<Message>>>,
+}
+
+impl Replies {
+    /// Takes the chat `key` for one reply, and answers the signal that stops
+    /// it, or `None` when a reply to that chat is under way already.
+    pub(crate) fn start(&self, key: &str) -> Option<Arc<Notify>> {
+        let mut running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+        if running.contains_key(key) {
+            return None;
+        }
+        let stop = Arc::new(Notify::new());
+        running.insert(key.to_owned(), Arc::clone(&stop));
+        Some(stop)
+    }
+
+    /// Stops the reply under way to chat `key`, and answers whether there was
+    /// one.
+    pub(crate) fn stop(&self, key: &str) -> bool {
+        let running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+        running.get(key).map(|stop| stop.notify_one()).is_some()
+    }
+
+    /// Frees the chat `key` for the next reply.
+    pub(crate) fn finish(&self, key: &str) {
+        let mut running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+        running.remove(key);
+    }
+
+    /// Keeps `prompt` as the one chat `key` sent last, and answers the one it
+    /// sent before.
+    pub(crate) fn sent(&self, key: &str, prompt: Vec<Message>) -> Option<Vec<Message>> {
+        let mut sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
+        sent.insert(key.to_owned(), prompt)
     }
 }

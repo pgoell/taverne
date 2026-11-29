@@ -1236,6 +1236,211 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/reply": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Asks for the character's reply and streams it.",
+        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, then one `done` event (`Done`) once\nthe reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped, fails, or loses its reader, so\nwhat arrived is kept whichever way it ends.",
+        "operationId": "reply",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/reply.Asked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The reply, as server-sent events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No model or preset is chosen, or the chat has no message to swipe or continue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card, chat or preset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision, or a reply to it is under way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Stops the reply under way. What arrived is saved, and the reply's stream\nends with `done` as it ends any other way.",
+        "operationId": "stop",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The reply is stopping."
+          },
+          "404": {
+            "description": "No reply to this chat is under way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/reply/prompt": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "The prompt a reply would be asked with, without asking the model or\nchanging the chat: each message with what put it there and what it costs.",
+        "operationId": "prompt",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/reply.Asked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/reply.Prompt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No model or preset is chosen, or the chat has no message to swipe or continue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card, chat or preset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/world": {
       "put": {
         "tags": [
@@ -3166,6 +3371,260 @@
         "properties": {
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "reply.Asked": {
+        "type": "object",
+        "description": "A reply to ask for.",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/reply.Kind"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model to ask, over the one the selected preset names."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The revision the chat was last read at."
+          },
+          "text": {
+            "type": "string",
+            "description": "The user's new message, for `send`. Empty sends none."
+          }
+        }
+      },
+      "reply.Kind": {
+        "type": "string",
+        "description": "What the reply does.",
+        "enum": [
+          "send",
+          "regenerate",
+          "swipe",
+          "continue"
+        ]
+      },
+      "reply.Origin": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A prompt or marker of the preset, by its identifier.",
+            "required": [
+              "identifier",
+              "kind"
+            ],
+            "properties": {
+              "identifier": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "prompt"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "new_chat"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "new_example_chat"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One message of a block of the card's dialogue examples.",
+            "required": [
+              "block",
+              "message",
+              "kind"
+            ],
+            "properties": {
+              "block": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "example"
+                ]
+              },
+              "message": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A message of the chat, by its index.",
+            "required": [
+              "index",
+              "kind"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "chat_message"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Texts injected `depth` messages from the end of the chat.",
+            "required": [
+              "depth",
+              "parts",
+              "kind"
+            ],
+            "properties": {
+              "depth": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "at_depth"
+                ]
+              },
+              "parts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "empty_user_message"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "continue_nudge"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What put a message in the prompt."
+      },
+      "reply.Prompt": {
+        "type": "object",
+        "description": "The prompt a reply would be asked with, as the provider would get it.",
+        "required": [
+          "model",
+          "messages",
+          "tokens"
+        ],
+        "properties": {
+          "exceeded": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it."
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/reply.Shown"
+            }
+          },
+          "model": {
+            "type": "string"
+          },
+          "tokens": {
+            "type": "integer",
+            "description": "What the prompt costs against the preset's budget.",
+            "minimum": 0
+          }
+        }
+      },
+      "reply.Shown": {
+        "type": "object",
+        "description": "One message of the prompt and what put it there.",
+        "required": [
+          "role",
+          "content",
+          "source",
+          "tokens"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name a dialogue example carries, which the provider is not sent."
+          },
+          "role": {
+            "type": "string",
+            "description": "`system`, `user` or `assistant`."
+          },
+          "source": {
+            "$ref": "#/components/schemas/reply.Origin"
+          },
+          "tokens": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

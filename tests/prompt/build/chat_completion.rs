@@ -390,5 +390,6 @@ fn label(message: &Message) -> String {
         Source::ChatMessage(index) => format!("chat {index}"),
         Source::AtDepth { depth, parts } => format!("depth {depth} {}", parts.join("+")),
         Source::EmptyUserMessage => "empty user message".to_owned(),
+        Source::ContinueNudge => "continue nudge".to_owned(),
     }
 }
