@@ -42,12 +42,24 @@ export const choiceOf = (external: Media_External, card: string): MediaChoice =>
       : "global";
 
 /**
- * Whether a chat of `card` loads media from another origin. Until the settings
- * have arrived nothing loads, so a message never reaches out while the answer
- * is still on its way.
+ * Whether a chat of `card` loads media from another origin. A group settles
+ * nothing of its own here, so it follows the switch. Until the settings have
+ * arrived nothing loads, so a message never reaches out while the answer is
+ * still on its way.
  */
-export const policyOf = (external: Media_External | undefined, card: string): MediaPolicy => {
+/** What a chat does about media from another origin, and who can change that. */
+export interface ChatMedia {
+  readonly policy: MediaPolicy;
+  /** The card a reader can allow media for; nothing in a group, which follows the switch alone. */
+  readonly card: string | undefined;
+}
+
+export const policyOf = (
+  external: Media_External | undefined,
+  card: string | undefined,
+): MediaPolicy => {
   if (external === undefined) return "blocked";
+  if (card === undefined) return external.forbid ? "blocked" : "allowed";
   switch (choiceOf(external, card)) {
     case "allowed":
       return "allowed";

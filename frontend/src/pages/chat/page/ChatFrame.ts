@@ -1,12 +1,25 @@
 import type { Html } from "@effect/ui/html";
-import { Check, Info, Pencil, Plus, ScrollText, SendHorizontal, Square, Trash2 } from "lucide";
-import type { Chats_Summary } from "../../api/generated.ts";
-import { thumbnailUrl } from "../../api/Taverne.ts";
-import { cn } from "../../components/ui/cn.ts";
-import { Icon } from "../../components/ui/Icon.ts";
-import { AppRoute } from "../../routes.ts";
-import { ChatPageMessage } from "./actions.ts";
-import { FocusAtEnd } from "./messages/Controls.ts";
+import {
+  Check,
+  Info,
+  NotebookPen,
+  Pencil,
+  PenLine,
+  Plus,
+  Repeat,
+  ScrollText,
+  SendHorizontal,
+  Square,
+  Trash2,
+} from "lucide";
+import type { Chats_Summary } from "../../../api/generated.ts";
+import { thumbnailUrl } from "../../../api/Taverne.ts";
+import { cn } from "../../../components/ui/cn.ts";
+import { Icon } from "../../../components/ui/Icon.ts";
+import { ChatPageMessage } from "../actions.ts";
+import { ChatMenuButton } from "../menu/ChatMenu.ts";
+import { FocusAtEnd } from "../messages/Controls.ts";
+import { PersonaPicker } from "../persona/Persona.ts";
 
 /** The look of the one main button on a page. */
 export const primaryButton =
@@ -85,15 +98,26 @@ const NameForm = (h: Html.H<ChatPageMessage>, name: string) =>
 export const Header = (
   h: Html.H<ChatPageMessage>,
   options: {
-    readonly card: string;
+    /** The card stems of who the chat is with: the character, or a group's members. */
+    readonly pictures: ReadonlyArray<string>;
     readonly name: string;
+    /** The page that edits the character or the group. */
+    readonly edit: string;
     readonly chat: string | undefined;
     readonly chats: ReadonlyArray<Chats_Summary>;
     readonly total: number;
     readonly inspecting: boolean;
+    readonly noting: boolean;
     readonly about: boolean;
     readonly renaming: string | null;
     readonly confirmingDelete: boolean;
+    /**
+     * Whether the chat menu is open, or null in a group's chat: its
+     * background and export routes take a card, so it has no menu.
+     */
+    readonly menu: boolean | null;
+    /** Whether a group's auto mode runs, or null in a character's chat, which has none. */
+    readonly auto: boolean | null;
   },
 ) =>
   h.header
@@ -101,14 +125,19 @@ export const Header = (
     .children(
       h.a
         .class(cn("flex shrink-0 items-center gap-3 rounded-full hover:text-primary"))
-        .attrs({
-          href: AppRoute.print(AppRoute.Character({ params: { card: options.card } })),
-          title: `Edit ${options.name}`,
-        })
+        .attrs({ href: options.edit, title: `Edit ${options.name}` })
         .children(
-          h.img
-            .class(cn("size-8 rounded-full object-cover ring-2 ring-border"))
-            .attrs({ src: thumbnailUrl(options.card), alt: `Edit ${options.name}` }),
+          h.span
+            .class(cn("flex -space-x-3"))
+            .children(
+              ...options.pictures
+                .slice(0, 4)
+                .map((card) =>
+                  h.img
+                    .class(cn("size-8 rounded-full object-cover ring-2 ring-border"))
+                    .attrs({ src: thumbnailUrl(card), alt: "" }),
+                ),
+            ),
           h.h1.class(cn("hidden font-semibold sm:block")).children(options.name),
         ),
       options.chats.length > 0 &&
@@ -123,6 +152,20 @@ export const Header = (
           Icon(h, Plus, "size-3.5"),
           h.span.class(cn("hidden sm:inline")).children("New chat"),
         ),
+      options.auto !== null &&
+        h.button
+          .class(cn(headerButton, options.auto && "bg-primary/20 text-foreground"))
+          .attrs({
+            type: "button",
+            "aria-label": "Auto mode",
+            "aria-pressed": options.auto ? "true" : "false",
+            title: "Let the members keep talking among themselves",
+          })
+          .on("click", ChatPageMessage.ClickedAuto())
+          .children(
+            Icon(h, Repeat, cn("size-3.5", options.auto && "animate-spin [animation-duration:3s]")),
+            h.span.class(cn("hidden sm:inline")).children("Auto"),
+          ),
       h.button
         .class(
           cn(
@@ -142,6 +185,19 @@ export const Header = (
           h.span.class(cn("hidden sm:inline")).children("Prompt"),
         ),
       h.button
+        .class(cn(headerButton, options.noting && "bg-accent text-foreground"))
+        .attrs({
+          type: "button",
+          "aria-label": "Author's note",
+          "aria-pressed": options.noting ? "true" : "false",
+          title: "Set the note this chat sends with every prompt",
+        })
+        .on("click", ChatPageMessage.ClickedNote())
+        .children(
+          Icon(h, NotebookPen, "size-3.5"),
+          h.span.class(cn("hidden sm:inline")).children("Note"),
+        ),
+      h.button
         .class(
           cn(
             "flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground xl:hidden",
@@ -152,7 +208,10 @@ export const Header = (
           type: "button",
           "aria-label": "About",
           "aria-pressed": options.about ? "true" : "false",
-          title: "The character's description, tags and lorebook",
+          title:
+            options.auto === null
+              ? "The character's description, tags and lorebook"
+              : "The group's members",
         })
         .on("click", ChatPageMessage.ClickedAbout())
         .children(
@@ -166,72 +225,108 @@ export const Header = (
           ),
         )
         .children(`${options.total} ${options.total === 1 ? "message" : "messages"}`),
+      options.menu !== null && ChatMenuButton(h, options.menu),
     );
+
+/**
+ * How tall the box is for a draft, counting the lines a long one wraps onto so
+ * that an impersonated turn, which arrives as one long line, is readable
+ * without scrolling inside the box. The CSS caps the height.
+ */
+const composerRows = (draft: string) =>
+  Math.min(8, Math.max(1, draft.split("\n").length + Math.floor(draft.length / 60)));
 
 /** The box a person writes the next message in, which turns into Stop while a reply streams. */
 export const Composer = (
   h: Html.H<ChatPageMessage>,
   options: {
+    /** The chat to lock a persona to, or nothing where no route locks one: a group's chat. */
+    readonly persona:
+      | { readonly card: string; readonly chat: string; readonly locked: string | null }
+      | undefined;
     readonly name: string;
     readonly draft: string;
     readonly streaming: boolean;
+    /** Whether a turn is being written into the draft, or null where the server writes none. */
+    readonly impersonating: boolean | null;
     readonly ready: boolean;
   },
 ) =>
   h.form
     .class(
       cn(
-        "mx-2 mb-2 flex items-end gap-2 rounded-2xl sm:mx-5 sm:mb-4 border border-border bg-input py-2 pr-2 pl-4 focus-within:border-primary/50",
+        "mx-2 mb-2 flex flex-col gap-2 rounded-2xl sm:mx-5 sm:mb-4 border border-border bg-input p-2 pl-4 focus-within:border-primary/50",
       ),
     )
     .on("submit", ChatPageMessage.SubmittedDraft())
     .children(
-      h.textarea
-        .class(
-          cn(
-            "max-h-56 min-h-10 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none placeholder:text-muted-foreground",
+      options.persona !== undefined && PersonaPicker(h, { props: options.persona }),
+      h.div.class(cn("flex items-end gap-2")).children(
+        h.textarea
+          .class(
+            cn(
+              "max-h-56 min-h-10 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none placeholder:text-muted-foreground",
+            ),
+          )
+          .attrs({
+            "aria-label": "Message",
+            placeholder: `Message ${options.name}…`,
+            rows: String(composerRows(options.draft)),
+          })
+          .value(options.draft)
+          .on("input", ({ value }) => ChatPageMessage.UpdatedDraft({ text: value }))
+          .on(
+            "keydown",
+            ({ key, shift, composing }) =>
+              key === "Enter" && !shift && !composing
+                ? ChatPageMessage.SubmittedDraft()
+                : undefined,
+            { preventDefault: true },
           ),
-        )
-        .attrs({
-          "aria-label": "Message",
-          placeholder: `Message ${options.name}…`,
-          rows: String(Math.min(8, Math.max(1, options.draft.split("\n").length))),
-        })
-        .value(options.draft)
-        .on("input", ({ value }) => ChatPageMessage.UpdatedDraft({ text: value }))
-        .on(
-          "keydown",
-          ({ key, shift, composing }) =>
-            key === "Enter" && !shift && !composing ? ChatPageMessage.SubmittedDraft() : undefined,
-          { preventDefault: true },
-        ),
-      options.streaming
-        ? h.button
+        options.impersonating !== null &&
+          h.button
             .class(
               cn(
-                "flex size-10 items-center justify-center rounded-xl bg-foreground text-background transition-opacity hover:opacity-90",
+                "flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
+                options.impersonating && "bg-accent text-foreground",
               ),
             )
-            .attrs({ type: "button", "aria-label": "Stop" })
-            .on("click", ChatPageMessage.ClickedStop())
-            .children(Icon(h, Square, "size-4 fill-current"))
-        : h.button
-            .class(
-              cn(
-                "flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
-              ),
-            )
-            .attrs({ type: "submit", "aria-label": "Send" })
-            .disabled(!options.ready)
-            .children(Icon(h, SendHorizontal)),
+            .attrs({
+              type: "button",
+              "aria-label": "Impersonate",
+              title: "Write my turn for me, into the box",
+            })
+            .disabled(!options.ready || options.streaming || options.impersonating)
+            .on("click", ChatPageMessage.ClickedImpersonate())
+            .children(Icon(h, PenLine, "size-[18px]")),
+        options.streaming || options.impersonating === true
+          ? h.button
+              .class(
+                cn(
+                  "flex size-10 shrink-0 items-center justify-center rounded-xl bg-foreground text-background transition-opacity hover:opacity-90",
+                ),
+              )
+              .attrs({ type: "button", "aria-label": "Stop" })
+              .on("click", ChatPageMessage.ClickedStop())
+              .children(Icon(h, Square, "size-4 fill-current"))
+          : h.button
+              .class(
+                cn(
+                  "flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
+                ),
+              )
+              .attrs({ type: "submit", "aria-label": "Send" })
+              .disabled(!options.ready)
+              .children(Icon(h, SendHorizontal)),
+      ),
     );
 
-/** What a character's page shows before it has any chat. */
+/** What a chat page shows before its character or group has any chat. */
 export const NoChats = (h: Html.H<ChatPageMessage>) =>
   h.div
     .class(cn("m-auto flex flex-col items-center gap-3"))
     .children(
-      h.p.class(cn("text-muted-foreground")).children("No chats with this character yet."),
+      h.p.class(cn("text-muted-foreground")).children("No chats here yet."),
       h.button
         .class(cn(primaryButton))
         .attr("type", "button")

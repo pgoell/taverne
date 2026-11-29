@@ -8,6 +8,8 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::answer::{Asked, Rendered};
+use super::messages::filling::{Filling, Place};
+use super::metadata::{Note, note_of};
 use super::{CARD, CHAT, now};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
@@ -136,6 +138,9 @@ pub struct Page {
     /// The chat's first line, `chat_metadata` and all, or nothing for a file
     /// that has none.
     pub header: Option<Value>,
+    /// The author's note the chat is read with, so that a client shows the
+    /// note in force without reading the settings for its defaults.
+    pub note: Note,
     /// How many messages the whole chat holds.
     pub total: usize,
     /// The index of the page's first message.
@@ -278,8 +283,8 @@ async fn search(
 /// alternate greetings.
 ///
 /// The chat is written as SillyTavern starts one, with the user's default
-/// persona's name, and the greeting keeps its macros, which resolve when it is
-/// shown.
+/// persona's name. The greeting it opens on has its macros resolved, while
+/// the other greetings among its swipes keep theirs until each is picked.
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats",
@@ -304,16 +309,15 @@ async fn create(
     let name = started
         .name
         .unwrap_or_else(|| format!("{} - {}", found.card.name, humanized(now)));
-    let (name, revision) = shared.chats().create(
-        &card,
-        &name,
-        Start {
-            card: &found.card,
-            user: &user,
-            greeting: started.greeting,
-            now,
-        },
-    )?;
+    let mut fresh = Start {
+        card: &found.card,
+        user: &user,
+        greeting: started.greeting,
+        now,
+    }
+    .chat()?;
+    Filling::new(&shared.settings()?, Some(&found.card), &fresh, &name).fill_greeting(&mut fresh);
+    let (name, revision) = shared.chats().create(&card, &name, &fresh)?;
     Ok(Rendered(
         StatusCode::CREATED,
         Named {
@@ -326,7 +330,9 @@ async fn create(
 /// One page of a chat, the newest messages when no page is named.
 ///
 /// A long chat opens on its last page, and the client asks for the pages
-/// before it as the user scrolls up.
+/// before it as the user scrolls up. The character's first message shows with
+/// its macros resolved, as SillyTavern shows it, also where the file still
+/// holds them.
 #[utoipa::path(
     get,
     path = "/characters/{card}/chats/{chat}",
@@ -343,14 +349,25 @@ async fn read(
     Path((card, chat)): Path<(String, String)>,
     Asked(paging): Asked<Paging>,
 ) -> Result<Rendered<Page>, Error> {
-    let opened = shared.chats().open(card.as_str(), &chat)?;
-    Ok(Rendered(StatusCode::OK, paged(&opened, &paging)))
+    let mut opened = shared.chats().open(card.as_str(), &chat)?;
+    let characters = Characters::new(shared.data().clone());
+    Filling::of_message(
+        &shared.settings()?,
+        &characters,
+        Place::Card(&card),
+        &opened.chat,
+        &chat,
+        0,
+    )
+    .fill_greeting(&mut opened.chat);
+    let note = note_of(&shared, &opened)?;
+    Ok(Rendered(StatusCode::OK, paged(&opened, &paging, note)))
 }
 
 /// The page of `opened` that `paging` asks for: the messages before
 /// [`Paging::before`], the chat's end when it names none, and at most
 /// [`Paging::limit`] of them.
-pub(crate) fn paged(opened: &Opened, paging: &Paging) -> Page {
+pub(crate) fn paged(opened: &Opened, paging: &Paging, note: Note) -> Page {
     let lines = opened.chat.lines();
     let end = paging.before.unwrap_or(lines.len()).min(lines.len());
     let start = end.saturating_sub(paging.limit.unwrap_or(PAGE).min(MOST));
@@ -360,6 +377,7 @@ pub(crate) fn paged(opened: &Opened, paging: &Paging) -> Page {
             .chat
             .header()
             .map(|found| Value::Object(found.fields().clone())),
+        note,
         total: lines.len(),
         start,
         messages: lines[start..end].to_vec(),

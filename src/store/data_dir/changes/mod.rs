@@ -52,6 +52,11 @@ pub enum Change {
         /// The preset's name.
         preset: String,
     },
+    /// A quick reply set was written, made or deleted.
+    QuickReplySet {
+        /// The set's name.
+        set: String,
+    },
     /// A persona's picture was written, made or deleted.
     Persona,
     /// A background was written, made or deleted.

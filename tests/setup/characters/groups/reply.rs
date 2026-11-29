@@ -18,19 +18,19 @@ use crate::chats::reply::vectors::{Embedder, MODEL as EMBED, SPACE};
 use crate::chats::reply::{MODEL, events, posted, quick, slow, streamed};
 use crate::{Fixture, ask};
 
-const CHAT: &str = "Tea time";
+pub(super) const CHAT: &str = "Tea time";
 
 /// A group of three who all answer in list order, on a chat that opens with
 /// the user's greeting, and an app that asks `fake` for replies.
-struct Party {
-    fixture: Fixture,
-    fake: Fake,
+pub(super) struct Party {
+    pub(super) fixture: Fixture,
+    pub(super) fake: Fake,
     app: Router,
     group: String,
 }
 
 impl Party {
-    async fn new(label: &str, answers: Vec<Answer>, delay: u64) -> (Self, String) {
+    pub(super) async fn new(label: &str, answers: Vec<Answer>, delay: u64) -> (Self, String) {
         let fixture = Fixture::new(label);
         let characters = Characters::new(fixture.data());
         for (name, description) in [
@@ -102,7 +102,7 @@ impl Party {
         )
     }
 
-    fn file(&self) -> Chat {
+    pub(super) fn file(&self) -> Chat {
         Chats::new(self.fixture.data())
             .read(Folder::Group, CHAT)
             .expect("the chat")
@@ -120,7 +120,7 @@ impl Party {
             .collect()
     }
 
-    async fn reply(&self, sent: Value) -> Vec<(String, Value)> {
+    pub(super) async fn reply(&self, sent: Value) -> Vec<(String, Value)> {
         let answer = self
             .app
             .clone()
@@ -165,7 +165,7 @@ fn named<'a>(events: &'a [(String, Value)], name: &str) -> Vec<&'a Value> {
         .collect()
 }
 
-fn contents(body: &Value) -> Vec<String> {
+pub(super) fn contents(body: &Value) -> Vec<String> {
     body["messages"]
         .as_array()
         .unwrap()
@@ -271,6 +271,29 @@ async fn three_members_answer_in_turn_with_the_group_prompt() {
     assert!(
         !bob.iter().any(|text| text.contains("Dot counts.")),
         "swap mode sends the speaker's card alone"
+    );
+}
+
+#[tokio::test]
+async fn a_member_keeps_no_name_of_their_own_and_no_other_members_line() {
+    let answers = vec![
+        quick(&["Dot: One.\nDot: Two."], 0),
+        quick(&["Bob: Three.\nCleo: Four."], 0),
+        quick(&["Five."], 0),
+    ];
+    let (party, revision) = Party::new("group-names", answers, 5).await;
+
+    party
+        .reply(json!({"revision": revision, "text": "Hello, all.", "model": MODEL}))
+        .await;
+
+    assert_eq!(
+        party.said()[1..],
+        [
+            ("Dot".to_owned(), "One.\nTwo.".to_owned()),
+            ("Bob".to_owned(), "Three.".to_owned()),
+            ("Cleo".to_owned(), "Five.".to_owned()),
+        ]
     );
 }
 

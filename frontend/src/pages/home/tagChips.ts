@@ -1,4 +1,4 @@
-import type { Characters_Entry, Tags_Shown } from "../api/generated.ts";
+import type { Characters_Entry, Tags_Shown } from "../../api/generated.ts";
 
 /** One tag of the gallery, by name: its colours and the cards that carry it. */
 export interface Chip {

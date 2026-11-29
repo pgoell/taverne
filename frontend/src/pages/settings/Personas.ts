@@ -4,7 +4,7 @@ import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { ImageUp, Plus, Star } from "lucide";
 import type { Personas_Shown } from "../../api/generated.ts";
-import { Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
+import { personaThumbnailUrl, Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../../components/ui/Panel.ts";
@@ -131,7 +131,7 @@ const avatarFor = (name: string) =>
   `${Date.now()}-${name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "persona"}.png`;
 
 const thumbnailOf = (avatar: string, version: number) =>
-  `/api/personas/${encodeURIComponent(avatar)}/thumbnail?v=${version}`;
+  `${personaThumbnailUrl(avatar)}?v=${version}`;
 
 const Portrait = (h: H, persona: Personas_Shown, version: number) =>
   h.label

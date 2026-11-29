@@ -139,6 +139,9 @@ fn event(note: &Note) -> Event {
         (name = "media", description = "What messages may show: whether they load pictures, \
             sound and video from another origin, and which cards settle that for themselves."),
         (name = "presets", description = "The chat completion presets."),
+        (name = "quick-replies", description = "The quick reply sets, and which of them each chat shows. \
+            A set list is read and written whole, in the order its buttons are \
+            drawn in, for every chat, one character or one chat."),
         (name = "worlds", description = "The lorebooks, and what each is linked to."),
         (name = "models", description = "The models a chat can be sent to."),
         (name = "keys", description = "The provider API key, set and never read back."),
@@ -166,6 +169,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::characters::groups::routes())
         .merge(routes::settings::routes())
         .merge(routes::presets::routes())
+        .merge(routes::presets::quick_replies::routes())
         .merge(routes::worlds::routes())
         .merge(routes::chats::routes())
         .merge(routes::backgrounds::routes())

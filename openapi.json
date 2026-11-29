@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-only",
       "identifier": "AGPL-3.0-only"
     },
-    "version": "0.2.0"
+    "version": "0.4.0"
   },
   "paths": {
     "/api/backgrounds": {
@@ -783,7 +783,7 @@
           "chats"
         ],
         "summary": "Starts a chat with a card, on its first message or on one of its\nalternate greetings.",
-        "description": "The chat is written as SillyTavern starts one, with the user's default\npersona's name, and the greeting keeps its macros, which resolve when it is\nshown.",
+        "description": "The chat is written as SillyTavern starts one, with the user's default\npersona's name. The greeting it opens on has its macros resolved, while\nthe other greetings among its swipes keep theirs until each is picked.",
         "operationId": "createChat",
         "parameters": [
           {
@@ -846,7 +846,7 @@
           "chats"
         ],
         "summary": "One page of a chat, the newest messages when no page is named.",
-        "description": "A long chat opens on its last page, and the client asks for the pages\nbefore it as the user scrolls up.",
+        "description": "A long chat opens on its last page, and the client asks for the pages\nbefore it as the user scrolls up. The character's first message shows with\nits macros resolved, as SillyTavern shows it, also where the file still\nholds them.",
         "operationId": "readChat",
         "parameters": [
           {
@@ -1333,6 +1333,7 @@
           "chats"
         ],
         "summary": "Adds a message at the end of a chat.",
+        "description": "A message the user sends has its macros resolved, as SillyTavern resolves\nthem in what the user sends.",
         "operationId": "appendMessage",
         "parameters": [
           {
@@ -1414,6 +1415,7 @@
           "chats"
         ],
         "summary": "Replaces a message's text, and the text of the swipe it shows.",
+        "description": "The new text has its macros resolved, as SillyTavern's edit resolves them.",
         "operationId": "editMessage",
         "parameters": [
           {
@@ -1839,6 +1841,7 @@
           "chats"
         ],
         "summary": "Shows one of a message's swipes.",
+        "description": "A greeting picked on the chat's first message has its macros resolved, as\nSillyTavern resolves them when it shows that message.",
         "operationId": "pickSwipe",
         "parameters": [
           {
@@ -2096,6 +2099,78 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/note": {
+      "put": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Sets the author's note of one chat.",
+        "description": "The note goes in the prompt every `interval` messages the persona sends,\nwhere `position` says and, in the chat, at `depth` as `role`. It is written\nunder SillyTavern's own five `chat_metadata` keys, so SillyTavern reads the\nsame note back.",
+        "operationId": "setChatNote",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Noted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The chat's revision after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Changed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/persona": {
       "put": {
         "tags": [
@@ -2137,6 +2212,110 @@
         "responses": {
           "204": {
             "description": "The persona is locked to the chat."
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/quick-replies": {
+      "get": {
+        "tags": [
+          "quick-replies"
+        ],
+        "summary": "The sets one chat shows on top of the ones every chat and its character\nshow, which live in the chat's own `chat_metadata`.",
+        "operationId": "readChatQuickReplies",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chat's set list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/quick_replies.Picked"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "quick-replies"
+        ],
+        "summary": "Picks the sets one chat shows on top of the ones every chat and its\ncharacter show.",
+        "description": "The list goes in the chat's `chat_metadata.quickReply`, where SillyTavern\nkeeps it, so the same chat shows the same sets there.",
+        "operationId": "pickChatQuickReplies",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/quick_replies.Picked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The set list is written."
           },
           "404": {
             "description": "No such chat.",
@@ -2907,6 +3086,72 @@
         }
       }
     },
+    "/api/characters/{card}/quick-replies": {
+      "get": {
+        "tags": [
+          "quick-replies"
+        ],
+        "summary": "The sets one character shows on top of the ones every chat shows.",
+        "operationId": "readCharacterQuickReplies",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The character's set list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/quick_replies.Picked"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "quick-replies"
+        ],
+        "summary": "Picks the sets one character shows on top of the ones every chat shows.",
+        "description": "An empty list takes the character out of the settings, which is what\nSillyTavern's own save does with a character that shows no set of its own.",
+        "operationId": "pickCharacterQuickReplies",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/quick_replies.Picked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The set list is written."
+          }
+        }
+      }
+    },
     "/api/characters/{card}/rename": {
       "post": {
         "tags": [
@@ -3606,7 +3851,7 @@
           "groups"
         ],
         "summary": "Starts a chat in the group, on one greeting per member.",
-        "description": "The chat is named for the moment it was started, becomes the one the group\nis on, and is written at once, so that it has a revision to change it\nagainst. Each member's greeting keeps its macros, which resolve when it is\nshown.",
+        "description": "The chat is named for the moment it was started, becomes the one the group\nis on, and is written at once, so that it has a revision to change it\nagainst. Each member's greeting has its macros resolved for that member.",
         "operationId": "startGroupChat",
         "parameters": [
           {
@@ -3649,6 +3894,7 @@
           "groups"
         ],
         "summary": "One page of a group's chat, the newest messages when no page is named.",
+        "description": "The first message shows with its macros resolved for the member who sent\nit, also where the file still holds them.",
         "operationId": "readGroupChat",
         "parameters": [
           {
@@ -4365,6 +4611,78 @@
           },
           "404": {
             "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/note": {
+      "put": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Sets the author's note of one group chat.",
+        "description": "Writes the same five `chat_metadata` keys the character route writes, so\nSillyTavern reads the same note back.",
+        "operationId": "setGroupChatNote",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Noted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The chat's revision after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Changed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5928,6 +6246,281 @@
         }
       }
     },
+    "/api/quick-replies/sets": {
+      "get": {
+        "tags": [
+          "quick-replies"
+        ],
+        "summary": "Every quick reply set the `QuickReplies` folder holds.",
+        "operationId": "listQuickReplySets",
+        "responses": {
+          "200": {
+            "description": "The sets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/quick_replies.Listed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quick-replies/sets/{name}": {
+      "get": {
+        "tags": [
+          "quick-replies"
+        ],
+        "summary": "One quick reply set, as its file holds it.",
+        "description": "Every key of the file comes back, in the order the file has them, so that a\nclient can send it back unchanged. A set SillyTavern wrote before its quick\nreply rewrite comes back migrated, as SillyTavern itself reads it.",
+        "operationId": "readQuickReplySet",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The set's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The set's keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "propertyNames": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No set of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "quick-replies"
+        ],
+        "summary": "Writes a quick reply set, over a set of that name if there is one.",
+        "description": "The keys are written in the order they arrive, with the bytes\nSillyTavern's own save writes, so a set read through this API and sent back\nlands as the same file. The `name` key is set to the name in the path,\nsince SillyTavern knows a set by that key rather than by its file name.",
+        "operationId": "saveQuickReplySet",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The set's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {},
+                "propertyNames": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The set is written."
+          },
+          "400": {
+            "description": "The body is no JSON object.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "quick-replies"
+        ],
+        "summary": "Deletes a quick reply set.",
+        "operationId": "deleteQuickReplySet",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The set's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The set is gone."
+          },
+          "404": {
+            "description": "No set of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quick-replies/sets/{name}/name": {
+      "put": {
+        "tags": [
+          "quick-replies"
+        ],
+        "summary": "Moves a quick reply set to another name, its file and its `name` key both.",
+        "description": "The set lists that name the old set are left alone, so a set a list names\ngoes missing from it until the list is written again, which is what\nSillyTavern's own rename leaves behind.",
+        "operationId": "renameQuickReplySet",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The set's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/quick_replies.Renamed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The set is moved."
+          },
+          "400": {
+            "description": "A set of the new name is already there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No set of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quick-replies/settings": {
+      "get": {
+        "tags": [
+          "quick-replies"
+        ],
+        "summary": "The switches of the quick reply bar, and the sets every chat shows.",
+        "operationId": "readQuickReplySettings",
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/quick_replies.Setup"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quick-replies/settings/sets": {
+      "put": {
+        "tags": [
+          "quick-replies"
+        ],
+        "summary": "Picks the sets every chat shows, and the order their buttons are drawn in.",
+        "description": "A name no file has is written as SillyTavern writes it, and SillyTavern\nleaves it out of the bar until a set has it.",
+        "operationId": "pickQuickReplySets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/quick_replies.Picked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The set list is written."
+          }
+        }
+      }
+    },
+    "/api/quick-replies/settings/switches": {
+      "put": {
+        "tags": [
+          "quick-replies"
+        ],
+        "summary": "Sets the switches of the quick reply bar.",
+        "operationId": "setQuickReplySwitches",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/quick_replies.Switched"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The switches are written."
+          }
+        }
+      }
+    },
     "/api/stats": {
       "get": {
         "tags": [
@@ -6898,6 +7491,26 @@
           },
           {
             "type": "object",
+            "description": "A quick reply set was written, made or deleted.",
+            "required": [
+              "set",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "quick_reply_set"
+                ]
+              },
+              "set": {
+                "type": "string",
+                "description": "The set's name."
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "A persona's picture was written, made or deleted.",
             "required": [
               "kind"
@@ -7542,11 +8155,69 @@
           }
         }
       },
+      "chats.Note": {
+        "type": "object",
+        "description": "The author's note of one chat, the five keys\n`public/scripts/extensions/authors-note.js` keeps in `chat_metadata`. A\nread answers the note the prompt builder would use: the chat's own keys\nover the defaults in `extension_settings.note`.",
+        "required": [
+          "prompt",
+          "interval",
+          "position",
+          "depth",
+          "role"
+        ],
+        "properties": {
+          "depth": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`note_depth`: how many messages from the end it goes in at, for\nposition 1."
+          },
+          "interval": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`note_interval`: the note goes in every this many messages the persona\nsends. Zero or less turns it off, and one puts it in every turn."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`note_position`: 0 after the main prompt, 1 in the chat `depth`\nmessages from the end, 2 before the main prompt, -1 nowhere."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "`note_prompt`: the text, with its macros left unresolved."
+          },
+          "role": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`note_role`: whose turn it goes in as, for position 1: 0 system, 1\nuser, 2 assistant."
+          }
+        }
+      },
+      "chats.Noted": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/chats.Note"
+          },
+          {
+            "type": "object",
+            "required": [
+              "revision"
+            ],
+            "properties": {
+              "revision": {
+                "type": "string",
+                "description": "The revision the chat was last read at."
+              }
+            }
+          }
+        ],
+        "description": "A new author's note for a chat."
+      },
       "chats.Page": {
         "type": "object",
         "description": "One page of a chat.",
         "required": [
           "revision",
+          "note",
           "total",
           "start",
           "messages"
@@ -7559,6 +8230,10 @@
             "type": "array",
             "items": {},
             "description": "The messages, every key as the file holds it."
+          },
+          "note": {
+            "$ref": "#/components/schemas/chats.Note",
+            "description": "The author's note the chat is read with, so that a client shows the\nnote in force without reading the settings for its defaults."
           },
           "revision": {
             "type": "string",
@@ -8589,6 +9264,112 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "quick_replies.Listed": {
+        "type": "object",
+        "description": "Every quick reply set of the `QuickReplies` folder.",
+        "required": [
+          "names"
+        ],
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "quick_replies.Picked": {
+        "type": "object",
+        "description": "The sets a set list holds, in the order their buttons are drawn in.",
+        "required": [
+          "sets"
+        ],
+        "properties": {
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/quick_replies.Shown"
+            }
+          }
+        }
+      },
+      "quick_replies.Renamed": {
+        "type": "object",
+        "description": "The name to move a set to.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "quick_replies.Setup": {
+        "type": "object",
+        "description": "The quick reply settings every chat starts from.",
+        "required": [
+          "switches",
+          "sets"
+        ],
+        "properties": {
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/quick_replies.Shown"
+            },
+            "description": "The sets every chat shows, on top of the character's and the chat's own."
+          },
+          "switches": {
+            "$ref": "#/components/schemas/quick_replies.Switched"
+          }
+        }
+      },
+      "quick_replies.Shown": {
+        "type": "object",
+        "description": "One set of a set list: which set, and whether its buttons are shown.",
+        "required": [
+          "set"
+        ],
+        "properties": {
+          "is_visible": {
+            "type": "boolean"
+          },
+          "set": {
+            "type": "string",
+            "description": "The name of a set, whether or not a file of that name is there."
+          }
+        }
+      },
+      "quick_replies.Switched": {
+        "type": "object",
+        "description": "The switches of the quick reply bar.",
+        "required": [
+          "is_enabled",
+          "is_combined",
+          "is_popout",
+          "show_popout_button"
+        ],
+        "properties": {
+          "is_combined": {
+            "type": "boolean",
+            "description": "Whether every set's buttons share one row rather than a row each."
+          },
+          "is_enabled": {
+            "type": "boolean",
+            "description": "Whether the quick reply bar is shown at all."
+          },
+          "is_popout": {
+            "type": "boolean",
+            "description": "Whether the bar stands in a window of its own."
+          },
+          "show_popout_button": {
+            "type": "boolean",
+            "description": "Whether the button that opens that window is shown."
           }
         }
       },
@@ -10067,6 +10848,10 @@
     {
       "name": "presets",
       "description": "The chat completion presets."
+    },
+    {
+      "name": "quick-replies",
+      "description": "The quick reply sets, and which of them each chat shows. A set list is read and written whole, in the order its buttons are drawn in, for every chat, one character or one chat."
     },
     {
       "name": "worlds",

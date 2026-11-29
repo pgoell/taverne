@@ -6,8 +6,8 @@ use crate::format::chat::Timestamp;
 pub(crate) mod answer;
 pub(crate) mod files;
 mod forks;
-mod messages;
-mod metadata;
+pub(in crate::api::routes) mod messages;
+pub(in crate::api::routes) mod metadata;
 mod reply;
 
 /// Every route over chats: whole chats, their messages, and what one chat

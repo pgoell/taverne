@@ -6,8 +6,7 @@ use utoipa_axum::routes;
 
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
-use crate::store::settings::file::Settings;
-use crate::store::settings::media::{self, Choice};
+use crate::store::settings::file::{MediaChoice, Settings};
 use crate::store::settings::tags;
 
 /// What a card settles about external media for itself, over the switch.
@@ -23,7 +22,7 @@ pub enum Settled {
     Forbidden,
 }
 
-impl From<Settled> for Choice {
+impl From<Settled> for MediaChoice {
     fn from(settled: Settled) -> Self {
         match settled {
             Settled::Global => Self::Global,
@@ -69,11 +68,11 @@ pub struct Settling {
 const CARD: &str = "The card's file name without `.png`.";
 
 fn shown(shared: &Shared) -> Result<axum::Json<External>, Error> {
-    let policy = media::policy(&shared.settings()?);
+    let external = shared.settings()?.external_media();
     Ok(axum::Json(External {
-        forbid: policy.forbid,
-        allowed: stems(&policy.allowed),
-        forbidden: stems(&policy.forbidden),
+        forbid: external.forbid,
+        allowed: stems(&external.allowed),
+        forbidden: stems(&external.forbidden),
     }))
 }
 
@@ -118,7 +117,7 @@ async fn switch(
     Json(switch): Json<Switch>,
 ) -> Result<axum::Json<External>, Error> {
     Settings::change::<_, Error>(shared.data(), |settings| {
-        media::set_forbid(settings, switch.forbid);
+        settings.set_forbid_external_media(switch.forbid);
         Ok(())
     })?;
     shown(&shared)
@@ -148,7 +147,7 @@ async fn settle(
 ) -> Result<axum::Json<External>, Error> {
     let entity = tags::character_key(&card);
     Settings::change::<_, Error>(shared.data(), |settings| {
-        media::set_choice(settings, &entity, settling.choice.into());
+        settings.set_external_media(&entity, settling.choice.into());
         Ok(())
     })?;
     shown(&shared)

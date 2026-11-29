@@ -8,6 +8,7 @@ import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { input, Note, quietButton, saveButton } from "../../components/ui/Panel.ts";
+import { Unsaved } from "../../components/unsaved/Unsaved.ts";
 import { ListWorlds } from "../../queries/worlds/ListWorlds.ts";
 import { ReadWorld } from "../../queries/worlds/ReadWorld.ts";
 import { AppRoute } from "../../routes.ts";
@@ -197,6 +198,7 @@ const view = WorldsDef.fragment((h, model: WorldsModel) => {
           : world === undefined
             ? h.p.class(cn("m-auto text-muted-foreground")).children("Loading…")
             : Editor(h, name, world, model),
+      Unsaved(h, { props: { dirty: model.draft !== null } }),
     );
 });
 
