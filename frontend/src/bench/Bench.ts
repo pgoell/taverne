@@ -112,6 +112,8 @@ class StreamReply extends Command.Service<StreamReply>()("bench/StreamReply", {
               if (data.type === "reasoning") {
                 return BenchMessage.ReceivedReasoning({ text: data.text });
               }
+              if (data.type === "tools")
+                return BenchMessage.SavedMessage({ revision: data.revision });
               return BenchMessage.FinishedReply({
                 revision: data.revision,
                 finish: data.finish,

@@ -9,8 +9,9 @@ use serde_json::{Map, Value};
 use tokio::sync::{Notify, mpsc};
 use tracing::warn;
 
+use super::turn::cast::Home;
 use super::turn::{Plan, Turn};
-use super::{CacheBreak, Done, Ended, Piece, Shared, Slot, Streamed, Used};
+use super::{CacheBreak, Done, Ended, Piece, Shared, Streamed, Used};
 use crate::api::error::Error;
 use crate::api::routes::chats::now;
 use crate::format::chat::{Chat, NewMessage, Speaker};
@@ -18,31 +19,34 @@ use crate::prompt::build::chat_completion::request::prefix::broken;
 use crate::prompt::build::reasoning::split::{Piece as Part, Split};
 use crate::prompt::build::reasoning::stored::{Kind, Reasoning};
 use crate::prompt::regex::script::Placement;
-use crate::provider::backend::{Backend, Event, Finish, Usage};
+use crate::provider::backend::{Backend, Event, Finish, ToolCall, Usage};
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
 use crate::provider::openrouter::client::Client;
 use crate::store::chats::{ChatError, Revision};
+use crate::store::settings::file::Settings;
 
-/// Where one reply goes and what it is held to.
+/// Where one reply goes and what it is held to. A group's round asks one of
+/// these per member, over the same stream.
 pub(super) struct Reply {
     pub shared: Shared,
-    pub card: String,
+    pub home: Home,
     pub chat: String,
     /// The chat's revision once the user's message, if any, is saved.
     pub revision: Revision,
     pub turn: Turn,
     pub key: Key,
     pub stop: Arc<Notify>,
-    pub slot: Slot,
+    /// The chat's key among the replies under way.
+    pub slot: String,
     pub out: mpsc::Sender<axum::response::sse::Event>,
 }
 
 /// What arrived before the reply ended.
 #[derive(Default)]
-struct Arrived {
-    text: String,
-    reasoning: String,
+pub(super) struct Arrived {
+    pub text: String,
+    pub reasoning: String,
     /// Where the reasoning came from, once some has arrived.
     kind: Option<Kind>,
     /// When the first reasoning arrived, and when the first text after it.
@@ -51,29 +55,67 @@ struct Arrived {
     finish: Option<Finish>,
     stopped: bool,
     failure: Option<ProviderError>,
+    /// The tools the model calls.
+    pub calls: Vec<ToolCall>,
+}
+
+impl Arrived {
+    /// Whether the reply ended on tool calls that may still run.
+    fn calls_tools(&self, offered: bool) -> bool {
+        offered && !self.calls.is_empty() && !self.stopped && self.failure.is_none()
+    }
 }
 
 impl Reply {
-    /// Asks for the reply, passes its pieces on, saves what arrived, and ends
-    /// the stream with [`Done`].
-    pub async fn run(mut self) {
-        let cache_break = self.cache_break();
-        let split = self.turn.split.take();
-        let mut arrived = self.receive(split).await;
-        arrived.text = self.turn.received(&arrived.text, Placement::AiOutput);
-        if !arrived.reasoning.is_empty() {
-            arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
-        }
-        let done = self.save(arrived, cache_break);
-        let _gone = self.out.send(Streamed::Done(Box::new(done)).event()).await;
-        drop(self.slot);
+    /// Asks for the reply, passes its pieces on, saves what arrived, and sends
+    /// and answers [`Done`].
+    ///
+    /// A reply that calls tools has them run and asks again with their
+    /// results, up to [`super::turn::tools::ROUNDS`] times.
+    pub async fn run(mut self) -> Done {
+        let mut cache_break = self.cache_break();
+        let mut round = 0;
+        let mut billed: Option<Usage> = None;
+        let mut done = loop {
+            let mut arrived = self.receive(self.turn.split.clone()).await;
+            billed = match (billed, arrived.usage) {
+                (Some(earlier), Some(now)) => Some(Usage {
+                    prompt: earlier.prompt + now.prompt,
+                    cached: earlier.cached + now.cached,
+                    completion: earlier.completion + now.completion,
+                }),
+                (earlier, now) => now.or(earlier),
+            };
+            arrived.text = self.turn.received(&arrived.text, Placement::AiOutput);
+            if !arrived.reasoning.is_empty() {
+                arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
+            }
+            if !arrived
+                .calls_tools(self.turn.request.may_call && !self.turn.request.tools.is_empty())
+            {
+                break self.save(arrived, cache_break.take());
+            }
+            round += 1;
+            if let Err(failed) = self.call_tools(&arrived, round).await {
+                let mut done = self.save(Arrived::default(), cache_break.take());
+                done.error = Some(failed);
+                break done;
+            }
+        };
+        done.usage = billed.map(Used::of);
+        let sent = Streamed::Done(Box::new(done));
+        let _gone = self.out.send(sent.event()).await;
+        let Streamed::Done(done) = sent else {
+            unreachable!("sent is the Done built above")
+        };
+        *done
     }
 
     /// Where this prompt stops starting with the one the chat sent last,
     /// when that is before the deepest cache breakpoint, which is the prefix
     /// the provider could have read back.
     fn cache_break(&self) -> Option<CacheBreak> {
-        let key = self.slot.key().to_owned();
+        let key = self.slot.clone();
         let previous = self.shared.replies().last_sent(&key)?;
         let deepest = self.turn.deepest_breakpoint()?;
         let found = broken(&previous, &self.turn.prompt).filter(|found| found.at <= deepest)?;
@@ -103,7 +145,7 @@ impl Reply {
             Ok(events) => {
                 self.shared
                     .replies()
-                    .keep_sent(self.slot.key(), self.turn.prompt.clone());
+                    .keep_sent(&self.slot, self.turn.prompt.clone());
                 events
             }
             Err(failure) => {
@@ -159,6 +201,7 @@ impl Reply {
             }
             Event::Finish(finish) => arrived.finish = Some(finish),
             Event::Usage(usage) => arrived.usage = Some(usage),
+            Event::ToolCalls(calls) => arrived.calls = calls,
         }
     }
 
@@ -214,7 +257,7 @@ impl Reply {
         }
         let extra = self.extra(&arrived);
         let saved = self.shared.chats().change(
-            self.card.as_str(),
+            self.home.folder(),
             &self.chat,
             &self.revision,
             now(),
@@ -240,7 +283,7 @@ impl Reply {
     }
 
     /// Puts the reply where the plan says.
-    fn apply(
+    pub(super) fn apply(
         &self,
         chat: &mut Chat,
         text: &str,
@@ -253,6 +296,7 @@ impl Reply {
                 now(),
             );
             message.extra = extra.clone();
+            message.avatar.clone_from(&self.turn.avatar);
             message
         };
         match self.turn.plan {
@@ -288,7 +332,7 @@ impl Reply {
 
     /// The chat's own variables and the world info timers, as the build left
     /// them. A chat with no header has nowhere to keep them.
-    fn keep_state(&self, chat: &mut Chat) {
+    pub(super) fn keep_state(&self, chat: &mut Chat) {
         let held = chat
             .header()
             .and_then(|header| header.variables())
@@ -315,7 +359,7 @@ impl Reply {
         if &held == global {
             return Ok(());
         }
-        self.shared.change_settings(|settings| {
+        Settings::change(self.shared.data(), |settings| {
             settings.set_variables(global);
             Ok(())
         })
@@ -324,10 +368,13 @@ impl Reply {
     /// `extra` of the saved message: what SillyTavern writes, `api`, `model`,
     /// the reasoning keys and `token_count`, and the tokens the reply was
     /// billed for. A continued message's new reasoning follows what it held.
-    fn extra(&self, arrived: &Arrived) -> Map<String, Value> {
+    pub(super) fn extra(&self, arrived: &Arrived) -> Map<String, Value> {
         let mut extra = Map::new();
         extra.insert("api".to_owned(), "openrouter".into());
         extra.insert("model".to_owned(), self.turn.request.model.clone().into());
+        if let Some(round) = self.turn.gen_id {
+            extra.insert("gen_id".to_owned(), round.into());
+        }
         if !arrived.reasoning.is_empty() {
             let earlier = self.turn.earlier.as_ref().map(|held| held.text.as_str());
             let reasoning = Reasoning {

@@ -34,6 +34,7 @@ fn recorded_shape(message: &Message) -> Value {
         Role::System => "system",
         Role::User => "user",
         Role::Assistant => "assistant",
+        Role::Tool => "tool",
     };
     let mut shape = json!({"role": role, "content": message.content});
     if let Some(name) = &message.name {
@@ -169,5 +170,57 @@ fn merging_keeps_the_media_of_every_message_it_joins() {
             ],
             ..Message::text(Role::User, "Look.\n\n")
         }]
+    );
+}
+
+fn called() -> Vec<Message> {
+    let call = taverne::provider::backend::ToolCall {
+        id: "call_1".to_owned(),
+        name: "roll_dice".to_owned(),
+        arguments: "{}".to_owned(),
+    };
+    vec![
+        Message::text(Role::User, "Roll."),
+        Message {
+            tool_calls: vec![call],
+            ..Message::text(Role::Assistant, "")
+        },
+        Message {
+            tool_call_id: Some("call_1".to_owned()),
+            ..Message::text(Role::Tool, "d6: 4")
+        },
+        Message {
+            tool_call_id: Some("call_1".to_owned()),
+            ..Message::text(Role::Tool, "d6: 2")
+        },
+    ]
+}
+
+#[test]
+fn a_tools_mode_keeps_the_calls_and_each_result_apart() {
+    let names = PromptNames {
+        char: "Bea",
+        user: "Ann",
+        group: &[],
+    };
+    let kept = process(called(), Processing::MergeTools, &names).messages;
+    assert_eq!(kept, called());
+}
+
+#[test]
+fn a_mode_without_tools_drops_the_calls_and_sends_the_results_as_the_users() {
+    let names = PromptNames {
+        char: "Bea",
+        user: "Ann",
+        group: &[],
+    };
+    let merged = process(called(), Processing::Merge, &names).messages;
+    assert_eq!(
+        merged,
+        [
+            Message::text(Role::User, "Roll."),
+            Message::text(Role::Assistant, ""),
+            Message::text(Role::User, "d6: 4\n\nd6: 2"),
+        ]
     );
 }

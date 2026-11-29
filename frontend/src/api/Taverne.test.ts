@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
-import { Arbitrary, Effect, Layer, Schema, Stream } from "effect";
+import { Arbitrary, Effect, Layer, Predicate, Schema, Stream } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Generated from "./generated.ts";
 import { Taverne } from "./Taverne.ts";
@@ -44,6 +44,14 @@ const pathValue = (parameter: Parameter) =>
 const firstSuccess = (operation: Operation) =>
   Object.entries(operation.responses).find(([status]) => status.startsWith("2"));
 
+const eventName = (data: unknown) =>
+  Predicate.hasProperty(data, "type") && Predicate.isString(data.type) ? data.type : "message";
+
+const streams = (operation: Operation) =>
+  Object.values(operation.responses).some(
+    (response) => response.content?.["text/event-stream"] !== undefined,
+  );
+
 /** What the fake server answers for an operation, and what the client should hand back. */
 const answer = Effect.fnUntraced(function* (operation: Operation, seed: string) {
   const success = firstSuccess(operation);
@@ -52,14 +60,14 @@ const answer = Effect.fnUntraced(function* (operation: Operation, seed: string) 
   const types = Object.keys(response.content ?? {});
   const named = schemaNamed(`${pascal(operation.operationId)}${status}`);
   if (types.includes("text/event-stream")) {
-    const events = yield* sample(Schema.Array(Generated.Reply_Streamed), seed);
-    const encoded = Schema.encodeSync(Schema.Array(Generated.Reply_Streamed))(
-      events as ReadonlyArray<Generated.Reply_Streamed>,
+    const events = Schema.Array(
+      schemaNamed(`${pascal(operation.operationId)}${status}Sse`) ?? Schema.Never,
     );
-    const body = encoded
-      .map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+    const sampled = yield* sample(events, seed);
+    const body = Schema.encodeSync(events)(sampled as ReadonlyArray<unknown>)
+      .map((event) => `event: ${eventName(event)}\ndata: ${JSON.stringify(event)}\n\n`)
       .join("");
-    return { status: 200, type: "text/event-stream", body, expected: events };
+    return { status: 200, type: "text/event-stream", body, expected: sampled };
   }
   if (types.length === 0) return { status: Number(status), type: undefined, body: null };
   if (named === undefined || types.some((type) => type !== "application/json")) {
@@ -125,10 +133,14 @@ const fakeServer = (reply: Effect.Success<ReturnType<typeof answer>>, seen: Seen
 const run = (taverne: Generated.TaverneApi, operation: Operation, args: ReadonlyArray<unknown>) => {
   const fn: unknown = Reflect.get(taverne, operation.operationId);
   assert.isFunction(fn, `the client has no ${operation.operationId}`);
-  if (operation.operationId === "reply") {
-    const events = Reflect.apply(taverne.replySse, taverne, args) as ReturnType<
-      Generated.TaverneApi["replySse"]
-    >;
+  if (streams(operation)) {
+    const events = Reflect.apply(
+      Reflect.get(taverne, `${operation.operationId}Sse`) as (
+        ...a: ReadonlyArray<unknown>
+      ) => unknown,
+      taverne,
+      args,
+    ) as Stream.Stream<{ readonly data: unknown }, unknown>;
     return events.pipe(
       Stream.map((event) => event.data),
       Stream.runCollect,

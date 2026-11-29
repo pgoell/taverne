@@ -11,6 +11,7 @@ use super::Request;
 use super::message::{GROUP_NUDGE, Role};
 use super::settings::Settings;
 use crate::prompt::injection::prompts::{AUTHORS_NOTE, Place};
+use crate::prompt::injection::vectors::recall;
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine::evaluate;
@@ -29,6 +30,15 @@ pub(super) const IMPERSONATE: &str = "impersonate";
 
 /// The author's note's own entry, which is not a prompt of the preset.
 pub(super) const AUTHORS_NOTE_PROMPT: &str = "authorsNote";
+
+/// The extension prompts that go above or below the main prompt when their
+/// place is in the prompt, in the order `populateChatCompletion` inserts
+/// them: the author's note, chat memory and the Data Bank's chunks.
+pub(super) const BESIDE_MAIN: [&str; 3] = [
+    AUTHORS_NOTE_PROMPT,
+    recall::PROMPTS[0].0,
+    recall::PROMPTS[1].0,
+];
 
 /// `DEFAULT_ORDER` of `PromptManager.js`, the order group the extension
 /// prompts join.
@@ -366,6 +376,16 @@ fn markers(
             note.text.clone(),
             beside_main(note.place),
         ));
+    }
+    for (identifier, key) in recall::PROMPTS {
+        if let Some(prompt) = request.injections.get(key) {
+            out.push((
+                identifier,
+                Role::of_injected(prompt.role),
+                prompt.text.clone(),
+                beside_main(prompt.place),
+            ));
+        }
     }
     let persona = &request.context.persona;
     if request.persona_at == Position::InPrompt && !persona.is_empty() {

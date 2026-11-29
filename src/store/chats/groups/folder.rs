@@ -131,7 +131,7 @@ impl Groups {
     /// first save, as in SillyTavern. Answers the chat's name.
     pub fn start_chat(&self, id: &str, now: Timestamp) -> Result<String, GroupError> {
         let mut group = self.get(id)?;
-        let name = humanized_time(system_time(now));
+        let name = self.fresh_chat(now, &group.chats())?;
         let mut chats = owned(&group.chats());
         chats.push(name.clone());
         group.set_chats(chats, name.clone());
@@ -264,7 +264,7 @@ impl Groups {
     ) -> Result<Group, GroupError> {
         let solo = chats.read(Folder::Card(&character.stem), chat)?;
         let avatar = format!("{}.png", character.stem);
-        let chat_name = humanized_time(system_time(now));
+        let chat_name = self.fresh_chat(now, &[])?;
         let new = NewGroup {
             name: Some(self.free_name(&format!("Group: {}", character.card.name))?),
             members: vec![avatar.clone()],
@@ -284,6 +284,24 @@ impl Groups {
             now,
         )?;
         Ok(group)
+    }
+
+    /// The chat name `humanizedDateTime` gives at `now`, moved on a
+    /// millisecond at a time past any name `taken` holds or a file of
+    /// `group chats` already has, so that two chats started in one
+    /// millisecond do not share a file.
+    fn fresh_chat(&self, now: Timestamp, taken: &[&str]) -> Result<String, GroupError> {
+        let mut millis = now.unix_millis();
+        loop {
+            let name = humanized_time(system_time(Timestamp::from_unix_millis(millis)));
+            let file = self
+                .data
+                .file(Kind::GroupChats, &[&format!("{name}.jsonl")])?;
+            if !taken.contains(&name.as_str()) && !file.exists() {
+                return Ok(name);
+            }
+            millis += 1;
+        }
     }
 
     /// `getUniqueName`: `base`, then `base (1)`, `base (2)` and so on, until no

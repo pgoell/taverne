@@ -64,6 +64,7 @@ fn recorded() -> Prompts {
         note: &note,
         chara_note: Some(&chara),
         depth_prompt: Some(&card),
+        member_depth_prompts: &[],
         persona: Some(&who),
         world_info: Some(&activated),
         user_messages: 2,

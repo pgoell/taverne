@@ -1,10 +1,6 @@
 //! Finding the active entries of a chat and grouping them by where they go,
 //! as SillyTavern's `checkWorldInfo` and `getWorldInfoPrompt` do
 //! (<https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/world-info.js>).
-//!
-//! Vector matching is the one feature left out of scope: an entry that asks
-//! for it stays out of the prompt and is named in [`Activated::unsupported`]
-//! (<https://github.com/pgoell/taverne/issues/42>).
 
 mod candidates;
 mod groups;
@@ -14,7 +10,7 @@ mod timed;
 
 use serde_json::Value;
 
-use super::book::{Book, Feature, Place, Role};
+use super::book::{Book, Place, Role};
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::tokens::TokenCounter;
@@ -106,6 +102,11 @@ pub struct Scan<'a> {
     /// JavaScript's `Math.random` cannot be reproduced, so the caller decides
     /// the stream and a test fixes it.
     pub seed: u64,
+    /// The entries a vector search activated, by book name and id, which the
+    /// scan takes as if their keys had matched: SillyTavern's
+    /// `WORLDINFO_FORCE_ACTIVATE`. Each still answers to its filters, timers,
+    /// roll, group and the budget.
+    pub forced: Vec<(String, i64)>,
 }
 
 /// `defaultGlobalScanData.trigger`: a plain reply, the generation type a scan
@@ -124,6 +125,7 @@ impl<'a> Scan<'a> {
             depth_prompt: String::new(),
             header,
             seed: 0,
+            forced: Vec::new(),
         }
     }
 }
@@ -153,18 +155,6 @@ pub struct Outlet {
     pub entries: Vec<Active>,
 }
 
-/// An entry that asked for a feature this pass leaves out of scope, and so
-/// stays out of the prompt. Only an entry whose keys the chat matched is
-/// reported, so a report names an entry that would have been in the prompt.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Report {
-    pub book: String,
-    pub uid: i64,
-    /// The entry's title, so a reader can name it without the book at hand.
-    pub title: String,
-    pub features: Vec<Feature>,
-}
-
 /// The active entries of a chat, grouped by where they go. Each group lists
 /// its entries in the order they are written into the prompt, which is the
 /// reverse of the order they were weighed in, as `getWorldInfoPrompt`'s
@@ -189,9 +179,6 @@ pub struct Activated {
     pub at_depth: Vec<DepthGroup>,
     /// In a named outlet, one group per name.
     pub outlets: Vec<Outlet>,
-    /// Every entry that asked for an out-of-scope feature, in the order they
-    /// were weighed in.
-    pub unsupported: Vec<Report>,
     /// Whether the budget cut the pass short.
     pub over_budget: bool,
 }
@@ -235,7 +222,6 @@ pub fn activate(
     let outcome = pass::run(books, context, variables, settings, counter, scan);
     let mut out = Activated {
         over_budget: outcome.over_budget,
-        unsupported: outcome.reported,
         ..Activated::default()
     };
     for taken in outcome.taken {

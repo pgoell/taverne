@@ -3,8 +3,8 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::api::state::Shared;
 use crate::format::chat::Timestamp;
 
-mod answer;
-mod files;
+pub(crate) mod answer;
+pub(crate) mod files;
 mod forks;
 mod messages;
 mod metadata;
@@ -27,6 +27,6 @@ const CHAT: &str = "The chat's file name without `.jsonl`.";
 
 /// The moment a change is made, which dates new messages and swipes and
 /// throttles backups.
-fn now() -> Timestamp {
+pub(crate) fn now() -> Timestamp {
     Timestamp::from_unix_millis(jiff::Timestamp::now().as_millisecond())
 }

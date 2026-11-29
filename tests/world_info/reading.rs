@@ -5,12 +5,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde_json::{Value, json};
 use taverne::format::card::{Card, Extensions};
 use taverne::prompt::world_info::book::{
-    Book, CharacterFilter, Entry, Feature, Group, Logic, Place, Role, Source,
+    Book, CharacterFilter, Entry, Group, Logic, Place, Role, Source,
 };
 use taverne::store::data_dir::{DataDir, Kind};
 use taverne::store::worlds::Worlds;
 
-use crate::{activated, book, chat, settings, uids};
+use taverne::prompt::world_info::activation::Scan;
+
+use crate::{activated, book, chat, header, scanned, settings, uids};
 
 struct Scratch {
     root: PathBuf,
@@ -408,31 +410,23 @@ fn an_empty_carried_book_is_left_out() {
 }
 
 #[test]
-fn an_entry_that_asks_for_vector_matching_is_reported_and_left_out() {
+fn a_vectorized_entry_activates_on_its_keys_and_when_a_vector_search_names_it() {
     let books = [book(&[
-        json!({ "uid": 1, "constant": true, "comment": "Maybe", "vectorized": true }),
-        json!({ "uid": 2, "constant": true, "vectorized": false }),
-        json!({ "uid": 3, "key": ["sword"], "vectorized": true }),
-        json!({ "uid": 4, "key": ["shield"], "vectorized": true }),
+        json!({ "uid": 1, "key": ["sword"], "vectorized": true }),
+        json!({ "uid": 2, "key": ["shield"], "vectorized": true }),
+        json!({ "uid": 3, "key": ["helmet"], "vectorized": true }),
+        json!({ "uid": 4, "key": ["boots"], "disable": true }),
     ])];
+    assert!(books[0].entries[0].vectorized);
+    let mut held = header();
+    let mut scan = Scan {
+        forced: vec![("world".to_owned(), 2), ("world".to_owned(), 4)],
+        ..Scan::new(&mut held)
+    };
 
-    let out = activated(&books, &chat(&["a sword here"]), &settings());
+    let out = scanned(&books, &chat(&["a sword here"]), &settings(), &mut scan);
 
-    let found: Vec<(i64, Vec<Feature>)> = out
-        .unsupported
-        .iter()
-        .map(|report| (report.uid, report.features.clone()))
-        .collect();
-    assert_eq!(
-        found,
-        [
-            (1, vec![Feature::Vectorized]),
-            (3, vec![Feature::Vectorized])
-        ]
-    );
-    assert_eq!(out.unsupported[0].book, "world");
-    assert_eq!(out.unsupported[0].title, "Maybe");
-    assert_eq!(uids(&out.before), [2]);
+    assert_eq!(uids(&out.before), [2, 1]);
 }
 
 #[test]

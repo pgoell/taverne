@@ -6,12 +6,14 @@ use tokio::net::TcpListener;
 use tracing::info;
 
 use crate::api::app;
+use crate::api::guard::Hosts;
 use crate::api::state::Shared;
 use crate::provider::openrouter::client::BASE;
 use crate::store::data_dir::{DataDir, DataDirError};
 
 const ADDR_ENV: &str = "TAVERNE_ADDR";
 const DEFAULT_ADDR: &str = "127.0.0.1:8000";
+const HOSTS_ENV: &str = "TAVERNE_HOSTS";
 
 /// Why the server could not start, or could not go on.
 #[derive(Debug, thiserror::Error)]
@@ -29,11 +31,15 @@ pub enum StartError {
 pub struct Config {
     addr: SocketAddr,
     data: DataDir,
+    hosts: Hosts,
 }
 
 impl Config {
-    /// Reads `TAVERNE_ADDR`, `127.0.0.1:8000` when it is unset or empty, and
-    /// the data folder `TAVERNE_DATA` names (see [`DataDir::from_env`]).
+    /// Reads `TAVERNE_ADDR`, `127.0.0.1:8000` when it is unset or empty, the
+    /// data folder `TAVERNE_DATA` names (see [`DataDir::from_env`]), and
+    /// `TAVERNE_HOSTS`, the comma-separated host names taverne answers to on
+    /// top of the loopback names and the address it listens on (see
+    /// [`Hosts`]), such as the name the reverse proxy serves it under.
     ///
     /// taverne serves one user and trusts no header for who is asking, so the
     /// address it listens on is the whole of its access control: keep it on
@@ -50,9 +56,11 @@ impl Config {
         let addr = text
             .parse()
             .map_err(|_| StartError::Addr(text.to_owned()))?;
+        let hosts = std::env::var(HOSTS_ENV).unwrap_or_default();
         Ok(Self {
             addr,
             data: DataDir::from_env()?,
+            hosts: Hosts::new(hosts.split(',')).with_address(addr.ip()),
         })
     }
 }
@@ -63,7 +71,7 @@ pub async fn serve(config: Config) -> Result<(), StartError> {
     let listener = TcpListener::bind(config.addr).await?;
     announce(listener.local_addr()?, &config.data);
     let shared = Shared::new(config.data, BASE);
-    axum::serve(listener, app::router(shared))
+    axum::serve(listener, app::router(shared, config.hosts))
         .with_graceful_shutdown(signalled())
         .await?;
     info!("taverne stopped");

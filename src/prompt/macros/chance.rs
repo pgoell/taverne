@@ -134,6 +134,18 @@ impl Stream<'_> {
     }
 }
 
+/// The total of `formula`, thrown with dice drawn from `seed`, or `None` for a
+/// formula `{{roll}}` would refuse.
+pub(crate) fn roll(formula: &str, seed: u64) -> Option<i64> {
+    let drawn = Cell::new(0);
+    Dice::parse(formula).map(|dice| {
+        dice.roll(&Stream {
+            seed,
+            drawn: &drawn,
+        })
+    })
+}
+
 /// A dice formula in droll 0.2.1's notation, which is what `{{roll}}` takes.
 pub(super) struct Dice {
     count: u32,

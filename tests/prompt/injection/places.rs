@@ -35,6 +35,7 @@ fn sources<'a>(note: &'a Note, persona: Option<&'a Persona>) -> Sources<'a> {
         note,
         chara_note: None,
         depth_prompt: None,
+        member_depth_prompts: &[],
         persona,
         world_info: None,
         user_messages: 2,
@@ -327,6 +328,7 @@ fn the_cards_depth_prompt_goes_in_as_the_role_it_names() {
         };
         let raised = Sources {
             depth_prompt: Some(&card),
+            member_depth_prompts: &[],
             ..sources(&note, None)
         }
         .gather();

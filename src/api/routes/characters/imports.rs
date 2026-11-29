@@ -13,6 +13,7 @@ use super::pictures::LARGEST_PICTURE;
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::store::characters::Character;
+use crate::store::settings::file::Settings;
 use crate::store::settings::tags;
 
 const DEFAULT_USER: &str = "User";
@@ -146,7 +147,7 @@ fn add_tags(shared: &Shared, made: &Character) {
     }
     let key = vec![tags::character_key(&made.stem)];
     let now = Timestamp::now().as_millisecond();
-    let tagged = shared.change_settings(|settings| {
+    let tagged = Settings::change::<_, Error>(shared.data(), |settings| {
         for name in &names {
             let tag = tags::create(settings, name, now);
             tags::assign(settings, &tag.id, &key);

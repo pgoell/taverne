@@ -14,6 +14,7 @@ use crate::api::state::Shared;
 use crate::format::picture::as_png;
 use crate::store::data_dir::Kind;
 use crate::store::pictures::{Album, Pictures};
+use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona, Position, Role};
 
 /// What a persona is, apart from which picture file names it. The numbers are
@@ -163,7 +164,7 @@ async fn write(
 ) -> Result<axum::Json<Shown>, Error> {
     nameable(&shared, &avatar)?;
     let persona = fields.persona(&avatar);
-    shared.change_settings(|settings| {
+    Settings::change::<_, Error>(shared.data(), |settings| {
         personas::save(settings, &persona);
         Ok(())
     })?;
@@ -189,7 +190,7 @@ async fn delete(
     State(shared): State<Shared>,
     Path(avatar): Path<String>,
 ) -> Result<StatusCode, Error> {
-    shared.change_settings(|settings| {
+    Settings::change(shared.data(), |settings| {
         personas::remove(settings, &avatar)
             .map(|_| ())
             .ok_or_else(|| missing(&avatar))
@@ -213,7 +214,7 @@ async fn pick_default(
     State(shared): State<Shared>,
     Json(picked): Json<Picked>,
 ) -> Result<StatusCode, Error> {
-    shared.change_settings(|settings| match picked.avatar {
+    Settings::change(shared.data(), |settings| match picked.avatar {
         Some(avatar) => personas::set_default(settings, &avatar)
             .map(|_| ())
             .ok_or_else(|| missing(&avatar)),

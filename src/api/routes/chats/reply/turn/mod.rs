@@ -7,12 +7,19 @@ use std::sync::LazyLock;
 
 use serde_json::Value;
 
+pub mod cast;
+/// The tool calls of a reply: run, kept in the chat, and sent back.
+pub(super) mod tools;
+
+use cast::{Cast, Ensemble};
+
 use super::Kind;
+use super::lore::recall::recall;
+use super::lore::{self, Lore, books};
 use super::media::{self, LeftOut, Pending};
-use super::preset::{Inlining, builder_settings, preset_fields, text_of};
+use super::preset::{Inlining, builder_settings, model_of, preset_fields};
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
-use crate::format::card::Card;
 use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::Message;
 use crate::prompt::build::chat_completion::request::processing::{Processed, PromptNames, process};
@@ -21,10 +28,12 @@ use crate::prompt::build::chat_completion::settings::Processing;
 use crate::prompt::build::chat_completion::{Request as Build, build};
 use crate::prompt::build::context::Inputs;
 use crate::prompt::build::context::Kind as Generation;
+use crate::prompt::build::group::party::Party;
 use crate::prompt::build::reasoning::history::{self, Turn as Reasoned};
 use crate::prompt::build::reasoning::split::Split;
 use crate::prompt::build::reasoning::stored::Reasoning;
 use crate::prompt::build::reasoning::template::Settings as Thinking;
+use crate::prompt::build::tools::set::Tools;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
 use crate::prompt::macros::context::variables::Variables;
@@ -32,23 +41,10 @@ use crate::prompt::macros::context::{Clock, Context};
 use crate::prompt::regex::script::Placement;
 use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
-use crate::prompt::world_info::activation::{self, Activated, Scan, activate};
 use crate::provider::backend::{Caching, Lifetime, Request};
-use crate::store::characters::Characters;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona, Position};
-use crate::store::worlds::{self, Worlds};
-
-/// `OR_Website`, the model SillyTavern names for "the one the OpenRouter
-/// account picks", which the API itself does not take.
-const ACCOUNT_MODEL: &str = "OR_Website";
-
-/// `chat_metadata.world_info`, the lorebook the chat draws on.
-const CHAT_BOOK: &str = "world_info";
-
-/// `chat_metadata.timedWorldInfo`, where the sticky and cooldown timers live.
-const TIMERS: &str = "timedWorldInfo";
 
 /// Where a request marks the prompt for a provider that caches only what it
 /// is told to: the end of the system prompts it opens with, and two changes of
@@ -60,7 +56,7 @@ const CACHING: Caching = Caching {
     lifetime: Lifetime::FiveMinutes,
 };
 
-static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
+pub(super) static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
 
 /// What a reply does to the chat once it has arrived.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -116,6 +112,11 @@ pub(super) struct Turn {
     pub plan: Plan,
     /// The character's name, which a new message is sent under.
     pub character: String,
+    /// The speaker's card file, which a group chat's message carries.
+    pub avatar: Option<String>,
+    /// The round a group's reply belongs to, `extra.gen_id`, which a
+    /// regenerated round takes off the chat whole.
+    pub gen_id: Option<i64>,
     /// The prompt as the builder made it, each message with its source.
     pub prompt: Vec<Message>,
     /// The prompt the budget ran out on, when it did.
@@ -132,16 +133,20 @@ pub(super) struct Turn {
     pub split: Option<Split>,
     /// The reasoning of the message a continuing turn adds to.
     pub earlier: Option<Reasoning>,
+    /// The group members' names, empty outside a group.
+    members: Vec<String>,
     /// The attachments the prompt goes without.
     pub left_out: Vec<LeftOut>,
+    /// The tools the model is told of, none when the preset offers none.
+    pub tools: Tools,
     pending: Vec<Pending>,
     inlining: Inlining,
-    processing: Processing,
+    pub processing: Processing,
     /// Where each message of the processed request came from, once it is
     /// ready.
     origins: Option<Vec<Option<usize>>>,
     scripts: Scripts,
-    context: Context,
+    pub context: Context,
 }
 
 impl Turn {
@@ -174,7 +179,7 @@ impl Turn {
         let names = PromptNames {
             char: &self.character,
             user: &self.context.user,
-            group: &[],
+            group: &self.members,
         };
         let messages = std::mem::take(&mut self.request.messages);
         let Processed { messages, origins } = process(messages, self.processing, &names);
@@ -229,11 +234,11 @@ fn header_of(chat: &Chat) -> Value {
     )
 }
 
-/// Builds the prompt for `kind` over `chat` of the card `card`, as the files
-/// now hold everything but the chat. `model` overrides the preset's.
-pub(super) fn prepare(
+/// Builds the prompt for `kind` over `chat`, which `cast` answers, as the
+/// files now hold everything but the chat. `model` overrides the preset's.
+pub(super) async fn prepare(
     shared: &Shared,
-    card: &str,
+    cast: &Cast,
     chat_id: &str,
     mut chat: Chat,
     user: Option<NewMessage>,
@@ -242,10 +247,22 @@ pub(super) fn prepare(
 ) -> Result<Turn, Error> {
     let settings = shared.settings()?;
     let thinking = Thinking::read(&settings);
-    let character = Characters::new(shared.data().clone()).read(card)?.card;
+    let card = cast.speaker.as_str();
+    let character = cast.card(shared)?;
     let fields = preset_fields(shared, &settings)?;
     let preset = Preset::from_fields(&fields);
-    let avatar = format!("{card}.png");
+    let avatar = cast.avatar();
+    let members = cast.ensemble.as_ref().map(Ensemble::members);
+    let party = cast
+        .ensemble
+        .as_ref()
+        .zip(members.as_deref())
+        .map(|(ensemble, members)| Party {
+            group: &ensemble.group,
+            members,
+            speaker: &avatar,
+        });
+    let names = party.as_ref().map(Party::names);
     let scripts = Scripts::gather(&scripts::Sources {
         settings: &settings,
         character: Some(scripts::Character {
@@ -258,18 +275,10 @@ pub(super) fn prepare(
             extensions: fields.get("extensions"),
         }),
     });
-    let model = model
-        .or_else(|| text_of(&fields, "openrouter_model"))
-        .filter(|model| !model.is_empty() && model != ACCOUNT_MODEL)
-        .ok_or_else(|| {
-            Error::new(
-                Code::BadRequest,
-                "no model is chosen: pick one from the model list",
-            )
-        })?;
+    let model = model_of(model, &settings, &fields)?;
     let clock = clock();
     let random_seed = random();
-    let context_of = |chat: &Chat| {
+    let context_of = |chat: &Chat, variables: &mut Variables| {
         let persona = persona_of(&settings, chat);
         let inputs = Inputs {
             card: Some(&character),
@@ -281,7 +290,7 @@ pub(super) fn prepare(
             model: &model,
             input: "",
         };
-        Context {
+        let context = Context {
             user: user_name(&settings, chat),
             rules: settings.macro_rules(),
             max_context: usize::try_from(preset.openai_max_context).unwrap_or_default(),
@@ -291,6 +300,12 @@ pub(super) fn prepare(
             reasoning_suffix: thinking.template.suffix.clone(),
             reasoning_separator: thinking.template.separator.clone(),
             ..inputs.context()
+        };
+        match &party {
+            Some(party) => {
+                party.context(context, chat.header().and_then(Header::metadata), variables)
+            }
+            None => context,
         }
     };
     let mut variables = Variables::new(
@@ -298,35 +313,36 @@ pub(super) fn prepare(
         settings.variables(),
     );
     let user = user.map(|mut message| {
+        let context = context_of(&chat, &mut variables);
         message.text = stored(
             &scripts,
             &message.text,
             Placement::UserInput,
-            &context_of(&chat),
+            &context,
             &mut variables,
         );
         let _index = chat.append(message.clone());
         message
     });
     let plan = Plan::of(kind, &chat)?;
-    let prompted = plan.prompted(&chat);
+    let mut prompted = plan.prompted(&chat);
+    let books = books(shared, &settings, &character, &prompted)?;
+    let recalled = recall(shared, &settings, &cast.home(), chat_id, &prompted, &books).await;
+    recalled.hide(&mut prompted);
     let persona = persona_of(&settings, &prompted);
-    let context = context_of(&prompted);
+    let context = context_of(&prompted, &mut variables);
     let mut header = header_of(&prompted);
     let lore = Lore {
-        shared,
+        books: &books,
+        forced: &recalled.entries,
         settings: &settings,
         card,
         character: &character,
-        chat: &prompted,
         kind,
         preset: &preset,
     };
-    let scanned = lore.activate(&context, &mut variables, &mut header)?;
-    let timers = scanned
-        .as_ref()
-        .map(|_| header["chat_metadata"][TIMERS].clone())
-        .filter(|timers| !timers.is_null());
+    let scanned = lore.activate(&context, &mut variables, &mut header);
+    let timers = scanned.as_ref().and_then(|_| lore::timers(&header));
     let activated =
         scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
     let continuing = matches!(plan, Plan::Continue(_));
@@ -354,10 +370,15 @@ pub(super) fn prepare(
     let note = Note::read(prompted.header().and_then(Header::metadata), &settings);
     let chara_note = CharaNote::read(&settings, card);
     let depth_prompt = &character.extensions.depth_prompt;
-    let injections = Sources {
+    let member_depth_prompts = party
+        .as_ref()
+        .map(|party| party.depth_prompts(&context, &mut variables))
+        .unwrap_or_default();
+    let mut injections = Sources {
         note: &note,
         chara_note: chara_note.as_ref(),
         depth_prompt: (!depth_prompt.prompt.trim().is_empty()).then_some(depth_prompt),
+        member_depth_prompts: &member_depth_prompts,
         persona: persona.as_ref(),
         world_info: activated.as_ref(),
         user_messages: prompted
@@ -366,6 +387,7 @@ pub(super) fn prepare(
             .count(),
     }
     .gather();
+    recalled.raise(&mut injections);
     let builder = builder_settings(&preset, &settings);
     let built = build(Build {
         preset: &preset,
@@ -381,15 +403,22 @@ pub(super) fn prepare(
         } else {
             Generation::Normal
         },
-        in_group: false,
+        group: names.as_deref(),
         context: &context,
         variables,
         counter: &COUNTER,
     });
     let prompt = built.messages;
     let pending = media::pending(&prompt, &prompted);
+    let tools = if builder.function_calling {
+        Tools::read(&settings)
+    } else {
+        Tools::default()
+    };
     let request = Request {
         caching: CACHING,
+        tools: tools.offered(),
+        may_call: matches!(plan, Plan::Append | Plan::Replace(_)),
         ..request(&Outgoing {
             model: &model,
             messages: &prompt,
@@ -399,7 +428,10 @@ pub(super) fn prepare(
         })
     };
     Ok(Turn {
+        members: names.unwrap_or_default(),
         plan,
+        avatar: cast.ensemble.as_ref().map(|_| avatar.clone()),
+        gen_id: None,
         character: character.name,
         prompt,
         exceeded: built.exceeded,
@@ -410,6 +442,7 @@ pub(super) fn prepare(
         split,
         earlier,
         left_out,
+        tools,
         pending,
         inlining: Inlining::of(&fields),
         processing: builder.processing,
@@ -437,87 +470,6 @@ fn stored(
     scripts.apply(text, &at, context, variables)
 }
 
-/// The lorebooks a turn draws on, and the scan over them.
-struct Lore<'a> {
-    shared: &'a Shared,
-    settings: &'a Settings,
-    card: &'a str,
-    character: &'a Card,
-    chat: &'a Chat,
-    kind: Kind,
-    preset: &'a Preset,
-}
-
-impl Lore<'_> {
-    /// The entries the chat activates, or `None` when no lorebook is in play.
-    /// The scan writes its timers into `header`.
-    fn activate(
-        &self,
-        context: &Context,
-        variables: &mut Variables,
-        header: &mut Value,
-    ) -> Result<Option<Activated>, Error> {
-        let chat_book = self
-            .chat
-            .header()
-            .and_then(Header::metadata)
-            .and_then(|metadata| metadata.get(CHAT_BOOK))
-            .and_then(Value::as_str);
-        let books = Worlds::new(self.shared.data()).selected(
-            Some(self.character),
-            chat_book,
-            &worlds::global(self.settings),
-        )?;
-        if books.is_empty() {
-            return Ok(None);
-        }
-        let settings = activation::Settings {
-            max_context: usize::try_from(self.preset.openai_max_context).unwrap_or_default(),
-            model: context.model.clone(),
-            ..self.world_info_settings()
-        };
-        let mut scan = Scan {
-            trigger: self.kind.trigger().to_owned(),
-            character: self.card.to_owned(),
-            creator_notes: self.character.creator_notes.clone(),
-            depth_prompt: self.character.extensions.depth_prompt.prompt.clone(),
-            seed: random(),
-            ..Scan::new(header)
-        };
-        Ok(Some(activate(
-            &books, context, variables, &settings, &COUNTER, &mut scan,
-        )))
-    }
-
-    /// The scan settings `settings.json` holds under `world_info`, with
-    /// SillyTavern's defaults for any it leaves out.
-    fn world_info_settings(&self) -> activation::Settings {
-        let defaults = activation::Settings::default();
-        let number = |key: &str, default: usize| {
-            self.settings
-                .at(&["world_info", key])
-                .and_then(Value::as_u64)
-                .and_then(|found| usize::try_from(found).ok())
-                .unwrap_or(default)
-        };
-        let switch = |key: &str, default: bool| {
-            self.settings
-                .at(&["world_info", key])
-                .and_then(Value::as_bool)
-                .unwrap_or(default)
-        };
-        activation::Settings {
-            scan_depth: number("depth", defaults.scan_depth),
-            budget_percent: number("budget", defaults.budget_percent),
-            budget_cap: number("budget_cap", defaults.budget_cap),
-            recursive: switch("recursive", defaults.recursive),
-            case_sensitive: switch("case_sensitive", defaults.case_sensitive),
-            match_whole_words: switch("match_whole_words", defaults.match_whole_words),
-            ..defaults
-        }
-    }
-}
-
 /// This moment, in the zone the server runs in.
 fn clock() -> Clock {
     let now = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system());
@@ -529,7 +481,7 @@ fn clock() -> Clock {
 
 /// A fresh seed for each turn, so every `{{random}}` and every roll of the
 /// scan draws afresh.
-fn random() -> u64 {
+pub(super) fn random() -> u64 {
     let mut bytes = [0u8; 8];
     getrandom::getrandom(&mut bytes).expect("the system has a random source");
     u64::from_le_bytes(bytes)

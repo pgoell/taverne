@@ -7,7 +7,7 @@
 
 use serde_json::{Map, Value};
 
-use super::book::{CharacterFilter, DEFAULT_DEPTH, Entry, Feature, Logic, Place, Role, Source};
+use super::book::{CharacterFilter, DEFAULT_DEPTH, Entry, Logic, Place, Role, Source};
 
 /// The `match*` flag each [`Source`] is named by, in the order
 /// `WorldInfoBuffer.get` appends them.
@@ -94,7 +94,7 @@ pub(super) fn entry(uid: i64, item: &Map<String, Value>) -> Entry {
         delay: messages(item.get("delay")),
         character_filter: character_filter(item.get("characterFilter")),
         triggers: list(item.get("triggers")),
-        unsupported: unsupported(item),
+        vectorized: flag(item.get("vectorized")).unwrap_or(base.vectorized),
     }
 }
 
@@ -131,14 +131,6 @@ pub(super) fn from_spec(item: &Map<String, Value>, index: usize) -> Map<String, 
         }
     }
     out
-}
-
-/// The features of [`Feature`] the entry's fields ask for.
-fn unsupported(item: &Map<String, Value>) -> Vec<Feature> {
-    match flag(item.get("vectorized")) {
-        Some(true) => vec![Feature::Vectorized],
-        _ => Vec::new(),
-    }
 }
 
 fn sources(item: &Map<String, Value>) -> Vec<Source> {
