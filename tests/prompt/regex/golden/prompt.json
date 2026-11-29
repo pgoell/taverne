@@ -1,0 +1,8 @@
+[
+    { "role": "system", "text": "the surveyor maps the coast." },
+    { "role": "system", "text": "Write as Zoe." },
+    { "role": "system", "text": "[Start a new Chat]" },
+    { "role": "user", "text": "I *whisper* hello." },
+    { "role": "assistant", "text": "waves Hi, Ada." },
+    { "role": "user", "text": "Tell me more." }
+]
