@@ -34,6 +34,7 @@ use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
 use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::{Groups, Revision};
+use crate::store::settings::secrets::Service;
 
 mod pick;
 
@@ -339,7 +340,7 @@ async fn reply(
         key,
     };
     let (api_key, _) = shared
-        .openrouter_key()?
+        .key(Service::OpenRouter)?
         .ok_or_else(|| ProviderError::NoKey {
             var: KEY_VAR.to_owned(),
         })?;

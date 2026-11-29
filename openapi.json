@@ -4049,20 +4049,65 @@
         }
       }
     },
-    "/api/keys/openrouter": {
+    "/api/keys": {
       "get": {
         "tags": [
           "keys"
         ],
-        "summary": "Whether there is an OpenRouter key, and where it comes from.",
-        "operationId": "show",
+        "summary": "Every provider taverne keeps keys for, with the keys of each, masked.",
+        "operationId": "listKeys",
         "responses": {
           "200": {
-            "description": "The key in use, masked.",
+            "description": "Each provider's keys, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/keys.Provider"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/keys/{provider}": {
+      "get": {
+        "tags": [
+          "keys"
+        ],
+        "summary": "Whether there is a key for the provider, where it comes from, and the keys\nkept for it.",
+        "operationId": "showKeys",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider as SillyTavern names it: `openrouter`, `openai`, `claude`, `makersuite`, `mistralai`, `cohere`, `perplexity`, `groq`, `deepseek`, `xai`, `custom`, `vllm`, `novel` or `horde`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The keys, masked.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/keys.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such provider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -4073,9 +4118,20 @@
         "tags": [
           "keys"
         ],
-        "summary": "Sets the OpenRouter key.",
-        "description": "The key goes into SillyTavern's `secrets.json` as its active OpenRouter\nkey, so SillyTavern uses it too, and no answer carries it back. An\n`OPENROUTER_API_KEY` in the server's environment still overrides it.",
-        "operationId": "set",
+        "summary": "Adds a key for the provider and makes it the one in use.",
+        "description": "The key goes into SillyTavern's `secrets.json` as the provider's active\nkey, beside the ones kept before, so SillyTavern uses it too, and no answer\ncarries it back. The provider's environment variable still overrides it.",
+        "operationId": "addKey",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider as SillyTavern names it.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4088,7 +4144,7 @@
         },
         "responses": {
           "200": {
-            "description": "The key in use, masked.",
+            "description": "The keys, masked.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4106,6 +4162,16 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "No such provider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
           }
         }
       },
@@ -4113,16 +4179,139 @@
         "tags": [
           "keys"
         ],
-        "summary": "Takes the active OpenRouter key out of `secrets.json`.",
-        "description": "As in SillyTavern, the next key it keeps for OpenRouter becomes active, so\nthe answer says which key is in use now, if any.",
-        "operationId": "clear",
+        "summary": "Takes the provider's active key out of `secrets.json`.",
+        "description": "As in SillyTavern, the next key it keeps for the provider becomes active,\nso the answer says which key is in use now, if any.",
+        "operationId": "clearKey",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider as SillyTavern names it.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "The key in use now, masked.",
+            "description": "The keys left, masked.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/keys.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such provider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/keys/{provider}/{id}": {
+      "delete": {
+        "tags": [
+          "keys"
+        ],
+        "summary": "Takes one key kept for the provider out of `secrets.json`. When it was the\none in use, the first key left takes its place.",
+        "operationId": "removeKey",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider as SillyTavern names it.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The key's id, from the list.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The keys left, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/keys.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such provider or key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/keys/{provider}/{id}/active": {
+      "put": {
+        "tags": [
+          "keys"
+        ],
+        "summary": "Makes a key kept for the provider the one in use.",
+        "operationId": "pickKey",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "The provider as SillyTavern names it.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The key's id, from the list.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The keys, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/keys.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such provider or key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -4832,6 +5021,244 @@
           },
           "404": {
             "description": "No such preset or prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles": {
+      "get": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "The connection profiles, as SillyTavern's connection manager keeps them in\nthe settings.",
+        "operationId": "listProfiles",
+        "responses": {
+          "200": {
+            "description": "The profiles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/profiles.Listed"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Adds a profile with the settings the request names. The server gives it\nits id.",
+        "operationId": "addProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/profiles.Profile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The profile as kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/profiles.Profile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The profile has no name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles/capture": {
+      "post": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Adds a profile of the connection the settings hold now: its provider,\nmodel, preset, key and, for text completion, templates.",
+        "operationId": "captureProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/profiles.Captured"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The profile as kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/profiles.Profile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The profile has no name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles/{id}": {
+      "put": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Replaces the settings of the profile `id`.",
+        "operationId": "replaceProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The profile's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/profiles.Profile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The profile as kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/profiles.Profile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The profile has no name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Takes the profile `id` out.",
+        "operationId": "deleteProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The profile's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The profile is gone."
+          },
+          "404": {
+            "description": "No such profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles/{id}/apply": {
+      "post": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Switches to the profile `id`: its provider, model, preset, templates and\nkey become the ones in use, in the settings and `secrets.json` both, so\nSillyTavern opens on the same connection.",
+        "operationId": "applyProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The profile's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The profile is applied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/profiles.Applied"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such profile.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6622,6 +7049,40 @@
         "properties": {
           "key": {
             "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name SillyTavern's key list shows it by, `taverne` when left out."
+          }
+        }
+      },
+      "keys.Listed": {
+        "type": "object",
+        "description": "One key `secrets.json` keeps for the provider, masked.",
+        "required": [
+          "id",
+          "label",
+          "hint",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "Whether this is the stored key in use."
+          },
+          "hint": {
+            "type": "string",
+            "description": "The key masked as SillyTavern shows it, `*******abc`."
+          },
+          "id": {
+            "type": "string",
+            "description": "The id to pick or remove the key by."
+          },
+          "label": {
+            "type": "string"
           }
         }
       },
@@ -6633,9 +7094,32 @@
           "stored"
         ]
       },
+      "keys.Provider": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/keys.Shown"
+          },
+          {
+            "type": "object",
+            "required": [
+              "provider"
+            ],
+            "properties": {
+              "provider": {
+                "type": "string",
+                "description": "The provider, as SillyTavern names it: `openrouter`, `claude` ..."
+              }
+            }
+          }
+        ],
+        "description": "The keys of one provider."
+      },
       "keys.Shown": {
         "type": "object",
-        "description": "Whether a key is in use, never the key itself.",
+        "description": "Which key is in use and which keys are kept, never a key itself.",
+        "required": [
+          "keys"
+        ],
         "properties": {
           "hint": {
             "type": [
@@ -6643,6 +7127,13 @@
               "null"
             ],
             "description": "The key in use masked as SillyTavern shows it, `*******abc`, or nothing\nwhen there is none."
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/keys.Listed"
+            },
+            "description": "Every key `secrets.json` keeps for the provider, in its order."
           },
           "origin": {
             "oneOf": [
@@ -6922,6 +7413,211 @@
         "properties": {
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "profiles.Applied": {
+        "type": "object",
+        "description": "A profile as applied.",
+        "required": [
+          "profile",
+          "skipped"
+        ],
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/profiles.Profile"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The settings the profile names that were left as they were, and why:\na preset, template or key the data folder lacks, or a setting taverne\ndoes not switch yet."
+          }
+        }
+      },
+      "profiles.Captured": {
+        "type": "object",
+        "description": "A profile to make from the connection the settings hold now.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/profiles.Mode"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "profiles.Listed": {
+        "type": "object",
+        "description": "The connection profiles and which one was applied last.",
+        "required": [
+          "profiles"
+        ],
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/profiles.Profile"
+            }
+          },
+          "selected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the profile applied last, if it is still there."
+          }
+        }
+      },
+      "profiles.Mode": {
+        "type": "string",
+        "description": "Which kind of API a profile connects to.",
+        "enum": [
+          "cc",
+          "tc"
+        ]
+      },
+      "profiles.Profile": {
+        "type": "object",
+        "description": "A connection profile, as the connection manager writes it: a provider,\nmodel, preset and templates under one name. Each setting is the value of\nthe slash command it is named after, and one left out is not touched when\nthe profile is applied. A key this version of taverne does not know is kept\nas it was.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "api": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider: the `chat_completion_source` of a chat completion\nprofile, such as `openrouter` or `claude`; the server type of a text\ncompletion one, such as `vllm` or `koboldcpp`."
+          },
+          "api-url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The server's address, for a provider the user runs or picks."
+          },
+          "context": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The context template, by name."
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The settings the profile leaves out, by key."
+          },
+          "id": {
+            "type": "string",
+            "description": "Given by the server when the profile is made."
+          },
+          "instruct": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The instruct template, by name."
+          },
+          "instruct-state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whether instruct mode is on, `true` or `false`."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/profiles.Mode"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "preset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chat completion or text completion preset, by name."
+          },
+          "prompt-post-processing": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proxy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reverse proxy preset, by name."
+          },
+          "reasoning-template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reasoning template, by name."
+          },
+          "regex-preset": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret-id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the provider's key in `secrets.json`, never the key."
+          },
+          "start-reply-with": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stop-strings": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The custom stopping strings, as the JSON list SillyTavern keeps them in."
+          },
+          "sysprompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The system prompt, by name."
+          },
+          "sysprompt-state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whether the system prompt is used, `true` or `false`."
+          },
+          "tokenizer": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
