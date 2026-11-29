@@ -2,7 +2,7 @@ import { Component } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { House, Plus, Search, Settings } from "lucide";
+import { BookOpen, House, Plus, Search, Settings } from "lucide";
 import { Taverne, thumbnailUrl } from "../api/Taverne.ts";
 import { RecentChats } from "../queries/chats/RecentChats.ts";
 import { AppRoute, chatUrl } from "../routes.ts";
@@ -94,6 +94,11 @@ export const RailNoDeps = Html.component({
           }),
         ),
         h.div.class(cn("mt-auto flex flex-col items-center gap-2.5")).children(
+          RailLink(h, {
+            href: AppRoute.print(AppRoute.Worlds({ search: {} })),
+            label: "Lorebooks",
+            active: props.route._tag === "Worlds",
+          }).children(Icon(h, BookOpen)),
           RailLink(h, {
             href: AppRoute.print(AppRoute.Settings()),
             label: "Settings",
