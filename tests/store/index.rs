@@ -288,3 +288,16 @@ fn a_card_that_could_not_be_read_comes_back() {
         .collect();
     assert_eq!(names, ["Ada", "Bob"]);
 }
+
+#[test]
+fn a_chat_that_could_not_be_read_keeps_no_other_from_answering() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Folder::new("index-unreadable-chat");
+    let path = folder.chat("Bob", "only");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).expect("locked");
+    let index = folder.index();
+    assert_eq!(index.chats("Ada").expect("Ada's chats").len(), 1);
+    assert_eq!(index.search("weaves", 10).expect("a search").len(), 2);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).expect("unlocked");
+    assert_eq!(index.search("gears", 10).expect("a search").len(), 1);
+}

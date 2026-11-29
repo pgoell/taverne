@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -110,19 +109,19 @@ pub(super) fn chats(db: &mut Connection, data: &DataDir) -> Result<(), IndexErro
     Ok(tx.commit()?)
 }
 
-/// Writes the chat `file` holds, with each of its messages, under an id above
+/// Writes the chat `file` holds, with each of its messages, or nothing when
+/// the file cannot be read, so that the next refresh tries it again and one
+/// such file keeps no query from answering. It goes under an id above
 /// every id before it, so that the chat read last has the highest id. A
 /// message's row in `message` is the chat's id in the high 32 bits and the
 /// message's place in the low ones, so that a chat's messages are one range of
 /// rows and the rows run in the order the chats were read.
 fn store(tx: &Transaction<'_>, file: &Found) -> Result<(), IndexError> {
-    let (found, raw) = match fs::metadata(&file.path).and_then(|found| {
+    let Ok((found, raw)) = fs::metadata(&file.path).and_then(|found| {
         let raw = fs::read(&file.path)?;
         Ok((found, raw))
-    }) {
-        Ok(read) => read,
-        Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(source) => return Err(io_error(&file.path, source)),
+    }) else {
+        return Ok(());
     };
     let text = String::from_utf8_lossy(&raw);
     let info = ChatInfo::of(&file.path, &found, &text);
@@ -181,13 +180,6 @@ fn stat(paths: Vec<PathBuf>) -> Vec<Found> {
             })
         })
         .collect()
-}
-
-fn io_error(path: &Path, source: io::Error) -> IndexError {
-    IndexError::Io {
-        path: path.to_path_buf(),
-        source,
-    }
 }
 
 fn name(path: &Path) -> String {
