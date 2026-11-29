@@ -11,9 +11,9 @@ import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../../components/ui/Panel.ts";
 import { ListCharacters } from "../../queries/characters/ListCharacters.ts";
+import { fieldsOf, Group, groupOf } from "../../queries/characters/ListGroups.ts";
+import { ReadGroup } from "../../queries/characters/ReadGroup.ts";
 import { stemOf } from "../../queries/chats/Owner.ts";
-import { fieldsOf, Group, groupOf } from "../../queries/groups/ListGroups.ts";
-import { ReadGroup } from "../../queries/groups/ReadGroup.ts";
 import { ChatsTag } from "../../queries/tags.ts";
 import { AppRoute, groupChatUrl } from "../../routes.ts";
 

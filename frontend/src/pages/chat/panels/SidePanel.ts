@@ -1,9 +1,9 @@
 import type { Html } from "@effect/ui/html";
 import type { AsyncResult } from "effect/reactivity";
 import type { Reply_Prompt } from "../../../api/generated.ts";
+import type { Group } from "../../../queries/characters/ListGroups.ts";
 import type { Character } from "../../../queries/characters/ReadCharacter.ts";
 import type { Owner } from "../../../queries/chats/Owner.ts";
-import type { Group } from "../../../queries/groups/ListGroups.ts";
 import { ChatPageMessage } from "../actions.ts";
 import type { ChatPage as Page } from "../messages/Message.ts";
 import { CharacterPanel } from "./CharacterPanel.ts";
@@ -50,6 +50,7 @@ export const SidePanel = (
   if (options.card !== undefined)
     return CharacterPanel(h, {
       card: options.card,
+      chat: options.chat,
       character: options.character,
       messages: options.messages,
       open: options.about,

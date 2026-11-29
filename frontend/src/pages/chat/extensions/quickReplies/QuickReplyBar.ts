@@ -1,0 +1,236 @@
+import { Component, UiSchema } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { Layer, Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
+import { X, Zap } from "lucide";
+import type { Quick_replies_Shown } from "../../../../api/generated.ts";
+import { Taverne } from "../../../../api/Taverne.ts";
+import { cn } from "../../../../components/ui/cn.ts";
+import { Icon } from "../../../../components/ui/Icon.ts";
+import {
+  ReadCharacterQuickReplies,
+  ReadChatQuickReplies,
+} from "../../../../queries/quickReplies/ReadPicked.ts";
+import { ReadQuickReplySet } from "../../../../queries/quickReplies/ReadSet.ts";
+import { ReadQuickReplySettings } from "../../../../queries/quickReplies/ReadSettings.ts";
+import {
+  type QuickReplySet,
+  type Reply,
+  TRANSPARENT,
+} from "../../../../queries/quickReplies/Set.ts";
+import {
+  failed,
+  finished,
+  inkOf,
+  labelOf,
+  pressOf,
+  QuickReplyBarMessage,
+  type Row,
+  Run,
+  rowsOf,
+  STARTED,
+  shownOf,
+  textOf,
+  titleOf,
+  wrote,
+} from "./bar.ts";
+import { RunScript } from "./runScript.ts";
+
+const QuickReplyBarEvents = UiSchema.TaggedEnum({
+  Pressed: { text: Schema.String },
+  RequestedSend: {},
+});
+
+const QuickReplyBarModel = Schema.Struct({ run: Schema.NullOr(Run) });
+type QuickReplyBarModel = typeof QuickReplyBarModel.Type;
+
+const none: ReadonlyArray<Quick_replies_Shown> = [];
+
+type Picked = { readonly sets: ReadonlyArray<Quick_replies_Shown> };
+
+type Lists = {
+  readonly queries: {
+    readonly settings: AsyncResult.AsyncResult<
+      {
+        readonly sets: ReadonlyArray<Quick_replies_Shown>;
+        readonly switches: { readonly is_enabled: boolean; readonly is_combined: boolean };
+      },
+      unknown
+    >;
+    readonly character: AsyncResult.AsyncResult<Picked, unknown>;
+    readonly chat: AsyncResult.AsyncResult<Picked, unknown>;
+  };
+};
+
+const namesOf = ($: Lists): ReadonlyArray<string> =>
+  shownOf({
+    global: AsyncResult.getOrElse($.queries.settings, () => undefined)?.sets ?? none,
+    chat: AsyncResult.getOrElse($.queries.chat, () => undefined)?.sets ?? none,
+    character: AsyncResult.getOrElse($.queries.character, () => undefined)?.sets ?? none,
+  });
+
+const QuickReplyBarDef = Html.component({
+  name: "QuickReplyBar",
+  props: Schema.Struct({
+    card: Schema.optional(Schema.String),
+    chat: Schema.optional(Schema.String),
+    draft: Schema.String,
+  }),
+  model: QuickReplyBarModel,
+  message: QuickReplyBarMessage,
+  events: QuickReplyBarEvents,
+  queries: {
+    settings: { query: ReadQuickReplySettings, args: () => ({}) },
+    character: {
+      query: ReadCharacterQuickReplies,
+      args: ({ props }) => (props.card === undefined ? undefined : { card: props.card }),
+    },
+    chat: {
+      query: ReadChatQuickReplies,
+      args: ({ props }) =>
+        props.card === undefined || props.chat === undefined
+          ? undefined
+          : { card: props.card, chat: props.chat },
+    },
+    sets: {
+      queryMany: ReadQuickReplySet,
+      args: ($) => namesOf($).map((name) => ({ name })),
+    },
+  },
+});
+
+type H = Html.H<QuickReplyBarMessage>;
+
+const painted = (row: Row) => {
+  if (row.color === TRANSPARENT) return {};
+  if (row.onlyBorderColor) return { borderColor: row.color };
+  const ink = inkOf(row.color);
+  return { backgroundColor: row.color, borderColor: row.color, ...(ink && { color: ink }) };
+};
+
+const Button = (h: H, row: Row, reply: Reply, at: number) =>
+  h.button
+    .class(
+      cn(
+        "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-border bg-muted px-3.5 text-sm text-foreground/90 transition-colors hover:bg-accent hover:text-foreground active:scale-[0.98]",
+      ),
+    )
+    .style(painted(row))
+    .attrs({ type: "button", title: titleOf(reply) })
+    .on("click", QuickReplyBarMessage.PressedReply({ set: row.set, message: reply.message }))
+    .children(
+      reply.icon !== null && Icon(h, Zap, "size-3.5 opacity-70"),
+      h.span.class(cn("whitespace-nowrap")).children(labelOf(reply, row.set, at)),
+    );
+
+const bare = "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+
+/** One set's line of buttons, which never wraps or grows. */
+const Line = <M>(h: Html.H<M>) =>
+  h.div.class(cn("flex shrink-0 items-center gap-2 sm:overflow-x-auto", bare));
+
+/** What a script run is saying, until the next run or a tap on its cross. */
+const RunLine = (h: H, run: Run) => {
+  const text = textOf(run);
+  if (text === undefined) return false;
+  return h.div
+    .class(
+      cn(
+        "mx-2 mb-1.5 flex items-start gap-2 rounded-md border px-3 py-1.5 text-sm sm:mx-5",
+        run.failed
+          ? "border-destructive/30 bg-destructive/15 text-destructive"
+          : "border-border bg-muted/60 text-foreground/80",
+      ),
+    )
+    .attr("role", "status")
+    .children(
+      h.p.class(cn("min-w-0 flex-1 whitespace-pre-wrap break-words font-mono")).children(text),
+      h.button
+        .class(cn("shrink-0 rounded-sm p-1 text-foreground/50 hover:text-foreground"))
+        .attrs({ type: "button", title: "Dismiss" })
+        .attr("aria-label", "Dismiss")
+        .on("click", QuickReplyBarMessage.DismissedRun())
+        .children(Icon(h, X, "size-3.5")),
+    );
+};
+
+/**
+ * A phone gets every set in one scrolling strip, however many sets are shown,
+ * because a line each would take the chat's height; a wide screen stacks them.
+ */
+const view = QuickReplyBarDef.fragment((h, model: QuickReplyBarModel) => {
+  const switches = AsyncResult.getOrElse(h.queries.settings, () => undefined)?.switches;
+  const found = new Map<string, QuickReplySet>();
+  for (const { args, result } of h.queries.sets) {
+    const set = AsyncResult.getOrElse(result, () => undefined);
+    if (set !== undefined) found.set(args.name, set);
+  }
+  const rows = switches?.is_enabled === true ? rowsOf(namesOf(h), found) : [];
+  const said = model.run === null ? false : RunLine(h, model.run);
+  if (rows.length === 0 && said === false) return h.div.class(cn("hidden"));
+  const buttons = rows.map((row, line) =>
+    row.replies.map((reply, at) => Button(h, row, reply, at).key(`${line}:${at}`)),
+  );
+  return h.div.class(cn("flex shrink-0 flex-col")).children(
+    said,
+    rows.length > 0 &&
+      h.div
+        .class(
+          cn(
+            "flex gap-4 overflow-x-auto px-2 pb-2 sm:flex-col sm:gap-1.5 sm:overflow-x-visible sm:px-5",
+            bare,
+          ),
+        )
+        .attr("aria-label", "Quick replies")
+        .children(
+          switches?.is_combined === true
+            ? Line(h).children(...buttons.flat())
+            : buttons.map((line, at) =>
+                Line(h)
+                  .key(String(at))
+                  .children(...line),
+              ),
+        ),
+  );
+});
+
+/** The quick reply buttons above the composer, from the sets this chat shows. */
+export const QuickReplyBarNoDeps = QuickReplyBarDef.make({
+  init: () => ({ run: null }),
+  update: {
+    PressedReply: ($, { set, message }) => {
+      const found = $.queries.sets.get({ name: set });
+      const sent =
+        found._tag === "Some"
+          ? AsyncResult.getOrElse(found.value.result, () => undefined)
+          : undefined;
+      if (sent === undefined) return $.model;
+      const press = pressOf(sent, message, $.props.draft);
+      if (press.kind === "script") {
+        const { card, chat } = $.props;
+        return $.evolve({ run: STARTED }).run(
+          RunScript.make({ card: card ?? null, chat: chat ?? null, script: press.script }),
+        );
+      }
+      const pressed = QuickReplyBarEvents.Pressed({ text: press.text });
+      return press.send ? $.emit(pressed, QuickReplyBarEvents.RequestedSend()) : $.emit(pressed);
+    },
+    Wrote: ($, { text }) => $.evolve({ run: wrote($.model.run ?? STARTED, text) }),
+    Finished: ($, { pipe }) => $.evolve({ run: finished($.model.run ?? STARTED, pipe) }),
+    Failed: ($, { reason }) => $.evolve({ run: failed($.model.run ?? STARTED, reason) }),
+    DismissedRun: ($) => $.evolve({ run: null }),
+  },
+  view,
+});
+
+export const QuickReplyBar = QuickReplyBarNoDeps.pipe(
+  Component.provide(
+    Layer.mergeAll(
+      ReadQuickReplySettings.layer,
+      ReadCharacterQuickReplies.layer,
+      ReadChatQuickReplies.layer,
+      ReadQuickReplySet.layer,
+      RunScript.layer,
+    ).pipe(Layer.provide(Taverne.layer())),
+  ),
+);

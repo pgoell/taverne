@@ -7,6 +7,7 @@ import { Icon } from "../../../components/ui/Icon.ts";
 import type { Character } from "../../../queries/characters/ReadCharacter.ts";
 import { AppRoute } from "../../../routes.ts";
 import { ChatPageMessage } from "../actions.ts";
+import { ChatQuickReplySets } from "../extensions/quickReplies/ChatSets.ts";
 
 const Row = <M>(h: Html.H<M>, label: string, value: string) =>
   h.div
@@ -21,6 +22,7 @@ export const CharacterPanel = (
   h: Html.H<ChatPageMessage>,
   options: {
     readonly card: string;
+    readonly chat: string | undefined;
     readonly character: Character | undefined;
     readonly messages: number;
     readonly open: boolean;
@@ -97,4 +99,10 @@ export const CharacterPanel = (
           Row(h, "Messages", String(options.messages)),
           Row(h, "World info", options.character?.world || "None"),
         ),
+      ChatQuickReplySets(h, {
+        props: {
+          card: options.card,
+          ...(options.chat === undefined ? {} : { chat: options.chat }),
+        },
+      }),
     );

@@ -37,6 +37,8 @@ use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Revision;
 use crate::store::settings::secrets::Service;
 use media::LeftOut;
+pub(crate) use run::ask::{Answered, Asking, generate, interrupt};
+pub(crate) use run::raw::{Bare, bare};
 use turn::cast::{Cast, Home};
 use turn::tools::Called;
 
@@ -462,6 +464,7 @@ async fn reply(
     let cast = Cast {
         speaker: card,
         ensemble: None,
+        home: None,
     };
     let home = cast.home();
     let (held, sent) = opened(&shared, &home, &chat, &asked)?;
@@ -549,6 +552,7 @@ async fn prompt(
     let cast = Cast {
         speaker: card,
         ensemble: None,
+        home: None,
     };
     let (held, sent) = opened(&shared, &cast.home(), &chat, &asked)?;
     let mut turn =

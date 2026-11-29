@@ -1,11 +1,13 @@
 import { AsyncResult } from "effect/reactivity";
 import { cn } from "../../../components/ui/cn.ts";
 import { glass } from "../../../components/ui/glass.ts";
+import type { Group } from "../../../queries/characters/ListGroups.ts";
 import type { Character } from "../../../queries/characters/ReadCharacter.ts";
 import { byOwner, type Owner } from "../../../queries/chats/Owner.ts";
-import type { Group } from "../../../queries/groups/ListGroups.ts";
 import { policyOf } from "../../../queries/settings/ReadExternalMedia.ts";
 import { AppRoute } from "../../../routes.ts";
+import { ChatPageMessage } from "../actions.ts";
+import { QuickReplyBar } from "../extensions/quickReplies/QuickReplyBar.ts";
 import type { Controls, Shown } from "../messages/Controls.ts";
 import type { ChatPage as Page } from "../messages/Message.ts";
 import { MessageList } from "../messages/MessageView.ts";
@@ -66,6 +68,17 @@ const whoOf = (h: ViewH): Who => {
     }),
   });
 };
+
+/** The chat's quick replies, which fill the draft or send one straight away. */
+const QuickReplies = (h: ViewH, who: Who, chat: string | undefined, draft: string) =>
+  chat !== undefined &&
+  QuickReplyBar(h, {
+    props: { card: who.portrait, chat, draft },
+    onEmit: {
+      Pressed: ({ text }) => ChatPageMessage.UpdatedDraft({ text }),
+      RequestedSend: () => ChatPageMessage.SubmittedDraft(),
+    },
+  });
 
 const Body = (
   h: ViewH,
@@ -166,6 +179,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
           .attr("role", "alert")
           .children(model.notice),
       who.group !== undefined && MemberStrip(h, who.cast, ready && !busy),
+      QuickReplies(h, who, chat, model.draft),
       Composer(h, {
         ...writtenIn(h.props.owner, chat, locked, model.impersonating),
         name: who.name,
