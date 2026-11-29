@@ -180,6 +180,33 @@ async fn the_command_list_names_every_command_with_the_arguments_it_reads() {
         .filter_map(|arg| arg["name"].as_str())
         .collect();
     assert!(sendas.contains(&"name"), "{sendas:?}");
+    let create = named("qr-create");
+    let create: Vec<&str> = create["named"]
+        .as_array()
+        .expect("qr-create reads named arguments")
+        .iter()
+        .filter_map(|arg| arg["name"].as_str())
+        .collect();
+    assert!(create.contains(&"set"), "{create:?}");
+    assert!(create.contains(&"label"), "{create:?}");
+    assert!(create.contains(&"startup"), "{create:?}");
+    let set = named("qr-create")["named"]
+        .as_array()
+        .expect("qr-create reads named arguments")
+        .iter()
+        .find(|arg| arg["name"] == "set")
+        .expect("qr-create reads set")
+        .clone();
+    assert_eq!(set["required"], true);
+    let startup = named("qr-create")["named"]
+        .as_array()
+        .expect("qr-create reads named arguments")
+        .iter()
+        .find(|arg| arg["name"] == "startup")
+        .expect("qr-create reads startup")
+        .clone();
+    assert_eq!(startup["kind"], "bool");
+    assert_eq!(startup["values"][0], "true");
     let names: Vec<&str> = listed
         .iter()
         .map(|one| one["name"].as_str().expect("a name"))

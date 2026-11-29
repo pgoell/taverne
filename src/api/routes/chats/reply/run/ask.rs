@@ -223,7 +223,8 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         turn.user.take(),
         opened.revision,
         &out,
-    )?;
+    )
+    .await?;
     let reply = Reply {
         shared: shared.clone(),
         home,
