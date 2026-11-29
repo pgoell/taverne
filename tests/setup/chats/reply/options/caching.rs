@@ -2,7 +2,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use taverne::store::data_dir::Kind;
 
-use super::super::{CLAUDE, Scene, done, quick, three_answers, three_turns};
+use super::super::{CLAUDE, Scene, done, marked, plain, quick, three_answers, three_turns};
 use crate::ask;
 
 /// Sets the preset's `custom_prompt_post_processing`, and gives its
@@ -65,4 +65,52 @@ async fn an_edit_inside_the_cached_prefix_of_a_merged_prompt_is_a_cache_break() 
         json!({"kind": "chat_message", "index": 4}),
         "{found}"
     );
+}
+
+/// Writes `extension_settings.taverne.caching`, the keys of the `claude`
+/// block of SillyTavern's `config.yaml`.
+fn cache_settings(scene: &Scene, block: Value) {
+    let data = scene.fixture.data();
+    let mut settings = taverne::store::settings::file::Settings::read(&data).unwrap();
+    settings.set(&["extension_settings", "taverne", "caching"], block);
+    settings.save(&data).unwrap();
+}
+
+#[tokio::test]
+async fn the_settings_choose_the_marks_and_their_lifetime() {
+    let (scene, revision) = Scene::new("reply-cache-settings", vec![quick(&["One."], 0)]).await;
+    cache_settings(
+        &scene,
+        json!({"cachingAtDepth": -1, "enableSystemPromptCache": true, "extendedTTL": true}),
+    );
+
+    scene
+        .reply(json!({"revision": revision, "text": "First.", "model": CLAUDE}))
+        .await;
+
+    let body = &scene.fake.bodies()[0];
+    let system = plain(body)
+        .iter()
+        .take_while(|message| message["role"] == "system")
+        .count();
+    assert_eq!(marked(body), [system - 1]);
+    assert_eq!(
+        body["messages"][system - 1]["content"][0]["cache_control"],
+        json!({"type": "ephemeral", "ttl": "1h"})
+    );
+}
+
+#[tokio::test]
+async fn caching_turned_off_in_the_settings_marks_nothing() {
+    let (scene, revision) = Scene::new("reply-cache-off", vec![quick(&["One."], 0)]).await;
+    cache_settings(
+        &scene,
+        json!({"cachingAtDepth": -1, "enableSystemPromptCache": false}),
+    );
+
+    scene
+        .reply(json!({"revision": revision, "text": "First.", "model": CLAUDE}))
+        .await;
+
+    assert_eq!(marked(&scene.fake.bodies()[0]), Vec::<usize>::new());
 }
