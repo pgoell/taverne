@@ -126,16 +126,18 @@ pub struct BankFile {
 
 /// The files of the Data Bank a chat with the card `avatar` draws on: the
 /// global ones, the character's and the chat's, without the ones
-/// `extension_settings.disabled_attachments` switches off.
+/// `extension_settings.disabled_attachments` switches off. A group chat, with
+/// no `avatar`, draws on no character's files, as SillyTavern finds no
+/// `this_chid` in a group.
 pub fn data_bank(
     settings: &File,
-    avatar: &str,
+    avatar: Option<&str>,
     metadata: Option<&Map<String, Value>>,
 ) -> Vec<BankFile> {
     let disabled = disabled(settings);
     let lists = [
         settings.at(&Shelf::Global.path()),
-        settings.at(&Shelf::Character(avatar).path()),
+        avatar.and_then(|avatar| settings.at(&Shelf::Character(avatar).path())),
         metadata.and_then(|metadata| metadata.get(CHAT_KEY)),
     ];
     lists

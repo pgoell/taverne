@@ -85,8 +85,15 @@ fn round_view(mut held: Chat, kind: Kind) -> (Chat, Kind) {
     (held, Kind::Send)
 }
 
-/// The first member the round picks, or the one `asked` names, and the turn
-/// they would answer with. `None` when no member would answer.
+/// The members the first round picks, in order, and the turn the first of
+/// them answers with. The turn is built before the chat changes, so a request
+/// that cannot be built fails there, and the round then sends that same turn.
+pub(super) struct First {
+    pub(super) members: Vec<String>,
+    pub(super) turn: Option<turn::Turn>,
+}
+
+/// The first round's [`First`], or the one member `asked` names.
 pub(super) async fn first_turn(
     shared: &Shared,
     ensemble: &Ensemble,
@@ -94,19 +101,23 @@ pub(super) async fn first_turn(
     held: Chat,
     sent: Option<NewMessage>,
     asked: &GroupAsked,
-) -> Result<Option<(String, turn::Turn)>, Error> {
+) -> Result<First, Error> {
     let (held, kind) = round_view(held, asked.asked.kind);
     let choice = Choice {
         kind,
         input: &asked.asked.text,
-        auto: asked.auto,
+        auto: asked.auto && asked.asked.text.is_empty(),
         member: asked.member.as_deref(),
     };
-    let Some(member) = picked(ensemble, &held, choice).into_iter().next() else {
-        return Ok(None);
+    let members = picked(ensemble, &held, choice);
+    let Some(member) = members.first() else {
+        return Ok(First {
+            members,
+            turn: None,
+        });
     };
     let cast = Cast {
-        speaker: member.strip_suffix(".png").unwrap_or(&member).to_owned(),
+        speaker: member.strip_suffix(".png").unwrap_or(member).to_owned(),
         ensemble: Some(ensemble.clone()),
     };
     let turn = turn::prepare(
@@ -119,7 +130,10 @@ pub(super) async fn first_turn(
         asked.asked.model.clone(),
     )
     .await?;
-    Ok(Some((member, turn)))
+    Ok(First {
+        members,
+        turn: Some(turn),
+    })
 }
 
 /// `regenerateGroup`: the messages of the chat's last round come off its end,

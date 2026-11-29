@@ -48,7 +48,7 @@ impl Embedder {
     }
 
     /// The texts embedded since the last call.
-    fn taken(&self) -> Vec<String> {
+    pub(crate) fn taken(&self) -> Vec<String> {
         std::mem::take(&mut *self.asked.lock().unwrap())
     }
 }
