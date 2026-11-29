@@ -126,17 +126,6 @@ impl Shared {
         Ok(Settings::read(&self.data)?)
     }
 
-    /// Reads the settings, hands them to `change`, and writes them back when
-    /// it reports what to answer with, through [`Settings::change`]. The file
-    /// is written once, with every key it held in its place, so a change to
-    /// one key cannot drop another.
-    pub(crate) fn change_settings<T>(
-        &self,
-        change: impl FnOnce(&mut Settings) -> Result<T, Error>,
-    ) -> Result<T, Error> {
-        Settings::change(&self.data, change)
-    }
-
     /// The keys of the data folder's `secrets.json`.
     pub(crate) fn secrets(&self) -> Result<Secrets, Error> {
         Ok(Secrets::read(&self.data)?)

@@ -111,9 +111,9 @@ impl Settings {
         let lock = lock(&data.settings());
         let _held = lock.lock().unwrap_or_else(PoisonError::into_inner);
         let mut settings = Self::read(data)?;
-        let before = settings.keys.clone();
+        let before = settings.render();
         let answer = change(&mut settings)?;
-        if settings.keys != before {
+        if settings.render() != before {
             settings.save(data)?;
         }
         Ok(answer)

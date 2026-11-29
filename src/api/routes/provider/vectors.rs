@@ -8,6 +8,7 @@ use utoipa_axum::routes;
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::prompt::injection::vectors::settings::view;
+use crate::store::settings::file::Settings;
 
 const AT: [&str; 2] = ["extension_settings", "vectors"];
 
@@ -140,7 +141,7 @@ async fn change(
         Ok(Value::Object(fields)) => fields,
         _ => Map::new(),
     };
-    shared.change_settings(|settings| {
+    Settings::change::<_, Error>(shared.data(), |settings| {
         let mut held = settings
             .at(&AT)
             .and_then(Value::as_object)
