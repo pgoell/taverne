@@ -3,8 +3,9 @@ use serde_json::{Map, Value};
 use crate::format::chat::date::{self, SendDate, Timestamp};
 
 /// Whether a value counts as true in JavaScript, which is how SillyTavern reads
-/// the flags on a message.
-pub(crate) fn is_truthy(value: &Value) -> bool {
+/// the flags on a message and every other value a chat file holds.
+#[must_use]
+pub fn is_truthy(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::Bool(flag) => *flag,
