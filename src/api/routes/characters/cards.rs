@@ -37,7 +37,7 @@ pub struct Entry {
     pub tag_ids: Vec<String>,
     /// The card's `create_date`, in whichever form the card holds it: an ISO
     /// time from a recent SillyTavern, other text or a number from older ones.
-    #[schema(value_type = Option<Object>)]
+    #[schema(value_type = Option<Value>)]
     pub create_date: Option<Value>,
     /// The PNG's last change, in milliseconds since the Unix epoch.
     pub modified: i64,
@@ -216,6 +216,7 @@ impl Entry {
 #[utoipa::path(
     get,
     path = "/characters",
+    operation_id = "listCharacters",
     tag = "characters",
     params(Filter),
     responses(
@@ -263,6 +264,7 @@ async fn list(
 #[utoipa::path(
     post,
     path = "/characters",
+    operation_id = "createCharacter",
     tag = "characters",
     request_body(content(
         (HashMap<String, Value> = "application/json"),
@@ -297,6 +299,7 @@ async fn create(
 #[utoipa::path(
     get,
     path = "/characters/{card}",
+    operation_id = "readCharacter",
     tag = "characters",
     params(("card" = String, Path, description = "The card's file name without `.png`.")),
     responses(
@@ -322,6 +325,7 @@ async fn read(
 #[utoipa::path(
     patch,
     path = "/characters/{card}",
+    operation_id = "changeCharacter",
     tag = "characters",
     params(("card" = String, Path, description = "The card's file name without `.png`.")),
     request_body = HashMap<String, Value>,
@@ -351,6 +355,7 @@ async fn change(
 #[utoipa::path(
     post,
     path = "/characters/{card}/rename",
+    operation_id = "renameCharacter",
     tag = "characters",
     params(("card" = String, Path, description = "The card's file name without `.png`.")),
     request_body = Renamed,
@@ -376,6 +381,7 @@ async fn rename(
 #[utoipa::path(
     delete,
     path = "/characters/{card}",
+    operation_id = "deleteCharacter",
     tag = "characters",
     params(
         ("card" = String, Path, description = "The card's file name without `.png`."),
@@ -411,6 +417,7 @@ async fn delete(
 #[utoipa::path(
     delete,
     path = "/characters",
+    operation_id = "deleteCharacters",
     tag = "characters",
     request_body = Doomed,
     responses(

@@ -150,6 +150,9 @@ async fn sends_a_message_and_saves_the_streamed_reply_with_its_tokens() {
     assert_eq!(events[0].0, "saved");
     assert_eq!(events[0].1["index"], 1);
     assert_eq!(streamed(&events), "Hello again.");
+    for (name, data) in &events {
+        assert_eq!(data["type"], name.as_str(), "{events:?}");
+    }
     let done = done(&events);
     assert_eq!(done["finish"], "stop");
     assert_eq!(done["index"], 2);
@@ -173,6 +176,23 @@ async fn sends_a_message_and_saves_the_streamed_reply_with_its_tokens() {
     let (status, page) = ask(scene.app.clone(), "GET", &scene.path(""), None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["revision"], done["revision"]);
+}
+
+#[tokio::test]
+async fn a_data_folder_without_settings_asks_for_a_preset_rather_than_failing() {
+    let (scene, revision) = Scene::new("reply-no-settings", vec![quick(&["Hi."], 0)]).await;
+    std::fs::remove_file(scene.fixture.data().settings()).unwrap();
+
+    let (status, body) = ask(
+        scene.app.clone(),
+        "POST",
+        &scene.path("/reply"),
+        Some(json!({"revision": revision, "text": "Hi, Bea.", "model": MODEL})),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"]["code"], "bad_request");
 }
 
 #[tokio::test]

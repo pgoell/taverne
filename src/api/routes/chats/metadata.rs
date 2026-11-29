@@ -44,6 +44,7 @@ pub struct Linked {
 #[utoipa::path(
     put,
     path = "/characters/{card}/chats/{chat}/persona",
+    operation_id = "lockChatPersona",
     tag = "personas",
     params(
         ("card" = String, Path, description = "The card's file name without `.png`."),
@@ -77,6 +78,7 @@ async fn lock_persona(
 #[utoipa::path(
     put,
     path = "/characters/{card}/chats/{chat}/world",
+    operation_id = "linkChatWorld",
     tag = "worlds",
     params(
         ("card" = String, Path, description = "The card's file name without `.png`."),

@@ -267,11 +267,32 @@ pub struct Done {
     pub error: Option<Error>,
 }
 
-/// A server-sent event, its data written through [`chat::render`] so a lone
-/// surrogate escape reaches the client as SillyTavern wrote it.
-fn event(name: &str, data: &impl Serialize) -> Event {
-    let value = serde_json::to_value(data).unwrap_or(Value::Null);
-    Event::default().event(name).data(chat::render(&[value]))
+/// One event of the reply's stream, as the event's data. Its `type` is the
+/// event's name, so a client that reads only the data can tell `saved` from
+/// `done` and `text` from `reasoning`.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = reply::Streamed)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Streamed {
+    Saved(Saved),
+    Text(Piece),
+    Reasoning(Piece),
+    Done(Box<Done>),
+}
+
+impl Streamed {
+    /// The server-sent event, its data written through [`chat::render`] so a
+    /// lone surrogate escape reaches the client as SillyTavern wrote it.
+    fn event(&self) -> Event {
+        let name = match self {
+            Self::Saved(_) => "saved",
+            Self::Text(_) => "text",
+            Self::Reasoning(_) => "reasoning",
+            Self::Done(_) => "done",
+        };
+        let value = serde_json::to_value(self).unwrap_or(Value::Null);
+        Event::default().event(name).data(chat::render(&[value]))
+    }
 }
 
 /// One chat's hold on its one reply, given back when dropped, however the
@@ -338,11 +359,12 @@ fn opened(
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/reply",
+    operation_id = "reply",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT)),
     request_body = Asked,
     responses(
-        (status = OK, description = "The reply, as server-sent events.", content_type = "text/event-stream", body = String),
+        (status = OK, description = "The reply, as server-sent events.", content_type = "text/event-stream", body = Streamed),
         (status = BAD_REQUEST, description = "No model or preset is chosen, or the chat has no message to swipe or continue.", body = Failure),
         (status = NOT_FOUND, description = "No such card, chat or preset.", body = Failure),
         (status = CONFLICT, description = "The chat changed since that revision, or a reply to it is under way.", body = Failure),
@@ -379,13 +401,11 @@ async fn reply(
                     Ok(chat.append(message))
                 })?;
         revision = saved;
-        let _fresh = out.try_send(event(
-            "saved",
-            &Saved {
-                revision: revision.to_string(),
-                index,
-            },
-        ));
+        let saved = Streamed::Saved(Saved {
+            revision: revision.to_string(),
+            index,
+        });
+        let _fresh = out.try_send(saved.event());
     }
     tokio::spawn(
         run::Reply {
@@ -412,6 +432,7 @@ async fn reply(
 #[utoipa::path(
     delete,
     path = "/characters/{card}/chats/{chat}/reply",
+    operation_id = "stopReply",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT)),
     responses(
@@ -438,6 +459,7 @@ async fn stop(
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/reply/prompt",
+    operation_id = "replyPrompt",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT)),
     request_body = Asked,

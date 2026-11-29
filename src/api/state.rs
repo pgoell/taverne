@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::Notify;
@@ -11,7 +12,7 @@ use crate::store::characters::sites::Sites;
 use crate::store::chats::Chats;
 use crate::store::data_dir::DataDir;
 use crate::store::index::Index;
-use crate::store::settings::file::Settings;
+use crate::store::settings::file::{Settings, SettingsError};
 use crate::store::settings::secrets::{OPENROUTER, Secrets};
 
 /// What every route works on: the data folder it reads and writes, and the API
@@ -85,9 +86,15 @@ impl Shared {
         &self.replies
     }
 
-    /// The settings as the file holds them.
+    /// The settings as the file holds them, or none set when the data folder
+    /// has no `settings.json` yet, as a folder SillyTavern never ran on has not.
     pub(crate) fn settings(&self) -> Result<Settings, Error> {
-        Ok(Settings::read(&self.data)?)
+        match Settings::read(&self.data) {
+            Err(SettingsError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+                Ok(Settings::parse("{}")?)
+            }
+            read => Ok(read?),
+        }
     }
 
     /// Reads the settings, hands them to `change`, and writes them back when

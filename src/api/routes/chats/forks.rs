@@ -85,6 +85,7 @@ const INDEX: &str = "The index of the message the copy ends on.";
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/messages/{index}/branches",
+    operation_id = "branchChat",
     tag = "chats",
     params(
         ("card" = String, Path, description = CARD),
@@ -125,6 +126,7 @@ async fn branch(
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/messages/{index}/checkpoint",
+    operation_id = "checkpointChat",
     tag = "chats",
     params(
         ("card" = String, Path, description = CARD),
@@ -167,6 +169,7 @@ async fn checkpoint(
 #[utoipa::path(
     post,
     path = "/characters/{card}/imports",
+    operation_id = "importChat",
     tag = "chats",
     params(("card" = String, Path, description = CARD)),
     request_body(content(

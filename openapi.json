@@ -17,7 +17,7 @@
         ],
         "summary": "The characters, from the index, without opening a PNG.",
         "description": "The index catches up with every PNG that changed since it last looked\nbefore it answers, so a card SillyTavern wrote shows up here too.",
-        "operationId": "list",
+        "operationId": "listCharacters",
         "parameters": [
           {
             "name": "search",
@@ -133,7 +133,7 @@
         ],
         "summary": "Creates a character, from its fields or from a PNG card.",
         "description": "A JSON body is a card in any of the V1, V2 or V3 shapes, which goes into a\ndefault picture. An `image/png` body is a card SillyTavern or another tool\nexported, which is imported with its picture and every key it carries,\nand is not a favourite. Either way the file is named after the card's\nname, with a number behind it when that name is taken, and the card gets\nthe `chat` and `create_date` SillyTavern gives a new character.",
-        "operationId": "create",
+        "operationId": "createCharacter",
         "requestBody": {
           "content": {
             "application/json": {
@@ -187,7 +187,7 @@
         ],
         "summary": "Deletes several characters, and their chats when asked to, as\nSillyTavern's bulk delete does, with their tags.",
         "description": "Every card is looked up before any is deleted, so a stem that names no\ncard deletes nothing.",
-        "operationId": "delete_many",
+        "operationId": "deleteCharacters",
         "requestBody": {
           "content": {
             "application/json": {
@@ -222,7 +222,7 @@
         ],
         "summary": "Imports a character from a card file of any kind SillyTavern imports.",
         "description": "The body is a PNG card, a JSON card (V1, V2, V3 or a Pygmalion notepad\nexport), a CharX archive or a BYAF archive, told apart by what it holds.\nA CharX archive's sprites, backgrounds and other pictures go where\nSillyTavern files them; a BYAF archive's scenarios become chats, spoken in\nby the persona the settings name, and its other pictures and backgrounds\nare kept. The card's tags join the tag list and are given to it. An\narchive that unpacks outside its folder or past 256 MB is refused.",
-        "operationId": "import",
+        "operationId": "importCharacter",
         "requestBody": {
           "content": {
             "application/octet-stream": {
@@ -269,7 +269,7 @@
         ],
         "summary": "Imports a character from its page on a card site.",
         "description": "Only the sites SillyTavern imports from are asked, over HTTPS, and every\nredirect or picture link they answer with must lead to one of them too.",
-        "operationId": "import_url",
+        "operationId": "importCharacterUrl",
         "requestBody": {
           "content": {
             "application/json": {
@@ -320,7 +320,7 @@
           "characters"
         ],
         "summary": "One character's card.",
-        "operationId": "read",
+        "operationId": "readCharacter",
         "parameters": [
           {
             "name": "card",
@@ -360,7 +360,7 @@
           "characters"
         ],
         "summary": "Deletes a character's PNG, and its chats when asked to.",
-        "operationId": "delete",
+        "operationId": "deleteCharacter",
         "parameters": [
           {
             "name": "card",
@@ -403,7 +403,7 @@
         ],
         "summary": "Changes the fields of a card and keeps its picture and its file name.",
         "description": "The body holds the V2 fields to change, by their names in `data`, such as\n`description` or `alternate_greetings`; a field it leaves out stays as it\nis. `extensions` is merged one level deep, so `{\"extensions\": {\"fav\": true}}`\nleaves the other extensions in place. A field of the wrong type is taken as\nmissing, as SillyTavern reads it. Changing `name` here leaves the file name\nalone; the rename route moves the file.",
-        "operationId": "change",
+        "operationId": "changeCharacter",
         "parameters": [
           {
             "name": "card",
@@ -469,7 +469,7 @@
           "chats"
         ],
         "summary": "Every chat of one card, sorted by name.",
-        "operationId": "list",
+        "operationId": "listChats",
         "parameters": [
           {
             "name": "card",
@@ -503,7 +503,7 @@
         ],
         "summary": "Starts a chat with a card, on its first message or on one of its\nalternate greetings.",
         "description": "The chat is written as SillyTavern starts one, with the user's default\npersona's name, and the greeting keeps its macros, which resolve when it is\nshown.",
-        "operationId": "create",
+        "operationId": "createChat",
         "parameters": [
           {
             "name": "card",
@@ -566,7 +566,7 @@
         ],
         "summary": "One page of a chat, the newest messages when no page is named.",
         "description": "A long chat opens on its last page, and the client asks for the pages\nbefore it as the user scrolls up.",
-        "operationId": "read",
+        "operationId": "readChat",
         "parameters": [
           {
             "name": "card",
@@ -635,7 +635,7 @@
           "chats"
         ],
         "summary": "Deletes a chat.",
-        "operationId": "delete",
+        "operationId": "deleteChat",
         "parameters": [
           {
             "name": "card",
@@ -698,7 +698,7 @@
           "chats"
         ],
         "summary": "A chat as a file to download: plain text, or the `.jsonl` file itself.",
-        "operationId": "export",
+        "operationId": "exportChat",
         "parameters": [
           {
             "name": "card",
@@ -724,7 +724,12 @@
             "description": "`txt` when left out.",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/chats.Form"
+              "type": "string",
+              "description": "The form an export takes.",
+              "enum": [
+                "txt",
+                "jsonl"
+              ]
             }
           }
         ],
@@ -763,7 +768,7 @@
           "chats"
         ],
         "summary": "Adds a message at the end of a chat.",
-        "operationId": "append",
+        "operationId": "appendMessage",
         "parameters": [
           {
             "name": "card",
@@ -834,7 +839,7 @@
           "chats"
         ],
         "summary": "Replaces a message's text, and the text of the swipe it shows.",
-        "operationId": "edit",
+        "operationId": "editMessage",
         "parameters": [
           {
             "name": "card",
@@ -913,7 +918,7 @@
           "chats"
         ],
         "summary": "Deletes a message. The messages after it move up by one.",
-        "operationId": "delete",
+        "operationId": "deleteMessage",
         "parameters": [
           {
             "name": "card",
@@ -994,7 +999,7 @@
         ],
         "summary": "Copies a chat up to a message into a new chat, as SillyTavern branches.",
         "description": "The branch is named `<chat> - Branch #<n>`, and its `chat_metadata`\nnames the chat it came from as `main_chat`. The message gets the\nbranch's name last in its `extra.branches`.",
-        "operationId": "branch",
+        "operationId": "branchChat",
         "parameters": [
           {
             "name": "card",
@@ -1086,7 +1091,7 @@
         ],
         "summary": "Copies a chat up to a message into a named checkpoint.",
         "description": "The checkpoint's `chat_metadata` names the chat it came from as\n`main_chat`, and the message names the checkpoint in its\n`extra.bookmark_link`, in place of an older one.",
-        "operationId": "checkpoint",
+        "operationId": "checkpointChat",
         "parameters": [
           {
             "name": "card",
@@ -1178,7 +1183,7 @@
         ],
         "summary": "Keeps a message out of the prompt, or lets it back in.",
         "description": "The message stays in the chat and on screen, as SillyTavern's hide leaves\nit.",
-        "operationId": "hide",
+        "operationId": "hideMessage",
         "parameters": [
           {
             "name": "card",
@@ -1259,7 +1264,7 @@
           "chats"
         ],
         "summary": "Shows one of a message's swipes.",
-        "operationId": "pick_swipe",
+        "operationId": "pickSwipe",
         "parameters": [
           {
             "name": "card",
@@ -1350,7 +1355,7 @@
           "chats"
         ],
         "summary": "Adds a swipe to a character's message. The message still shows the swipe\nit showed; picking the new one shows it.",
-        "operationId": "add_swipe",
+        "operationId": "addSwipe",
         "parameters": [
           {
             "name": "card",
@@ -1441,7 +1446,7 @@
           "chats"
         ],
         "summary": "Renames a chat.",
-        "operationId": "rename",
+        "operationId": "renameChat",
         "parameters": [
           {
             "name": "card",
@@ -1523,7 +1528,7 @@
         ],
         "summary": "Locks a persona to one chat.",
         "description": "The chat is written with that persona whatever the default and the selected\npersona are. An avatar no persona has is written as SillyTavern writes it,\nand the chat falls back to the default persona until a persona has it.",
-        "operationId": "lock_persona",
+        "operationId": "lockChatPersona",
         "parameters": [
           {
             "name": "card",
@@ -1615,7 +1620,7 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/reply.Streamed"
                 }
               }
             }
@@ -1657,7 +1662,7 @@
           "chats"
         ],
         "summary": "Stops the reply under way. What arrived is saved, and the reply's stream\nends with `done` as it ends any other way.",
-        "operationId": "stop",
+        "operationId": "stopReply",
         "parameters": [
           {
             "name": "card",
@@ -1701,7 +1706,7 @@
           "chats"
         ],
         "summary": "The prompt a reply would be asked with, without asking the model or\nchanging the chat: each message with what put it there and what it costs.",
-        "operationId": "prompt",
+        "operationId": "replyPrompt",
         "parameters": [
           {
             "name": "card",
@@ -1783,7 +1788,7 @@
         ],
         "summary": "Links a lorebook to one chat.",
         "description": "The chat draws on that lorebook on top of the card's and the global ones. A\nname no file has is written as SillyTavern writes it and left out of the\nprompt.",
-        "operationId": "link_world",
+        "operationId": "linkChatWorld",
         "parameters": [
           {
             "name": "card",
@@ -1838,7 +1843,7 @@
         ],
         "summary": "Copies a character's PNG under a new file name, as SillyTavern does.",
         "description": "A file name that ends in `_<number>` gets the next number, any other one\n`_1`, counting up past the names taken. The chats stay with the original.",
-        "operationId": "duplicate",
+        "operationId": "duplicateCharacter",
         "parameters": [
           {
             "name": "card",
@@ -1881,7 +1886,7 @@
         ],
         "summary": "A character's card to share, as a PNG or as JSON, without what is the\nuser's own.",
         "description": "The card is no favourite and names no chat, as SillyTavern's export leaves\nit; the picture and every other key are the stored ones. The JSON card is\nindented by four spaces, as SillyTavern writes it.",
-        "operationId": "export",
+        "operationId": "exportCharacter",
         "parameters": [
           {
             "name": "card",
@@ -1957,7 +1962,7 @@
         ],
         "summary": "Imports a chat file as new chats of a card.",
         "description": "An `application/jsonl` body is a SillyTavern chat, or a Chub one; an\n`application/json` body is a chat from text-generation-webui, Agnai,\nCAI Tools, KoboldAI Lite or RisuAI. Each chat is named\n`<character> - <date> imported`, and a message the file names no\nspeaker for goes under the card's name or the user's.",
-        "operationId": "import",
+        "operationId": "importChat",
         "parameters": [
           {
             "name": "card",
@@ -2024,7 +2029,7 @@
           "characters"
         ],
         "summary": "A character's picture in full size, the PNG with its card in it.",
-        "operationId": "picture",
+        "operationId": "readPicture",
         "parameters": [
           {
             "name": "card",
@@ -2069,7 +2074,7 @@
           "characters"
         ],
         "summary": "Puts a character's card into a new picture, under the same file name.",
-        "operationId": "replace",
+        "operationId": "replacePicture",
         "parameters": [
           {
             "name": "card",
@@ -2130,7 +2135,7 @@
         ],
         "summary": "Renames a character, moving its PNG and its chats folder to the new name.",
         "description": "When a card of that name is there already, the file gets a number behind\nthe name, as SillyTavern names it, so the answer carries the new stem.",
-        "operationId": "rename",
+        "operationId": "renameCharacter",
         "parameters": [
           {
             "name": "card",
@@ -2193,7 +2198,7 @@
         ],
         "summary": "A character's picture as a small thumbnail, cropped to 96 by 144.",
         "description": "The thumbnail is kept where SillyTavern keeps its own, and made again once\nthe card changes after it. It is a JPEG, or a PNG when SillyTavern made it\nwith its `thumbnails.format` set to `png`.",
-        "operationId": "thumbnail",
+        "operationId": "readThumbnail",
         "parameters": [
           {
             "name": "card",
@@ -2241,7 +2246,7 @@
         ],
         "summary": "Links a lorebook to a card, as the card's `extensions.world`.",
         "description": "Every chat with that character draws on the lorebook. The card keeps every\nother field, and a name no file has is written as SillyTavern writes it and\nleft out of the prompt.",
-        "operationId": "link_card",
+        "operationId": "linkCharacterWorld",
         "parameters": [
           {
             "name": "card",
@@ -2285,7 +2290,7 @@
         ],
         "summary": "Saves the lorebook a card embeds as a lorebook and links the card to it.",
         "description": "The lorebook is named after the embedded book's `name`, else\n`<character>'s Lorebook`, and replaces a lorebook of that name.",
-        "operationId": "world",
+        "operationId": "saveCharacterWorld",
         "parameters": [
           {
             "name": "card",
@@ -2337,7 +2342,7 @@
           "chats"
         ],
         "summary": "The chats of every card, the one changed last first.",
-        "operationId": "recent",
+        "operationId": "recentChats",
         "parameters": [
           {
             "name": "limit",
@@ -2374,7 +2379,7 @@
         ],
         "summary": "The messages of every chat that hold every word searched for.",
         "description": "The chat changed last comes first, and its last message first.",
-        "operationId": "search",
+        "operationId": "searchChats",
         "parameters": [
           {
             "name": "q",
@@ -2441,7 +2446,7 @@
           "keys"
         ],
         "summary": "Whether there is an OpenRouter key, and where it comes from.",
-        "operationId": "show",
+        "operationId": "showKey",
         "responses": {
           "200": {
             "description": "The key in use, masked.",
@@ -2461,7 +2466,7 @@
         ],
         "summary": "Sets the OpenRouter key.",
         "description": "The key goes into SillyTavern's `secrets.json` as its active OpenRouter\nkey, so SillyTavern uses it too, and no answer carries it back. An\n`OPENROUTER_API_KEY` in the server's environment still overrides it.",
-        "operationId": "set",
+        "operationId": "setKey",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2501,7 +2506,7 @@
         ],
         "summary": "Takes the active OpenRouter key out of `secrets.json`.",
         "description": "As in SillyTavern, the next key it keeps for OpenRouter becomes active, so\nthe answer says which key is in use now, if any.",
-        "operationId": "clear",
+        "operationId": "clearKey",
         "responses": {
           "200": {
             "description": "The key in use now, masked.",
@@ -2523,7 +2528,7 @@
         ],
         "summary": "The models OpenRouter offers, in the order it lists them.",
         "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A provider that fails or turns the request down\nanswers [`crate::api::error::Code::Upstream`], and a server with no API key,\nset through `PUT /api/keys/openrouter` or in its environment, answers\n[`crate::api::error::Code::Internal`] saying where to set one.",
-        "operationId": "list",
+        "operationId": "listModels",
         "responses": {
           "200": {
             "description": "The models.",
@@ -2555,7 +2560,7 @@
         ],
         "summary": "Every persona the user writes as.",
         "description": "The order is the one the settings list them in, which is the order\nSillyTavern shows.",
-        "operationId": "list",
+        "operationId": "listPersonas",
         "responses": {
           "200": {
             "description": "The personas.",
@@ -2576,7 +2581,7 @@
           "personas"
         ],
         "summary": "Picks the persona a new chat is written with.",
-        "operationId": "pick_default",
+        "operationId": "pickDefaultPersona",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2611,7 +2616,7 @@
         ],
         "summary": "Writes a persona under the picture file name `avatar`.",
         "description": "One route creates and changes, because `avatar` is the key the client\npicks: writing to a name no persona has adds that persona, and writing to\none that is there replaces the fields taverne knows and leaves every other\nkey SillyTavern holds there. The picture itself is not written.",
-        "operationId": "write",
+        "operationId": "writePersona",
         "parameters": [
           {
             "name": "avatar",
@@ -2662,7 +2667,7 @@
         ],
         "summary": "Takes a persona out of the settings.",
         "description": "The persona's picture file stays in the `User Avatars` folder, and\n`default_persona` is cleared when it named this persona.",
-        "operationId": "delete",
+        "operationId": "deletePersona",
         "parameters": [
           {
             "name": "avatar",
@@ -2697,7 +2702,7 @@
           "presets"
         ],
         "summary": "Every chat completion preset of the `OpenAI Settings` folder.",
-        "operationId": "list",
+        "operationId": "listPresets",
         "responses": {
           "200": {
             "description": "The presets.",
@@ -2718,7 +2723,7 @@
           "presets"
         ],
         "summary": "Selects the chat completion preset the next prompt is built from.",
-        "operationId": "pick_active",
+        "operationId": "pickActivePreset",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2753,7 +2758,7 @@
         ],
         "summary": "One chat completion preset, as its file holds it.",
         "description": "Every key of the file comes back, in the order the file has them, so that\na client can send it back unchanged.",
-        "operationId": "read",
+        "operationId": "readPreset",
         "parameters": [
           {
             "name": "name",
@@ -2798,7 +2803,7 @@
         ],
         "summary": "Writes a chat completion preset, over a preset of that name if there is\none.",
         "description": "The keys are written in the order they arrive, with the bytes SillyTavern's\nown save writes, so a preset read through this API and sent back lands as\nthe same file.",
-        "operationId": "save",
+        "operationId": "savePreset",
         "parameters": [
           {
             "name": "name",
@@ -2845,7 +2850,7 @@
           "presets"
         ],
         "summary": "Deletes a chat completion preset.",
-        "operationId": "delete",
+        "operationId": "deletePreset",
         "parameters": [
           {
             "name": "name",
@@ -2881,7 +2886,7 @@
         ],
         "summary": "Sets the order the prompts of a chat completion preset go into the request\nin, and which of them are on.",
         "description": "The order is written for the one character id SillyTavern's prompt manager\nreads, and any other id the file holds keeps its own order.",
-        "operationId": "set_order",
+        "operationId": "setPromptOrder",
         "parameters": [
           {
             "name": "name",
@@ -2927,7 +2932,7 @@
         ],
         "summary": "Changes one prompt of a chat completion preset.",
         "description": "The prompt keeps its place among the prompts and its place in the order,\nand a prompt SillyTavern fills in from the chat keeps that too: only the\nkeys the body carries change.",
-        "operationId": "change_prompt",
+        "operationId": "changePresetPrompt",
         "parameters": [
           {
             "name": "name",
@@ -2982,7 +2987,7 @@
         ],
         "summary": "The usage stats of every character, as SillyTavern keeps them in\n`stats.json`.",
         "description": "A data folder without that file gets one worked out from its chats first,\nas SillyTavern does when it starts.",
-        "operationId": "read",
+        "operationId": "readStats",
         "responses": {
           "200": {
             "description": "The stats.",
@@ -3003,7 +3008,7 @@
           "characters"
         ],
         "summary": "Works the usage stats out again from every chat, as SillyTavern's\n\"Recalculate\" does, and writes them to `stats.json`.",
-        "operationId": "recalculate",
+        "operationId": "recalculateStats",
         "responses": {
           "200": {
             "description": "The stats as worked out now.",
@@ -3024,7 +3029,7 @@
           "tags"
         ],
         "summary": "Every tag, in the order the settings hold them, with who carries each.",
-        "operationId": "list",
+        "operationId": "listTags",
         "responses": {
           "200": {
             "description": "The tags.",
@@ -3047,7 +3052,7 @@
         ],
         "summary": "Makes a tag, as a plain tag after every other in the sort order.",
         "description": "A tag of that name, without regard to case, is answered instead when\nthere is one, as SillyTavern does, with `200` rather than `201`.",
-        "operationId": "create",
+        "operationId": "createTag",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3098,7 +3103,7 @@
           "tags"
         ],
         "summary": "Deletes a tag and takes it off every character and group, putting\n`merge_into` on them instead when it is given.",
-        "operationId": "delete",
+        "operationId": "deleteTag",
         "parameters": [
           {
             "name": "id",
@@ -3150,7 +3155,7 @@
           "tags"
         ],
         "summary": "Renames a tag, makes it a folder or a plain tag again, moves it in the\nsort order or colours it.",
-        "operationId": "change",
+        "operationId": "changeTag",
         "parameters": [
           {
             "name": "id",
@@ -3202,7 +3207,7 @@
           "tags"
         ],
         "summary": "Puts a tag on characters and groups, each once.",
-        "operationId": "assign",
+        "operationId": "assignTag",
         "parameters": [
           {
             "name": "id",
@@ -3254,7 +3259,7 @@
           "tags"
         ],
         "summary": "Takes a tag off characters and groups.",
-        "operationId": "unassign",
+        "operationId": "unassignTag",
         "parameters": [
           {
             "name": "id",
@@ -3306,7 +3311,7 @@
           "worlds"
         ],
         "summary": "Every lorebook, and the lorebooks every chat draws on.",
-        "operationId": "list",
+        "operationId": "listWorlds",
         "responses": {
           "200": {
             "description": "The lorebooks.",
@@ -3327,7 +3332,7 @@
           "worlds"
         ],
         "summary": "Picks the lorebooks every chat draws on, `world_info.globalSelect`.",
-        "operationId": "pick_global",
+        "operationId": "pickGlobalWorlds",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3352,7 +3357,7 @@
         ],
         "summary": "One lorebook, as its file holds it.",
         "description": "Every key of the file comes back, so that a client can send it back\nunchanged, entries taverne knows nothing about included.",
-        "operationId": "read",
+        "operationId": "readWorld",
         "parameters": [
           {
             "name": "name",
@@ -3397,7 +3402,7 @@
         ],
         "summary": "Writes a lorebook, over a lorebook of that name if there is one.",
         "description": "The body is a world file: an object whose `entries` is an object of\nentries, one key per entry, as SillyTavern writes them. A body of another\nshape is refused rather than written, because SillyTavern reads such a file\nas a lorebook with no entries at all.",
-        "operationId": "save",
+        "operationId": "saveWorld",
         "parameters": [
           {
             "name": "name",
@@ -3535,10 +3540,6 @@
         ],
         "properties": {
           "create_date": {
-            "type": [
-              "object",
-              "null"
-            ],
             "description": "The card's `create_date`, in whichever form the card holds it: an ISO\ntime from a recent SillyTavern, other text or a number from older ones."
           },
           "fav": {
@@ -4377,6 +4378,118 @@
           }
         }
       },
+      "reply.CacheBreak": {
+        "type": "object",
+        "description": "Where the prompt stopped starting with the one the chat sent last, ahead\nof the deepest cache breakpoint, so the provider could not read the whole\ncached prefix back.",
+        "required": [
+          "at",
+          "was"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "description": "The index of the first message that differs.",
+            "minimum": 0
+          },
+          "now": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/reply.Origin",
+                "description": "What put it there now, nothing when the prompt ends sooner."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "was": {
+            "$ref": "#/components/schemas/reply.Origin",
+            "description": "What put the message there in the earlier prompt."
+          }
+        }
+      },
+      "reply.Done": {
+        "type": "object",
+        "description": "The `done` event, which ends the stream: the chat as the reply left it.",
+        "required": [
+          "revision",
+          "finish"
+        ],
+        "properties": {
+          "cache_break": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/reply.CacheBreak"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Error",
+                "description": "What went wrong, with the provider or with saving. What arrived before\nit is saved all the same."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finish": {
+            "$ref": "#/components/schemas/reply.Ended"
+          },
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The index of the message the reply went into, nothing when no text\narrived and the chat is as it was.",
+            "minimum": 0
+          },
+          "message": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The message as the chat file now holds it."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The chat's revision now, which the next change sends."
+          },
+          "swipe": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The swipe the reply became, for `swipe`.",
+            "minimum": 0
+          },
+          "usage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/reply.Used"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "reply.Ended": {
+        "type": "string",
+        "description": "Why a reply ended.",
+        "enum": [
+          "stop",
+          "length",
+          "refused",
+          "stopped",
+          "failed"
+        ]
+      },
       "reply.Kind": {
         "type": "string",
         "description": "What the reply does.",
@@ -4539,6 +4652,18 @@
         ],
         "description": "What put a message in the prompt."
       },
+      "reply.Piece": {
+        "type": "object",
+        "description": "A `text` or `reasoning` event: the next piece of the reply.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "reply.Prompt": {
         "type": "object",
         "description": "The prompt a reply would be asked with, as the provider would get it.",
@@ -4571,6 +4696,23 @@
           }
         }
       },
+      "reply.Saved": {
+        "type": "object",
+        "description": "The `saved` event: the user's message is in the chat.",
+        "required": [
+          "revision",
+          "index"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
       "reply.Shown": {
         "type": "object",
         "description": "One message of the prompt and what put it there.",
@@ -4600,6 +4742,123 @@
           },
           "tokens": {
             "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "reply.Streamed": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/reply.Saved"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "saved"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/reply.Piece"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "text"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/reply.Piece"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "reasoning"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/reply.Done"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "done"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "One event of the reply's stream, as the event's data. Its `type` is the\nevent's name, so a client that reads only the data can tell `saved` from\n`done` and `text` from `reasoning`."
+      },
+      "reply.Used": {
+        "type": "object",
+        "description": "The tokens a reply was billed for.",
+        "required": [
+          "prompt",
+          "cached",
+          "completion"
+        ],
+        "properties": {
+          "cached": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The tokens of the prompt read from the provider's cache.",
+            "minimum": 0
+          },
+          "completion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "prompt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every token of the prompt, cached or not.",
             "minimum": 0
           }
         }

@@ -56,6 +56,7 @@ impl Shown {
 #[utoipa::path(
     get,
     path = "/models",
+    operation_id = "listModels",
     tag = "models",
     responses(
         (status = OK, description = "The models.", body = Listed),

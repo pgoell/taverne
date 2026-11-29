@@ -57,6 +57,7 @@ fn shown(shared: &Shared) -> Result<axum::Json<Shown>, Error> {
 #[utoipa::path(
     get,
     path = "/keys/openrouter",
+    operation_id = "showKey",
     tag = "keys",
     responses((status = OK, description = "The key in use, masked.", body = Shown)),
 )]
@@ -72,6 +73,7 @@ async fn show(State(shared): State<Shared>) -> Result<axum::Json<Shown>, Error> 
 #[utoipa::path(
     put,
     path = "/keys/openrouter",
+    operation_id = "setKey",
     tag = "keys",
     request_body = Given,
     responses(
@@ -100,6 +102,7 @@ async fn set(
 #[utoipa::path(
     delete,
     path = "/keys/openrouter",
+    operation_id = "clearKey",
     tag = "keys",
     responses((status = OK, description = "The key in use now, masked.", body = Shown)),
 )]

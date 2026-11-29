@@ -179,6 +179,7 @@ pub enum Form {
 pub struct Exported {
     /// `txt` when left out.
     #[serde(default)]
+    #[param(inline)]
     pub format: Form,
 }
 
@@ -186,6 +187,7 @@ pub struct Exported {
 #[utoipa::path(
     get,
     path = "/characters/{card}/chats",
+    operation_id = "listChats",
     tag = "chats",
     params(("card" = String, Path, description = CARD)),
     responses((status = OK, description = "The chats.", body = [Summary])),
@@ -205,6 +207,7 @@ async fn list(
 #[utoipa::path(
     get,
     path = "/chats/recent",
+    operation_id = "recentChats",
     tag = "chats",
     params(Many),
     responses((status = OK, description = "The chats.", body = [RecentChat])),
@@ -232,6 +235,7 @@ async fn recent(
 #[utoipa::path(
     get,
     path = "/chats/search",
+    operation_id = "searchChats",
     tag = "chats",
     params(Search),
     responses((status = OK, description = "The messages found.", body = [Found])),
@@ -279,6 +283,7 @@ async fn search(
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats",
+    operation_id = "createChat",
     tag = "chats",
     params(("card" = String, Path, description = CARD)),
     request_body = Started,
@@ -325,6 +330,7 @@ async fn create(
 #[utoipa::path(
     get,
     path = "/characters/{card}/chats/{chat}",
+    operation_id = "readChat",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT), Paging),
     responses(
@@ -361,6 +367,7 @@ async fn read(
 #[utoipa::path(
     put,
     path = "/characters/{card}/chats/{chat}/name",
+    operation_id = "renameChat",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT)),
     request_body = Renamed,
@@ -395,6 +402,7 @@ async fn rename(
 #[utoipa::path(
     delete,
     path = "/characters/{card}/chats/{chat}",
+    operation_id = "deleteChat",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT), Seen),
     responses(
@@ -418,6 +426,7 @@ async fn delete(
 #[utoipa::path(
     get,
     path = "/characters/{card}/chats/{chat}/export",
+    operation_id = "exportChat",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT), Exported),
     responses(

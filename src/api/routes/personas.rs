@@ -119,6 +119,7 @@ impl Shown {
 #[utoipa::path(
     get,
     path = "/personas",
+    operation_id = "listPersonas",
     tag = "personas",
     responses((status = OK, description = "The personas.", body = Listed)),
 )]
@@ -140,6 +141,7 @@ async fn list(State(shared): State<Shared>) -> Result<axum::Json<Listed>, Error>
 #[utoipa::path(
     put,
     path = "/personas/{avatar}",
+    operation_id = "writePersona",
     tag = "personas",
     params(("avatar" = String, Path, description = "The persona's picture file name.")),
     request_body = Fields,
@@ -169,6 +171,7 @@ async fn write(
 #[utoipa::path(
     delete,
     path = "/personas/{avatar}",
+    operation_id = "deletePersona",
     tag = "personas",
     params(("avatar" = String, Path, description = "The persona's picture file name.")),
     responses(
@@ -192,6 +195,7 @@ async fn delete(
 #[utoipa::path(
     put,
     path = "/personas/default",
+    operation_id = "pickDefaultPersona",
     tag = "personas",
     request_body = Picked,
     responses(

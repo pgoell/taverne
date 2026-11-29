@@ -9,7 +9,7 @@ use tokio::sync::{Notify, mpsc};
 use tracing::warn;
 
 use super::turn::{Plan, Turn};
-use super::{CacheBreak, Done, Ended, Piece, Shared, Slot, Used, event};
+use super::{CacheBreak, Done, Ended, Piece, Shared, Slot, Streamed, Used};
 use crate::api::error::Error;
 use crate::api::routes::chats::now;
 use crate::format::chat::{Chat, NewMessage, Speaker};
@@ -53,7 +53,7 @@ impl Reply {
         let mut arrived = self.receive().await;
         arrived.text = self.turn.received(&arrived.text);
         let done = self.save(arrived, cache_break);
-        let _gone = self.out.send(event("done", &done)).await;
+        let _gone = self.out.send(Streamed::Done(Box::new(done)).event()).await;
         drop(self.slot);
     }
 
@@ -114,11 +114,13 @@ impl Reply {
                     break;
                 }
                 Some(Ok(Event::Text(text))) => {
-                    self.pass("text", &text).await;
+                    let piece = Piece { text: text.clone() };
+                    self.pass(Streamed::Text(piece)).await;
                     arrived.text.push_str(&text);
                 }
                 Some(Ok(Event::Reasoning(text))) => {
-                    self.pass("reasoning", &text).await;
+                    let piece = Piece { text: text.clone() };
+                    self.pass(Streamed::Reasoning(piece)).await;
                     arrived.reasoning.push_str(&text);
                 }
                 Some(Ok(Event::Finish(finish))) => arrived.finish = Some(finish),
@@ -128,11 +130,8 @@ impl Reply {
         arrived
     }
 
-    async fn pass(&self, name: &str, text: &str) {
-        let piece = Piece {
-            text: text.to_owned(),
-        };
-        let _gone = self.out.send(event(name, &piece)).await;
+    async fn pass(&self, piece: Streamed) {
+        let _gone = self.out.send(piece.event()).await;
     }
 
     /// Writes what arrived into the chat, with the variables and the world
