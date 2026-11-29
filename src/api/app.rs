@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 use axum::Router;
 use axum::extract::Request;
 use axum::http::header;
+use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde::Serialize;
@@ -15,6 +16,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::error::{Code, Error, Failure};
+use crate::api::guard;
 use crate::api::routes;
 use crate::api::state::Shared;
 
@@ -57,6 +59,11 @@ async fn health() -> axum::Json<Health> {
         description = "taverne's HTTP API. It serves one user and trusts no \
             header for who is asking, so it listens on localhost or a container \
             network and the reverse proxy in front of it asks for the login. \
+            A request that changes something and comes from another site's \
+            page, by its `Sec-Fetch-Site` or `Origin`, answers `forbidden`, \
+            and one whose body is `text/plain`, a form or multipart answers \
+            `bad_request`, so a raw upload comes as \
+            `application/octet-stream` or its own media type. \
             Every failed answer, whatever the route, carries the `Failure` \
             shape with a `code` to branch on.",
     ),
@@ -68,7 +75,10 @@ async fn health() -> axum::Json<Health> {
         (name = "chats", description = "The chats of each card, and their messages. \
             Every change names the revision the chat was read at, and a chat \
             that changed since answers `conflict`."),
+        (name = "attachments", description = "The pictures, videos, sounds and files messages carry, \
+            at the URL a message's `extra` names each by."),
         (name = "personas", description = "The personas the user writes as."),
+        (name = "backgrounds", description = "The pictures a chat is shown on."),
         (name = "presets", description = "The chat completion presets."),
         (name = "worlds", description = "The lorebooks, and what each is linked to."),
         (name = "models", description = "The models a chat can be sent to."),
@@ -95,6 +105,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::presets::routes())
         .merge(routes::worlds::routes())
         .merge(routes::chats::routes())
+        .merge(routes::backgrounds::routes())
         .merge(routes::provider::models::routes())
         .merge(routes::provider::keys::routes())
 }
@@ -134,7 +145,9 @@ fn panicked(panic: Box<dyn Any + Send + 'static>) -> Response {
     Error::new(Code::Internal, "the server failed to answer").into_response()
 }
 
-/// `routes` under the layers every answer passes through: a route that panics
+/// `routes` under the layers every answer passes through: a write another
+/// site's page sent is refused before any route sees it (see
+/// [`guard::same_origin`]), a route that panics
 /// answers [`Code::Internal`] and leaves its reason in the log instead of the
 /// answer, a route that is not there answers [`Code::NotFound`], and each
 /// request leaves one log line with its method, path, status and how long it
@@ -142,6 +155,7 @@ fn panicked(panic: Box<dyn Any + Send + 'static>) -> Response {
 pub fn wrap(routes: Router) -> Router {
     routes
         .fallback(unknown)
+        .layer(middleware::from_fn(guard::same_origin))
         .layer(CatchPanicLayer::custom(panicked))
         .layer(
             TraceLayer::new_for_http()

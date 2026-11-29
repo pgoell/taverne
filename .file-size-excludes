@@ -9,3 +9,7 @@ openapi.json
 tests/prompt/text_completion/golden/*/settings.json
 # written by mise run fe:client from openapi.json, checked by its drift test
 frontend/src/api/generated.ts
+
+# What SillyTavern 1.19.0's own post-processing makes of each case, written by
+# tests/prompt/build/chat_completion/golden/processing.mjs
+tests/prompt/build/chat_completion/golden/processing.json

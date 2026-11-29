@@ -44,6 +44,7 @@ fn catalog() -> Value {
             "name": "OpenAI: GPT-4o-mini",
             "context_length": 128_000,
             "pricing": {"prompt": "0.00000015", "completion": "0.0000006", "image": "0"},
+            "architecture": {"input_modalities": ["text", "image"]},
         },
         {"id": "a/model-with-gaps", "name": "Gaps", "context_length": null, "pricing": {}},
     ]})
@@ -67,6 +68,7 @@ async fn lists_the_models_the_provider_offers() {
                 "context_length": 128_000,
                 "prompt_price": 0.000_000_15,
                 "completion_price": 0.000_000_6,
+                "inputs": ["image"],
             },
             {
                 "id": "a/model-with-gaps",
@@ -74,6 +76,7 @@ async fn lists_the_models_the_provider_offers() {
                 "context_length": 0,
                 "prompt_price": 0.0,
                 "completion_price": 0.0,
+                "inputs": [],
             },
         ]})
     );

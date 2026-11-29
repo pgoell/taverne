@@ -12,15 +12,61 @@ use super::cards::cards;
 use crate::api::error::{Code, Error, Failure};
 use crate::api::state::Shared;
 use crate::format::card::encode_uri;
+use crate::format::picture::{Crop, as_png};
+use crate::store::pictures::{Album, Picture, Pictures};
 
 /// The largest picture or card a request may carry. Cards with a big picture
 /// pass axum's default of 2 MB often enough.
-pub(super) const LARGEST_PICTURE: usize = 64 * 1024 * 1024;
+pub(crate) const LARGEST_PICTURE: usize = 64 * 1024 * 1024;
 
 const PNG: &str = "image/png";
-const JPEG: &str = "image/jpeg";
+
+/// The part of an uploaded picture to keep, as SillyTavern's cropper picks it.
+/// Give all four of `x`, `y`, `width` and `height`, or none to keep the whole
+/// picture.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[serde(default)]
+#[into_params(parameter_in = Query)]
+pub struct Cropping {
+    /// Pixels from the left edge to the kept part.
+    pub x: Option<u32>,
+    /// Pixels from the top edge to the kept part.
+    pub y: Option<u32>,
+    /// The kept part's width in pixels.
+    pub width: Option<u32>,
+    /// The kept part's height in pixels.
+    pub height: Option<u32>,
+    /// Resizes the kept part to 512 by 768, the size SillyTavern gives a card.
+    pub resize: bool,
+}
+
+impl Cropping {
+    /// The crop the query asks for, or `None` when it names none.
+    pub(crate) fn read(asked: Result<Query<Self>, QueryRejection>) -> Result<Option<Crop>, Error> {
+        let Query(asked) =
+            asked.map_err(|refused| Error::new(Code::BadRequest, refused.body_text()))?;
+        match (asked.x, asked.y, asked.width, asked.height) {
+            (Some(x), Some(y), Some(width), Some(height)) => Ok(Some(Crop {
+                x,
+                y,
+                width,
+                height,
+                resize: asked.resize,
+            })),
+            (None, None, None, None) => Ok(None),
+            _ => Err(Error::new(
+                Code::BadRequest,
+                "a crop gives all of x, y, width and height, or none of them",
+            )),
+        }
+    }
+}
+
+/// `picture` as an answer, with its media type.
+pub(crate) fn shown(picture: Picture) -> Response {
+    ([(header::CONTENT_TYPE, picture.media_type)], picture.bytes).into_response()
+}
 const JSON: &str = "application/json";
-const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// A character's picture in full size, the PNG with its card in it.
 #[utoipa::path(
@@ -42,25 +88,34 @@ async fn picture(
 }
 
 /// Puts a character's card into a new picture, under the same file name.
+///
+/// Every field of the card stays as it was. The picture may be cropped, and
+/// resized to 512 by 768, on the way in; a picture that is not a PNG is
+/// converted to one.
 #[utoipa::path(
     put,
     path = "/characters/{card}/picture",
     operation_id = "replacePicture",
     tag = "characters",
-    params(("card" = String, Path, description = "The card's file name without `.png`.")),
+    params(
+        ("card" = String, Path, description = "The card's file name without `.png`."),
+        Cropping,
+    ),
     request_body(content = Vec<u8>, content_type = "image/png"),
     responses(
         (status = NO_CONTENT, description = "The card is in the new picture."),
-        (status = BAD_REQUEST, description = "The body is no PNG.", body = Failure),
+        (status = BAD_REQUEST, description = "The body is no picture, or the crop is not one.", body = Failure),
         (status = NOT_FOUND, description = "No such card.", body = Failure),
     ),
 )]
 async fn replace(
     State(shared): State<Shared>,
     Path(card): Path<String>,
+    cropping: Result<Query<Cropping>, QueryRejection>,
     body: Bytes,
 ) -> Result<StatusCode, Error> {
-    cards(&shared).set_picture(&card, &body)?;
+    let png = as_png(&body, Cropping::read(cropping)?)?;
+    cards(&shared).set_picture(&card, &png)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -83,14 +138,10 @@ async fn replace(
 async fn thumbnail(
     State(shared): State<Shared>,
     Path(card): Path<String>,
-) -> Result<impl IntoResponse, Error> {
-    let thumbnail = cards(&shared).thumbnail(&card)?;
-    let kind = if thumbnail.starts_with(PNG_SIGNATURE) {
-        PNG
-    } else {
-        JPEG
-    };
-    Ok(([(header::CONTENT_TYPE, kind)], thumbnail))
+) -> Result<Response, Error> {
+    let named = format!("{card}.png");
+    let pictures = Pictures::new(shared.data().clone());
+    Ok(shown(pictures.thumbnail(Album::Characters, &named)?))
 }
 
 /// What [`export`] hands out.

@@ -4,8 +4,8 @@
 //! matches says taverne builds the prompt differently from `Generate`.
 
 use serde_json::Value;
+use taverne::prompt::build::context::Kind;
 use taverne::prompt::build::text_completion::build::{Inputs, Source, build};
-use taverne::prompt::build::text_completion::options::Kind;
 use taverne::prompt::build::text_completion::reply::clean;
 use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::tokens::TokenCounter;

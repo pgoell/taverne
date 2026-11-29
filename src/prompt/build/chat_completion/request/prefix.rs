@@ -1,7 +1,7 @@
 //! Whether a prompt still starts with the one the turn before sent, which is
 //! what a provider's cache needs to read that prompt's prefix back.
 
-use super::message::{Message, Source};
+use super::super::message::{Message, Source};
 
 /// Where a prompt stopped starting with the one before it.
 #[derive(Clone, Debug, Eq, PartialEq)]

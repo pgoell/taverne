@@ -7,6 +7,10 @@
 //! `public/scripts/openai.js`
 //! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/openai.js>).
 
+use super::message::{Budget, Message, Role, Source};
+use crate::prompt::macros::context::Context;
+use crate::prompt::tokens::TokenCounter;
+
 /// The marker a card puts between two blocks of examples.
 const START: &str = "<START>";
 
@@ -25,6 +29,49 @@ pub const EXAMPLE_ASSISTANT: &str = "example_assistant";
 pub(super) struct Line {
     pub(super) name: &'static str,
     pub(super) text: String,
+}
+
+/// The blocks of examples that fit the budget, each behind its own opening
+/// line. A block the budget cannot hold whole is left out, and so is every
+/// block after it.
+pub(super) fn fitting(
+    fields: &Context,
+    opening: &Message,
+    budget: &mut Budget,
+    counter: &TokenCounter,
+    model: &str,
+) -> Vec<Message> {
+    let mut kept = Vec::new();
+    for (block, lines) in blocks(&fields.mes_examples, &fields.user, &fields.char)
+        .iter()
+        .enumerate()
+    {
+        let messages: Vec<Message> = lines
+            .iter()
+            .enumerate()
+            .map(|(message, line)| {
+                Message::named(
+                    Role::System,
+                    line.text.clone(),
+                    line.name,
+                    Source::Example { block, message },
+                    counter,
+                    model,
+                )
+            })
+            .collect();
+        let wanted = opening.tokens + messages.iter().map(|message| message.tokens).sum::<usize>();
+        if !budget.affords(wanted) {
+            break;
+        }
+        for message in std::iter::once(opening.clone()).chain(messages) {
+            budget.take(message.tokens);
+            if !message.text.is_empty() {
+                kept.push(message);
+            }
+        }
+    }
+    kept
 }
 
 /// The card's `mes_example` as blocks of messages, one block per `<START>`.

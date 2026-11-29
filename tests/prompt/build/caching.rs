@@ -5,9 +5,11 @@ use serde_json::{Map, Value, json};
 use taverne::format::card::Card;
 use taverne::format::chat::Chat;
 use taverne::prompt::build::chat_completion::message::{Message, Role, Source};
-use taverne::prompt::build::chat_completion::prefix::{Break, broken};
-use taverne::prompt::build::chat_completion::{Request, Settings, build};
+use taverne::prompt::build::chat_completion::request::prefix::{Break, broken};
+use taverne::prompt::build::chat_completion::settings::Settings;
+use taverne::prompt::build::chat_completion::{Request, build};
 use taverne::prompt::build::context::Inputs;
+use taverne::prompt::build::context::Kind;
 use taverne::prompt::injection::prompts::Prompts;
 use taverne::prompt::macros::context::Clock;
 use taverne::prompt::tokens::TokenCounter;
@@ -105,6 +107,8 @@ fn turn(preset: &Preset, settings: &Settings, turn: usize) -> Vec<Message> {
         world_info: None,
         injections: &Prompts::default(),
         settings,
+        kind: Kind::Normal,
+        in_group: false,
         context: &inputs.context(),
         variables: inputs.variables(None),
         counter: &counter,
@@ -115,13 +119,13 @@ fn turn(preset: &Preset, settings: &Settings, turn: usize) -> Vec<Message> {
 fn sent(messages: &[Message]) -> Vec<backend::Message> {
     messages
         .iter()
-        .map(|message| backend::Message {
-            role: match message.role {
+        .map(|message| {
+            let role = match message.role {
                 Role::System => backend::Role::System,
                 Role::User => backend::Role::User,
                 Role::Assistant => backend::Role::Assistant,
-            },
-            content: message.text.clone(),
+            };
+            backend::Message::text(role, message.text.clone())
         })
         .collect()
 }

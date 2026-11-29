@@ -1,3 +1,6 @@
+/// The pictures, videos, sounds and files a message carries.
+pub(super) mod attachments;
+
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -28,6 +31,9 @@ pub struct Posted {
     /// Whether to keep it out of the prompt.
     #[serde(default)]
     pub hidden: bool,
+    /// What it carries besides its text.
+    #[serde(default)]
+    pub attachments: attachments::Attached,
 }
 
 /// A message's new text.
@@ -125,6 +131,10 @@ async fn append(
     };
     let mut message = NewMessage::new(speaker, posted.text, now());
     message.hidden = posted.hidden;
+    posted
+        .attachments
+        .checked(&shared)?
+        .write(&mut message.extra);
     let (index, revision) = changed(&shared, &card, &chat, posted.revision, |held| {
         Ok(held.append(message))
     })?;

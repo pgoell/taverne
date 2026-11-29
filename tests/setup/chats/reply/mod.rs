@@ -12,7 +12,11 @@ use tower::ServiceExt;
 use super::{BEA, bea, route, start};
 use crate::{Fixture, ask};
 
+mod caching;
 mod fake;
+mod fresh;
+mod media;
+mod reasoning;
 
 use fake::{Answer, Fake, data, reply};
 
@@ -176,23 +180,6 @@ async fn sends_a_message_and_saves_the_streamed_reply_with_its_tokens() {
     let (status, page) = ask(scene.app.clone(), "GET", &scene.path(""), None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["revision"], done["revision"]);
-}
-
-#[tokio::test]
-async fn a_data_folder_without_settings_asks_for_a_preset_rather_than_failing() {
-    let (scene, revision) = Scene::new("reply-no-settings", vec![quick(&["Hi."], 0)]).await;
-    std::fs::remove_file(scene.fixture.data().settings()).unwrap();
-
-    let (status, body) = ask(
-        scene.app.clone(),
-        "POST",
-        &scene.path("/reply"),
-        Some(json!({"revision": revision, "text": "Hi, Bea.", "model": MODEL})),
-    )
-    .await;
-
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(body["error"]["code"], "bad_request");
 }
 
 #[tokio::test]

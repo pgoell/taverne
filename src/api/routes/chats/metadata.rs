@@ -17,6 +17,12 @@ const PERSONA: &str = "persona";
 /// `METADATA_KEY` of SillyTavern's `public/scripts/world-info.js`.
 const WORLD: &str = "world_info";
 
+/// `chat_metadata.custom_background`, the CSS `url()` of the background the
+/// chat is shown on, the `BG_METADATA_KEY` of SillyTavern's
+/// `public/scripts/backgrounds.js`
+/// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/backgrounds.js#L14>).
+const BACKGROUND: &str = "custom_background";
+
 /// Which persona a chat is written with.
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = chats::Locked)]
@@ -98,6 +104,66 @@ async fn link_world(
     written(&shared, &card, &chat, WORLD, linked.name.map(Value::from))
 }
 
+/// Which background a chat is shown on.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = chats::Background)]
+pub struct Background {
+    /// The file name of a background, or nothing to show the chat on the
+    /// background every chat is shown on.
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+/// Locks a background to one chat.
+///
+/// The chat is shown on that background whatever the background of the other
+/// chats is. It is written as SillyTavern writes it, a CSS `url()` of the file
+/// under `backgrounds/`, so SillyTavern shows the same one.
+#[utoipa::path(
+    put,
+    path = "/characters/{card}/chats/{chat}/background",
+    operation_id = "lockChatBackground",
+    tag = "backgrounds",
+    params(
+        ("card" = String, Path, description = "The card's file name without `.png`."),
+        ("chat" = String, Path, description = "The chat's file name without `.jsonl`."),
+    ),
+    request_body = Background,
+    responses(
+        (status = NO_CONTENT, description = "The background is locked to the chat."),
+        (status = NOT_FOUND, description = "No such chat.", body = Failure),
+    ),
+)]
+async fn lock_background(
+    State(shared): State<Shared>,
+    Path((card, chat)): Path<(String, String)>,
+    Json(background): Json<Background>,
+) -> Result<StatusCode, Error> {
+    let url = background.name.map(|name| {
+        Value::from(format!(
+            "url(\"backgrounds/{}\")",
+            encode_uri_component(&name)
+        ))
+    });
+    written(&shared, &card, &chat, BACKGROUND, url)
+}
+
+/// `text` as JavaScript's `encodeURIComponent` writes it, which is how
+/// SillyTavern's `getBackgroundPath` puts a file name in the URL
+/// (<https://tc39.es/ecma262/#sec-encodeuricomponent-uricomponent>).
+fn encode_uri_component(text: &str) -> String {
+    const KEPT: &[u8] = b"-_.!~*'()";
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || KEPT.contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
 fn written(
     shared: &Shared,
     card: &str,
@@ -114,4 +180,5 @@ pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(lock_persona))
         .routes(routes!(link_world))
+        .routes(routes!(lock_background))
 }

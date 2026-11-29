@@ -1,6 +1,8 @@
 //! The character's reply: sent, regenerated, swiped or continued, streamed as
 //! server-sent events, stopped on demand, and shown without being sent.
 
+mod media;
+mod preset;
 mod run;
 mod turn;
 
@@ -19,16 +21,18 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::answer::Rendered;
+use super::messages::attachments::Attached;
 use super::{CARD, CHAT, now};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::{Replies, Shared};
 use crate::format::chat::{self, Chat, NewMessage, Speaker};
 use crate::prompt::build::chat_completion::message::{Message, Source};
-use crate::prompt::build::chat_completion::prefix::Break;
+use crate::prompt::build::chat_completion::request::prefix::Break;
 use crate::provider::backend::Usage;
 use crate::provider::error::ProviderError;
 use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Revision;
+use media::LeftOut;
 
 /// What the reply does.
 #[derive(Clone, Copy, Debug, Default, Deserialize, ToSchema)]
@@ -76,6 +80,9 @@ pub struct Asked {
     /// The model to ask, over the one the selected preset names.
     #[serde(default)]
     pub model: Option<String>,
+    /// What the user's new message carries besides its text, for `send`.
+    #[serde(default)]
+    pub attachments: Attached,
 }
 
 /// The prompt a reply would be asked with, as the provider would get it.
@@ -89,6 +96,8 @@ pub struct Prompt {
     /// The preset prompt the budget ran out on, when it did. The prompt holds
     /// what fitted before it.
     pub exceeded: Option<String>,
+    /// The attachments the prompt goes without, and why.
+    pub left_out: Vec<LeftOut>,
 }
 
 /// One message of the prompt and what put it there.
@@ -131,6 +140,11 @@ pub enum Origin {
     },
     EmptyUserMessage,
     ContinueNudge,
+    /// The message to continue, by its index, sent last.
+    ContinuePrefill {
+        index: usize,
+    },
+    AssistantPrefill,
 }
 
 impl Origin {
@@ -152,6 +166,8 @@ impl Origin {
             },
             Source::EmptyUserMessage => Self::EmptyUserMessage,
             Source::ContinueNudge => Self::ContinueNudge,
+            Source::ContinuePrefill(index) => Self::ContinuePrefill { index: *index },
+            Source::AssistantPrefill => Self::AssistantPrefill,
         }
     }
 }
@@ -265,6 +281,8 @@ pub struct Done {
     /// What went wrong, with the provider or with saving. What arrived before
     /// it is saved all the same.
     pub error: Option<Error>,
+    /// The attachments the prompt went without, and why.
+    pub left_out: Vec<LeftOut>,
 }
 
 /// One event of the reply's stream, as the event's data. Its `type` is the
@@ -335,13 +353,15 @@ fn opened(
     }
     let held = opened.chat;
     let sent = match asked.kind {
-        Kind::Send if !asked.text.trim().is_empty() => {
+        Kind::Send if !asked.text.trim().is_empty() || !asked.attachments.is_empty() => {
             let user = turn::user_name(&shared.settings()?, &held);
-            Some(NewMessage::new(
-                Speaker::User(user),
-                asked.text.clone(),
-                now(),
-            ))
+            let mut message = NewMessage::new(Speaker::User(user), asked.text.clone(), now());
+            asked
+                .attachments
+                .clone()
+                .checked(shared)?
+                .write(&mut message.extra);
+            Some(message)
         }
         _ => None,
     };
@@ -391,6 +411,7 @@ async fn reply(
         })?;
     let (held, sent) = opened(&shared, &card, &chat, &asked)?;
     let mut turn = turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model)?;
+    turn.ready(&shared).await;
     let (out, events) = mpsc::channel(64);
     let mut revision = Revision::new(asked.revision);
     if let Some(message) = turn.user.take() {
@@ -476,7 +497,8 @@ async fn prompt(
     Json(asked): Json<Asked>,
 ) -> Result<Rendered<Prompt>, Error> {
     let (held, sent) = opened(&shared, &card, &chat, &asked)?;
-    let turn = turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model)?;
+    let mut turn = turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model)?;
+    turn.ready(&shared).await;
     Ok(Rendered(
         StatusCode::OK,
         Prompt {
@@ -484,6 +506,7 @@ async fn prompt(
             tokens: turn.prompt.iter().map(|message| message.tokens).sum(),
             messages: turn.prompt.iter().map(Shown::of).collect(),
             exceeded: turn.exceeded,
+            left_out: turn.left_out,
         },
     ))
 }

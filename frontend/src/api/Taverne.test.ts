@@ -100,6 +100,7 @@ interface Seen {
   method?: string;
   path?: string;
   body?: unknown;
+  contentType?: string | undefined;
 }
 
 const fakeServer = (reply: Effect.Success<ReturnType<typeof answer>>, seen: Seen) =>
@@ -109,6 +110,7 @@ const fakeServer = (reply: Effect.Success<ReturnType<typeof answer>>, seen: Seen
       Effect.sync(() => {
         seen.method = request.method;
         seen.path = url.pathname;
+        seen.contentType = request.body._tag === "Empty" ? undefined : request.body.contentType;
         seen.body = request.body._tag === "Uint8Array" ? request.body.body : undefined;
         const headers: Record<string, string> =
           reply.type === undefined ? {} : { "content-type": reply.type };
@@ -161,6 +163,7 @@ describe("Taverne", () => {
           assert.strictEqual(seen.method, method.toUpperCase());
           assert.strictEqual(seen.path, expectedPath(path, operation));
           if (payload !== undefined) {
+            assert.strictEqual(seen.contentType, "application/json");
             assert.deepStrictEqual(
               JSON.parse(new TextDecoder().decode(seen.body as Uint8Array)),
               payload,

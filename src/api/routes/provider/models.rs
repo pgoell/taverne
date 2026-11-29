@@ -6,9 +6,7 @@ use utoipa_axum::routes;
 
 use crate::api::error::{Error, Failure};
 use crate::api::state::Shared;
-use crate::provider::backend::{Backend, Model};
-use crate::provider::error::ProviderError;
-use crate::provider::openrouter::client::{Client, KEY_VAR};
+use crate::provider::backend::Model;
 
 /// The models a chat can be sent to.
 #[derive(Debug, Serialize, ToSchema)]
@@ -32,6 +30,8 @@ pub struct Shown {
     pub prompt_price: f64,
     /// US dollars per reply token.
     pub completion_price: f64,
+    /// What the model takes besides text: `image`, `video` or `audio`.
+    pub inputs: Vec<String>,
 }
 
 impl Shown {
@@ -42,6 +42,15 @@ impl Shown {
             context_length: model.context_length,
             prompt_price: model.price.prompt,
             completion_price: model.price.completion,
+            inputs: [
+                ("image", model.inputs.image),
+                ("video", model.inputs.video),
+                ("audio", model.inputs.audio),
+            ]
+            .into_iter()
+            .filter(|(_, takes)| *takes)
+            .map(|(name, _)| name.to_owned())
+            .collect(),
         }
     }
 }
@@ -64,13 +73,7 @@ impl Shown {
     ),
 )]
 async fn list(State(shared): State<Shared>) -> Result<axum::Json<Listed>, Error> {
-    let (key, _) = shared
-        .openrouter_key()?
-        .ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
-    let client = Client::new(key, shared.models());
-    let found = client.models().await?;
+    let found = shared.fetch_models().await?;
     Ok(axum::Json(Listed {
         models: found.into_iter().map(Shown::of).collect(),
     }))

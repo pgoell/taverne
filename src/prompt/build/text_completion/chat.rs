@@ -5,9 +5,9 @@
 
 use serde_json::Value;
 
+use crate::prompt::build::context::Kind;
 use crate::prompt::build::text_completion::build::{Builder, Source, with_original};
 use crate::prompt::build::text_completion::history::Entry;
-use crate::prompt::build::text_completion::options::Kind;
 use crate::prompt::injection::prompts::{Message, Prompts, splice};
 use crate::prompt::macros::engine::evaluate;
 use crate::prompt::template::instruct::{self, Instruct, Turn};

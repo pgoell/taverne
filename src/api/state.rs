@@ -6,8 +6,10 @@ use tokio::sync::Notify;
 
 use crate::api::error::Error;
 use crate::prompt::build::chat_completion::message::Message;
+use crate::provider::backend::{Backend, Inputs, Model};
+use crate::provider::error::ProviderError;
 use crate::provider::key::{Key, Source};
-use crate::provider::openrouter::client::KEY_VAR;
+use crate::provider::openrouter::client::{Client, KEY_VAR};
 use crate::store::characters::sites::Sites;
 use crate::store::chats::Chats;
 use crate::store::data_dir::DataDir;
@@ -25,6 +27,7 @@ pub struct Shared {
     models: String,
     replies: Arc<Replies>,
     sites: Arc<Sites>,
+    inputs: Arc<Mutex<HashMap<String, Inputs>>>,
 }
 
 impl Shared {
@@ -38,6 +41,7 @@ impl Shared {
             data,
             models: models.into(),
             sites: Arc::default(),
+            inputs: Arc::default(),
         }
     }
 
@@ -79,6 +83,38 @@ impl Shared {
 
     pub fn models(&self) -> &str {
         &self.models
+    }
+
+    /// The models the provider offers, read afresh, and kept to answer
+    /// [`Self::inputs`] with.
+    pub(crate) async fn fetch_models(&self) -> Result<Vec<Model>, Error> {
+        let (key, _) = self.openrouter_key()?.ok_or_else(|| ProviderError::NoKey {
+            var: KEY_VAR.to_owned(),
+        })?;
+        let found = Client::new(key, self.models()).models().await?;
+        let mut kept = self.inputs.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.clear();
+        kept.extend(found.iter().map(|model| (model.id.clone(), model.inputs)));
+        Ok(found)
+    }
+
+    /// What `model` takes besides text, from the model list this server read
+    /// last, which it reads once when it has read none. A model the list does
+    /// not name takes text alone.
+    pub(crate) async fn inputs(&self, model: &str) -> Result<Inputs, Error> {
+        let known = {
+            let kept = self.inputs.lock().unwrap_or_else(PoisonError::into_inner);
+            (!kept.is_empty()).then(|| kept.get(model).copied().unwrap_or_default())
+        };
+        if let Some(inputs) = known {
+            return Ok(inputs);
+        }
+        let found = self.fetch_models().await?;
+        Ok(found
+            .into_iter()
+            .find(|found| found.id == model)
+            .map(|found| found.inputs)
+            .unwrap_or_default())
     }
 
     /// The replies under way, and the prompt each chat sent last.

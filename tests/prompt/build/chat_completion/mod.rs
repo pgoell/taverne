@@ -13,8 +13,10 @@ use serde_json::{Map, Value, json};
 use taverne::format::card::Card;
 use taverne::format::chat::Chat;
 use taverne::prompt::build::chat_completion::message::{Message, Source};
-use taverne::prompt::build::chat_completion::{Request, Settings, build};
+use taverne::prompt::build::chat_completion::settings::Settings;
+use taverne::prompt::build::chat_completion::{Request, build};
 use taverne::prompt::build::context::Inputs;
+use taverne::prompt::build::context::Kind;
 use taverne::prompt::injection::prompts::{Place, Prompts};
 use taverne::prompt::macros::context::Clock;
 use taverne::prompt::tokens::TokenCounter;
@@ -24,7 +26,8 @@ use taverne::store::settings::personas::{Persona, Position, Role};
 
 /// The inputs every golden was recorded from.
 fn cases() -> Value {
-    let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/prompt/build/golden/cases.json");
+    let at = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/prompt/build/chat_completion/golden/cases.json");
     let text = std::fs::read_to_string(&at).unwrap_or_else(|why| panic!("{}: {why}", at.display()));
     serde_json::from_str(&text).expect("the cases parse")
 }
@@ -32,7 +35,7 @@ fn cases() -> Value {
 /// A golden, as the recorder wrote it.
 fn golden(label: &str) -> Value {
     let at = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/prompt/build/golden")
+        .join("tests/prompt/build/chat_completion/golden")
         .join(format!("{label}.json"));
     let text = std::fs::read_to_string(&at).unwrap_or_else(|why| panic!("{}: {why}", at.display()));
     serde_json::from_str(&text).expect("the golden parses")
@@ -120,6 +123,7 @@ fn settings(fields: &Value) -> Settings {
         collapse_newlines: fields["collapse_newlines"].as_bool().unwrap_or_default(),
         pin_examples: fields["pin_examples"].as_bool().unwrap_or_default(),
         history_step: 1,
+        ..Settings::default()
     }
 }
 
@@ -231,6 +235,8 @@ fn built(label: &str) -> Vec<Message> {
         world_info: Some(&found),
         injections: &raised,
         settings: &settings,
+        kind: Kind::Normal,
+        in_group: false,
         context: &context,
         variables: context_variables(),
         counter: &counter,
@@ -391,5 +397,7 @@ fn label(message: &Message) -> String {
         Source::AtDepth { depth, parts } => format!("depth {depth} {}", parts.join("+")),
         Source::EmptyUserMessage => "empty user message".to_owned(),
         Source::ContinueNudge => "continue nudge".to_owned(),
+        Source::ContinuePrefill(index) => format!("continued {index}"),
+        Source::AssistantPrefill => "assistant prefill".to_owned(),
     }
 }
