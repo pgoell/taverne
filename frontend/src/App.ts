@@ -7,6 +7,7 @@ import { Rail } from "./components/Rail.ts";
 import { cn } from "./components/ui/cn.ts";
 import { glass } from "./components/ui/glass.ts";
 import { Scene } from "./components/ui/Scene.ts";
+import { CharacterPage } from "./pages/characters/CharacterPage.ts";
 import { ChatPage } from "./pages/chat/ChatPage.ts";
 import { Home } from "./pages/Home.ts";
 import { SettingsPage } from "./pages/settings/SettingsPage.ts";
@@ -64,6 +65,9 @@ export const AppNoDeps = Html.component({
                 ? { card: route.params.card }
                 : { card: route.params.card, chat: route.search.chat },
           }),
+        NewCharacter: () => CharacterPage(h, { key: "new", props: { card: null } }),
+        Character: (route) =>
+          CharacterPage(h, { key: route.params.card, props: { card: route.params.card } }),
         Settings: (route) => SettingsPage(h, route.search.section ?? "connection"),
         NotFound: () =>
           h.main

@@ -1,6 +1,7 @@
 import { Query } from "@effect/ui";
 import { Effect, Schema } from "effect";
 import { Taverne, withReason } from "../../api/Taverne.ts";
+import { CharactersTag } from "../tags.ts";
 
 /** What the chat shows of a character's card. */
 export const Character = Schema.Struct({
@@ -21,6 +22,7 @@ export class ReadCharacter extends Query.Service<ReadCharacter>()("queries/ReadC
   success: Character,
   error: Schema.String,
   staleTime: "30 seconds",
+  tags: [CharactersTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {

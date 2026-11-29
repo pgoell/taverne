@@ -78,9 +78,9 @@ export const RailNoDeps = Html.component({
           active: false,
         }).children(Icon(h, Search)),
         RailLink(h, {
-          href: AppRoute.print(AppRoute.Home()),
+          href: AppRoute.print(AppRoute.NewCharacter()),
           label: "New character",
-          active: false,
+          active: props.route._tag === "NewCharacter",
         }).children(Icon(h, Plus)),
         h.div.class(cn("h-px w-7 bg-border")),
         h.div.class(cn("flex min-h-0 flex-col items-center gap-3.5 overflow-y-auto p-1")).children(
