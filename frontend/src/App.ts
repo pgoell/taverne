@@ -9,21 +9,14 @@ import { glass } from "./components/ui/glass.ts";
 import { Scene } from "./components/ui/Scene.ts";
 import { ChatPage } from "./pages/chat/ChatPage.ts";
 import { Home } from "./pages/Home.ts";
-import { RecentChats } from "./queries/RecentChats.ts";
+import { SettingsPage } from "./pages/settings/SettingsPage.ts";
+import { RecentChats } from "./queries/chats/RecentChats.ts";
 import { AppRoute } from "./routes.ts";
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   ClickedHome: {},
 });
-
-const Placeholder = <M>(h: Html.H<M>, title: string, text: string) =>
-  h.main
-    .class(cn(glass, "flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center"))
-    .children(
-      h.h1.class(cn("font-serif text-3xl")).children(title),
-      h.p.class(cn("text-muted-foreground")).children(text),
-    );
 
 const sceneOf = (route: AppRoute, recent: ReadonlyArray<{ readonly card: string }>) => {
   const card = route._tag === "Chat" ? route.params.card : recent[0]?.card;
@@ -71,7 +64,7 @@ export const AppNoDeps = Html.component({
                 ? { card: route.params.card }
                 : { card: route.params.card, chat: route.search.chat },
           }),
-        Settings: () => Placeholder(h, "Settings", "Connection, presets and personas land soon."),
+        Settings: (route) => SettingsPage(h, route.search.section ?? "connection"),
         NotFound: () =>
           h.main
             .class(cn(glass, "flex flex-1 flex-col items-center justify-center gap-4"))

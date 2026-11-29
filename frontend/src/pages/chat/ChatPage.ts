@@ -6,9 +6,9 @@ import type { Chats_Summary } from "../../api/generated.ts";
 import { Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
-import { ListChats } from "../../queries/ListChats.ts";
-import { ReadCharacter } from "../../queries/ReadCharacter.ts";
-import { ReadChat } from "../../queries/ReadChat.ts";
+import { ReadCharacter } from "../../queries/characters/ReadCharacter.ts";
+import { ListChats } from "../../queries/chats/ListChats.ts";
+import { ReadChat } from "../../queries/chats/ReadChat.ts";
 import { AppRoute } from "../../routes.ts";
 import {
   type AskedKind,

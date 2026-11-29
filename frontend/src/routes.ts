@@ -1,6 +1,10 @@
 import { Route } from "@effect/ui";
 import { Schema } from "effect";
 
+/** The parts of the settings page, each its own tab. */
+export const SettingsSection = Schema.Literals(["connection", "generation", "personas"]);
+export type SettingsSection = typeof SettingsSection.Type;
+
 /** Every page of the app. Build each URL with `AppRoute.print`. */
 export const AppRoute = Route.union({
   Home: Route.make("/"),
@@ -8,7 +12,7 @@ export const AppRoute = Route.union({
     params: { card: Schema.String },
     search: { chat: Schema.optional(Schema.String) },
   }),
-  Settings: Route.make("/settings"),
+  Settings: Route.make("/settings", { search: { section: Schema.optional(SettingsSection) } }),
   NotFound: Route.make("/*"),
 });
 export type AppRoute = typeof AppRoute.Type;
