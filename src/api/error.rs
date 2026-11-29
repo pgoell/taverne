@@ -32,6 +32,9 @@ pub enum Code {
     BadRequest,
     /// No route answers there, or what the route named is not there.
     NotFound,
+    /// A page of another site sent a request that would change something,
+    /// which taverne takes from its own pages only.
+    Forbidden,
     /// What the request would change has changed since the client read it,
     /// so reading it again gives what the change should be made against; or
     /// what it would make is already there, such as a file of the name it
@@ -50,6 +53,7 @@ impl Code {
         match self {
             Self::BadRequest => StatusCode::BAD_REQUEST,
             Self::NotFound => StatusCode::NOT_FOUND,
+            Self::Forbidden => StatusCode::FORBIDDEN,
             Self::Conflict => StatusCode::CONFLICT,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Upstream => StatusCode::BAD_GATEWAY,
