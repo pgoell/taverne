@@ -296,7 +296,7 @@ fn numeric(value: f64) -> Json {
 
 /// SillyTavern's `convertValueType` in `public/scripts/utils.js`, which the
 /// `as=` argument of `/var` picks the JSON type with.
-fn convert(value: &str, as_type: Option<&str>) -> Json {
+pub(crate) fn convert(value: &str, as_type: Option<&str>) -> Json {
     let Some(as_type) = as_type else {
         return Json::String(value.to_owned());
     };

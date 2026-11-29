@@ -164,6 +164,13 @@ impl<'a> Runtime<'a> {
         &self.setting.site
     }
 
+    /// Names the chat the run belongs to afresh, which `/renamechat` does
+    /// after it has renamed the file, so the steps after it and the caller
+    /// that saves the chat's variables reach the new name.
+    pub fn renamed(&mut self, chat: String) {
+        self.setting.site.chat = chat;
+    }
+
     /// Where the run's events go, and where an effect's answer comes back.
     #[must_use]
     pub fn sink(&self) -> &Sink {

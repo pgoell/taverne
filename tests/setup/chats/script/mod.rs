@@ -278,3 +278,109 @@ async fn the_macros_of_an_argument_read_the_chat_the_run_belongs_to() {
         "Ada Lovelace heard Bea say Hello, Ada Lovelace."
     );
 }
+
+#[tokio::test]
+async fn setvar_lands_in_the_chats_metadata_and_a_later_run_reads_it_back() {
+    let scene = Scene::new("script-setvar").await;
+
+    let events = scene.run("/setvar key=mood warm").await;
+
+    assert_eq!(ended(&events)["pipe"], "warm");
+    let variables = scene
+        .file()
+        .header()
+        .and_then(taverne::format::chat::Header::variables)
+        .cloned()
+        .expect("the chat keeps its variables");
+    assert_eq!(variables["mood"], "warm");
+    let read = scene.run("/pass {{getvar::mood}}").await;
+    assert_eq!(
+        ended(&read)["pipe"],
+        "warm",
+        "the next prompt's macros read the value off the saved metadata"
+    );
+}
+
+#[tokio::test]
+async fn setglobalvar_lands_in_the_settings_every_chat_shares() {
+    let scene = Scene::new("script-setglobalvar").await;
+
+    scene.run("/setglobalvar key=theme dark").await;
+
+    let settings = scene.fixture.settings();
+    assert_eq!(
+        settings["extension_settings"]["variables"]["global"]["theme"],
+        "dark"
+    );
+    let read = scene.run("/getglobalvar theme").await;
+    assert_eq!(ended(&read)["pipe"], "dark");
+}
+
+#[tokio::test]
+async fn listvar_shows_what_both_stores_hold() {
+    let scene = Scene::new("script-listvar").await;
+
+    scene
+        .run("/setvar key=mood warm | /setglobalvar key=theme dark")
+        .await;
+    let events = scene.run("/listvar scope=local return=object").await;
+
+    let shown = ended(&events)["pipe"].as_str().expect("a list").to_owned();
+    assert!(
+        shown.contains(r#"{"key":"mood","value":"warm","scope":"local"}"#),
+        "{shown}"
+    );
+    assert!(
+        shown.contains(r#"{"key":"theme","value":"dark","scope":"global"}"#),
+        "the object form carries both stores whatever scope= said: {shown}"
+    );
+}
+
+#[tokio::test]
+async fn send_and_sys_write_the_chat_file_the_run_belongs_to() {
+    let scene = Scene::new("script-send").await;
+    let before = scene.file().len();
+
+    scene.run("/send Tea, please. | /sys It rains.").await;
+
+    let held = scene.file();
+    assert_eq!(held.len(), before + 2);
+    let said: Vec<(String, String)> = held
+        .messages()
+        .skip(before)
+        .map(|message| {
+            (
+                (*message.speaker().name()).to_owned(),
+                message.text().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("Ada Lovelace".to_owned(), "Tea, please.".to_owned()),
+            ("System".to_owned(), "It rains.".to_owned()),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_chat_variable_a_script_writes_survives_a_message_the_same_run_sends() {
+    let scene = Scene::new("script-send-and-set").await;
+
+    scene
+        .run("/setvar key=mood warm | /send Tea, please.")
+        .await;
+
+    let held = scene.file();
+    assert_eq!(
+        held.header()
+            .and_then(taverne::format::chat::Header::variables)
+            .and_then(|variables| variables["mood"].as_str()),
+        Some("warm")
+    );
+    assert_eq!(
+        held.messages().last().expect("a message").text(),
+        "Tea, please."
+    );
+}

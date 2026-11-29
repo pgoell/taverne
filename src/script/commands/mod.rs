@@ -1,3 +1,6 @@
+/// The commands that read and write the open chat: its messages, its swipes,
+/// its metadata and the two variable stores.
+pub mod chat;
 /// The 10 commands that ask the model.
 pub mod generate;
 /// The 43 commands the runtime answers by itself: grammar, flow, scope
@@ -246,6 +249,7 @@ impl Shapes for Registry {
 pub fn registry() -> Registry {
     let mut registry = Registry::default();
     registry.add(language::GROUPS);
+    registry.add(chat::GROUPS);
     registry.add(generate::GROUPS);
     registry
 }

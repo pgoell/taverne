@@ -183,6 +183,44 @@ impl Chat {
         self.messages.len() - 1
     }
 
+    /// Puts a message written out key by key at `at`, moving the messages from
+    /// there on down, or at the end when `at` is `None` or past the last
+    /// message, which is how the commands that take an `at=` insert one
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/slash-commands.js#L6001>).
+    /// Returns its index.
+    pub fn insert(&mut self, at: Option<usize>, fields: Map<String, Value>) -> usize {
+        let index = at
+            .filter(|&at| at <= self.messages.len())
+            .unwrap_or(self.messages.len());
+        self.messages.insert(index, Value::Object(fields));
+        index
+    }
+
+    /// Puts `value` on a message under `key`, or takes the key out when there
+    /// is no value, leaving every other key in its place. Returns `false` when
+    /// there is no such message.
+    #[must_use]
+    pub fn set_field(&mut self, index: usize, key: &str, value: Option<Value>) -> bool {
+        let Some(fields) = self.fields_mut(index) else {
+            return false;
+        };
+        match value {
+            Some(value) => fields.insert(key.to_owned(), value),
+            None => fields.shift_remove(key),
+        };
+        true
+    }
+
+    /// Takes one swipe out of a message and returns the swipe it shows
+    /// afterwards, the text of which becomes the message's own. Without a
+    /// swipe the one on show goes. Returns `None` for a message that holds no
+    /// swipes, holds only one, or has no such swipe, each of which SillyTavern
+    /// refuses as well.
+    pub fn delete_swipe(&mut self, index: usize, swipe: Option<usize>) -> Option<usize> {
+        let fields = self.fields_mut(index)?;
+        swipe::remove(fields, swipe)
+    }
+
     /// Replaces a message's text, keeping the shown swipe in step as
     /// SillyTavern does when a message with swipes is edited.
     #[must_use]
