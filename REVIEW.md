@@ -5,10 +5,26 @@ before it reads the diff. Keep it short: every line costs a review.
 
 ## What counts as a failure here
 
-<!-- Fill this in for taverne: the few ways a change can do real
-harm here, one line each. For example: data lost or garbled, dev touching
-prod, a doc that says something the code no longer does, a migration that
-cannot go back. -->
+A user's cards and chats are years of their own writing, and taverne is a guest
+in SillyTavern's folder. These are the ways a change does real harm:
+
+- A card or a chat lost or garbled: a write that does not replace the file
+  through `DataDir::write`, or a round trip that gives back bytes SillyTavern
+  no longer reads.
+- A write to a real data folder from a dev or a test run: a path that is not
+  under the `DataDir` the run was given, or code that leans on the `./data`
+  default where `TAVERNE_DATA` should say which folder.
+- A provider key out of `Key`: anything that prints the secret instead of the
+  `<redacted>` marker, puts it in an error or an answer, or hands it to the
+  frontend.
+- A prompt prefix that stops being cacheable: per-turn text (a clock or chance
+  macro, a world info hit, the last swipe) moved into the story string, or the
+  story string reordered, so every turn pays for the whole prompt again.
+- A failure that quotes what a file holds: an error or a log line that repeats
+  a card, a chat or a secret instead of saying what the file is not, as
+  `check`'s `Reason` does.
+- A doc that says what the code no longer does. `README.md`, `openapi.json` and
+  this file are read as the truth.
 
 ## Checks by trigger
 
@@ -25,8 +41,30 @@ Delete a row that no longer fires. For example:
 
 ## Security model
 
-<!-- Who may reach what, where secrets live, and what the project accepts.
-The security review reads this section first. -->
+- **Who reaches it.** Whoever reaches `TAVERNE_ADDR`, `127.0.0.1:8000` unless
+  it is set. There is no login and no header is trusted for who is asking:
+  taverne serves the one user `default-user`, so the address it binds is the
+  whole of its access control. A change that binds wider than localhost or a
+  container network, or that reads who is asking out of a request, changes that
+  model and has to say so in the pull request.
+- **Where the key lives.** The provider client reads the key from the
+  environment (`OPENROUTER_API_KEY`, `src/provider/key.rs`), and the one file
+  that may hold it is SillyTavern's `secrets.json` in the data folder. Never
+  the repository, and no route reads it yet.
+  `Key`'s `Debug` and `Display` print `<redacted>` and `Key::redact` scrubs
+  provider text before it is logged, so the key reaches no log line, no error,
+  no answer and never the frontend.
+- **What it writes.** Every path comes from `DataDir`, which joins sanitized
+  names under `<TAVERNE_DATA>/default-user`, so a name from a request cannot
+  name a file elsewhere; a write fills a temp file and renames it over the old
+  one. Nothing above the data folder is taverne's to touch.
+- **What it logs.** One line per request with method, path, status and latency,
+  and no body, so nothing a card or a chat says reaches the log.
+- **What it accepts.** A single-user server on a trusted network, behind the
+  reverse proxy that asks for the login, on a data folder the operator owns. A
+  card or a lorebook can come from a stranger, so its bytes are hostile input:
+  parsing says what the file is not and writes nothing, and a panic in a route
+  answers `internal` with its reason kept to the log.
 
 ## Design
 
