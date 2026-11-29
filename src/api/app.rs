@@ -15,6 +15,8 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::error::{Code, Error, Failure};
+use crate::api::routes;
+use crate::api::state::Shared;
 
 /// How the server is doing. There is one answer: a server that is not up
 /// answers nothing at all.
@@ -58,14 +60,30 @@ async fn health() -> axum::Json<Health> {
             shape with a `code` to branch on.",
     ),
     components(schemas(Failure)),
-    tags((name = "server", description = "The server itself.")),
+    tags(
+        (name = "server", description = "The server itself."),
+        (name = "personas", description = "The personas the user writes as."),
+        (name = "presets", description = "The chat completion presets."),
+        (name = "worlds", description = "The lorebooks, and what each is linked to."),
+        (name = "models", description = "The models a chat can be sent to."),
+    ),
 )]
 struct Description;
 
-fn parts() -> (Router, utoipa::openapi::OpenApi) {
+fn parts() -> (Router<Shared>, utoipa::openapi::OpenApi) {
     OpenApiRouter::with_openapi(Description::openapi())
-        .nest("/api", OpenApiRouter::new().routes(routes!(health)))
+        .nest("/api", under_api())
         .split_for_parts()
+}
+
+fn under_api() -> OpenApiRouter<Shared> {
+    OpenApiRouter::new()
+        .routes(routes!(health))
+        .merge(routes::personas::routes())
+        .merge(routes::presets::routes())
+        .merge(routes::worlds::routes())
+        .merge(routes::chats::routes())
+        .merge(routes::models::routes())
 }
 
 static DOCUMENT: LazyLock<String> = LazyLock::new(|| {
@@ -126,9 +144,14 @@ pub fn wrap(routes: Router) -> Router {
         )
 }
 
-/// taverne's HTTP app: every route under `/api`, the OpenAPI document that
-/// describes them at `/api/openapi.json`, and [`wrap`] around the lot.
-pub fn router() -> Router {
+/// taverne's HTTP app: every route under `/api`, each working on `shared`, the
+/// OpenAPI document that describes them at `/api/openapi.json`, and [`wrap`]
+/// around the lot.
+pub fn router(shared: Shared) -> Router {
     let (routes, _) = parts();
-    wrap(routes.route("/api/openapi.json", get(describe)))
+    wrap(
+        routes
+            .with_state(shared)
+            .route("/api/openapi.json", get(describe)),
+    )
 }

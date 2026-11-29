@@ -34,6 +34,8 @@ fn join<'a>(lines: impl Iterator<Item = &'a Value>) -> String {
         .join("\n")
 }
 
+const METADATA: &str = "chat_metadata";
+
 /// A chat file's first line, which holds `chat_metadata` and the keys
 /// SillyTavern keeps only so that older files still load. Follows `ChatHeader`
 /// in `public/global.d.ts`.
@@ -44,7 +46,7 @@ impl<'a> Header<'a> {
     /// `chat_metadata`, the chat's own open bag of data.
     #[must_use]
     pub fn metadata(self) -> Option<&'a Map<String, Value>> {
-        self.0.get("chat_metadata").and_then(Value::as_object)
+        self.0.get(METADATA).and_then(Value::as_object)
     }
 }
 
@@ -81,6 +83,32 @@ impl Chat {
     #[must_use]
     pub fn header(&self) -> Option<Header<'_>> {
         self.header.as_ref().and_then(Value::as_object).map(Header)
+    }
+
+    /// Puts `value` in the header's `chat_metadata` under `key`, or takes the
+    /// key out when `value` is `None`, which is how SillyTavern holds what one
+    /// chat alone is set up with. Every other key keeps its value and its
+    /// place, and the messages are untouched. Answers `false` when the file
+    /// holds no header line, which SillyTavern always writes.
+    #[must_use]
+    pub fn set_metadata(&mut self, key: &str, value: Option<Value>) -> bool {
+        let Some(fields) = self.header.as_mut().and_then(Value::as_object_mut) else {
+            return false;
+        };
+        let found = fields
+            .entry(METADATA)
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !found.is_object() {
+            *found = Value::Object(Map::new());
+        }
+        let Value::Object(metadata) = found else {
+            return false;
+        };
+        match value {
+            Some(value) => metadata.insert(key.to_owned(), value),
+            None => metadata.shift_remove(key),
+        };
+        true
     }
 
     /// How many messages the chat holds, not counting the header.

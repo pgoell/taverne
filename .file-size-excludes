@@ -2,3 +2,5 @@
 frontend/bun.lock
 # the licence text, which nobody edits
 LICENSE
+# written by mise run openapi from the code, checked by its drift test
+openapi.json

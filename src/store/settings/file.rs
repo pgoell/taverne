@@ -100,6 +100,18 @@ impl Settings {
         put(&mut self.keys, path, value);
     }
 
+    /// Takes the key `path` names out and answers what was there, or `None`
+    /// when a step names nothing or holds no object. Every key that is left
+    /// keeps its value and its place.
+    pub fn remove(&mut self, path: &[&str]) -> Option<Value> {
+        let (last, above) = path.split_last()?;
+        let mut keys = &mut self.keys;
+        for step in above {
+            keys = keys.get_mut(*step)?.as_object_mut()?;
+        }
+        keys.shift_remove(*last)
+    }
+
     /// The name of the active chat completion preset.
     pub fn preset(&self) -> Option<&str> {
         self.at(&PRESET)?.as_str()
