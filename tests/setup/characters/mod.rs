@@ -9,6 +9,7 @@ use taverne::store::data_dir::Kind;
 
 use crate::{CARD, Fixture, ask, delete, fetch, get, named, picture, send, size};
 
+mod groups;
 mod imports;
 mod sites;
 

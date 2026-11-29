@@ -108,7 +108,7 @@ fn turn(preset: &Preset, settings: &Settings, turn: usize) -> Vec<Message> {
         injections: &Prompts::default(),
         settings,
         kind: Kind::Normal,
-        in_group: false,
+        group: None,
         context: &inputs.context(),
         variables: inputs.variables(None),
         counter: &counter,

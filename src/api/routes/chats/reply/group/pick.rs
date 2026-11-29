@@ -1,0 +1,173 @@
+//! Who answers a group's round, and which messages a regenerate takes off
+//! the chat before it, as `generateGroupWrapper` and `regenerateGroup` decide
+//! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/group-chats.js#L945>).
+
+use serde_json::Value;
+
+use super::GroupAsked;
+use crate::api::error::Error;
+use crate::api::routes::chats::now;
+use crate::api::routes::chats::reply::Kind;
+use crate::api::routes::chats::reply::turn;
+use crate::api::routes::chats::reply::turn::cast::{Cast, Ensemble, Home};
+use crate::api::state::Shared;
+use crate::format::chat::{Chat, NewMessage};
+use crate::prompt::build::group::speakers::{self, Ask, Dice, Member, Said};
+use crate::store::chats::Revision;
+
+/// The `extra.type` of a message no member spoke.
+const NARRATOR: &str = "narrator";
+
+/// The members `ensemble`'s strategy picks to answer `chat`.
+pub(super) fn picked(ensemble: &Ensemble, chat: &Chat, choice: Choice<'_>) -> Vec<String> {
+    let members: Vec<Member<'_>> = ensemble
+        .cards
+        .iter()
+        .map(|(avatar, card)| Member {
+            avatar,
+            name: &card.name,
+            talkativeness: card.extensions.talkativeness,
+        })
+        .collect();
+    let said: Vec<Said<'_>> = chat
+        .messages()
+        .map(|message| Said {
+            is_user: message.speaker().is_user(),
+            is_system: message.hidden(),
+            is_narrator: message
+                .extra()
+                .and_then(|extra| extra.get("type"))
+                .and_then(Value::as_str)
+                == Some(NARRATOR),
+            name: message.speaker().name(),
+            avatar: message.avatar(),
+            text: message.text(),
+        })
+        .collect();
+    let muted = ensemble.group.muted();
+    let ask = Ask {
+        activation: ensemble.group.activation(),
+        members: &members,
+        muted: &muted,
+        allow_self_responses: ensemble.group.allows_self_responses(),
+        chat: &said,
+        input: choice.input,
+        auto: choice.auto,
+        turn: match choice.kind {
+            Kind::Send | Kind::Regenerate => speakers::Turn::Normal,
+            Kind::Swipe => speakers::Turn::Swipe,
+            Kind::Continue => speakers::Turn::Continue,
+        },
+        forced: choice.member,
+    };
+    speakers::pick(&ask, &mut Dice::new(turn::random()))
+}
+
+/// What one round's choice of members reads besides the group and the chat.
+#[derive(Clone, Copy)]
+pub(super) struct Choice<'a> {
+    pub(super) kind: Kind,
+    pub(super) input: &'a str,
+    pub(super) auto: bool,
+    pub(super) member: Option<&'a str>,
+}
+
+/// The chat a round reads and the kind of turn it takes: a regenerate reads
+/// the chat without its last round and answers it afresh, as
+/// `regenerateGroup` does.
+fn round_view(mut held: Chat, kind: Kind) -> (Chat, Kind) {
+    if !matches!(kind, Kind::Regenerate) {
+        return (held, kind);
+    }
+    for index in last_round(&held) {
+        let _gone = held.delete(index);
+    }
+    (held, Kind::Send)
+}
+
+/// The first member the round picks, or the one `asked` names, and the turn
+/// they would answer with. `None` when no member would answer.
+pub(super) async fn first_turn(
+    shared: &Shared,
+    ensemble: &Ensemble,
+    chat: &str,
+    held: Chat,
+    sent: Option<NewMessage>,
+    asked: &GroupAsked,
+) -> Result<Option<(String, turn::Turn)>, Error> {
+    let (held, kind) = round_view(held, asked.asked.kind);
+    let choice = Choice {
+        kind,
+        input: &asked.asked.text,
+        auto: asked.auto,
+        member: asked.member.as_deref(),
+    };
+    let Some(member) = picked(ensemble, &held, choice).into_iter().next() else {
+        return Ok(None);
+    };
+    let cast = Cast {
+        speaker: member.strip_suffix(".png").unwrap_or(&member).to_owned(),
+        ensemble: Some(ensemble.clone()),
+    };
+    let turn = turn::prepare(
+        shared,
+        &cast,
+        chat,
+        held,
+        sent,
+        kind,
+        asked.asked.model.clone(),
+    )
+    .await?;
+    Ok(Some((member, turn)))
+}
+
+/// `regenerateGroup`: the messages of the chat's last round come off its end,
+/// back to the user's last message, before a new round answers.
+pub(super) fn drop_last_round(
+    shared: &Shared,
+    chat: &str,
+    revision: Revision,
+) -> Result<Revision, Error> {
+    let opened = shared.chats().open(Home::Group.folder(), chat)?;
+    let last = last_round(&opened.chat);
+    if last.is_empty() {
+        return Ok(revision);
+    }
+    let (_, saved) =
+        shared
+            .chats()
+            .change(Home::Group.folder(), chat, &revision, now(), |chat| {
+                for index in &last {
+                    let _gone = chat.delete(*index);
+                }
+                Ok(())
+            })?;
+    Ok(saved)
+}
+
+/// The indexes of the messages that end the chat and share the last
+/// message's `gen_id`, stopping at the user's or a hidden message, newest
+/// first.
+fn last_round(chat: &Chat) -> Vec<usize> {
+    let round_of = |index: usize| {
+        chat.message(index)
+            .and_then(|message| message.extra()?.get("gen_id").cloned())
+    };
+    let wanted = chat.len().checked_sub(1).and_then(round_of);
+    let mut found = Vec::new();
+    for index in (0..chat.len()).rev() {
+        let Some(message) = chat.message(index) else {
+            break;
+        };
+        if message.speaker().is_user() || message.hidden() {
+            break;
+        }
+        let own = round_of(index);
+        if wanted.is_some() && own.is_some() && own != wanted {
+            break;
+        }
+        found.push(index);
+    }
+    found
+}

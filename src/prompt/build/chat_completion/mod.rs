@@ -110,9 +110,9 @@ pub struct Request<'a> {
     pub settings: &'a Settings,
     /// Which turn the prompt asks for.
     pub kind: Kind,
-    /// Whether the chat is a group chat. Its members are the macro context's
-    /// [`Context::group`].
-    pub in_group: bool,
+    /// The members' names in a group chat, `None` in a character's chat. An
+    /// example line may open with any of them.
+    pub group: Option<&'a [String]>,
     /// The macro context, with the card's fields as the card holds them.
     pub context: &'a Context,
     /// The variables the macros read and write, which come back out in
@@ -251,7 +251,7 @@ impl Filling<'_, '_> {
         let speakers = Speakers {
             names: self.request.settings.names,
             user: &self.fields.user,
-            in_group: self.request.in_group,
+            in_group: self.request.group.is_some(),
         };
         let mut chat = history::of_chat(self.request.chat, &speakers, self.request.counter, &model);
         let newest = chat.last().and_then(|message| match message.source {
@@ -401,7 +401,7 @@ impl Filling<'_, '_> {
             return;
         };
         let settings = self.request.settings;
-        let opening = if self.request.in_group {
+        let opening = if self.request.group.is_some() {
             &settings.new_group_chat_prompt
         } else {
             &settings.new_chat_prompt
@@ -409,7 +409,7 @@ impl Filling<'_, '_> {
         let line = evaluate(opening, self.fields, self.variables);
         let opening = self.message(Role::System, line, Source::NewChat);
         self.budget.take(opening.tokens);
-        let nudge = (self.request.in_group && self.request.kind != Kind::Impersonate)
+        let nudge = (self.request.group.is_some() && self.request.kind != Kind::Impersonate)
             .then(|| self.prompt_message(GROUP_NUDGE))
             .flatten();
         self.budget
@@ -482,6 +482,7 @@ impl Filling<'_, '_> {
         let opening = self.message(Role::System, line, Source::NewExampleChat);
         let kept = examples::fitting(
             self.fields,
+            self.request.group,
             &opening,
             self.budget,
             self.request.counter,

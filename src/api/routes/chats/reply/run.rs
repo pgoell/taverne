@@ -9,8 +9,9 @@ use serde_json::{Map, Value};
 use tokio::sync::{Notify, mpsc};
 use tracing::warn;
 
+use super::turn::cast::Home;
 use super::turn::{Plan, Turn};
-use super::{CacheBreak, Done, Ended, Piece, Shared, Slot, Used, event};
+use super::{CacheBreak, Done, Ended, Piece, Shared, Used, event};
 use crate::api::error::Error;
 use crate::api::routes::chats::now;
 use crate::format::chat::{Chat, NewMessage, Speaker};
@@ -25,17 +26,19 @@ use crate::provider::openrouter::client::Client;
 use crate::store::chats::{ChatError, Revision};
 use crate::store::settings::file::Settings;
 
-/// Where one reply goes and what it is held to.
+/// Where one reply goes and what it is held to. A group's round asks one of
+/// these per member, over the same stream.
 pub(super) struct Reply {
     pub shared: Shared,
-    pub card: String,
+    pub home: Home,
     pub chat: String,
     /// The chat's revision once the user's message, if any, is saved.
     pub revision: Revision,
     pub turn: Turn,
     pub key: Key,
     pub stop: Arc<Notify>,
-    pub slot: Slot,
+    /// The chat's key among the replies under way.
+    pub slot: String,
     pub out: mpsc::Sender<axum::response::sse::Event>,
 }
 
@@ -55,9 +58,9 @@ struct Arrived {
 }
 
 impl Reply {
-    /// Asks for the reply, passes its pieces on, saves what arrived, and ends
-    /// the stream with [`Done`].
-    pub async fn run(mut self) {
+    /// Asks for the reply, passes its pieces on, saves what arrived, and sends
+    /// and answers [`Done`].
+    pub async fn run(mut self) -> Done {
         let cache_break = self.cache_break();
         let split = self.turn.split.take();
         let mut arrived = self.receive(split).await;
@@ -67,14 +70,14 @@ impl Reply {
         }
         let done = self.save(arrived, cache_break);
         let _gone = self.out.send(event("done", &done)).await;
-        drop(self.slot);
+        done
     }
 
     /// Where this prompt stops starting with the one the chat sent last,
     /// when that is before the deepest cache breakpoint, which is the prefix
     /// the provider could have read back.
     fn cache_break(&self) -> Option<CacheBreak> {
-        let key = self.slot.key().to_owned();
+        let key = self.slot.clone();
         let previous = self.shared.replies().last_sent(&key)?;
         let deepest = self.turn.deepest_breakpoint()?;
         let found = broken(&previous, &self.turn.prompt).filter(|found| found.at <= deepest)?;
@@ -104,7 +107,7 @@ impl Reply {
             Ok(events) => {
                 self.shared
                     .replies()
-                    .keep_sent(self.slot.key(), self.turn.prompt.clone());
+                    .keep_sent(&self.slot, self.turn.prompt.clone());
                 events
             }
             Err(failure) => {
@@ -216,7 +219,7 @@ impl Reply {
         }
         let extra = self.extra(&arrived);
         let saved = self.shared.chats().change(
-            self.card.as_str(),
+            self.home.folder(),
             &self.chat,
             &self.revision,
             now(),
@@ -255,6 +258,7 @@ impl Reply {
                 now(),
             );
             message.extra = extra.clone();
+            message.avatar.clone_from(&self.turn.avatar);
             message
         };
         match self.turn.plan {
@@ -330,6 +334,9 @@ impl Reply {
         let mut extra = Map::new();
         extra.insert("api".to_owned(), "openrouter".into());
         extra.insert("model".to_owned(), self.turn.request.model.clone().into());
+        if let Some(round) = self.turn.gen_id {
+            extra.insert("gen_id".to_owned(), round.into());
+        }
         if !arrived.reasoning.is_empty() {
             let earlier = self.turn.earlier.as_ref().map(|held| held.text.as_str());
             let reasoning = Reasoning {

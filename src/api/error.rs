@@ -11,7 +11,7 @@ use crate::provider::error::ProviderError;
 use crate::store::characters::CharacterError;
 use crate::store::characters::sites::SiteError;
 use crate::store::characters::stats::StatsError;
-use crate::store::chats::ChatError;
+use crate::store::chats::{ChatError, GroupError};
 use crate::store::data_dir::DataDirError;
 use crate::store::index::IndexError;
 use crate::store::pictures::AlbumError;
@@ -142,6 +142,23 @@ impl From<ChatError> for Error {
             | ChatError::Import(_) => Self::new(Code::BadRequest, error.to_string()),
             ChatError::Data(inside) => inside.into(),
             ChatError::Io { .. } => failed(&error),
+        }
+    }
+}
+
+impl From<GroupError> for Error {
+    /// The id or the chat name the client sent explains
+    /// [`GroupError::Missing`] and [`GroupError::NotInGroup`], so their
+    /// messages go out as they are. A group file that holds no group is the
+    /// server's own to answer for.
+    fn from(error: GroupError) -> Self {
+        match error {
+            GroupError::Missing(_) | GroupError::NotInGroup { .. } => {
+                Self::new(Code::NotFound, error.to_string())
+            }
+            GroupError::Data(inside) => inside.into(),
+            GroupError::Chat(inside) => inside.into(),
+            GroupError::Unreadable(_) | GroupError::Io { .. } => failed(&error),
         }
     }
 }

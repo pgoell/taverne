@@ -29,11 +29,14 @@ pub(crate) fn blocks(examples: &str, heading: &str) -> Vec<String> {
 }
 
 /// The blocks wrapped in the instruct template's input and output sequences,
-/// one message per speaker turn, each block under `heading`.
+/// one message per speaker turn, each block under `heading`. `group` holds
+/// every member's name in a group chat, whose turns keep the name of whoever
+/// spoke them.
 pub(crate) fn wrapped(
     blocks: &[String],
     instruct: &Instruct,
     heading: &str,
+    group: Option<&[String]>,
     context: &Context,
     variables: &mut Variables,
 ) -> Vec<String> {
@@ -49,21 +52,31 @@ pub(crate) fn wrapped(
     let user = Speaker::new(instruct, &context.user, true, context, variables);
     let char = Speaker::new(instruct, &context.char, false, context, variables);
     let separator = if instruct.wrap { "\n" } else { "" };
+    let group_names =
+        group.is_some() && matches!(instruct.names_behavior, Names::Always | Names::Force);
     let mut found = Vec::new();
     for block in blocks {
         let cleaned = replace_start(block).replace('\r', "");
-        let turns = turns(&cleaned, &context.user, &context.char);
+        let turns = turns(&cleaned, &context.user, &context.char, group);
         if turns.is_empty() {
             continue;
         }
         if !heading.is_empty() {
             found.push(heading.to_owned());
         }
-        for (is_user, text) in turns {
+        for Spoken {
+            is_user,
+            name,
+            text,
+        } in turns
+        {
             let speaker = if is_user { &user } else { &char };
-            let named = instruct.names_behavior == Names::Always
-                || (instruct.names_behavior == Names::Force && is_user);
-            let body = if named {
+            let named = !group_names
+                && (instruct.names_behavior == Names::Always
+                    || (instruct.names_behavior == Names::Force && is_user));
+            let body = if group_names {
+                format!("{name}: {text}{}", speaker.suffix)
+            } else if named {
                 format!("{}: {text}{}", speaker.name, speaker.suffix)
             } else {
                 format!("{text}{}", speaker.suffix)
@@ -116,37 +129,67 @@ impl Speaker {
     }
 }
 
-/// `parseExampleIntoIndividual` for a chat with one character: the block's
-/// lines after the first, cut into turns where a line opens with a speaker's
-/// name, that name taken off the turn's text once.
-fn turns(block: &str, user: &str, char: &str) -> Vec<(bool, String)> {
+/// One turn of an example block: who spoke it and its text, the speaker's
+/// name already taken off.
+struct Spoken {
+    is_user: bool,
+    /// The persona's name for the persona's turn, and for a character's the
+    /// name whose line last opened one, which in a group is the member's.
+    name: String,
+    text: String,
+}
+
+/// `parseExampleIntoIndividual`: the block's lines after the first, cut into
+/// turns where a line opens with a speaker's name, that name taken off the
+/// turn's text once.
+///
+/// In a group every member's name opens a character's turn, and the name that
+/// comes off is the last one that did. SillyTavern never puts it back to the
+/// speaker's, so a block whose later lines are the speaker's own still loses
+/// the earlier member's name instead.
+fn turns(block: &str, user: &str, char: &str, group: Option<&[String]>) -> Vec<Spoken> {
     let user_mark = format!("{user}:");
     let char_mark = format!("{char}:");
+    let members: Vec<String> = group
+        .unwrap_or_default()
+        .iter()
+        .map(|name| format!("{name}:"))
+        .collect();
     let mut found = Vec::new();
     let mut lines: Vec<&str> = Vec::new();
     let mut speaking: Option<bool> = None;
-    let close = |lines: &mut Vec<&str>, is_user: bool, found: &mut Vec<(bool, String)>| {
-        let mark = if is_user { &user_mark } else { &char_mark };
-        let text = lines.join("\n").replacen(mark.as_str(), "", 1);
-        found.push((is_user, text.trim().to_owned()));
+    let mut bot = char.to_owned();
+    let close = |lines: &mut Vec<&str>, is_user: bool, bot: &str, found: &mut Vec<Spoken>| {
+        let name = if is_user { user } else { bot };
+        let text = lines.join("\n").replacen(&format!("{name}:"), "", 1);
+        found.push(Spoken {
+            is_user,
+            name: name.to_owned(),
+            text: text.trim().to_owned(),
+        });
         lines.clear();
     };
     for line in block.split('\n').skip(1) {
         if line.starts_with(&user_mark) {
             if speaking == Some(false) {
-                close(&mut lines, false, &mut found);
+                close(&mut lines, false, &bot, &mut found);
             }
             speaking = Some(true);
-        } else if line.starts_with(&char_mark) {
+        } else if line.starts_with(&char_mark) || members.iter().any(|mark| line.starts_with(mark))
+        {
+            if !line.starts_with(&char_mark) {
+                let (name, _) = line.split_once(':').unwrap_or((line, ""));
+                bot = name.to_owned();
+            }
             if speaking == Some(true) {
-                close(&mut lines, true, &mut found);
+                close(&mut lines, true, &bot, &mut found);
             }
             speaking = Some(false);
         }
         lines.push(line);
     }
     if let Some(is_user) = speaking {
-        close(&mut lines, is_user, &mut found);
+        close(&mut lines, is_user, &bot, &mut found);
     }
     found
 }

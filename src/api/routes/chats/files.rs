@@ -12,7 +12,7 @@ use super::{CARD, CHAT, now};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::store::characters::Characters;
-use crate::store::chats::{ChatInfo, Revision, Start, humanized};
+use crate::store::chats::{ChatInfo, Opened, Revision, Start, humanized};
 use crate::store::index::{Hit, Owner, Recent};
 use crate::store::settings::personas;
 
@@ -338,23 +338,26 @@ async fn read(
     Asked(paging): Asked<Paging>,
 ) -> Result<Rendered<Page>, Error> {
     let opened = shared.chats().open(card.as_str(), &chat)?;
+    Ok(Rendered(StatusCode::OK, paged(&opened, &paging)))
+}
+
+/// The page of `opened` that `paging` asks for: the messages before
+/// [`Paging::before`], the chat's end when it names none, and at most
+/// [`Paging::limit`] of them.
+pub(crate) fn paged(opened: &Opened, paging: &Paging) -> Page {
     let lines = opened.chat.lines();
     let end = paging.before.unwrap_or(lines.len()).min(lines.len());
     let start = end.saturating_sub(paging.limit.unwrap_or(PAGE).min(MOST));
-    let header = opened
-        .chat
-        .header()
-        .map(|found| Value::Object(found.fields().clone()));
-    Ok(Rendered(
-        StatusCode::OK,
-        Page {
-            revision: opened.revision.to_string(),
-            header,
-            total: lines.len(),
-            start,
-            messages: lines[start..end].to_vec(),
-        },
-    ))
+    Page {
+        revision: opened.revision.to_string(),
+        header: opened
+            .chat
+            .header()
+            .map(|found| Value::Object(found.fields().clone())),
+        total: lines.len(),
+        start,
+        messages: lines[start..end].to_vec(),
+    }
 }
 
 /// Renames a chat.

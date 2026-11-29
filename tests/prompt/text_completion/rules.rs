@@ -116,6 +116,7 @@ fn a_single_line_reply_stops_at_the_first_newline() {
         &mut Variables::default(),
         Kind::Normal,
         true,
+        None,
     );
     assert_eq!(found.first().map(String::as_str), Some("\n"));
     assert!(found.contains(&"{{user}} says".to_owned()));
@@ -131,6 +132,7 @@ fn the_context_templates_markers_stop_the_reply_when_it_says_so() {
         &mut Variables::default(),
         Kind::Normal,
         true,
+        None,
     );
     assert!(!without.contains(&"\n***".to_owned()));
     long.options.context.use_stop_strings = true;
@@ -140,6 +142,7 @@ fn the_context_templates_markers_stop_the_reply_when_it_says_so() {
         &mut Variables::default(),
         Kind::Normal,
         true,
+        None,
     );
     assert_eq!(
         with.iter().filter(|stop| *stop == "\n***").count(),
@@ -226,6 +229,8 @@ fn a_macro_that_sets_a_variable_reaches_the_chat_file() {
         world_info: None,
         note: &plain.note,
         chara_note: None,
+        group: None,
+        member_depth_prompts: &[],
         kind: Kind::Normal,
     };
     let context = taverne::prompt::macros::context::Context {

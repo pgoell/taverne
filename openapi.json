@@ -1270,6 +1270,58 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/group": {
+      "post": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Turns a character's chat into a group chat.",
+        "description": "A new group named `Group: <character>` holds that character alone and a\ncopy of the chat, as SillyTavern's `convertSoloToGroupChat` makes one. The\ncharacter's own chat stays as it is.",
+        "operationId": "convertChatToGroup",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The new group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/groups.Group"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card, or no such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/messages": {
       "post": {
         "tags": [
@@ -3250,6 +3302,727 @@
         "responses": {
           "204": {
             "description": "Switched."
+          }
+        }
+      }
+    },
+    "/api/groups": {
+      "get": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Every group, sorted by file name, with when it was made and what its chats\nadd up to.",
+        "operationId": "listGroups",
+        "responses": {
+          "200": {
+            "description": "The groups.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/groups.Group"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Makes a group.",
+        "description": "Its id is the moment it was made, as SillyTavern names one, and it opens\non a chat of that name whose file the first save writes.",
+        "operationId": "createGroup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/groups.Created"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/groups.Group"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a group to make.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}": {
+      "get": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "One group, as its file holds it.",
+        "operationId": "getGroup",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/groups.Group"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Writes a whole group over the one that is there.",
+        "description": "The body is the object SillyTavern's `/api/groups/edit` takes, and its `id`\nis the one in the path, so a group cannot be written over another's file.",
+        "operationId": "saveGroup",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/groups.Edited"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The group as it was written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/groups.Group"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body names no id, or another group's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Deletes a group, every chat it names, and its tags.",
+        "operationId": "deleteGroup",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The group is gone."
+          },
+          "404": {
+            "description": "No such group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats": {
+      "get": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "The group's chats, in the order the group names them.",
+        "operationId": "listGroupChats",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chats.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/groups.Chat"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Starts a chat in the group, on one greeting per member.",
+        "description": "The chat is named for the moment it was started, becomes the one the group\nis on, and is written at once, so that it has a revision to change it\nagainst. Each member's greeting keeps its macros, which resolve when it is\nshown.",
+        "operationId": "startGroupChat",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The chat is started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Named"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}": {
+      "get": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "One page of a group's chat, the newest messages when no page is named.",
+        "operationId": "readGroupChat",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "The page ends before this message index; the chat's end when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many messages, up to 1000; 100 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Page"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Deletes a group's chat.",
+        "description": "A group that was on it moves to its last remaining chat, or to a fresh one\nwhen none is left.",
+        "operationId": "deleteGroupChat",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The chat is gone."
+          },
+          "404": {
+            "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/current": {
+      "put": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Puts the group on one of its chats.",
+        "operationId": "openGroupChat",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The group is on that chat."
+          },
+          "404": {
+            "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/name": {
+      "put": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Renames a group's chat.",
+        "description": "The new name goes last in the group's chats, and a group that was on that\nchat follows it.",
+        "operationId": "renameGroupChat",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/groups.NewName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The chat's new name, and its revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Named"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is taken.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/reply": {
+      "post": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Asks the group's members for their replies and streams them.",
+        "description": "The stream is `text/event-stream`. A `saved` event comes first when the\nuser's message went into the chat. Then, for each member the group's\nstrategy picks, a `speaker` event (`Speaker`) names the member, and\n`text`, `reasoning` and `done` events follow as for a character's reply.\nA `round` event (`Round`) ends each round. With `auto`, the next round\nstarts the group's `auto_mode_delay` seconds later, until the reply is\nstopped or its reader goes away. A stop ends the round, and auto mode,\nwhere it is; what arrived is saved.",
+        "operationId": "groupReply",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/reply.GroupAsked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The replies, as server-sent events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No model or preset is chosen, or the chat has no message to swipe or continue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group or chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision, or a reply to it is under way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Stops the group's reply under way, the rest of its round, and auto mode.",
+        "operationId": "stopGroupReply",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The reply is stopping."
+          },
+          "404": {
+            "description": "No reply to this chat is under way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/reply/prompt": {
+      "post": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "The prompt the first member the group would pick, or the member named,\nwould be asked with, without asking the model or changing the chat.",
+        "operationId": "groupReplyPrompt",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/reply.GroupAsked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/reply.GroupPrompt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No model or preset is chosen, no member would answer, or the chat has no message to swipe or continue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group or chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
           }
         }
       }
@@ -6122,6 +6895,151 @@
           }
         }
       },
+      "groups.Chat": {
+        "type": "object",
+        "description": "One chat of a group.",
+        "required": [
+          "name",
+          "current"
+        ],
+        "properties": {
+          "current": {
+            "type": "boolean",
+            "description": "Whether the group is on this chat."
+          },
+          "name": {
+            "type": "string",
+            "description": "The file name without `.jsonl`, which every other route names the chat\nby."
+          },
+          "summary": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/chats.Summary",
+                "description": "What the file holds, or nothing for a chat the group names whose file\nno save has written yet."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "groups.Created": {
+        "type": "object",
+        "description": "What a new group is made with. Every field left out takes the default\nSillyTavern's `/api/groups/create` gives it, and the new group opens on a\nchat named after its id.",
+        "properties": {
+          "activation_strategy": {
+            "$ref": "#/components/schemas/groups.Strategy",
+            "default": "natural"
+          },
+          "allow_self_responses": {
+            "type": "boolean",
+            "description": "Whether a member may answer their own message.",
+            "default": false
+          },
+          "auto_mode_delay": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds between turns in auto mode; 5 when left out.",
+            "default": null,
+            "minimum": 0
+          },
+          "avatar_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The group's own picture, left out of the file when there is none.",
+            "default": null
+          },
+          "disabled_members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The muted members, by card file.",
+            "default": []
+          },
+          "fav": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Left out of the file when there is none.",
+            "default": null
+          },
+          "generation_mode": {
+            "$ref": "#/components/schemas/groups.Mode",
+            "default": "swap"
+          },
+          "generation_mode_join_prefix": {
+            "type": "string",
+            "default": ""
+          },
+          "generation_mode_join_suffix": {
+            "type": "string",
+            "default": ""
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The card files of the members, `Ada.png` and so on.",
+            "default": []
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`New Group` when left out.",
+            "default": null
+          }
+        }
+      },
+      "groups.Edited": {
+        "type": "object",
+        "description": "A whole group to write, as SillyTavern's `/api/groups/edit` takes it: the\nobject replaces the file, so a key left out is a key dropped."
+      },
+      "groups.Group": {
+        "type": "object",
+        "description": "A group as its file holds it: every key of `groups/<id>.json`, which\nSillyTavern's own keys and another tool's alike reach the client\nunchanged. A list adds the `date_added`, `create_date`, `date_last_chat`\nand `chat_size` that `/api/groups/all` works out from the files\n(<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/groups.js>)."
+      },
+      "groups.Mode": {
+        "type": "string",
+        "description": "How a group builds the prompt from its members' cards,\n`group_generation_mode` in SillyTavern's `public/scripts/group-chats.js`.",
+        "enum": [
+          "swap",
+          "append",
+          "append_disabled"
+        ]
+      },
+      "groups.NewName": {
+        "type": "object",
+        "description": "A new name for a group's chat.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "groups.Strategy": {
+        "type": "string",
+        "description": "How a group picks who speaks next, `group_activation_strategy` in\nSillyTavern's `public/scripts/group-chats.js`.",
+        "enum": [
+          "natural",
+          "list",
+          "manual",
+          "pooled"
+        ]
+      },
       "keys.Given": {
         "type": "object",
         "description": "A key to use from now on.",
@@ -6733,6 +7651,50 @@
             "description": "The user's new message, for `send`. Empty sends none."
           }
         }
+      },
+      "reply.GroupAsked": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/reply.Asked"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "auto": {
+                "type": "boolean",
+                "description": "Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,\nuntil the reply is stopped or its reader goes away."
+              },
+              "member": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The member who answers, by card file, over the group's own choice."
+              }
+            }
+          }
+        ],
+        "description": "A round of replies to ask a group for."
+      },
+      "reply.GroupPrompt": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/reply.Prompt"
+          },
+          {
+            "type": "object",
+            "required": [
+              "member"
+            ],
+            "properties": {
+              "member": {
+                "type": "string",
+                "description": "The member, by card file."
+              }
+            }
+          }
+        ],
+        "description": "The prompt one member of a group would be asked with."
       },
       "reply.Kind": {
         "type": "string",
@@ -7591,6 +8553,10 @@
     {
       "name": "chats",
       "description": "The chats of each card, and their messages. Every change names the revision the chat was read at, and a chat that changed since answers `conflict`."
+    },
+    {
+      "name": "groups",
+      "description": "The groups of characters and their chats. A group's chats lie in one folder with every other group's, and each is named in the `chats` of the group it belongs to."
     },
     {
       "name": "attachments",

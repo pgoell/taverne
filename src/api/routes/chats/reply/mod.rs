@@ -1,9 +1,10 @@
 //! The character's reply: sent, regenerated, swiped or continued, streamed as
 //! server-sent events, stopped on demand, and shown without being sent.
 
+mod group;
+mod lore;
 mod media;
 mod preset;
-mod recall;
 mod run;
 mod turn;
 
@@ -35,6 +36,7 @@ use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Revision;
 use crate::store::settings::secrets::Service;
 use media::LeftOut;
+use turn::cast::{Cast, Home};
 
 /// What the reply does.
 #[derive(Clone, Copy, Debug, Default, Deserialize, ToSchema)]
@@ -321,11 +323,11 @@ fn key_of(card: &str, chat: &str) -> String {
 /// sends one.
 fn opened(
     shared: &Shared,
-    card: &str,
+    home: &Home,
     chat: &str,
     asked: &Asked,
 ) -> Result<(Chat, Option<NewMessage>), Error> {
-    let opened = shared.chats().open(card, chat)?;
+    let opened = shared.chats().open(home.folder(), chat)?;
     if opened.revision.as_str() != asked.revision {
         return Err(Error::new(
             Code::Conflict,
@@ -389,42 +391,39 @@ async fn reply(
         .ok_or_else(|| ProviderError::NoKey {
             var: KEY_VAR.to_owned(),
         })?;
-    let (held, sent) = opened(&shared, &card, &chat, &asked)?;
+    let cast = Cast {
+        speaker: card,
+        ensemble: None,
+    };
+    let home = cast.home();
+    let (held, sent) = opened(&shared, &home, &chat, &asked)?;
     let mut turn =
-        turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model).await?;
+        turn::prepare(&shared, &cast, &chat, held, sent, asked.kind, asked.model).await?;
     turn.ready(&shared).await;
     let (out, events) = mpsc::channel(64);
-    let mut revision = Revision::new(asked.revision);
-    if let Some(message) = turn.user.take() {
-        let (index, saved) =
-            shared
-                .chats()
-                .change(card.as_str(), &chat, &revision, now(), |chat| {
-                    Ok(chat.append(message))
-                })?;
-        revision = saved;
-        let _fresh = out.try_send(event(
-            "saved",
-            &Saved {
-                revision: revision.to_string(),
-                index,
-            },
-        ));
-    }
-    tokio::spawn(
-        run::Reply {
-            shared,
-            card,
-            chat,
-            revision,
-            turn,
-            key,
-            stop,
-            slot,
-            out,
-        }
-        .run(),
-    );
+    let revision = save_user(
+        &shared,
+        &home,
+        &chat,
+        turn.user.take(),
+        Revision::new(asked.revision),
+        &out,
+    )?;
+    let reply = run::Reply {
+        shared,
+        home,
+        chat,
+        revision,
+        turn,
+        key,
+        stop,
+        slot: slot.key().to_owned(),
+        out,
+    };
+    tokio::spawn(async move {
+        let _done = reply.run().await;
+        drop(slot);
+    });
     let stream = futures_util::stream::unfold(events, |mut events| async move {
         events.recv().await.map(|event| (Ok(event), events))
     });
@@ -477,20 +476,55 @@ async fn prompt(
     Path((card, chat)): Path<(String, String)>,
     Json(asked): Json<Asked>,
 ) -> Result<Rendered<Prompt>, Error> {
-    let (held, sent) = opened(&shared, &card, &chat, &asked)?;
+    let cast = Cast {
+        speaker: card,
+        ensemble: None,
+    };
+    let (held, sent) = opened(&shared, &cast.home(), &chat, &asked)?;
     let mut turn =
-        turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model).await?;
+        turn::prepare(&shared, &cast, &chat, held, sent, asked.kind, asked.model).await?;
     turn.ready(&shared).await;
-    Ok(Rendered(
-        StatusCode::OK,
-        Prompt {
+    Ok(Rendered(StatusCode::OK, Prompt::of(turn)))
+}
+
+impl Prompt {
+    fn of(turn: turn::Turn) -> Self {
+        Self {
             model: turn.request.model.clone(),
             tokens: turn.prompt.iter().map(|message| message.tokens).sum(),
             messages: turn.prompt.iter().map(Shown::of).collect(),
             exceeded: turn.exceeded,
             left_out: turn.left_out,
+        }
+    }
+}
+
+/// Saves the user's new message, if any, against `revision`, tells the
+/// reader with a `saved` event, and answers the chat's revision after it.
+fn save_user(
+    shared: &Shared,
+    home: &Home,
+    chat: &str,
+    message: Option<NewMessage>,
+    revision: Revision,
+    out: &mpsc::Sender<Event>,
+) -> Result<Revision, Error> {
+    let Some(message) = message else {
+        return Ok(revision);
+    };
+    let (index, saved) = shared
+        .chats()
+        .change(home.folder(), chat, &revision, now(), |chat| {
+            Ok(chat.append(message))
+        })?;
+    let _fresh = out.try_send(event(
+        "saved",
+        &Saved {
+            revision: saved.to_string(),
+            index,
         },
-    ))
+    ));
+    Ok(saved)
 }
 
 /// The routes over a chat's reply.
@@ -498,4 +532,5 @@ pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(reply, stop))
         .routes(routes!(prompt))
+        .merge(group::routes())
 }

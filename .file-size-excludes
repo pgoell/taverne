@@ -7,6 +7,9 @@ openapi.json
 # SillyTavern's own default settings with a fixture's patch merged in, written
 # by tests/prompt/text_completion/golden/record.mjs
 tests/prompt/text_completion/golden/*/settings.json
+# SillyTavern's own default settings with a fixture's patch merged in, written
+# by tests/prompt/build/group/golden/record.mjs
+tests/prompt/build/group/golden/*/settings.json
 
 # What SillyTavern 1.19.0's own post-processing makes of each case, written by
 # tests/prompt/build/chat_completion/golden/processing.mjs

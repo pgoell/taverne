@@ -24,19 +24,19 @@ const WORDS: [&str; 8] = [
     "sword", "dragon", "castle", "river", "bread", "storm", "music", "garden",
 ];
 
-const MODEL: &str = "fake/embed";
+pub(crate) const MODEL: &str = "fake/embed";
 
-const SPACE: &str = "openrouter:fake/embed";
+pub(crate) const SPACE: &str = "openrouter:fake/embed";
 
 /// An embeddings endpoint in OpenAI's shape that keeps every text it was asked
 /// to embed.
-struct Embedder {
-    base: String,
+pub(crate) struct Embedder {
+    pub(crate) base: String,
     asked: Arc<Mutex<Vec<String>>>,
 }
 
 impl Embedder {
-    async fn start() -> Self {
+    pub(crate) async fn start() -> Self {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let app = Router::new()
             .route("/api/v1/embeddings", post(embed))

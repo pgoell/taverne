@@ -1,0 +1,6 @@
+{"user_name": "unused", "character_name": "unused", "create_date": "2026-11-01@10h00m00s", "chat_metadata": {"integrity": "0eb1f0a2-1f3b-4a2c-9c7d-2a1f0e5b7c31"}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:01:00.000Z", "mes": "The lamp turns. Who goes there?", "original_avatar": "Bob.png", "force_avatar": "/thumbnail?type=avatar&file=Bob.png", "extra": {"gen_id": 1767603787042}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:02:00.000Z", "mes": "A soaked courier. Are all three of you up here?", "extra": {}}
+{"name": "Dan", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:03:00.000Z", "mes": "*He stamps the water off his boots.* Four, counting the cat.", "original_avatar": "Dan.png", "force_avatar": "/thumbnail?type=avatar&file=Dan.png", "extra": {"gen_id": 1767603787044}}
+{"name": "Cleo", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:04:00.000Z", "mes": "The tide is still rising. Nobody sails tonight.", "original_avatar": "Cleo.png", "force_avatar": "/thumbnail?type=avatar&file=Cleo.png", "extra": {"gen_id": 1767603787045}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:05:00.000Z", "mes": "Then I will wait. I have a letter for the keeper.", "extra": {}}

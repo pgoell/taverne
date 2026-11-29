@@ -129,6 +129,14 @@ impl<'a> Message<'a> {
         self.0.get("original_avatar").and_then(Value::as_str)
     }
 
+    /// Whether the message shows a picture of its own, `force_avatar`, which
+    /// a group chat and `/sendas` set, and which makes SillyTavern write the
+    /// speaker's name into the prompt.
+    #[must_use]
+    pub fn forces_avatar(&self) -> bool {
+        self.flag("force_avatar")
+    }
+
     /// `extra`, the open bag of data SillyTavern hangs off a message.
     #[must_use]
     pub fn extra(&self) -> Option<&'a Map<String, Value>> {
