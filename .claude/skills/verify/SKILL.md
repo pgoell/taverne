@@ -52,6 +52,7 @@ The flows that must always work, each one line of the report:
 - `GET /api/health` answers 200 and `{"status":"ok"}`.
 - `GET /api/openapi.json` answers 200 with the `openapi.json` of this checkout, byte for byte. A mismatch means `mise run openapi` was not run.
 - `GET /api/no-such-route` answers 404 and the one failure shape, `{"error":{"code":"not_found","message":...}}`.
+- On the empty scratch folder, the first run writes `settings.json` and SillyTavern's shipped `Default` chat completion preset before it logs that it listens, and `GET /api/presets/chat-completion` answers `{"names":["Default"],"active":"Default"}`.
 - The data folder holds the same files after the drive as before it. Nothing but a route the user asked for may write there.
 - SIGTERM stops the server with exit 0 and the log line `taverne stopped`.
 

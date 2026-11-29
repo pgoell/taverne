@@ -10,6 +10,7 @@ use crate::api::guard::Hosts;
 use crate::api::state::Shared;
 use crate::provider::openrouter::client::BASE;
 use crate::store::data_dir::{DataDir, DataDirError};
+use crate::store::presets::default::{self, SeedError};
 
 const ADDR_ENV: &str = "TAVERNE_ADDR";
 const DEFAULT_ADDR: &str = "127.0.0.1:8000";
@@ -24,6 +25,8 @@ pub enum StartError {
     Data(#[from] DataDirError),
     #[error(transparent)]
     Io(#[from] io::Error),
+    #[error(transparent)]
+    Seed(#[from] SeedError),
 }
 
 /// What the server needs to start, all of it from the environment.
@@ -66,8 +69,10 @@ impl Config {
 }
 
 /// Serves taverne's API until SIGINT or SIGTERM, then lets the answers already
-/// in flight finish before it returns.
+/// in flight finish before it returns. On the first run it sets the data
+/// folder up first (see [`default::seed`]).
 pub async fn serve(config: Config) -> Result<(), StartError> {
+    first_run(&config.data)?;
     let listener = TcpListener::bind(config.addr).await?;
     announce(listener.local_addr()?, &config.data);
     let shared = Shared::new(config.data, BASE);
@@ -75,6 +80,16 @@ pub async fn serve(config: Config) -> Result<(), StartError> {
         .with_graceful_shutdown(signalled())
         .await?;
     info!("taverne stopped");
+    Ok(())
+}
+
+fn first_run(data: &DataDir) -> Result<(), SeedError> {
+    if default::seed(data)? {
+        info!(
+            preset = default::NAME,
+            "first run: wrote settings.json and selected the shipped chat completion preset"
+        );
+    }
     Ok(())
 }
 
