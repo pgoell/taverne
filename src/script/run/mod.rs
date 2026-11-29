@@ -132,10 +132,20 @@ impl<'a> Runtime<'a> {
     /// # });
     /// ```
     pub async fn script(&mut self, script: &str) -> Result<Value, Error> {
+        self.scoped(script, Vec::new()).await
+    }
+
+    /// The same, with `macros` readable in the run's own scope, which is how
+    /// a quick reply's arguments reach its script as `{{arg::name}}`.
+    pub async fn scoped(
+        &mut self,
+        script: &str,
+        macros: Vec<(String, Value)>,
+    ) -> Result<Value, Error> {
         self.source = script.to_owned();
         let closure = parse::parse(script, self.setting.flags, self.setting.registry)?;
         let finished = self
-            .call(Arc::new(closure), None, Vec::new(), Vec::new())
+            .call(Arc::new(closure), None, Vec::new(), macros)
             .await?;
         Ok(finished.pipe)
     }

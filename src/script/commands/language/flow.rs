@@ -4,6 +4,7 @@ use std::time::Duration;
 use super::compare::{holds, operands};
 use crate::script::commands::{Act, Answer, Call, Command, is_off};
 use crate::script::parse::{self, Shape};
+use crate::script::quick_replies::{self, sets};
 use crate::script::run::error::Error;
 use crate::script::run::value::{self, Value};
 
@@ -174,6 +175,11 @@ fn times<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
 
 /// `/run name`, `/run {: … :}` and the `/:name` shorthand: calls a closure,
 /// passing every named argument the closure declares.
+///
+/// A name no scope in the chain holds is a quick reply's, which the call runs
+/// with its named arguments as that reply's `arg::<key>` macros, as
+/// `runCallback` falls through to `executeQuickReplyByName`
+/// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/slash-commands.js#L4251>).
 fn run<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
     Box::pin(async move {
         let given = call.first();
@@ -185,6 +191,9 @@ fn run<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
             return Err(Error::refused("no name provided for /run"));
         }
         let scope = call.scope;
+        if !call.run.scopes().exists(scope, &name) {
+            return quick_reply(call, name.trim()).await;
+        }
         let held = call
             .run
             .scopes()
@@ -200,6 +209,22 @@ fn run<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
             .await?
             .pipe)
     })
+}
+
+/// The quick reply `name` names, run with the call's named arguments, and the
+/// same failure SillyTavern wraps a run of one in.
+async fn quick_reply(call: &mut Call<'_, '_>, name: &str) -> Result<Value, Error> {
+    let state = call.run.state().clone();
+    let site = call.run.site().clone();
+    let found = sets::named(&state, &site, name)
+        .and_then(|found| {
+            found.ok_or_else(|| Error::refused(format!("No Quick Reply found for \"{name}\".")))
+        })
+        .map_err(|error| {
+            Error::refused(format!("Error running Quick Reply \"{name}\": {error}"))
+        })?;
+    let args = call.named.all().to_vec();
+    quick_replies::run::inside(call, &found, args).await
 }
 
 /// The arguments the call gives that the closure declares a parameter for,

@@ -190,10 +190,14 @@ fn run_refuses_a_name_that_holds_no_closure() {
             .to_string()
             .contains("is not callable")
     );
+}
+
+#[test]
+fn run_takes_a_name_no_scope_holds_for_a_quick_replys() {
     assert!(
         failure("/run nothing")
             .to_string()
-            .contains("no such closure")
+            .contains("Error running Quick Reply \"nothing\"")
     );
 }
 

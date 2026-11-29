@@ -11,6 +11,7 @@ use crate::provider::error::ProviderError;
 use crate::provider::key::{Key, Source as KeySource};
 use crate::provider::openrouter::client::{Client, KEY_VAR};
 use crate::provider::openrouter::embeddings::Embeddings;
+use crate::script::quick_replies::Automatic;
 use crate::script::run::effect::Answers;
 use crate::script::tools::Registered;
 use crate::store::characters::sites::Sites;
@@ -30,6 +31,7 @@ const OPENAI: &str = "https://api.openai.com/v1";
 #[derive(Clone, Debug)]
 pub struct Shared {
     data: DataDir,
+    automatic: Arc<Automatic>,
     chats: Arc<Chats>,
     index: Arc<Mutex<Option<Arc<Index>>>>,
     models: String,
@@ -45,6 +47,7 @@ impl Shared {
     /// [`crate::provider::openrouter::client::BASE`] for the real one.
     pub fn new(data: DataDir, models: impl Into<String>) -> Self {
         Self {
+            automatic: Arc::default(),
             chats: Arc::new(Chats::new(data.clone())),
             changes: Changes::new(data.clone()),
             index: Arc::default(),
@@ -68,6 +71,13 @@ impl Shared {
     /// The card sites a character is imported from by its URL.
     pub fn sites(&self) -> &Sites {
         &self.sites
+    }
+
+    /// What the automatic quick reply runs keep for this server: which chats
+    /// hold them off while a quick reply runs, and whether the startup run
+    /// has happened.
+    pub(crate) fn quick_replies(&self) -> &Automatic {
+        &self.automatic
     }
 
     /// What changes in the data folder, one feed for every reader.

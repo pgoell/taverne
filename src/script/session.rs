@@ -45,19 +45,29 @@ impl<'a> Session<'a> {
     /// Reads the chat, the settings and both variable stores, and works out
     /// the macro context from them.
     pub fn open(state: &'a Shared, card: &str, chat: &str) -> Result<Self, Error> {
+        Self::in_chat(
+            state,
+            &Site {
+                card: Some(card.to_owned()),
+                chat: chat.to_owned(),
+            },
+        )
+    }
+
+    /// The same for a chat named by its [`Site`], which is how a group chat
+    /// is opened: it lies in the group chats folder and has no card, so the
+    /// macros a card fills read empty.
+    pub fn in_chat(state: &'a Shared, site: &Site) -> Result<Self, Error> {
         let settings = state.settings()?;
-        let held = state.chats().read(Folder::Card(card), chat)?;
-        let context = context(state, card, chat, &held, &settings);
+        let held = state.chats().read(folder(site), &site.chat)?;
+        let context = context(state, site, &held, &settings);
         let variables = Variables::new(
             held.header().and_then(Header::variables),
             settings.variables(),
         );
         Ok(Self {
             state,
-            site: Site {
-                card: Some(card.to_owned()),
-                chat: chat.to_owned(),
-            },
+            site: site.clone(),
             held,
             settings,
             context,
@@ -73,9 +83,21 @@ impl<'a> Session<'a> {
         sink: &Sink,
         abort: Abort,
     ) -> Result<Value, RunError> {
+        self.scoped(script, Vec::new(), sink, abort).await
+    }
+
+    /// The same, with `macros` readable in the run's own scope, which is how
+    /// a quick reply's arguments reach its script as `{{arg::name}}`.
+    pub async fn scoped(
+        &mut self,
+        script: &str,
+        macros: Vec<(String, Value)>,
+        sink: &Sink,
+        abort: Abort,
+    ) -> Result<Value, RunError> {
         let registry = registry();
         let mut runtime = self.runtime(&registry, sink, abort);
-        let ended = runtime.script(script).await;
+        let ended = runtime.scoped(script, macros).await;
         let site = runtime.site().clone();
         drop(runtime);
         self.site = site;
@@ -133,9 +155,8 @@ impl<'a> Session<'a> {
             .cloned()
             .unwrap_or_default();
         if &before != self.variables.chat() {
-            let card = self.site.card.as_deref().unwrap_or_default();
             self.state.chats().update_metadata(
-                Folder::Card(card),
+                folder(&self.site),
                 &self.site.chat,
                 "variables",
                 |now| {
@@ -162,7 +183,7 @@ impl<'a> Session<'a> {
 
 /// The macro context the run's arguments resolve against: the same values a
 /// prompt for this chat would be built from.
-fn context(state: &Shared, card: &str, chat: &str, held: &Chat, settings: &Settings) -> Context {
+fn context(state: &Shared, site: &Site, held: &Chat, settings: &Settings) -> Context {
     let header = Json::Object(
         held.header()
             .map(Header::fields)
@@ -170,15 +191,16 @@ fn context(state: &Shared, card: &str, chat: &str, held: &Chat, settings: &Setti
             .unwrap_or_default(),
     );
     let persona = personas::for_chat(settings, &header);
-    let found = Characters::new(state.data().clone())
-        .read(card)
-        .ok()
+    let found = site
+        .card
+        .as_deref()
+        .and_then(|card| Characters::new(state.data().clone()).read(card).ok())
         .map(|found| found.card);
     let inputs = Inputs {
         card: found.as_ref(),
         persona: persona.as_ref(),
         chat: Some(held),
-        chat_id: chat,
+        chat_id: &site.chat,
         clock: clock(),
         random_seed: seed(),
         model: "",
@@ -188,6 +210,15 @@ fn context(state: &Shared, card: &str, chat: &str, held: &Chat, settings: &Setti
         rules: settings.macro_rules(),
         user: user_name(settings, persona.as_ref()),
         ..inputs.context()
+    }
+}
+
+/// The folder the chat lies in: a card's chats, or the one every group chat
+/// shares.
+fn folder(site: &Site) -> Folder<'_> {
+    match site.card.as_deref() {
+        Some(card) => Folder::Card(card),
+        None => Folder::Group,
     }
 }
 
