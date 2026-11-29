@@ -93,9 +93,14 @@ disagree.
 ## The container image
 
 A tag `vX.Y.Z` pushed to GitHub builds the image, checks that it answers
-`/api/health`, and pushes it to `ghcr.io/pgoell/taverne` as `X.Y.Z` and
-`latest` (`.github/workflows/image.yml`). A pull request that touches the
-`Dockerfile` builds and checks it without pushing.
+`/api/health`, and pushes it to `ghcr.io/pgoell/taverne` as `X.Y.Z`
+(`.github/workflows/image.yml`). There is no `latest`, so every host names the
+version it runs. A pull request that touches the `Dockerfile` or the Rust build
+builds and checks the image without pushing.
+
+GHCR makes a package private on its first push. Either set it public under the
+package's settings, or log the server in once with a token that has
+`read:packages`: `docker login ghcr.io -u pgoell`.
 
 The image holds the server alone, on distroless with no shell, as user
 `nonroot` (65532). It sets `TAVERNE_DATA=/data` and `TAVERNE_ADDR=0.0.0.0:8000`;
@@ -127,9 +132,8 @@ already gives to `nonroot`. `taverne.env` sits outside git and holds
 **Rolling back.** Every release stays on ghcr.io under its version. Set
 `image:` back to the version before, say `ghcr.io/pgoell/taverne:0.1.0`, and
 run `docker compose up -d taverne`. The cards and chats are SillyTavern's format in
-every version; should the older image not read the index a newer one left,
-delete `_taverne` and it is rebuilt on start. Pin a version
-rather than `latest` on prod, so a rollback is the one line.
+every version, and an index in `_taverne` from another version is thrown away
+and rebuilt on start.
 
 ## Licence and credits
 
