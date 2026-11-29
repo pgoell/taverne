@@ -122,6 +122,8 @@ services:
     image: ghcr.io/pgoell/taverne:0.1.0
     restart: unless-stopped
     user: "1000:1000"
+    environment:
+      TAVERNE_HOSTS: taverne.example.com
     env_file: /srv/taverne/taverne.env
     volumes:
       - /srv/sillytavern/data:/data
@@ -135,9 +137,11 @@ networks:
 `user` is the owner of the data folder, so files taverne writes stay
 readable to SillyTavern; leave it out for a fresh named volume, which the image
 already gives to `nonroot`. `taverne.env` sits outside git and holds
-`TAVERNE_HOSTS=` with the name the proxy serves taverne under, and
-`OPENROUTER_API_KEY=...` unless the key lives in `secrets.json`. `RUST_LOG`
-goes there too.
+`OPENROUTER_API_KEY=...`, or nothing when the key lives in `secrets.json`.
+`RUST_LOG` goes there too. `TAVERNE_HOSTS` is the name the proxy serves
+taverne under; without it every request through the proxy answers 403, and the
+log says `TAVERNE_HOSTS`. A probe on the container itself, such as
+`curl http://127.0.0.1:8000/api/health`, needs no entry.
 
 **Rolling back.** Every release stays on ghcr.io under its version. Set
 `image:` back to the version before, say `ghcr.io/pgoell/taverne:0.1.0`, and
