@@ -34,7 +34,7 @@ use crate::prompt::build::reasoning::history::{self, Turn as Reasoned};
 use crate::prompt::build::reasoning::split::Split;
 use crate::prompt::build::reasoning::stored::Reasoning;
 use crate::prompt::build::reasoning::template::Settings as Thinking;
-use crate::prompt::build::text_completion::reply::clean_group_turn;
+use crate::prompt::build::text_completion::reply::{GroupTrimming, clean_group_turn};
 use crate::prompt::build::tools::set::Tools;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
@@ -133,6 +133,8 @@ pub(super) struct Turn {
     pub earlier: Option<Reasoning>,
     /// The group members' names, empty outside a group.
     members: Vec<String>,
+    /// What a group member's reply loses before it is saved.
+    trimming: GroupTrimming,
     /// The attachments the prompt goes without.
     pub left_out: Vec<LeftOut>,
     /// The tools the model is told of, none when the preset offers none.
@@ -191,7 +193,7 @@ impl Turn {
         if self.members.is_empty() {
             return reply.to_owned();
         }
-        clean_group_turn(reply, &self.character, &self.members)
+        clean_group_turn(reply, &self.character, &self.members, self.trimming)
     }
 
     /// The deepest breakpoint the request carries, as an index into
@@ -458,6 +460,7 @@ pub(super) async fn prepare(
     };
     Ok(Turn {
         members: names.unwrap_or_default(),
+        trimming: GroupTrimming::read(&settings),
         plan,
         avatar: cast.ensemble.as_ref().map(|_| avatar.clone()),
         gen_id: None,
