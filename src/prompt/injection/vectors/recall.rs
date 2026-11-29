@@ -53,9 +53,12 @@ pub enum RecallError {
     Store(#[from] IndexError),
 }
 
-/// What the store's collections of one chat are named after.
-pub fn chat_collection(card: &str, chat: &str) -> String {
-    format!("chat:{card}/{chat}")
+/// What the store's collections of one chat are named after: the card's chat
+/// `chat`, or with no `card` the group chat `chat`, which is one collection
+/// whoever speaks, as SillyTavern keys it on the chat id. No card's file name
+/// is empty, so the two never meet.
+pub fn chat_collection(card: Option<&str>, chat: &str) -> String {
+    format!("chat:{}/{chat}", card.unwrap_or_default())
 }
 
 /// The collection a stored file's chunks are kept in.

@@ -19,7 +19,7 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use pick::{Choice, drop_last_round, first_turn, picked};
+use pick::{Choice, First, drop_last_round, first_turn, picked};
 
 use super::run::Reply;
 use super::turn;
@@ -148,6 +148,8 @@ struct Rounds {
     /// The user's new message, which the first member's turn saves, or the
     /// round itself when no member answers.
     pending: Option<NewMessage>,
+    /// The first round's members and the turn already built for the first.
+    first: Option<First>,
     choice: Owned,
     model: Option<String>,
 }
@@ -192,22 +194,13 @@ impl Rounds {
     /// One round: each member the choice picks answers, in order. Answers
     /// whether it was stopped or failed, which ends the rounds.
     async fn round(&mut self) -> bool {
-        let chat = match self
-            .line
-            .shared
-            .chats()
-            .open(Home::Group.folder(), &self.chat)
-        {
-            Ok(opened) => opened.chat,
-            Err(_) => return true,
+        let (members, mut ready) = match self.first.take() {
+            Some(first) => (first.members, first.turn),
+            None => match self.members() {
+                Some(members) => (members, None),
+                None => return true,
+            },
         };
-        let choice = Choice {
-            kind: self.choice.kind,
-            input: &self.choice.input,
-            auto: self.choice.auto && self.choice.input.is_empty(),
-            member: self.choice.member.as_deref(),
-        };
-        let members = picked(&self.ensemble, &chat, choice);
         if members.is_empty()
             && let Err(error) = self.save_pending(None)
         {
@@ -218,10 +211,11 @@ impl Rounds {
         let mut answered = Vec::new();
         let kind = self.choice.kind;
         for member in members {
+            let built = ready.take();
             let Some(stem) = member.strip_suffix(".png") else {
                 continue;
             };
-            let ended = self.answer(stem, &member, kind, round_id).await;
+            let ended = self.answer(stem, &member, kind, round_id, built).await;
             answered.push(member);
             if ended {
                 return true;
@@ -235,10 +229,39 @@ impl Rounds {
         false
     }
 
+    /// The members the choice picks over the chat as the file now holds it,
+    /// or `None` when it cannot be read.
+    fn members(&self) -> Option<Vec<String>> {
+        let opened = self
+            .line
+            .shared
+            .chats()
+            .open(Home::Group.folder(), &self.chat)
+            .ok()?;
+        let choice = Choice {
+            kind: self.choice.kind,
+            input: &self.choice.input,
+            auto: self.choice.auto && self.choice.input.is_empty(),
+            member: self.choice.member.as_deref(),
+        };
+        Some(picked(&self.ensemble, &opened.chat, choice))
+    }
+
     /// One member's reply, announced with a `speaker` event once the user's
-    /// message it answers is saved. Answers whether the rounds end with it.
-    async fn answer(&mut self, stem: &str, member: &str, kind: Kind, round_id: i64) -> bool {
-        let prepared = self.prepare(stem, kind).await;
+    /// message it answers is saved, from the turn `ready` holds when one was
+    /// built for it already. Answers whether the rounds end with it.
+    async fn answer(
+        &mut self,
+        stem: &str,
+        member: &str,
+        kind: Kind,
+        round_id: i64,
+        ready: Option<turn::Turn>,
+    ) -> bool {
+        let prepared = match ready {
+            Some(turn) => Ok(turn),
+            None => self.prepare(stem, kind).await,
+        };
         let mut turn = match prepared.and_then(|mut turn| {
             self.save_pending(turn.user.take())?;
             Ok(turn)
@@ -346,7 +369,7 @@ async fn reply(
         })?;
     let ensemble = ensemble(&shared, &group, &chat)?;
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
-    let _checked = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
+    let first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
     let (out, events) = mpsc::channel(64);
     let mut revision = Revision::new(asked.asked.revision.clone());
     let mut kind = asked.asked.kind;
@@ -367,6 +390,7 @@ async fn reply(
         chat,
         revision,
         pending: sent,
+        first: Some(first),
         choice: Owned {
             kind,
             input: asked.asked.text,
@@ -431,9 +455,13 @@ async fn prompt(
 ) -> Result<Rendered<GroupPrompt>, Error> {
     let ensemble = ensemble(&shared, &group, &chat)?;
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
-    let (member, mut turn) = first_turn(&shared, &ensemble, &chat, held, sent, &asked)
-        .await?
-        .ok_or_else(|| Error::new(Code::BadRequest, "no member of the group would answer"))?;
+    let first = first_turn(&shared, &ensemble, &chat, held, sent, &asked).await?;
+    let (Some(member), Some(mut turn)) = (first.members.into_iter().next(), first.turn) else {
+        return Err(Error::new(
+            Code::BadRequest,
+            "no member of the group would answer",
+        ));
+    };
     turn.ready(&shared).await;
     Ok(Rendered(
         StatusCode::OK,
