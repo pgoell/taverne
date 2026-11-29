@@ -1,0 +1,4 @@
+{"user_name":"Pat","character_name":"Ada","create_date":"2026-01-05@09h03m07s","chat_metadata":{}}
+{"name":"Ada","is_user":false,"send_date":"2026-01-05T09:03:07.042Z","mes":{"message":"Wrapped hello."},"swipes":[{"message":"Wrapped hello."},"Plain swipe",{"other":1}],"swipe_id":0}
+{"name":"Pat","is_user":true,"send_date":"2026-01-05T09:04:11.500Z","mes":"Unwrapped \ud83d text"}
+not json at all

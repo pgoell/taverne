@@ -128,7 +128,8 @@ impl From<ChatError> for Error {
             ChatError::NoHeader(_)
             | ChatError::Taken(_)
             | ChatError::NoSwipe(_)
-            | ChatError::NoGreeting(_) => Self::new(Code::BadRequest, error.to_string()),
+            | ChatError::NoGreeting(_)
+            | ChatError::Import(_) => Self::new(Code::BadRequest, error.to_string()),
             ChatError::Data(inside) => inside.into(),
             ChatError::Io { .. } => failed(&error),
         }

@@ -9,8 +9,8 @@ use serde_json::Value;
 use super::backup::{self, Backups};
 use super::info::{self, ChatInfo};
 use super::revision::Revision;
-use super::start::{self, Start};
 use crate::format::chat::{Chat, Timestamp, is_truthy, readable};
+use crate::format::import::ImportError;
 use crate::store::data_dir::{DataDir, DataDirError, Kind};
 use crate::store::settings::secrets;
 
@@ -35,6 +35,8 @@ pub enum ChatError {
     NoSwipe(usize),
     #[error("the card has no greeting {0}")]
     NoGreeting(usize),
+    #[error(transparent)]
+    Import(#[from] ImportError),
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
 }
@@ -73,7 +75,7 @@ impl Folder<'_> {
     /// The name SillyTavern backs a chat of this folder up under: the card, or
     /// for a group chat the chat itself, as `/api/chats/group/save` passes it
     /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/chats.js#L922>).
-    fn backup_name<'b>(&'b self, chat: &'b str) -> &'b str {
+    pub(super) fn backup_name<'b>(&'b self, chat: &'b str) -> &'b str {
         match self {
             Self::Card(card) => card,
             Self::Group => chat,
@@ -88,10 +90,10 @@ impl Folder<'_> {
 /// SillyTavern and taverne can work on the same data folder
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/chats.js>).
 ///
-/// Import from other tools and search are not here.
+/// Search is not here.
 #[derive(Debug)]
 pub struct Chats {
-    data: DataDir,
+    pub(super) data: DataDir,
     limits: Backups,
     backed_up: Mutex<HashMap<String, Timestamp>>,
     writing: Mutex<()>,
@@ -189,27 +191,6 @@ impl Chats {
         self.data.write(&path, &mut body.as_bytes())?;
         self.back_up(folder.backup_name(chat), &body, now);
         Ok((answer, Revision::of(body.as_bytes())))
-    }
-
-    /// Starts the chat `chats/<card>/<chat>.jsonl` as SillyTavern starts a new
-    /// one, and answers the name the file ended up with, which is `chat` once
-    /// it is safe to put in a path, and its revision. Fails with
-    /// [`ChatError::Taken`] when the character has a chat of that name, and
-    /// with [`ChatError::NoGreeting`] when the card has no such greeting.
-    pub fn create(
-        &self,
-        card: &str,
-        chat: &str,
-        from: Start<'_>,
-    ) -> Result<(String, Revision), ChatError> {
-        let _writing = self.writing();
-        let path = self.path(Folder::Card(card), chat)?;
-        if path.exists() {
-            return Err(ChatError::Taken(chat.to_owned()));
-        }
-        let body = Chat::from_lines(start::lines(from)?).render();
-        self.data.write(&path, &mut body.as_bytes())?;
-        Ok((stem_of(&path), Revision::of(body.as_bytes())))
     }
 
     /// Writes `held` to `<chat>.jsonl` of `folder` and backs it up, as
@@ -345,14 +326,46 @@ impl Chats {
         Ok(readable(&as_text(&self.read(folder, chat)?)))
     }
 
+    /// Writes `body` as the new chat `<chat>.jsonl` of `folder`, and answers
+    /// the name the file ended up with and its revision. Fails with
+    /// [`ChatError::Taken`], and writes nothing, when that file is there. The
+    /// caller holds [`Self::writing`].
+    pub(super) fn put_new(
+        &self,
+        folder: Folder<'_>,
+        chat: &str,
+        body: &str,
+    ) -> Result<(String, Revision), ChatError> {
+        let path = self.path(folder, chat)?;
+        if path.exists() {
+            return Err(ChatError::Taken(chat.to_owned()));
+        }
+        self.data.write(&path, &mut body.as_bytes())?;
+        Ok((stem_of(&path), Revision::of(body.as_bytes())))
+    }
+
+    /// The names of every chat of `folder`, as [`Self::path`] takes them.
+    pub(super) fn names(&self, folder: Folder<'_>) -> Result<Vec<String>, ChatError> {
+        let paths = match folder {
+            Folder::Card(card) => self.data.chats(card)?,
+            Folder::Group => self.data.files(Kind::GroupChats, "jsonl")?,
+        };
+        Ok(paths.iter().map(|path| stem_of(path)).collect())
+    }
+
     /// Holds off every other write through this store, so that a read, its
     /// change and its write go together.
-    fn writing(&self) -> MutexGuard<'_, ()> {
+    pub(super) fn writing(&self) -> MutexGuard<'_, ()> {
         self.writing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The chat at `path`, when the file is still at revision `seen`.
-    fn checked(&self, path: &Path, chat: &str, seen: &Revision) -> Result<Chat, ChatError> {
+    pub(super) fn checked(
+        &self,
+        path: &Path,
+        chat: &str,
+        seen: &Revision,
+    ) -> Result<Chat, ChatError> {
         let raw = fs::read(path).map_err(|source| failed(path, chat, source))?;
         if Revision::of(&raw) != *seen {
             return Err(ChatError::Stale(chat.to_owned()));
@@ -382,7 +395,7 @@ impl Chats {
     /// The lock stays held across the write, because the folder-wide limit
     /// reads and removes the backups of every character, so two saves at once
     /// must not prune together.
-    fn back_up(&self, card: &str, body: &str, now: Timestamp) {
+    pub(super) fn back_up(&self, card: &str, body: &str, now: Timestamp) {
         if !self.limits.enabled {
             return;
         }
@@ -401,7 +414,7 @@ impl Chats {
         drop(backup::write(self.limits, &self.data, card, body, now));
     }
 
-    fn path(&self, folder: Folder<'_>, chat: &str) -> Result<PathBuf, ChatError> {
+    pub(super) fn path(&self, folder: Folder<'_>, chat: &str) -> Result<PathBuf, ChatError> {
         let named = format!("{chat}.jsonl");
         Ok(match folder {
             Folder::Card(card) => self.data.file(Kind::Chats, &[card, named.as_str()])?,
@@ -420,7 +433,7 @@ fn integrity_of(held: &Chat) -> Option<&Value> {
         .filter(|slug| is_truthy(slug))
 }
 
-fn stem_of(path: &Path) -> String {
+pub(super) fn stem_of(path: &Path) -> String {
     path.file_stem()
         .unwrap_or_default()
         .to_string_lossy()

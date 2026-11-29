@@ -8,13 +8,12 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::answer::{Asked, Rendered};
-use super::{CARD, CHAT, now};
+use super::{CARD, CHAT, now, user_name};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::store::characters::Characters;
 use crate::store::chats::{ChatInfo, Revision, Start, humanized};
 use crate::store::index::{Hit, Owner, Recent};
-use crate::store::settings::personas;
 
 /// How many messages a page holds when the client names no number.
 const PAGE: usize = 100;
@@ -294,17 +293,7 @@ async fn create(
     Json(started): Json<Started>,
 ) -> Result<Rendered<Named>, Error> {
     let found = Characters::new(shared.data().clone()).read(&card)?;
-    let settings = shared.settings()?;
-    let user = personas::default(&settings)
-        .or_else(|| personas::active(&settings))
-        .map(|persona| persona.name)
-        .or_else(|| {
-            settings
-                .at(&["username"])
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        })
-        .unwrap_or_else(|| "User".to_owned());
+    let user = user_name(&shared)?;
     let now = now();
     let name = started
         .name
