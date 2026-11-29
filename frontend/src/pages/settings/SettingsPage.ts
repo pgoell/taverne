@@ -1,6 +1,7 @@
 import type { Html } from "@effect/ui/html";
 import {
   type IconNode,
+  ImageOff,
   KeyRound,
   ListOrdered,
   PlugZap,
@@ -15,6 +16,7 @@ import { Icon } from "../../components/ui/Icon.ts";
 import { AppRoute, type SettingsSection } from "../../routes.ts";
 import { Speech } from "./extensions/Speech.ts";
 import { Generation } from "./Generation.ts";
+import { Media } from "./Media.ts";
 import { Personas } from "./Personas.ts";
 import { Connection } from "./profiles/Connection.ts";
 import { Profiles } from "./profiles/Profiles.ts";
@@ -33,6 +35,7 @@ const sections: ReadonlyArray<{
   { section: "personas", label: "Personas", icon: UserRound },
   { section: "speech", label: "Speech", icon: Volume2 },
   { section: "quick-replies", label: "Quick Replies", icon: Zap },
+  { section: "media", label: "Media", icon: ImageOff },
 ];
 
 const Pane = <M>(h: Html.H<M>, current: SettingsSection) => {
@@ -51,6 +54,8 @@ const Pane = <M>(h: Html.H<M>, current: SettingsSection) => {
       return Personas(h, { key: "personas" });
     case "quick-replies":
       return QuickReplies(h, { key: "quick-replies" });
+    case "media":
+      return Media(h, { key: "media" });
   }
 };
 

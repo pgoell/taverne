@@ -2099,6 +2099,78 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/note": {
+      "put": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Sets the author's note of one chat.",
+        "description": "The note goes in the prompt every `interval` messages the persona sends,\nwhere `position` says and, in the chat, at `depth` as `role`. It is written\nunder SillyTavern's own five `chat_metadata` keys, so SillyTavern reads the\nsame note back.",
+        "operationId": "setChatNote",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Noted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The chat's revision after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Changed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/opened": {
       "post": {
         "tags": [
@@ -4740,6 +4812,78 @@
         }
       }
     },
+    "/api/groups/{group}/chats/{chat}/note": {
+      "put": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Sets the author's note of one group chat.",
+        "description": "Writes the same five `chat_metadata` keys the character route writes, so\nSillyTavern reads the same note back.",
+        "operationId": "setGroupChatNote",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Noted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The chat's revision after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Changed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/groups/{group}/chats/{chat}/reply": {
       "post": {
         "tags": [
@@ -5226,6 +5370,110 @@
           },
           "404": {
             "description": "No such provider or key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/media/external": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Whether messages may load media from another origin, and which cards settle\nit for themselves.",
+        "operationId": "showExternalMedia",
+        "responses": {
+          "200": {
+            "description": "The switch and the cards that settle it for themselves.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/media.External"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Throws the switch for every card that settles nothing of its own.",
+        "description": "It is `power_user.forbid_external_media` of `settings.json`, so SillyTavern\nreads the same switch.",
+        "operationId": "switchExternalMedia",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/media.Switch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The policy as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/media.External"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/media/external/{card}": {
+      "put": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Settles external media for one card, whichever way the switch is thrown.",
+        "description": "`global` takes the card out of both of SillyTavern's override lists, so the\nswitch decides for it again. A card that was renamed or deleted keeps the\nentry it had, as it does in SillyTavern.",
+        "operationId": "settleExternalMedia",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/media.Settling"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The policy as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/media.External"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such choice.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8183,11 +8431,69 @@
           }
         }
       },
+      "chats.Note": {
+        "type": "object",
+        "description": "The author's note of one chat, the five keys\n`public/scripts/extensions/authors-note.js` keeps in `chat_metadata`. A\nread answers the note the prompt builder would use: the chat's own keys\nover the defaults in `extension_settings.note`.",
+        "required": [
+          "prompt",
+          "interval",
+          "position",
+          "depth",
+          "role"
+        ],
+        "properties": {
+          "depth": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`note_depth`: how many messages from the end it goes in at, for\nposition 1."
+          },
+          "interval": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`note_interval`: the note goes in every this many messages the persona\nsends. Zero or less turns it off, and one puts it in every turn."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`note_position`: 0 after the main prompt, 1 in the chat `depth`\nmessages from the end, 2 before the main prompt, -1 nowhere."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "`note_prompt`: the text, with its macros left unresolved."
+          },
+          "role": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`note_role`: whose turn it goes in as, for position 1: 0 system, 1\nuser, 2 assistant."
+          }
+        }
+      },
+      "chats.Noted": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/chats.Note"
+          },
+          {
+            "type": "object",
+            "required": [
+              "revision"
+            ],
+            "properties": {
+              "revision": {
+                "type": "string",
+                "description": "The revision the chat was last read at."
+              }
+            }
+          }
+        ],
+        "description": "A new author's note for a chat."
+      },
       "chats.Page": {
         "type": "object",
         "description": "One page of a chat.",
         "required": [
           "revision",
+          "note",
           "total",
           "start",
           "messages"
@@ -8200,6 +8506,10 @@
             "type": "array",
             "items": {},
             "description": "The messages, every key as the file holds it."
+          },
+          "note": {
+            "$ref": "#/components/schemas/chats.Note",
+            "description": "The author's note the chat is read with, so that a client shows the\nnote in force without reading the settings for its defaults."
           },
           "revision": {
             "type": "string",
@@ -8695,6 +9005,70 @@
             ]
           }
         }
+      },
+      "media.Choice": {
+        "type": "string",
+        "description": "What a card settles about external media for itself, over the switch.",
+        "enum": [
+          "global",
+          "allowed",
+          "forbidden"
+        ]
+      },
+      "media.External": {
+        "type": "object",
+        "description": "Whether messages may load pictures, sound and video from another origin.\n\nThe cards are named by their file name without `.png`. A group that settles\nexternal media for itself keeps its entry in `settings.json` and is left out\nhere.",
+        "required": [
+          "forbid",
+          "allowed",
+          "forbidden"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The cards whose chats load external media whatever `forbid` says."
+          },
+          "forbid": {
+            "type": "boolean",
+            "description": "Whether external media is kept out of the chats of every card that does\nnot allow it for itself."
+          },
+          "forbidden": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The cards whose chats load none whatever `forbid` says."
+          }
+        }
+      },
+      "media.Settling": {
+        "type": "object",
+        "description": "What one card settles.",
+        "required": [
+          "choice"
+        ],
+        "properties": {
+          "choice": {
+            "$ref": "#/components/schemas/media.Choice"
+          }
+        },
+        "additionalProperties": false
+      },
+      "media.Switch": {
+        "type": "object",
+        "description": "Which way to throw the switch.",
+        "required": [
+          "forbid"
+        ],
+        "properties": {
+          "forbid": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       },
       "models.Listed": {
         "type": "object",
@@ -11149,6 +11523,10 @@
     {
       "name": "backgrounds",
       "description": "The pictures a chat is shown on."
+    },
+    {
+      "name": "media",
+      "description": "What messages may show: whether they load pictures, sound and video from another origin, and which cards settle that for themselves."
     },
     {
       "name": "presets",

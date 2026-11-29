@@ -7,9 +7,9 @@ import { Profiles_Profile } from "../../../api/generated.ts";
 import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
+import { input, Note, Panel, quietButton, saveButton } from "../../../components/ui/Panel.ts";
 import { ListProfiles } from "../../../queries/settings/ListProfiles.ts";
 import { SettingsTag } from "../../../queries/tags.ts";
-import { input, Note, Panel, quietButton, saveButton } from "../Panel.ts";
 import { Keys } from "./Keys.ts";
 
 const ProfilesMessage = UiSchema.TaggedEnum({

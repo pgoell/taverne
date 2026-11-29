@@ -92,9 +92,9 @@ const MessageHit = (h: H, found: Chats_Found, term: string) => {
   const group = found.group ?? null;
   const href =
     card !== null
-      ? chatUrl(card, found.chat)
+      ? chatUrl(card, found.chat, found.message)
       : group !== null
-        ? groupChatUrl(group, found.chat)
+        ? groupChatUrl(group, found.chat, found.message)
         : null;
   return href === null
     ? h.div.class(cn(look)).children(...body)

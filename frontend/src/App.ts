@@ -12,7 +12,7 @@ import { ToastProvider, ToastStack, toastLayer } from "./components/ui/Toasts.ts
 import { CharacterPage } from "./pages/characters/CharacterPage.ts";
 import { GroupPage } from "./pages/characters/GroupPage.ts";
 import { ChatPage } from "./pages/chat/ChatPage.ts";
-import { Home } from "./pages/Home.ts";
+import { Home } from "./pages/home/Home.ts";
 import { SearchPage } from "./pages/Search.ts";
 import { SettingsPage } from "./pages/settings/SettingsPage.ts";
 import { WorldsPage } from "./pages/worlds/WorldsPage.ts";
@@ -104,6 +104,7 @@ export const AppNoDeps = Html.component({
                   props: {
                     owner: { card: route.params.card },
                     ...(route.search.chat === undefined ? {} : { chat: route.search.chat }),
+                    ...(route.search.at === undefined ? {} : { at: route.search.at }),
                   },
                 }),
               GroupChat: (route) =>
@@ -112,6 +113,7 @@ export const AppNoDeps = Html.component({
                   props: {
                     owner: { group: route.params.group },
                     ...(route.search.chat === undefined ? {} : { chat: route.search.chat }),
+                    ...(route.search.at === undefined ? {} : { at: route.search.at }),
                   },
                 }),
               Search: (route) =>

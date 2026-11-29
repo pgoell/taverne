@@ -12,7 +12,9 @@ use super::{CHAT, GROUP, holding};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::routes::chats::answer::{Asked, Rendered};
 use crate::api::routes::chats::files::{Named, Page, Paging, Summary, paged};
+use crate::api::routes::chats::messages::Changed;
 use crate::api::routes::chats::messages::filling::{Filling, Place};
+use crate::api::routes::chats::metadata::{Noted, note_of, noted};
 use crate::api::routes::chats::now;
 use crate::api::state::Shared;
 use crate::format::card::Card;
@@ -231,7 +233,34 @@ async fn read(
         0,
     )
     .fill_greeting(&mut opened.chat);
-    Ok(Rendered(StatusCode::OK, paged(&opened, &paging)))
+    let note = note_of(&shared, &opened)?;
+    Ok(Rendered(StatusCode::OK, paged(&opened, &paging, note)))
+}
+
+/// Sets the author's note of one group chat.
+///
+/// Writes the same five `chat_metadata` keys the character route writes, so
+/// SillyTavern reads the same note back.
+#[utoipa::path(
+    put,
+    path = "/groups/{group}/chats/{chat}/note",
+    tag = "groups",
+    operation_id = "setGroupChatNote",
+    params(("group" = String, Path, description = GROUP), ("chat" = String, Path, description = CHAT)),
+    request_body = Noted,
+    responses(
+        (status = OK, description = "The chat's revision after the change.", body = Changed),
+        (status = NOT_FOUND, description = "No such group, or no such chat of it.", body = Failure),
+        (status = CONFLICT, description = "The chat changed since that revision.", body = Failure),
+    ),
+)]
+async fn set_note(
+    State(shared): State<Shared>,
+    Path((group, chat)): Path<(String, String)>,
+    Json(sent): Json<Noted>,
+) -> Result<Rendered<Changed>, Error> {
+    holding(&shared, &group, &chat)?;
+    noted(&shared, Folder::Group, &chat, sent)
 }
 
 /// Puts the group on one of its chats.
@@ -317,4 +346,5 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .routes(routes!(read, delete))
         .routes(routes!(open))
         .routes(routes!(rename))
+        .routes(routes!(set_note))
 }

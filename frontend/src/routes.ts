@@ -11,6 +11,7 @@ export const SettingsSection = Schema.Literals([
   "personas",
   "speech",
   "quick-replies",
+  "media",
 ]);
 export type SettingsSection = typeof SettingsSection.Type;
 
@@ -19,11 +20,17 @@ export const AppRoute = Route.union({
   Home: Route.make("/"),
   Chat: Route.make("/chat/:card", {
     params: { card: Schema.String },
-    search: { chat: Schema.optional(Schema.String) },
+    search: {
+      chat: Schema.optional(Schema.String),
+      at: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+    },
   }),
   GroupChat: Route.make("/group/:group", {
     params: { group: Schema.String },
-    search: { chat: Schema.optional(Schema.String) },
+    search: {
+      chat: Schema.optional(Schema.String),
+      at: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+    },
   }),
   Search: Route.make("/search", { search: { q: Schema.optional(Schema.String) } }),
   NewCharacter: Route.make("/characters/new"),
@@ -36,15 +43,24 @@ export const AppRoute = Route.union({
 });
 export type AppRoute = typeof AppRoute.Type;
 
-/** The link to one of a character's chats, its newest when `chat` is left out. */
-export const chatUrl = (card: string, chat?: string): string =>
-  AppRoute.print(AppRoute.Chat({ params: { card }, search: chat === undefined ? {} : { chat } }));
+const chatSearch = (chat: string | undefined, at: number | undefined) => ({
+  ...(chat === undefined ? {} : { chat }),
+  ...(at === undefined ? {} : { at }),
+});
 
-/** The link to one of a group's chats, its newest when `chat` is left out. */
-export const groupChatUrl = (group: string, chat?: string): string =>
-  AppRoute.print(
-    AppRoute.GroupChat({ params: { group }, search: chat === undefined ? {} : { chat } }),
-  );
+/**
+ * The link to one of a character's chats, its newest when `chat` is left out,
+ * opened on message `at` rather than at the end when it names one.
+ */
+export const chatUrl = (card: string, chat?: string, at?: number): string =>
+  AppRoute.print(AppRoute.Chat({ params: { card }, search: chatSearch(chat, at) }));
+
+/**
+ * The link to one of a group's chats, its newest when `chat` is left out,
+ * opened on message `at` when it names one.
+ */
+export const groupChatUrl = (group: string, chat?: string, at?: number): string =>
+  AppRoute.print(AppRoute.GroupChat({ params: { group }, search: chatSearch(chat, at) }));
 
 /** The route of one chat of a character or a group. */
 export const chatRoute = (owner: Owner, chat: string): AppRoute =>

@@ -5,6 +5,7 @@ import { AsyncResult } from "effect/reactivity";
 import type { Speech_Settings } from "../../../api/generated.ts";
 import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
+import { Note, Panel, quietButton, saveButton } from "../../../components/ui/Panel.ts";
 import { ListCharacters } from "../../../queries/characters/ListCharacters.ts";
 import { ReadSpeech } from "../../../queries/settings/ReadSpeech.ts";
 import { SettingsTag } from "../../../queries/tags.ts";
@@ -16,7 +17,6 @@ import {
   SYSTEM,
 } from "../../chat/extensions/speech/narrate.ts";
 import { ListVoices, Speaker, type Voice } from "../../chat/extensions/speech/Speaker.ts";
-import { Note, Panel, quietButton, saveButton } from "../Panel.ts";
 
 const SpeechMessage = UiSchema.TaggedEnum({
   ToggledSetting: { key: Schema.String, on: Schema.Boolean },

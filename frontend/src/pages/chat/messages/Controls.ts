@@ -2,6 +2,7 @@ import { Component, Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 import { Effect } from "effect";
 import {
+  BookmarkPlus,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -35,8 +36,11 @@ export interface Controls {
   readonly busy: boolean;
   readonly last: number;
   readonly editing: { readonly index: number; readonly text: string } | null;
-  /** Whether a message can start a new chat from it, which only a character's chat can. */
-  readonly branches: boolean;
+  /**
+   * Whether a message can be forked from, as a branch or a checkpoint. Only a
+   * character's chat can: the server's fork routes take a card, not a group.
+   */
+  readonly forks: boolean;
 }
 
 type H = Html.H<ChatPageMessage>;
@@ -82,8 +86,15 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls) => {
       IconButton(h, Pencil, "Edit", ChatPageMessage.ClickedEdit({ index, text: message.mes })),
       IconButton(h, Copy, "Copy", ChatPageMessage.ClickedCopy({ text: shownText(message) })),
       SpeakAction(h, shown.key, message),
-      controls.branches &&
+      controls.forks &&
         IconButton(h, GitBranch, "Branch from here", ChatPageMessage.ClickedBranch({ index })),
+      controls.forks &&
+        IconButton(
+          h,
+          BookmarkPlus,
+          "Checkpoint here",
+          ChatPageMessage.ClickedCheckpoint({ index }),
+        ),
       IconButton(
         h,
         hidden ? Eye : EyeOff,
