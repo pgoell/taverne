@@ -78,11 +78,12 @@ const piece = (synthesis: SpeechSynthesis, said: Said, text: string) =>
     });
   });
 
-const settled = (event: SpeechRecognitionEvent): Heard | undefined => {
-  const result = event.results[event.resultIndex];
-  const text = result?.[0]?.transcript;
-  return text === undefined ? undefined : { text, settled: result?.isFinal === true };
-};
+const heardIn = (event: SpeechRecognitionEvent): ReadonlyArray<Heard> =>
+  Array.from({ length: event.results.length - event.resultIndex }, (_, offset) => {
+    const result = event.results[event.resultIndex + offset];
+    const text = result?.[0]?.transcript;
+    return text === undefined ? [] : [{ text, settled: result?.isFinal === true }];
+  }).flat();
 
 const hearing = (Ears: Ears) =>
   Stream.callback<Heard>((queue) =>
@@ -93,8 +94,7 @@ const hearing = (Ears: Ears) =>
         listening.interimResults = true;
         listening.lang = navigator.language;
         listening.onresult = (event) => {
-          const heard = settled(event);
-          if (heard !== undefined) Queue.offerUnsafe(queue, heard);
+          for (const heard of heardIn(event)) Queue.offerUnsafe(queue, heard);
         };
         listening.onerror = () => {
           Queue.endUnsafe(queue);
