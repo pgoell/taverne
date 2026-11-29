@@ -210,23 +210,39 @@ pub(super) fn prepare(
                 "no model is chosen: pick one from the model list",
             )
         })?;
-    let user = user.map(|mut message| {
-        let before = Inputs {
+    let clock = clock();
+    let random_seed = random();
+    let context_of = |chat: &Chat| {
+        let persona = persona_of(&settings, chat);
+        let inputs = Inputs {
             card: Some(&character),
-            persona: None,
-            chat: Some(&chat),
+            persona: persona.as_ref(),
+            chat: Some(chat),
             chat_id,
-            clock: clock(),
-            random_seed: random(),
+            clock,
+            random_seed,
             model: &model,
             input: "",
         };
-        let mut variables = before.variables(settings.variables());
+        Context {
+            user: user_name(&settings, chat),
+            rules: settings.macro_rules(),
+            max_context: usize::try_from(preset.openai_max_context).unwrap_or_default(),
+            max_response: usize::try_from(preset.openai_max_tokens).unwrap_or_default(),
+            last_generation_type: kind.trigger().to_owned(),
+            ..inputs.context()
+        }
+    };
+    let mut variables = Variables::new(
+        chat.header().and_then(Header::variables),
+        settings.variables(),
+    );
+    let user = user.map(|mut message| {
         message.text = stored(
             &scripts,
             &message.text,
             Placement::UserInput,
-            &before.context(),
+            &context_of(&chat),
             &mut variables,
         );
         let _index = chat.append(message.clone());
@@ -235,25 +251,7 @@ pub(super) fn prepare(
     let plan = Plan::of(kind, &chat)?;
     let prompted = plan.prompted(&chat);
     let persona = persona_of(&settings, &prompted);
-    let inputs = Inputs {
-        card: Some(&character),
-        persona: persona.as_ref(),
-        chat: Some(&prompted),
-        chat_id,
-        clock: clock(),
-        random_seed: random(),
-        model: &model,
-        input: "",
-    };
-    let context = Context {
-        user: user_name(&settings, &prompted),
-        rules: settings.macro_rules(),
-        max_context: usize::try_from(preset.openai_max_context).unwrap_or_default(),
-        max_response: usize::try_from(preset.openai_max_tokens).unwrap_or_default(),
-        last_generation_type: kind.trigger().to_owned(),
-        ..inputs.context()
-    };
-    let mut variables = inputs.variables(settings.variables());
+    let context = context_of(&prompted);
     let mut header = header_of(&prompted);
     let lore = Lore {
         shared,

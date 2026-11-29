@@ -576,6 +576,7 @@ async fn regex_scripts_rewrite_what_is_stored_and_what_is_sent() {
         &["extension_settings", "regex"],
         json!([
             {"id": "a", "scriptName": "spelling", "findRegex": "/colour/g", "replaceString": "color", "placement": [1, 2]},
+            {"id": "c", "scriptName": "speaker", "findRegex": "/^My/", "replaceString": "{{user}}: My", "placement": [1]},
             {"id": "b", "scriptName": "hush", "findRegex": "/secret/g", "replaceString": "[redacted]", "placement": [1], "promptOnly": true},
         ]),
     );
@@ -588,11 +589,18 @@ async fn regex_scripts_rewrite_what_is_stored_and_what_is_sent() {
     assert_eq!(done(&events)["message"]["mes"], "A color.");
     assert_eq!(
         scene.texts(),
-        ["Hello, {{user}}.", "My color is secret.", "A color."]
+        [
+            "Hello, {{user}}.",
+            "Ada Lovelace: My color is secret.",
+            "A color."
+        ]
     );
     let sent = scene.fake.bodies()[0]["messages"]
         .as_array()
         .unwrap()
         .clone();
-    assert_eq!(sent.last().unwrap()["content"], "My color is [redacted].");
+    assert_eq!(
+        sent.last().unwrap()["content"],
+        "Ada Lovelace: My color is [redacted]."
+    );
 }
