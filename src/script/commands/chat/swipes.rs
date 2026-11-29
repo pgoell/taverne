@@ -14,11 +14,13 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["addswipe", "swipeadd"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(add),
     },
     Command {
         names: &["delswipe", "swipedel"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(remove),
     },
 ];

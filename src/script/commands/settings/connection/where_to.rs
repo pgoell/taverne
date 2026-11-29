@@ -14,21 +14,25 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["api"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(api),
     },
     Command {
         names: &["api-url", "server"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(api_url),
     },
     Command {
         names: &["model"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(model),
     },
     Command {
         names: &["preset"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(preset),
     },
 ];

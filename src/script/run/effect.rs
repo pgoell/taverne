@@ -63,12 +63,83 @@ pub struct Effect {
 #[derive(Clone, Copy, Debug)]
 pub struct Gone;
 
-/// Where a run's events go, and where the answers to its effects come back.
+/// The effects a run is suspended on, and where their answers arrive.
+///
+/// It is held apart from the [`Sink`] so that a route can answer an effect,
+/// or end every wait, without holding the channel the run's events go down.
+/// What closes that channel is the reader going away, and a run whose events
+/// nobody reads is over.
+#[derive(Debug)]
+pub struct Answers {
+    waiting: Mutex<HashMap<u64, oneshot::Sender<String>>>,
+    next: AtomicU64,
+    closed: AtomicBool,
+}
+
+impl Default for Answers {
+    /// Tickets start at 1, so that a client can read the `answer` of an
+    /// effect as "there is one": 0 is falsy in JavaScript.
+    fn default() -> Self {
+        Self {
+            waiting: Mutex::default(),
+            next: AtomicU64::new(1),
+            closed: AtomicBool::new(false),
+        }
+    }
+}
+
+impl Answers {
+    /// Hands the answer to the effect that carried `ticket` to the command
+    /// waiting for it, and answers whether one was waiting.
+    ///
+    /// An answer to a ticket the run has moved past is dropped, so a late one
+    /// is never taken for the value of another step.
+    pub fn answer(&self, ticket: u64, value: String) -> bool {
+        let Some(reply) = self.held().remove(&ticket) else {
+            return false;
+        };
+        reply.send(value).is_ok()
+    }
+
+    /// Ends every wait and refuses the next one, because the reader that
+    /// would answer has gone.
+    ///
+    /// An effect the run is suspended on would otherwise wait for an answer
+    /// nobody can send: its event already went out, so nothing else tells the
+    /// run that its reader left.
+    pub fn close(&self) {
+        let mut held = self.held();
+        self.closed.store(true, Ordering::SeqCst);
+        held.clear();
+    }
+
+    /// The ticket a reply carries, and the channel its value arrives on, or
+    /// `None` once the reader has gone.
+    fn take(&self) -> Option<(u64, oneshot::Receiver<String>)> {
+        let ticket = self.next.fetch_add(1, Ordering::Relaxed);
+        let (reply, answer) = oneshot::channel();
+        let mut held = self.held();
+        if self.closed.load(Ordering::SeqCst) {
+            return None;
+        }
+        held.insert(ticket, reply);
+        Some((ticket, answer))
+    }
+
+    fn drop_ticket(&self, ticket: u64) {
+        self.held().remove(&ticket);
+    }
+
+    fn held(&self) -> std::sync::MutexGuard<'_, HashMap<u64, oneshot::Sender<String>>> {
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Where a run's events go, with the effects it waits on beside them.
 #[derive(Debug)]
 pub struct Sink {
     out: mpsc::Sender<Event>,
-    waiting: Mutex<HashMap<u64, oneshot::Sender<String>>>,
-    next: AtomicU64,
+    answers: Arc<Answers>,
 }
 
 impl Sink {
@@ -77,9 +148,15 @@ impl Sink {
     pub fn new(out: mpsc::Sender<Event>) -> Self {
         Self {
             out,
-            waiting: Mutex::default(),
-            next: AtomicU64::new(1),
+            answers: Arc::default(),
         }
+    }
+
+    /// Where the answers to this run's effects arrive, which the route that
+    /// takes them keeps while the run lasts.
+    #[must_use]
+    pub fn answers(&self) -> &Arc<Answers> {
+        &self.answers
     }
 
     /// Sends one event, failing once the reader has gone.
@@ -92,12 +169,23 @@ impl Sink {
         self.send(Event::Output { text: text.into() }).await
     }
 
+    /// Tells the client to run `command` with `data` and goes on without
+    /// waiting, for a command whose value the runtime already knows.
+    pub async fn effect(&self, command: &str, data: Json) -> Result<(), Gone> {
+        self.send(Event::Effect(Effect {
+            command: command.to_owned(),
+            data,
+            answer: None,
+        }))
+        .await
+    }
+
     /// Asks the client to run `command` with `data` and waits for the value it
-    /// sends back through [`Self::answer`].
+    /// sends back through [`Answers::answer`].
     pub async fn ask(&self, command: &str, data: Json) -> Result<String, Gone> {
-        let ticket = self.next.fetch_add(1, Ordering::Relaxed);
-        let (reply, answer) = oneshot::channel();
-        self.held().insert(ticket, reply);
+        let Some((ticket, answer)) = self.answers.take() else {
+            return Err(Gone);
+        };
         let sent = self
             .send(Event::Effect(Effect {
                 command: command.to_owned(),
@@ -106,23 +194,10 @@ impl Sink {
             }))
             .await;
         if sent.is_err() {
-            self.held().remove(&ticket);
+            self.answers.drop_ticket(ticket);
             return Err(Gone);
         }
         answer.await.map_err(|_| Gone)
-    }
-
-    /// Hands the answer to the effect that carried `ticket` to the command
-    /// waiting for it, and answers whether one was waiting.
-    pub fn answer(&self, ticket: u64, value: String) -> bool {
-        let Some(reply) = self.held().remove(&ticket) else {
-            return false;
-        };
-        reply.send(value).is_ok()
-    }
-
-    fn held(&self) -> std::sync::MutexGuard<'_, HashMap<u64, oneshot::Sender<String>>> {
-        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

@@ -19,36 +19,43 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["messages", "message"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(read_out),
     },
     Command {
         names: &["message-role"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(role),
     },
     Command {
         names: &["message-name"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(sender),
     },
     Command {
         names: &["hide"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(hide),
     },
     Command {
         names: &["unhide"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(unhide),
     },
     Command {
         names: &["cut"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(cut),
     },
     Command {
         names: &["delname", "cancel"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Later(delete_by_name),
     },
 ];

@@ -3,17 +3,23 @@ import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { X, Zap } from "lucide";
-import type { Quick_replies_Shown } from "../../../api/generated.ts";
-import { Taverne } from "../../../api/Taverne.ts";
-import { cn } from "../../../components/ui/cn.ts";
-import { Icon } from "../../../components/ui/Icon.ts";
+import type { Quick_replies_Shown } from "../../../../api/generated.ts";
+import { Taverne } from "../../../../api/Taverne.ts";
+import { cn } from "../../../../components/ui/cn.ts";
+import { Icon } from "../../../../components/ui/Icon.ts";
 import {
   ReadCharacterQuickReplies,
   ReadChatQuickReplies,
-} from "../../../queries/quickReplies/ReadPicked.ts";
-import { ReadQuickReplySet } from "../../../queries/quickReplies/ReadSet.ts";
-import { ReadQuickReplySettings } from "../../../queries/quickReplies/ReadSettings.ts";
-import { type QuickReplySet, type Reply, TRANSPARENT } from "../../../queries/quickReplies/Set.ts";
+} from "../../../../queries/quickReplies/ReadPicked.ts";
+import { ReadQuickReplySet } from "../../../../queries/quickReplies/ReadSet.ts";
+import { ReadQuickReplySettings } from "../../../../queries/quickReplies/ReadSettings.ts";
+import {
+  type QuickReplySet,
+  type Reply,
+  TRANSPARENT,
+} from "../../../../queries/quickReplies/Set.ts";
+import { NEEDS_A_CARD } from "../../script/composing.ts";
+import { ScriptRun } from "../../script/ScriptRun.ts";
 import {
   failed,
   finished,
@@ -30,14 +36,18 @@ import {
   titleOf,
   wrote,
 } from "./bar.ts";
-import { RunScript } from "./runScript.ts";
 
 const QuickReplyBarEvents = UiSchema.TaggedEnum({
   Pressed: { text: Schema.String },
   RequestedSend: {},
 });
 
-const QuickReplyBarModel = Schema.Struct({ run: Schema.NullOr(Run) });
+const QuickReplyBarModel = Schema.Struct({
+  run: Schema.NullOr(Run),
+  /** The script a press started, which `runs` keys so each press runs its own. */
+  script: Schema.NullOr(Schema.String),
+  runs: Schema.Number,
+});
 type QuickReplyBarModel = typeof QuickReplyBarModel.Type;
 
 const none: ReadonlyArray<Quick_replies_Shown> = [];
@@ -151,6 +161,28 @@ const RunLine = (h: H, run: Run) => {
 };
 
 /**
+ * The run a press started, which lasts as long as it is on screen: it shows
+ * the dialogs `/input`, `/popup` and `/buttons` ask for and the toasts of
+ * `/echo`, and tells the bar what to put in its line.
+ */
+const Started = (h: H, model: QuickReplyBarModel, card?: string, chat?: string) => {
+  if (model.script === null || card === undefined || chat === undefined) return false;
+  return ScriptRun(h, {
+    key: `script-${model.runs}`,
+    props: { card, chat, script: model.script },
+    onEmit: {
+      Wrote: ({ text }) => QuickReplyBarMessage.Wrote({ text }),
+      Ended: ({ pipe }) => QuickReplyBarMessage.Finished({ pipe }),
+      Failed: ({ reason }) =>
+        reason === ""
+          ? QuickReplyBarMessage.DismissedRun()
+          : QuickReplyBarMessage.Failed({ reason }),
+      RequestedDraft: ({ text }) => QuickReplyBarMessage.Composed({ text }),
+    },
+  });
+};
+
+/**
  * A phone gets every set in one scrolling strip, however many sets are shown,
  * because a line each would take the chat's height; a wide screen stacks them.
  */
@@ -163,11 +195,13 @@ const view = QuickReplyBarDef.fragment((h, model: QuickReplyBarModel) => {
   }
   const rows = switches?.is_enabled === true ? rowsOf(namesOf(h), found) : [];
   const said = model.run === null ? false : RunLine(h, model.run);
-  if (rows.length === 0 && said === false) return h.div.class(cn("hidden"));
+  const started = Started(h, model, h.props.card, h.props.chat);
+  if (rows.length === 0 && said === false) return h.div.class(cn("hidden")).children(started);
   const buttons = rows.map((row, line) =>
     row.replies.map((reply, at) => Button(h, row, reply, at).key(`${line}:${at}`)),
   );
   return h.div.class(cn("flex shrink-0 flex-col")).children(
+    started,
     said,
     rows.length > 0 &&
       h.div
@@ -192,7 +226,7 @@ const view = QuickReplyBarDef.fragment((h, model: QuickReplyBarModel) => {
 
 /** The quick reply buttons above the composer, from the sets this chat shows. */
 export const QuickReplyBarNoDeps = QuickReplyBarDef.make({
-  init: () => ({ run: null }),
+  init: () => ({ run: null, script: null, runs: 0 }),
   update: {
     PressedReply: ($, { set, message }) => {
       const found = $.queries.sets.get({ name: set });
@@ -203,18 +237,20 @@ export const QuickReplyBarNoDeps = QuickReplyBarDef.make({
       if (sent === undefined) return $.model;
       const press = pressOf(sent, message, $.props.draft);
       if (press.kind === "script") {
-        const { card, chat } = $.props;
-        return $.evolve({ run: STARTED }).run(
-          RunScript.make({ card: card ?? null, chat: chat ?? null, script: press.script }),
-        );
+        if ($.props.card === undefined || $.props.chat === undefined)
+          return $.evolve({ run: failed(STARTED, NEEDS_A_CARD) });
+        return $.evolve({ run: STARTED, script: press.script, runs: (runs) => runs + 1 });
       }
       const pressed = QuickReplyBarEvents.Pressed({ text: press.text });
       return press.send ? $.emit(pressed, QuickReplyBarEvents.RequestedSend()) : $.emit(pressed);
     },
+    Composed: ($, { text }) => $.emit(QuickReplyBarEvents.Pressed({ text })),
     Wrote: ($, { text }) => $.evolve({ run: wrote($.model.run ?? STARTED, text) }),
-    Finished: ($, { pipe }) => $.evolve({ run: finished($.model.run ?? STARTED, pipe) }),
-    Failed: ($, { reason }) => $.evolve({ run: failed($.model.run ?? STARTED, reason) }),
-    DismissedRun: ($) => $.evolve({ run: null }),
+    Finished: ($, { pipe }) =>
+      $.evolve({ run: finished($.model.run ?? STARTED, pipe), script: null }),
+    Failed: ($, { reason }) =>
+      $.evolve({ run: failed($.model.run ?? STARTED, reason), script: null }),
+    DismissedRun: ($) => $.evolve({ run: null, script: null }),
   },
   view,
 });
@@ -226,7 +262,6 @@ export const QuickReplyBar = QuickReplyBarNoDeps.pipe(
       ReadCharacterQuickReplies.layer,
       ReadChatQuickReplies.layer,
       ReadQuickReplySet.layer,
-      RunScript.layer,
     ).pipe(Layer.provide(Taverne.layer())),
   ),
 );

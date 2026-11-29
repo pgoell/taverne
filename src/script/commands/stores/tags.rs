@@ -70,26 +70,31 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["tag-add"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(add),
     },
     Command {
         names: &["tag-remove"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(remove),
     },
     Command {
         names: &["tag-exists"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(exists),
     },
     Command {
         names: &["tag-list"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(list),
     },
     Command {
         names: &["tag-import"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(import),
     },
 ];

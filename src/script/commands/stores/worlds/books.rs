@@ -52,26 +52,31 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["world"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(world),
     },
     Command {
         names: &["getglobalbooks", "getgloballore", "getglobalwi"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(global),
     },
     Command {
         names: &["getchatbook", "getchatlore", "getchatwi"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(chat_book),
     },
     Command {
         names: &["getcharbook", "getcharlore", "getcharwi"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(char_book),
     },
     Command {
         names: &["getpersonabook", "getpersonalore", "getpersonawi"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(persona_book),
     },
 ];

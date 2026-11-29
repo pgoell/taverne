@@ -16,36 +16,43 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["db-list", "databank-list", "data-bank-list"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(list),
     },
     Command {
         names: &["db-get", "databank-get", "data-bank-get"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(get),
     },
     Command {
         names: &["db-add", "databank-add", "data-bank-add"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(add),
     },
     Command {
         names: &["db-update", "databank-update", "data-bank-update"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(update),
     },
     Command {
         names: &["db-delete", "databank-delete", "data-bank-delete"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(delete),
     },
     Command {
         names: &["db-disable", "databank-disable", "data-bank-disable"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(disable),
     },
     Command {
         names: &["db-enable", "databank-enable", "data-bank-enable"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(enable),
     },
 ];

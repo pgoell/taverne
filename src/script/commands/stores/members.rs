@@ -52,16 +52,19 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["member-add", "addmember", "memberadd"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(add),
     },
     Command {
         names: &["member-remove", "removemember", "memberremove"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(remove),
     },
     Command {
         names: &["member-enable", "enable", "enablemember", "memberenable"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(enable),
     },
     Command {
@@ -72,26 +75,31 @@ pub const COMMANDS: &[Command] = &[
             "memberdisable",
         ],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(disable),
     },
     Command {
         names: &["member-up", "upmember", "memberup"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(up),
     },
     Command {
         names: &["member-down", "downmember", "memberdown"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(down),
     },
     Command {
         names: &["member-get", "getmember", "memberget"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(get),
     },
     Command {
         names: &["member-count", "countmember", "membercount"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(count),
     },
 ];

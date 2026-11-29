@@ -20,26 +20,31 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["profile"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(switch),
     },
     Command {
         names: &["profile-list"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(list),
     },
     Command {
         names: &["profile-create"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(create),
     },
     Command {
         names: &["profile-update"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(update),
     },
     Command {
         names: &["profile-get"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(get),
     },
 ];

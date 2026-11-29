@@ -33,16 +33,19 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["getpromptentry", "getpromptentries"],
         shape: Shape::NONE,
+        named: &[],
         act: Act::Now(get_entries),
     },
     Command {
         names: &["setpromptentry", "setpromptentries"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(set_entries),
     },
     Command {
         names: &["prompt-post-processing", "ppp"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(post_processing),
     },
 ];

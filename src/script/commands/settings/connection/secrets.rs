@@ -13,21 +13,25 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["secret-write"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(write),
     },
     Command {
         names: &["secret-id", "secret-rotate"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(active),
     },
     Command {
         names: &["secret-rename"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(rename),
     },
     Command {
         names: &["secret-delete"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(delete),
     },
 ];
