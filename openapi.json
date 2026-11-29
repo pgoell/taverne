@@ -2018,6 +2018,186 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/messages/{index}/translation": {
+      "post": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "Translates one message of a chat and writes the translation into it.",
+        "description": "The translation goes to `extra.display_text`, and the translation of the\nmessage's reasoning to `extra.reasoning_display_text`, which is where\nSillyTavern keeps them and reads them from, so a chat translated here\nreads the same in SillyTavern.",
+        "operationId": "translateMessage",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The message's index, counted from 0 after the header.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/translate.Wished"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The message holds its translation, or the settings asked for none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Translated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The provider has no backend here, or its key or URL is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The service turned the request down or could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "Takes a message's translation out, so it shows its own text again.",
+        "operationId": "clearMessageTranslation",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The message's index, counted from 0 after the header.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "The revision the chat was last read at.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The message shows its own text.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Translated"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/name": {
       "put": {
         "tags": [
@@ -6659,6 +6839,243 @@
         }
       }
     },
+    "/api/translate": {
+      "post": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "Translates a text with the backend the settings name.",
+        "description": "The answer is the text SillyTavern would write to `extra.display_text`, so\nthe same translation can be stored on a message or shown in the composer.",
+        "operationId": "translateText",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/translate.Wanted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The translation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Text"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The provider has no backend here, or its key or URL is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The service turned the request down or could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/translate/keys": {
+      "get": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "Whether the DeepL and LibreTranslate keys are set, and which\nLibreTranslate server is used.",
+        "operationId": "showTranslateKeys",
+        "responses": {
+          "200": {
+            "description": "The keys, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Keys"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/translate/keys/{secret}": {
+      "put": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "Keeps a translation key, or the LibreTranslate URL, in `secrets.json`.",
+        "description": "It goes in under SillyTavern's own secret name, as the active entry beside\nthe ones kept before, so SillyTavern reads it too, and no answer carries it\nback.",
+        "operationId": "setTranslateKey",
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "description": "`deepl`, `libre` or `libre_url`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/translate.Given"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The keys, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Keys"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The value is empty.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "Takes a translation key, or the LibreTranslate URL, out of `secrets.json`.",
+        "operationId": "clearTranslateKey",
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "description": "`deepl`, `libre` or `libre_url`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The keys left, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Keys"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/translate/settings": {
+      "get": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "The translation settings, each at SillyTavern's default where\n`settings.json` holds none.",
+        "operationId": "showTranslateSettings",
+        "responses": {
+          "200": {
+            "description": "Every setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "Changes the translation settings named, and leaves the rest.",
+        "description": "They are kept in `settings.json` where SillyTavern keeps them, under\n`extension_settings.translate`, so both read the same and a key taverne\ndoes not know stays as it was.",
+        "operationId": "changeTranslateSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/translate.Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every setting, as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting taverne does not know, or of the wrong type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/user/files": {
       "post": {
         "tags": [
@@ -10335,6 +10752,160 @@
           }
         }
       },
+      "translate.Given": {
+        "type": "object",
+        "description": "A value to keep in `secrets.json` from now on.",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "translate.Keys": {
+        "type": "object",
+        "description": "What the backends are reached with, each key masked as SillyTavern shows\nit, never a key itself.",
+        "properties": {
+          "deepl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The DeepL key, masked, or nothing when there is none."
+          },
+          "libre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The LibreTranslate key, masked, or nothing when the server asks for\nnone."
+          },
+          "libre_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The LibreTranslate server's URL, which is no secret and shows whole."
+          }
+        }
+      },
+      "translate.Settings": {
+        "type": "object",
+        "description": "The translation settings, under the names SillyTavern's\n`extension_settings.translate` gives them. An answer carries every one; a\nchange carries only the ones it changes.",
+        "properties": {
+          "auto_mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is translated without being asked: `none`, `responses`, `inputs`\nor `both`."
+          },
+          "deepl_endpoint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which DeepL API answers: `free` or `pro`."
+          },
+          "internal_language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the user's own text is translated into before the model sees it."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who translates: `google`, `libre` or `deepl`. SillyTavern's other\nproviders are kept in the file and answer `bad_request` when a\ntranslation is asked for."
+          },
+          "target_language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What a message is translated into."
+          }
+        },
+        "additionalProperties": false
+      },
+      "translate.Text": {
+        "type": "object",
+        "description": "A translation.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "translate.Translated": {
+        "type": "object",
+        "description": "What a message's translation left behind.",
+        "required": [
+          "revision",
+          "translated"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string",
+            "description": "The chat's revision, which the next change names: the one it already\nhad when nothing was written."
+          },
+          "translated": {
+            "type": "boolean",
+            "description": "Whether the message holds a translation now."
+          }
+        }
+      },
+      "translate.Wanted": {
+        "type": "object",
+        "description": "A text to translate.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language the text is in, or nothing to leave it to the service."
+          },
+          "text": {
+            "type": "string"
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language to translate into, `target_language` when left out."
+          }
+        }
+      },
+      "translate.Wished": {
+        "type": "object",
+        "description": "What a message's translation is made against.",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "auto": {
+            "type": "boolean",
+            "description": "Whether this is the translation a new message gets on its own, which\nhappens only when `auto_mode` asks for one and the message is a reply\nwith no translation yet. Such a request answers `translated: false`\nand changes nothing when the settings do not ask for it, so every\ndevice may send it after each reply."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The revision the chat was last read at."
+          }
+        }
+      },
       "vectors.Settings": {
         "type": "object",
         "description": "The vector storage settings, under the names SillyTavern's\n`extension_settings.vectors` gives them. An answer carries every one; a\nchange carries only the ones it changes.",
@@ -10679,6 +11250,10 @@
     {
       "name": "speech",
       "description": "Speech: which voice reads a message aloud and how the text is shaped first. The browser speaks and listens, so only the settings are here."
+    },
+    {
+      "name": "translate",
+      "description": "Translation: its settings and keys, a text, and a message's translation in `extra.display_text`."
     }
   ]
 }

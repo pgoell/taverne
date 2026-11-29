@@ -2,6 +2,7 @@ import type { Html } from "@effect/ui/html";
 import {
   type IconNode,
   KeyRound,
+  Languages,
   ListOrdered,
   PlugZap,
   SlidersHorizontal,
@@ -13,6 +14,7 @@ import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { AppRoute, type SettingsSection } from "../../routes.ts";
 import { Speech } from "./extensions/Speech.ts";
+import { Translate } from "./extensions/translate/Translate.ts";
 import { Generation } from "./Generation.ts";
 import { Personas } from "./Personas.ts";
 import { Connection } from "./profiles/Connection.ts";
@@ -30,7 +32,28 @@ const sections: ReadonlyArray<{
   { section: "profiles", label: "Profiles & keys", icon: KeyRound },
   { section: "personas", label: "Personas", icon: UserRound },
   { section: "speech", label: "Speech", icon: Volume2 },
+  { section: "translate", label: "Translation", icon: Languages },
 ];
+
+/** The section on screen, each its own component. */
+const Section = <M>(h: Html.H<M>, current: SettingsSection) => {
+  switch (current) {
+    case "connection":
+      return Connection(h, { key: "connection" });
+    case "generation":
+      return Generation(h, { key: "generation" });
+    case "prompts":
+      return Prompts(h, { key: "prompts" });
+    case "profiles":
+      return Profiles(h, { key: "profiles" });
+    case "speech":
+      return Speech(h, { key: "speech" });
+    case "translate":
+      return Translate(h, { key: "translate" });
+    case "personas":
+      return Personas(h, { key: "personas" });
+  }
+};
 
 /** The settings page: a tab per section, each a component of its own. */
 export const SettingsPage = <M>(h: Html.H<M>, current: SettingsSection) =>
@@ -60,21 +83,5 @@ export const SettingsPage = <M>(h: Html.H<M>, current: SettingsSection) =>
       ),
     h.div
       .class(cn("flex-1 overflow-y-auto"))
-      .children(
-        h.div
-          .class(cn("mx-auto max-w-3xl p-3 sm:p-6"))
-          .children(
-            current === "connection"
-              ? Connection(h, { key: "connection" })
-              : current === "generation"
-                ? Generation(h, { key: "generation" })
-                : current === "prompts"
-                  ? Prompts(h, { key: "prompts" })
-                  : current === "profiles"
-                    ? Profiles(h, { key: "profiles" })
-                    : current === "speech"
-                      ? Speech(h, { key: "speech" })
-                      : Personas(h, { key: "personas" }),
-          ),
-      ),
+      .children(h.div.class(cn("mx-auto max-w-3xl p-3 sm:p-6")).children(Section(h, current))),
   );

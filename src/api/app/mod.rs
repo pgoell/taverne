@@ -147,6 +147,8 @@ fn event(note: &Note) -> Event {
             whose chunks chats draw on."),
         (name = "speech", description = "Speech: which voice reads a message aloud and how the \
             text is shaped first. The browser speaks and listens, so only the settings are here."),
+        (name = "translate", description = "Translation: its settings and keys, a text, and a \
+            message's translation in `extra.display_text`."),
     ),
 )]
 struct Description;
@@ -178,7 +180,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::provider::vectors::routes())
         .merge(routes::provider::data_bank::routes())
         .merge(routes::provider::profiles::routes())
-        .merge(routes::provider::extensions::speech::routes())
+        .merge(routes::provider::extensions::routes())
 }
 
 static DOCUMENT: LazyLock<String> = LazyLock::new(|| {

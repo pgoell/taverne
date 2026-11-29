@@ -34,7 +34,7 @@ import {
   WaitForUndo,
 } from "./actions.ts";
 import { Composer, Header, NoChats } from "./ChatFrame.ts";
-import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
+import { type Controls, controlsOf, nextSwipe, type Shown } from "./messages/Controls.ts";
 import type { Message, ChatPage as Page } from "./messages/Message.ts";
 import { MessageList } from "./messages/MessageView.ts";
 import {
@@ -198,13 +198,6 @@ const growStreamed =
   (reply: Reply | null): Reply | null =>
     reply === null ? null : { ...reply, streamed: grow(reply.streamed) };
 
-const controlsOf = (model: ChatPageModel, page: Page | undefined, branches: boolean): Controls => ({
-  busy: replying(model.reply, page) || model.deleting !== null,
-  last: (page?.total ?? 0) - 1,
-  editing: model.editing,
-  branches,
-});
-
 type ViewH = Parameters<Parameters<typeof ChatPageDef.fragment>[0]>[0];
 
 /** Who the chat is with: its name, the portrait its messages fall back on, and a group's cast. */
@@ -316,7 +309,19 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         auto:
           who.portrait === undefined ? streaming(model.reply) && model.reply?.auto === true : null,
       }),
-      Body(h, chat, shown, who.portrait, controlsOf(model, page, who.portrait !== undefined)),
+      Body(
+        h,
+        chat,
+        shown,
+        who.portrait,
+        controlsOf({
+          busy: busy || model.deleting !== null,
+          editing: model.editing,
+          card: who.portrait,
+          chat,
+          page,
+        }),
+      ),
       model.deleting !== null && UndoBar(h),
       model.notice !== "" &&
         h.p

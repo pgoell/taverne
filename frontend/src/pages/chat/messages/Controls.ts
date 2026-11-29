@@ -18,7 +18,8 @@ import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { ChatPageMessage } from "../actions.ts";
 import { SpeakAction } from "../extensions/speech/Speak.ts";
-import { type Message, shownText } from "./Message.ts";
+import { TranslateAction } from "../extensions/translate/TranslateAction.ts";
+import { type Message, type ChatPage as Page, shownText } from "./Message.ts";
 
 /** A message as the chat draws it, live while it streams. */
 export interface Shown {
@@ -37,7 +38,32 @@ export interface Controls {
   readonly editing: { readonly index: number; readonly text: string } | null;
   /** Whether a message can start a new chat from it, which only a character's chat can. */
   readonly branches: boolean;
+  /**
+   * The chat an action that changes a message names, with the revision it
+   * changes it at. A group's chat is none: its messages are changed through
+   * routes of their own.
+   */
+  readonly open: { readonly card: string; readonly chat: string; readonly revision: string } | null;
 }
+
+/** What a chat on screen lets a person do to its messages, from what it holds. */
+export const controlsOf = (chat: {
+  readonly busy: boolean;
+  readonly editing: Controls["editing"];
+  /** The character whose chat this is; a group's chat has none. */
+  readonly card: string | undefined;
+  readonly chat: string | undefined;
+  readonly page: Page | undefined;
+}): Controls => ({
+  busy: chat.busy,
+  last: (chat.page?.total ?? 0) - 1,
+  editing: chat.editing,
+  branches: chat.card !== undefined,
+  open:
+    chat.card === undefined || chat.chat === undefined || chat.page === undefined
+      ? null
+      : { card: chat.card, chat: chat.chat, revision: chat.page.revision },
+});
 
 type H = Html.H<ChatPageMessage>;
 
@@ -82,6 +108,16 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls) => {
       IconButton(h, Pencil, "Edit", ChatPageMessage.ClickedEdit({ index, text: message.mes })),
       IconButton(h, Copy, "Copy", ChatPageMessage.ClickedCopy({ text: shownText(message) })),
       SpeakAction(h, shown.key, message),
+      controls.open !== null &&
+        TranslateAction(h, {
+          key: String(index),
+          props: {
+            ...controls.open,
+            index,
+            translated: message.extra?.display_text !== undefined,
+          },
+          onEmit: { Failed: ({ reason }) => ChatPageMessage.FailedChange({ reason }) },
+        }),
       controls.branches &&
         IconButton(h, GitBranch, "Branch from here", ChatPageMessage.ClickedBranch({ index })),
       IconButton(

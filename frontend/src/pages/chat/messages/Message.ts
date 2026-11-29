@@ -20,6 +20,7 @@ export const Message = Schema.Struct({
       reasoning: Schema.optionalKey(Schema.String),
       reasoning_duration: Schema.optionalKey(Schema.NullOr(Schema.Number)),
       display_text: Schema.optionalKey(Schema.String),
+      reasoning_display_text: Schema.optionalKey(Schema.String),
       token_count: Schema.optionalKey(Schema.Number),
       type: Schema.optionalKey(Schema.String),
       gen_id: Schema.optionalKey(Schema.Json),
@@ -39,6 +40,10 @@ export type ChatPage = typeof ChatPage.Type;
 
 /** The text a message shows: the edited display text when it has one. */
 export const shownText = (message: Message): string => message.extra?.display_text ?? message.mes;
+
+/** The thoughts a message shows: the edited display text when it has one. */
+export const shownReasoning = (message: Message): string =>
+  message.extra?.reasoning_display_text ?? message.extra?.reasoning ?? "";
 
 /** When a message was sent, as a local `21:03`, or empty when the date does not parse. */
 export const sentAt = (message: Message): string => {
