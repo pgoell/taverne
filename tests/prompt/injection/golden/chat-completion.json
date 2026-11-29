@@ -1,0 +1,33 @@
+[
+    {
+        "role": "assistant",
+        "content": "The gate stands open."
+    },
+    {
+        "role": "user",
+        "content": "I step through it."
+    },
+    {
+        "role": "assistant",
+        "content": "Zoe never lies.",
+        "injected": true
+    },
+    {
+        "role": "assistant",
+        "content": "Dust lifts from the floor."
+    },
+    {
+        "role": "user",
+        "content": "Ada is a surveyor.",
+        "injected": true
+    },
+    {
+        "role": "system",
+        "content": "Lore above.\nKeep Ada guessing.\nSigned, Zoe.\nLore below.\nThe hall is flooded.",
+        "injected": true
+    },
+    {
+        "role": "user",
+        "content": "What is in the hall?"
+    }
+]

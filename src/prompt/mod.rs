@@ -1,3 +1,5 @@
+/// The texts that go into the prompt at a place of their own choosing.
+pub mod injection;
 /// SillyTavern's `{{macro}}` engine.
 pub mod macros;
 /// The templates that shape a text completion prompt.
