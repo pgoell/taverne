@@ -1,0 +1,48 @@
+import { Query } from "@effect/ui";
+import { Effect, Schema } from "effect";
+import { Taverne, withReason } from "../api/Taverne.ts";
+
+/** What the chat shows of a character's card. */
+export const Character = Schema.Struct({
+  name: Schema.String,
+  description: Schema.String,
+  creator_notes: Schema.String,
+  tags: Schema.Array(Schema.String),
+  fav: Schema.Boolean,
+  world: Schema.String,
+});
+export type Character = typeof Character.Type;
+
+const text = (value: unknown): string => (typeof value === "string" ? value : "");
+
+/** One character's card, read from its PNG. */
+export class ReadCharacter extends Query.Service<ReadCharacter>()("queries/ReadCharacter", {
+  args: { card: Schema.String },
+  success: Character,
+  error: Schema.String,
+  staleTime: "30 seconds",
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ card }) =>
+        taverne.readCharacter(card, undefined).pipe(
+          Effect.map(({ card: shown, stem }) => {
+            const data = (shown.data ?? {}) as Record<string, unknown>;
+            const extensions = (data.extensions ?? {}) as Record<string, unknown>;
+            return {
+              name: text(data.name) || stem,
+              description: text(data.description),
+              creator_notes: text(data.creator_notes),
+              tags: Array.isArray(data.tags)
+                ? data.tags.filter((tag) => typeof tag === "string")
+                : [],
+              fav: extensions.fav === true || shown.fav === true,
+              world: text(extensions.world),
+            };
+          }),
+          withReason,
+        );
+    }),
+  );
+}

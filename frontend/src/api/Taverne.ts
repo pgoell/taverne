@@ -1,6 +1,6 @@
-import { Context, Effect, Layer, Predicate } from "effect";
-import { HttpClient, HttpClientRequest } from "effect/http";
-import { make, type TaverneApi } from "./generated.ts";
+import { Context, Effect, Layer, Predicate, Schema } from "effect";
+import { HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
+import { Failure, make, type TaverneApi } from "./generated.ts";
 
 /**
  * taverne's HTTP API, one function per operation of `openapi.json`. The reply
@@ -30,6 +30,25 @@ export const reasonOf = (failure: unknown): string => {
   }
   return String(failure);
 };
+
+/**
+ * What a failed call says, reading the server's `Failure` body from an
+ * answer that is not 2xx, which the generated client leaves unread.
+ */
+export const explain = (failure: unknown): Effect.Effect<string> => {
+  const response =
+    failure instanceof HttpClientError.HttpClientError ? failure.response : undefined;
+  if (response === undefined) return Effect.succeed(reasonOf(failure));
+  return response.json.pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(Failure)),
+    Effect.map(({ error }) => error.message),
+    Effect.orElseSucceed(() => reasonOf(failure)),
+  );
+};
+
+/** An API call whose failure is the reason a person can read. */
+export const withReason = <A, E, R>(call: Effect.Effect<A, E, R>): Effect.Effect<A, string, R> =>
+  call.pipe(Effect.catch((failure) => Effect.flatMap(explain(failure), Effect.fail)));
 
 const characterPath = (card: string) => `/api/characters/${encodeURIComponent(card)}`;
 

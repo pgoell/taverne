@@ -1,0 +1,47 @@
+import { Schema } from "effect";
+
+/**
+ * The part of a SillyTavern chat message the chat view draws. A file holds
+ * many more keys; they stay on the server, which writes each message back
+ * whole.
+ */
+export const Message = Schema.Struct({
+  name: Schema.String,
+  is_user: Schema.optionalKey(Schema.Boolean),
+  is_system: Schema.optionalKey(Schema.Boolean),
+  mes: Schema.String,
+  send_date: Schema.optionalKey(Schema.Json),
+  swipes: Schema.optionalKey(Schema.Array(Schema.String)),
+  swipe_id: Schema.optionalKey(Schema.Number),
+  extra: Schema.optionalKey(
+    Schema.Struct({
+      reasoning: Schema.optionalKey(Schema.String),
+      reasoning_duration: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+      display_text: Schema.optionalKey(Schema.String),
+      token_count: Schema.optionalKey(Schema.Number),
+    }),
+  ),
+});
+export type Message = typeof Message.Type;
+
+/** One page of a chat: its messages and the revision a change must name. */
+export const ChatPage = Schema.Struct({
+  revision: Schema.String,
+  total: Schema.Number,
+  start: Schema.Number,
+  messages: Schema.Array(Message),
+});
+export type ChatPage = typeof ChatPage.Type;
+
+/** The text a message shows: the edited display text when it has one. */
+export const shownText = (message: Message): string => message.extra?.display_text ?? message.mes;
+
+/** When a message was sent, as a local `21:03`, or empty when the date does not parse. */
+export const sentAt = (message: Message): string => {
+  const date = message.send_date;
+  const time =
+    typeof date === "number" ? date : typeof date === "string" ? Date.parse(date) : Number.NaN;
+  return Number.isNaN(time)
+    ? ""
+    : new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+};

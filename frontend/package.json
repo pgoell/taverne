@@ -26,6 +26,7 @@
     "@types/markdown-it": "^14.2.0",
     "@types/node": "22",
     "clsx": "^2.1.1",
+    "jsdom": "^31.0.1",
     "oxlint": "^1.95.0",
     "tailwind-merge": "^3.7.1",
     "tailwindcss": "^4.3.5",

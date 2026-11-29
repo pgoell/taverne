@@ -7,6 +7,7 @@ import { Rail } from "./components/Rail.ts";
 import { cn } from "./components/ui/cn.ts";
 import { glass } from "./components/ui/glass.ts";
 import { Scene } from "./components/ui/Scene.ts";
+import { ChatPage } from "./pages/chat/ChatPage.ts";
 import { Home } from "./pages/Home.ts";
 import { RecentChats } from "./queries/RecentChats.ts";
 import { AppRoute } from "./routes.ts";
@@ -62,8 +63,14 @@ export const AppNoDeps = Html.component({
       Rail(h, { props: { route } }),
       AppRoute.match(route, {
         Home: (route) => Home(h, { key: AppRoute.printPath(route) }),
-        Chat: ({ params }) =>
-          Placeholder(h, params.card, "The chat view lands in the next pull request."),
+        Chat: (route) =>
+          ChatPage(h, {
+            key: `${AppRoute.printPath(route)}?${route.search.chat ?? ""}`,
+            props:
+              route.search.chat === undefined
+                ? { card: route.params.card }
+                : { card: route.params.card, chat: route.search.chat },
+          }),
         Settings: () => Placeholder(h, "Settings", "Connection, presets and personas land soon."),
         NotFound: () =>
           h.main
