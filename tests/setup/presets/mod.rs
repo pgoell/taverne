@@ -1,3 +1,5 @@
+mod quick_replies;
+
 use axum::http::StatusCode;
 use serde_json::{Map, Value, json};
 use taverne::store::data_dir::Kind;

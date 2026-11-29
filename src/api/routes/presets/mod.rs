@@ -1,3 +1,7 @@
+/// The quick reply sets, which SillyTavern's own settings call
+/// `quickReplyPresets`, and which sets each chat shows.
+pub mod quick_replies;
+
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};

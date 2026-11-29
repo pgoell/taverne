@@ -8,6 +8,10 @@ pub mod personas;
 /// name, switched to at once.
 pub mod profiles;
 
+/// Which quick reply sets are shown, for every chat, one character or one
+/// chat.
+pub mod quick_replies;
+
 /// SillyTavern's `secrets.json`, which keeps the provider API keys.
 pub mod secrets;
 

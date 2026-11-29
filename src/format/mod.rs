@@ -10,3 +10,5 @@ pub mod lorebook;
 /// Pictures: cropping one on upload, cutting its thumbnail, and naming its
 /// media type.
 pub mod picture;
+/// A set of quick replies, as a file of the `QuickReplies` folder holds it.
+pub mod quick_reply;

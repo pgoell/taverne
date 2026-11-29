@@ -150,6 +150,24 @@ async fn sends_a_write_through_the_api() {
 }
 
 #[tokio::test]
+async fn sends_a_quick_reply_set_another_program_wrote() {
+    let folder = Folder::new("quick-replies");
+    let mut events = Events::open(folder.app(), None).await;
+    folder.write(
+        Kind::QuickReplies,
+        &["Default.json"],
+        "{\"version\": 2, \"name\": \"Default\"}",
+    );
+    let (id, data) = events.next_of("quick_reply_set").await;
+    assert_eq!(
+        data,
+        json!({"kind": "quick_reply_set", "set": "Default"}),
+        "a set a writer other than taverne wrote reaches every reader"
+    );
+    assert!(id.is_some(), "a file change carries an id");
+}
+
+#[tokio::test]
 async fn sends_a_chat_another_program_wrote_with_its_revision() {
     let folder = Folder::new("outside");
     let mut events = Events::open(folder.app(), None).await;
