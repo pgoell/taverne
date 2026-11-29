@@ -5,16 +5,18 @@ import { AsyncResult } from "effect/reactivity";
 import { FileUp, KeyRound, Link, Pencil, Plus, Star } from "lucide";
 import type { Characters_Entry, Chats_RecentChat } from "../../api/generated.ts";
 import { pictureUrl, Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
+import { ago } from "../../components/ago.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { ListCharacters } from "../../queries/characters/ListCharacters.ts";
 import { ListTags } from "../../queries/characters/ListTags.ts";
 import { RecentChats } from "../../queries/chats/RecentChats.ts";
+import { type Group, ListGroups } from "../../queries/groups/ListGroups.ts";
 import { ListKeys, openRouterOf } from "../../queries/settings/ListKeys.ts";
 import { CharactersTag } from "../../queries/tags.ts";
 import { AppRoute, chatUrl } from "../../routes.ts";
-import { ago } from "./ago.ts";
+import { GroupCard } from "../characters/GroupCard.ts";
 import { Snippet } from "./Snippet.ts";
 import { type Chip, chipStyle, chipsOf, dotStyle, tagsOn } from "./tagChips.ts";
 
@@ -205,6 +207,20 @@ const CharacterCard = <M>(
         ),
     );
 
+const Groups = <M>(h: Html.H<M>, groups: ReadonlyArray<Group>) =>
+  h.section.children(
+    h.div.class(cn("mb-3 flex flex-wrap items-center gap-2")).children(
+      h.h2.class(cn("text-base font-semibold")).children("Groups"),
+      h.span.class(cn("text-sm text-muted-foreground")).children(String(groups.length)),
+      h.a
+        .class(smallButton)
+        .attr("href", AppRoute.print(AppRoute.NewGroup()))
+        .children(Icon(h, Plus, "size-3.5"), "New group"),
+    ),
+    groups.length > 0 &&
+      h.div.class(cn(grid)).children(...groups.map((group) => GroupCard(h, group))),
+  );
+
 const filters = (chips: ReadonlyArray<Chip>): ReadonlyArray<Filter> => [
   { _tag: "All" },
   { _tag: "Favourites" },
@@ -232,6 +248,10 @@ const lastChats = (chats: ReadonlyArray<Chats_RecentChat>): ReadonlyMap<string, 
   for (const chat of chats) if (!last.has(chat.card)) last.set(chat.card, ago(chat.last_date));
   return last;
 };
+
+const grid = cn(
+  "grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:gap-4",
+);
 
 const smallButton = cn(
   "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
@@ -300,6 +320,7 @@ const HomeDef = Html.component({
     characters: { query: ListCharacters, args: () => ({}) },
     recent: { query: RecentChats, args: () => ({}) },
     key: { query: ListKeys, args: () => ({}) },
+    groups: { query: ListGroups, args: () => ({}) },
     tags: { query: ListTags, args: () => ({}) },
   },
 });
@@ -384,11 +405,7 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
             ),
             model.linking !== null && UrlForm(h, model.linking, model.importing),
             h.div
-              .class(
-                cn(
-                  "grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:gap-4",
-                ),
-              )
+              .class(grid)
               .children(
                 ...characters
                   .filter(keep(model.filter, chips))
@@ -404,6 +421,11 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
           );
         },
       }),
+      AsyncResult.isSuccess(h.queries.characters) &&
+        Groups(
+          h,
+          AsyncResult.getOrElse(h.queries.groups, () => []),
+        ),
     );
 });
 
@@ -441,6 +463,7 @@ export const Home = HomeNoDeps.pipe(
       ListCharacters.layer,
       RecentChats.layer,
       ListKeys.layer,
+      ListGroups.layer,
       ListTags.layer,
       ImportCard.layer,
       ImportLinked.layer,

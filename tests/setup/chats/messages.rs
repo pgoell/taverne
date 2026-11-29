@@ -1,5 +1,6 @@
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use taverne::format::chat::Chat;
 use taverne::store::data_dir::Kind;
 
 use super::{BEA, bea, raw, revision_of, route, said, start};
@@ -190,7 +191,7 @@ async fn adds_a_swipe_and_picks_it() {
     assert_eq!(swiped["index"], 3);
     assert_eq!(
         page(&fixture, &chat).await["messages"][0]["mes"],
-        "Hello, {{user}}."
+        "Hello, Ada Lovelace."
     );
 
     let (status, picked) = put(
@@ -219,6 +220,54 @@ async fn adds_a_swipe_and_picks_it() {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_greeting_picked_on_the_first_message_and_what_the_user_writes_have_their_macros_resolved()
+ {
+    let fixture = Fixture::new("messages-macros");
+    bea(&fixture);
+    let (chat, revision) = start(&fixture, BEA, json!({"greeting": 1})).await;
+
+    let (status, picked) = put(
+        fixture.app(),
+        &route(BEA, &chat, "/messages/0/swipe"),
+        json!({"revision": revision, "swipe": 0}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{picked}");
+    let stored = |fixture: &Fixture| {
+        let path = fixture
+            .data()
+            .file(Kind::Chats, &[BEA, &format!("{chat}.jsonl")])
+            .unwrap();
+        Chat::parse(&fixture.text(&path))
+    };
+    let file = stored(&fixture);
+    let greeting = file.message(0).unwrap();
+    assert_eq!(greeting.text(), "Hello, Ada Lovelace.");
+    assert_eq!(greeting.swipe(2), Some("Oh, it's you."));
+
+    let (status, sent) = post(
+        &fixture,
+        &route(BEA, &chat, "/messages"),
+        said(picked["revision"].as_str().unwrap(), "Hi, {{char}}."),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{sent}");
+    assert_eq!(stored(&fixture).message(1).unwrap().text(), "Hi, Bea.");
+    let (status, edited) = put(
+        fixture.app(),
+        &route(BEA, &chat, "/messages/1"),
+        json!({"revision": sent["revision"], "text": "Bye, {{char}}. I am {{user}}."}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+
+    assert_eq!(
+        stored(&fixture).message(1).unwrap().text(),
+        "Bye, Bea. I am Ada Lovelace."
+    );
 }
 
 /// A chat SillyTavern wrote holds escapes `serde_json` refuses. A change

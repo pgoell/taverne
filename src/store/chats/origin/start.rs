@@ -51,9 +51,17 @@ pub fn humanized(when: Timestamp) -> String {
     )
 }
 
-/// The lines of a new chat: the header SillyTavern's `saveChat` writes, and
-/// the greeting as `getFirstMessage` builds it, raw, so its macros resolve
-/// when it is shown. A card with no greeting at all opens on no message.
+impl Start<'_> {
+    /// The new chat: the header SillyTavern's `saveChat` writes, and the
+    /// greeting as `getFirstMessage` builds it, with its macros, which the
+    /// caller resolves as the chat is first shown. A card with no greeting at
+    /// all opens on no message. Fails with [`ChatError::NoGreeting`] when the
+    /// card has no such greeting.
+    pub fn chat(self) -> Result<Chat, ChatError> {
+        Ok(Chat::from_lines(lines(self)?))
+    }
+}
+
 fn lines(start: Start<'_>) -> Result<Vec<Value>, ChatError> {
     let header = json!({
         "user_name": start.user,
@@ -84,18 +92,18 @@ fn lines(start: Start<'_>) -> Result<Vec<Value>, ChatError> {
 }
 
 impl Chats {
-    /// Starts the chat `chats/<card>/<chat>.jsonl` as SillyTavern starts a new
-    /// one, and answers the name the file ended up with, which is `chat` once
-    /// it is safe to put in a path, and its revision. Fails with
-    /// [`ChatError::Taken`] when the character has a chat of that name, and
-    /// with [`ChatError::NoGreeting`] when the card has no such greeting.
+    /// Writes `fresh`, which [`Start::chat`] makes, as the new chat
+    /// `chats/<card>/<chat>.jsonl`, and answers the name the file ended up
+    /// with, which is `chat` once it is safe to put in a path, and its
+    /// revision. Fails with [`ChatError::Taken`] when the character has a chat
+    /// of that name.
     pub fn create(
         &self,
         card: &str,
         chat: &str,
-        from: Start<'_>,
+        fresh: &Chat,
     ) -> Result<(String, Revision), ChatError> {
-        let body = Chat::from_lines(lines(from)?).render();
+        let body = fresh.render();
         let _writing = self.writing();
         self.put_new(Folder::Card(card), chat, &body)
     }

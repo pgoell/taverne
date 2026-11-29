@@ -2,6 +2,7 @@ use axum::extract::{Path, State};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use super::filling::Place;
 use super::{
     Added, Changed, Edited, Hidden, INDEX, Picked, Posted, Swiped, add_swipe_in, append_to,
     delete_in, edit_in, hide_in, pick_swipe_in,
@@ -50,7 +51,7 @@ async fn append(
             ));
         }
     }
-    append_to(&shared, Folder::Group, &chat, posted)
+    append_to(&shared, Place::Group(&held), &chat, posted)
 }
 
 /// Replaces the text of a message in a group's chat, and the text of the
@@ -73,8 +74,8 @@ async fn edit(
     Path((group, chat, index)): Path<(String, String, usize)>,
     Json(edited): Json<Edited>,
 ) -> Result<Rendered<Changed>, Error> {
-    holding(&shared, &group, &chat)?;
-    edit_in(&shared, Folder::Group, &chat, index, edited)
+    let held = holding(&shared, &group, &chat)?;
+    edit_in(&shared, Place::Group(&held), &chat, index, edited)
 }
 
 /// Deletes a message from a group's chat. The messages after it move up by
@@ -168,8 +169,8 @@ async fn pick_swipe(
     Path((group, chat, index)): Path<(String, String, usize)>,
     Json(picked): Json<Picked>,
 ) -> Result<Rendered<Changed>, Error> {
-    holding(&shared, &group, &chat)?;
-    pick_swipe_in(&shared, Folder::Group, &chat, index, picked)
+    let held = holding(&shared, &group, &chat)?;
+    pick_swipe_in(&shared, Place::Group(&held), &chat, index, picked)
 }
 
 /// The routes over the messages of one group chat.

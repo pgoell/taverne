@@ -9,6 +9,7 @@ import { cn } from "./components/ui/cn.ts";
 import { glass } from "./components/ui/glass.ts";
 import { Scene } from "./components/ui/Scene.ts";
 import { CharacterPage } from "./pages/characters/CharacterPage.ts";
+import { GroupPage } from "./pages/characters/GroupPage.ts";
 import { ChatPage } from "./pages/chat/ChatPage.ts";
 import { Home } from "./pages/home/Home.ts";
 import { SearchPage } from "./pages/Search.ts";
@@ -95,7 +96,16 @@ export const AppNoDeps = Html.component({
             ChatPage(h, {
               key: `${AppRoute.printPath(route)}?${route.search.chat ?? ""}`,
               props: {
-                card: route.params.card,
+                owner: { card: route.params.card },
+                ...(route.search.chat === undefined ? {} : { chat: route.search.chat }),
+                ...(route.search.at === undefined ? {} : { at: route.search.at }),
+              },
+            }),
+          GroupChat: (route) =>
+            ChatPage(h, {
+              key: `${AppRoute.printPath(route)}?${route.search.chat ?? ""}`,
+              props: {
+                owner: { group: route.params.group },
                 ...(route.search.chat === undefined ? {} : { chat: route.search.chat }),
                 ...(route.search.at === undefined ? {} : { at: route.search.at }),
               },
@@ -104,6 +114,12 @@ export const AppNoDeps = Html.component({
           NewCharacter: () => CharacterPage(h, { key: "new", props: { card: null } }),
           Character: (route) =>
             CharacterPage(h, { key: route.params.card, props: { card: route.params.card } }),
+          NewGroup: () => GroupPage(h, { key: "new-group", props: { group: null } }),
+          Group: (route) =>
+            GroupPage(h, {
+              key: `group/${route.params.group}`,
+              props: { group: route.params.group },
+            }),
           Worlds: (route) =>
             WorldsPage(h, {
               key: `worlds?${route.search.name ?? ""}`,

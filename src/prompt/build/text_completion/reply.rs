@@ -187,6 +187,18 @@ fn biased(
     format!("{bias}{reply}")
 }
 
+/// A group member's reply as `cleanUpMessage` leaves it with SillyTavern's
+/// default name display, which every API's reply goes through: cut where
+/// another member starts to speak, and without the `speaker:` the model
+/// opened a line with.
+pub fn clean_group_turn(reply: &str, speaker: &str, members: &[String]) -> String {
+    let mut out = reply.to_owned();
+    for name in others(Some(members), speaker) {
+        cut_at_line_name(&mut out, name);
+    }
+    drop_line_names(&out, speaker)
+}
+
 /// Empties a reply that opens with the other speaker's name, and cuts it
 /// where a line does: the model has started writing the other side's turn.
 fn drop_other_speaker(out: &mut String, other: &str) {

@@ -10,7 +10,7 @@ import { glass } from "../components/ui/glass.ts";
 import { Icon } from "../components/ui/Icon.ts";
 import { ListCharacters } from "../queries/characters/ListCharacters.ts";
 import { SearchChats } from "../queries/chats/SearchChats.ts";
-import { chatUrl } from "../routes.ts";
+import { chatUrl, groupChatUrl } from "../routes.ts";
 
 const SearchMessage = UiSchema.TaggedEnum({ UpdatedText: { text: Schema.String } });
 type SearchMessage = typeof SearchMessage.Type;
@@ -89,11 +89,18 @@ const MessageHit = (h: H, found: Chats_Found, term: string) => {
       ),
   ];
   const look = "block rounded-lg border border-border bg-black/15 px-4 py-3";
-  return card === null
+  const group = found.group ?? null;
+  const href =
+    card !== null
+      ? chatUrl(card, found.chat, found.message)
+      : group !== null
+        ? groupChatUrl(group, found.chat, found.message)
+        : null;
+  return href === null
     ? h.div.class(cn(look)).children(...body)
     : h.a
         .class(cn(look, "transition-colors hover:bg-accent"))
-        .attr("href", chatUrl(card, found.chat, found.message))
+        .attr("href", href)
         .children(...body);
 };
 

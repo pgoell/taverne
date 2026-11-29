@@ -5,6 +5,7 @@ import {
   Pencil,
   PenLine,
   Plus,
+  Repeat,
   ScrollText,
   SendHorizontal,
   Square,
@@ -14,7 +15,6 @@ import type { Chats_Summary } from "../../api/generated.ts";
 import { thumbnailUrl } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
-import { AppRoute } from "../../routes.ts";
 import { ChatPageMessage } from "./actions.ts";
 import { FocusAtEnd } from "./messages/Controls.ts";
 import { PersonaPicker } from "./persona/Persona.ts";
@@ -96,8 +96,11 @@ const NameForm = (h: Html.H<ChatPageMessage>, name: string) =>
 export const Header = (
   h: Html.H<ChatPageMessage>,
   options: {
-    readonly card: string;
+    /** The card stems of who the chat is with: the character, or a group's members. */
+    readonly pictures: ReadonlyArray<string>;
     readonly name: string;
+    /** The page that edits the character or the group. */
+    readonly edit: string;
     readonly chat: string | undefined;
     readonly chats: ReadonlyArray<Chats_Summary>;
     readonly total: number;
@@ -105,6 +108,8 @@ export const Header = (
     readonly about: boolean;
     readonly renaming: string | null;
     readonly confirmingDelete: boolean;
+    /** Whether a group's auto mode runs, or null in a character's chat, which has none. */
+    readonly auto: boolean | null;
   },
 ) =>
   h.header
@@ -112,14 +117,19 @@ export const Header = (
     .children(
       h.a
         .class(cn("flex shrink-0 items-center gap-3 rounded-full hover:text-primary"))
-        .attrs({
-          href: AppRoute.print(AppRoute.Character({ params: { card: options.card } })),
-          title: `Edit ${options.name}`,
-        })
+        .attrs({ href: options.edit, title: `Edit ${options.name}` })
         .children(
-          h.img
-            .class(cn("size-8 rounded-full object-cover ring-2 ring-border"))
-            .attrs({ src: thumbnailUrl(options.card), alt: `Edit ${options.name}` }),
+          h.span
+            .class(cn("flex -space-x-3"))
+            .children(
+              ...options.pictures
+                .slice(0, 4)
+                .map((card) =>
+                  h.img
+                    .class(cn("size-8 rounded-full object-cover ring-2 ring-border"))
+                    .attrs({ src: thumbnailUrl(card), alt: "" }),
+                ),
+            ),
           h.h1.class(cn("hidden font-semibold sm:block")).children(options.name),
         ),
       options.chats.length > 0 &&
@@ -134,6 +144,20 @@ export const Header = (
           Icon(h, Plus, "size-3.5"),
           h.span.class(cn("hidden sm:inline")).children("New chat"),
         ),
+      options.auto !== null &&
+        h.button
+          .class(cn(headerButton, options.auto && "bg-primary/20 text-foreground"))
+          .attrs({
+            type: "button",
+            "aria-label": "Auto mode",
+            "aria-pressed": options.auto ? "true" : "false",
+            title: "Let the members keep talking among themselves",
+          })
+          .on("click", ChatPageMessage.ClickedAuto())
+          .children(
+            Icon(h, Repeat, cn("size-3.5", options.auto && "animate-spin [animation-duration:3s]")),
+            h.span.class(cn("hidden sm:inline")).children("Auto"),
+          ),
       h.button
         .class(
           cn(
@@ -163,7 +187,10 @@ export const Header = (
           type: "button",
           "aria-label": "About",
           "aria-pressed": options.about ? "true" : "false",
-          title: "The character's description, tags and lorebook",
+          title:
+            options.auto === null
+              ? "The character's description, tags and lorebook"
+              : "The group's members",
         })
         .on("click", ChatPageMessage.ClickedAbout())
         .children(
@@ -191,13 +218,15 @@ const composerRows = (draft: string) =>
 export const Composer = (
   h: Html.H<ChatPageMessage>,
   options: {
-    readonly card: string;
-    readonly chat: string | undefined;
-    readonly locked: string | null;
+    /** The chat to lock a persona to, or nothing where no route locks one: a group's chat. */
+    readonly persona:
+      | { readonly card: string; readonly chat: string; readonly locked: string | null }
+      | undefined;
     readonly name: string;
     readonly draft: string;
     readonly streaming: boolean;
-    readonly impersonating: boolean;
+    /** Whether a turn is being written into the draft, or null where the server writes none. */
+    readonly impersonating: boolean | null;
     readonly ready: boolean;
   },
 ) =>
@@ -209,10 +238,7 @@ export const Composer = (
     )
     .on("submit", ChatPageMessage.SubmittedDraft())
     .children(
-      options.chat !== undefined &&
-        PersonaPicker(h, {
-          props: { card: options.card, chat: options.chat, locked: options.locked },
-        }),
+      options.persona !== undefined && PersonaPicker(h, { props: options.persona }),
       h.div.class(cn("flex items-end gap-2")).children(
         h.textarea
           .class(
@@ -235,22 +261,23 @@ export const Composer = (
                 : undefined,
             { preventDefault: true },
           ),
-        h.button
-          .class(
-            cn(
-              "flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
-              options.impersonating && "bg-accent text-foreground",
-            ),
-          )
-          .attrs({
-            type: "button",
-            "aria-label": "Impersonate",
-            title: "Write my turn for me, into the box",
-          })
-          .disabled(!options.ready || options.streaming || options.impersonating)
-          .on("click", ChatPageMessage.ClickedImpersonate())
-          .children(Icon(h, PenLine, "size-[18px]")),
-        options.streaming || options.impersonating
+        options.impersonating !== null &&
+          h.button
+            .class(
+              cn(
+                "flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
+                options.impersonating && "bg-accent text-foreground",
+              ),
+            )
+            .attrs({
+              type: "button",
+              "aria-label": "Impersonate",
+              title: "Write my turn for me, into the box",
+            })
+            .disabled(!options.ready || options.streaming || options.impersonating)
+            .on("click", ChatPageMessage.ClickedImpersonate())
+            .children(Icon(h, PenLine, "size-[18px]")),
+        options.streaming || options.impersonating === true
           ? h.button
               .class(
                 cn(
@@ -272,12 +299,12 @@ export const Composer = (
       ),
     );
 
-/** What a character's page shows before it has any chat. */
+/** What a chat page shows before its character or group has any chat. */
 export const NoChats = (h: Html.H<ChatPageMessage>) =>
   h.div
     .class(cn("m-auto flex flex-col items-center gap-3"))
     .children(
-      h.p.class(cn("text-muted-foreground")).children("No chats with this character yet."),
+      h.p.class(cn("text-muted-foreground")).children("No chats here yet."),
       h.button
         .class(cn(primaryButton))
         .attr("type", "button")

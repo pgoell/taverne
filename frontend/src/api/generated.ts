@@ -3591,8 +3591,8 @@ readonly "listChats": {
 * alternate greetings.
 * 
 * The chat is written as SillyTavern starts one, with the user's default
-* persona's name, and the greeting keeps its macros, which resolve when it is
-* shown.
+* persona's name. The greeting it opens on has its macros resolved, while
+* the other greetings among its swipes keep theirs until each is picked.
 */
 readonly "createChat": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof CreateChatPathParams.Encoded)["card"], options: { readonly payload: typeof CreateChatRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreateChat201, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"CreateChat400", CreateChat400> | TaverneApiError<"CreateChat404", CreateChat404>, R>;
@@ -3602,7 +3602,9 @@ readonly "createChat": {
 * One page of a chat, the newest messages when no page is named.
 * 
 * A long chat opens on its last page, and the client asks for the pages
-* before it as the user scrolls up.
+* before it as the user scrolls up. The character's first message shows with
+* its macros resolved, as SillyTavern shows it, also where the file still
+* holds them.
 */
 readonly "readChat": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadChatPathParams.Encoded)["card"], chat: (typeof ReadChatPathParams.Encoded)["chat"], options: { readonly params?: typeof ReadChatParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadChat200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadChat404", ReadChat404>, R>;
@@ -3672,6 +3674,9 @@ readonly "convertChatToGroup": {
   }
   /**
 * Adds a message at the end of a chat.
+* 
+* A message the user sends has its macros resolved, as SillyTavern resolves
+* them in what the user sends.
 */
 readonly "appendMessage": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof AppendMessagePathParams.Encoded)["card"], chat: (typeof AppendMessagePathParams.Encoded)["chat"], options: { readonly payload: typeof AppendMessageRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<AppendMessage201, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"AppendMessage400", AppendMessage400> | TaverneApiError<"AppendMessage404", AppendMessage404> | TaverneApiError<"AppendMessage409", AppendMessage409>, R>;
@@ -3679,6 +3684,8 @@ readonly "appendMessage": {
   }
   /**
 * Replaces a message's text, and the text of the swipe it shows.
+* 
+* The new text has its macros resolved, as SillyTavern's edit resolves them.
 */
 readonly "editMessage": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof EditMessagePathParams.Encoded)["card"], chat: (typeof EditMessagePathParams.Encoded)["chat"], index: (typeof EditMessagePathParams.Encoded)["index"], options: { readonly payload: typeof EditMessageRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<EditMessage200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"EditMessage404", EditMessage404> | TaverneApiError<"EditMessage409", EditMessage409>, R>;
@@ -3725,6 +3732,9 @@ readonly "hideMessage": {
   }
   /**
 * Shows one of a message's swipes.
+* 
+* A greeting picked on the chat's first message has its macros resolved, as
+* SillyTavern resolves them when it shows that message.
 */
 readonly "pickSwipe": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof PickSwipePathParams.Encoded)["card"], chat: (typeof PickSwipePathParams.Encoded)["chat"], index: (typeof PickSwipePathParams.Encoded)["index"], options: { readonly payload: typeof PickSwipeRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<PickSwipe200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"PickSwipe400", PickSwipe400> | TaverneApiError<"PickSwipe404", PickSwipe404> | TaverneApiError<"PickSwipe409", PickSwipe409>, R>;
@@ -4075,8 +4085,7 @@ readonly "listGroupChats": {
 * 
 * The chat is named for the moment it was started, becomes the one the group
 * is on, and is written at once, so that it has a revision to change it
-* against. Each member's greeting keeps its macros, which resolve when it is
-* shown.
+* against. Each member's greeting has its macros resolved for that member.
 */
 readonly "startGroupChat": {
     <Config extends OperationConfig | undefined = undefined>(group: (typeof StartGroupChatPathParams.Encoded)["group"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<StartGroupChat201, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"StartGroupChat404", StartGroupChat404>, R>;
@@ -4084,6 +4093,9 @@ readonly "startGroupChat": {
   }
   /**
 * One page of a group's chat, the newest messages when no page is named.
+* 
+* The first message shows with its macros resolved for the member who sent
+* it, also where the file still holds them.
 */
 readonly "readGroupChat": {
     <Config extends OperationConfig | undefined = undefined>(group: (typeof ReadGroupChatPathParams.Encoded)["group"], chat: (typeof ReadGroupChatPathParams.Encoded)["chat"], options: { readonly params?: typeof ReadGroupChatParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadGroupChat200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadGroupChat404", ReadGroupChat404>, R>;

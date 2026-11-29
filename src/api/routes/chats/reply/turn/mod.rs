@@ -20,6 +20,9 @@ use super::media::{self, LeftOut, Pending};
 use super::preset::{Inlining, builder_settings, model_of, preset_fields};
 use super::{Asked, Kind};
 use crate::api::error::{Code, Error};
+use crate::api::routes::chats::messages::filling::{
+    Filled, Filling, Place, clock, fill_greeting, header_of, persona_of, user_name,
+};
 use crate::api::state::Shared;
 use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::Message;
@@ -34,18 +37,20 @@ use crate::prompt::build::reasoning::history::{self, Turn as Reasoned};
 use crate::prompt::build::reasoning::split::Split;
 use crate::prompt::build::reasoning::stored::Reasoning;
 use crate::prompt::build::reasoning::template::Settings as Thinking;
+use crate::prompt::build::text_completion::reply::clean_group_turn;
 use crate::prompt::build::tools::set::Tools;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
+use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
-use crate::prompt::macros::context::{Clock, Context};
+use crate::prompt::macros::engine::evaluate;
 use crate::prompt::regex::script::Placement;
 use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
 use crate::provider::backend::Request;
+use crate::store::characters::Characters;
 use crate::store::presets::chat_completion::Preset;
-use crate::store::settings::file::Settings;
-use crate::store::settings::personas::{self, Persona, Position};
+use crate::store::settings::personas::Position;
 
 pub(super) static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
 
@@ -123,6 +128,8 @@ pub(super) struct Turn {
     pub variables: Variables,
     /// The world info timers the scan left, when a lorebook was in play.
     pub timers: Option<Value>,
+    /// The chat's greeting as the build resolved it, which the chat keeps.
+    pub greeting: Option<Filled>,
     /// The user's new message, through the regex scripts, to save before the
     /// model is asked.
     pub user: Option<NewMessage>,
@@ -184,6 +191,15 @@ impl Turn {
         self.origins = Some(origins);
     }
 
+    /// The reply as the chat keeps it: a group member's without the lines
+    /// that open as another member's turn or with the member's own name.
+    pub fn kept(&self, reply: &str) -> String {
+        if self.members.is_empty() {
+            return reply.to_owned();
+        }
+        clean_group_turn(reply, &self.character, &self.members)
+    }
+
     /// The deepest breakpoint the request carries, as an index into
     /// [`Turn::prompt`]: the newest built message the cached prefix holds,
     /// which post-processing may have merged into fewer messages.
@@ -204,33 +220,6 @@ impl Turn {
             None => Some(deepest),
         }
     }
-}
-
-/// The name the user writes under in `chat`: the chat's persona's, else the
-/// settings' `username`, else SillyTavern's own default.
-pub(super) fn user_name(settings: &Settings, chat: &Chat) -> String {
-    persona_of(settings, chat)
-        .map(|persona| persona.name)
-        .or_else(|| {
-            settings
-                .at(&["username"])
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        })
-        .unwrap_or_else(|| "User".to_owned())
-}
-
-fn persona_of(settings: &Settings, chat: &Chat) -> Option<Persona> {
-    personas::for_chat(settings, &header_of(chat))
-}
-
-fn header_of(chat: &Chat) -> Value {
-    Value::Object(
-        chat.header()
-            .map(Header::fields)
-            .cloned()
-            .unwrap_or_default(),
-    )
 }
 
 /// What a reply is asked to be.
@@ -332,20 +321,35 @@ pub(super) async fn prepare(
     );
     let user = user.map(|mut message| {
         let context = context_of(&chat, &mut variables);
-        message.text = stored(
+        let regexed = stored(
             &scripts,
             &message.text,
             Placement::UserInput,
             &context,
             &mut variables,
         );
+        message.text = evaluate(&regexed, &context, &mut variables);
         let _index = chat.append(message.clone());
         message
     });
     let plan = Plan::of(kind, &chat)?;
     let mut prompted = Plan::prompted(plan.as_ref(), &chat);
+    let home = cast.home();
+    let place = match &cast.ensemble {
+        Some(ensemble) => Place::Group(&ensemble.group),
+        None => Place::Card(card),
+    };
+    let mut filling = Filling::of_message(
+        &settings,
+        &Characters::new(shared.data().clone()),
+        place,
+        &prompted,
+        chat_id,
+        0,
+    );
+    let greeting = fill_greeting(&mut prompted, |text| filling.fill(text));
     let books = books(shared, &settings, &character, &prompted)?;
-    let recalled = recall(shared, &settings, &cast.home(), chat_id, &prompted, &books).await;
+    let recalled = recall(shared, &settings, &home, chat_id, &prompted, &books).await;
     recalled.hide(&mut prompted);
     let persona = persona_of(&settings, &prompted);
     let context = context_of(&prompted, &mut variables);
@@ -462,6 +466,7 @@ pub(super) async fn prepare(
         request,
         variables: built.variables,
         timers,
+        greeting,
         user,
         split,
         earlier,
@@ -492,15 +497,6 @@ fn stored(
         character: None,
     };
     scripts.apply(text, &at, context, variables)
-}
-
-/// This moment, in the zone the server runs in.
-fn clock() -> Clock {
-    let now = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system());
-    Clock {
-        now: now.timestamp().as_millisecond(),
-        offset: now.offset().seconds() / 60,
-    }
 }
 
 /// A fresh seed for each turn, so every `{{random}}` and every roll of the
