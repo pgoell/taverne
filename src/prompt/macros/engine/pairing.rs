@@ -228,3 +228,106 @@ impl Depths {
         self.find(2 * node + 1, mid, hi, from, running)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::parse::{self, Node};
+    use super::*;
+
+    /// SillyTavern's own search: from each opener, scan forward over the tags
+    /// of its name that are still free.
+    fn scanned(calls: &[(usize, &Call)]) -> Vec<Role> {
+        let mut roles = vec![Role::Plain; calls.len()];
+        for open in 0..calls.len() {
+            if calls[open].1.closing || roles[open] != Role::Plain {
+                continue;
+            }
+            let Some(close) = scanned_close(calls, &roles, open) else {
+                continue;
+            };
+            if opens_block(calls[open].1) {
+                roles[open] = Role::Opens(close);
+                for role in &mut roles[open + 1..=close] {
+                    *role = Role::Nested;
+                }
+            } else {
+                roles[open] = Role::Stays;
+                roles[close] = Role::Stays;
+            }
+        }
+        for (slot, (_, call)) in calls.iter().enumerate() {
+            if call.closing && roles[slot] == Role::Plain {
+                roles[slot] = Role::Stays;
+            }
+        }
+        roles
+    }
+
+    fn scanned_close(calls: &[(usize, &Call)], roles: &[Role], open: usize) -> Option<usize> {
+        let name = &calls[open].1.name;
+        let mut depth = 1usize;
+        for (slot, (_, call)) in calls.iter().enumerate().skip(open + 1) {
+            if roles[slot] != Role::Plain || !call.name.eq_ignore_ascii_case(name) {
+                continue;
+            }
+            if !call.closing {
+                depth += usize::from(opens_block(call));
+                continue;
+            }
+            depth -= 1;
+            if depth == 0 {
+                return Some(slot);
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn the_tree_pairs_every_text_as_the_forward_scan_does() {
+        let parts = [
+            "{{if::1}}",
+            "{{if}}",
+            "{{/if}}",
+            "{{IF::0}}",
+            "{{/If}}",
+            "{{getvar::a}}",
+            "{{getvar}}",
+            "{{/getvar}}",
+            "{{setvar::a}}",
+            "{{setvar::a::b}}",
+            "{{/setvar}}",
+            "{{user}}",
+            "{{/user}}",
+            "{{trim}}",
+            "{{/trim}}",
+            "{{reverse}}",
+            "{{/reverse}}",
+            "x",
+            "{{foo}}",
+            "{{/foo}}",
+            "{{else}}",
+        ];
+        let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            usize::try_from(seed % 1_000_003).unwrap_or_default()
+        };
+        for _ in 0..20_000 {
+            let text: String = (0..next() % 14)
+                .map(|_| parts[next() % parts.len()])
+                .collect();
+            let nodes = parse::parse(&text);
+            let calls: Vec<(usize, &Call)> = nodes
+                .iter()
+                .enumerate()
+                .filter_map(|(at, node)| match node {
+                    Node::Call(call) => Some((at, call)),
+                    Node::Text(_) => None,
+                })
+                .collect();
+            assert_eq!(roles(&calls), scanned(&calls), "for {text:?}");
+        }
+    }
+}
