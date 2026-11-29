@@ -2,9 +2,9 @@ import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Plus, Star } from "lucide";
+import { ImageUp, Plus, Star } from "lucide";
 import type { Personas_Shown } from "../../api/generated.ts";
-import { Taverne, withReason } from "../../api/Taverne.ts";
+import { Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { ListPersonas } from "../../queries/settings/ListPersonas.ts";
@@ -20,6 +20,8 @@ const PersonasMessage = UiSchema.TaggedEnum({
   CancelledEdit: {},
   ClickedDefault: { avatar: Schema.String },
   ClickedDelete: { avatar: Schema.String },
+  ChosePicture: { avatar: Schema.String, files: Schema.Array(Schema.instanceOf(File)) },
+  SucceededPicture: {},
   SucceededChange: {},
   FailedChange: { reason: Schema.String },
 });
@@ -77,6 +79,31 @@ class DeletePersona extends Command.Service<DeletePersona>()("settings/DeletePer
   );
 }
 
+class ReplacePersonaPicture extends Command.Service<ReplacePersonaPicture>()(
+  "settings/ReplacePersonaPicture",
+  {
+    args: { avatar: Schema.String, file: Schema.instanceOf(File) },
+    success: PersonasMessage,
+    invalidates: () => [SettingsTag],
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ avatar, file }) =>
+        uploadOf(file).pipe(
+          Effect.flatMap((upload) =>
+            withReason(taverne.upload.replacePersonaPicture(avatar, upload)),
+          ),
+          Effect.match({
+            onSuccess: () => PersonasMessage.SucceededPicture(),
+            onFailure: (reason) => PersonasMessage.FailedChange({ reason }),
+          }),
+        );
+    }),
+  );
+}
+
 const Editing = Schema.Struct({
   avatar: Schema.NullOr(Schema.String),
   name: Schema.String,
@@ -86,6 +113,7 @@ const Editing = Schema.Struct({
 const PersonasModel = Schema.Struct({
   editing: Schema.NullOr(Editing),
   error: Schema.String,
+  picture: Schema.Number,
 });
 type PersonasModel = typeof PersonasModel.Type;
 
@@ -102,25 +130,45 @@ type H = Html.H<PersonasMessage>;
 const avatarFor = (name: string) =>
   `${Date.now()}-${name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "persona"}.png`;
 
-const thumbnailOf = (avatar: string) => `/api/personas/${encodeURIComponent(avatar)}/thumbnail`;
+const thumbnailOf = (avatar: string, version: number) =>
+  `/api/personas/${encodeURIComponent(avatar)}/thumbnail?v=${version}`;
 
-const Portrait = (h: H, persona: Personas_Shown) =>
-  h.div
+const Portrait = (h: H, persona: Personas_Shown, version: number) =>
+  h.label
     .class(
       cn(
-        "relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/20 text-lg font-semibold ring-2 ring-border",
+        "group/picture relative flex size-14 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-primary/20 text-lg font-semibold ring-2 ring-border transition hover:ring-primary/60",
       ),
     )
+    .attr("title", "Change picture")
     .children(
       (persona.name ?? "?").charAt(0).toUpperCase(),
       h.div
         .class(cn("absolute inset-0 bg-cover bg-center bg-(image:--picture)"))
-        .style({ "--picture": `url("${thumbnailOf(persona.avatar)}")` }),
+        .style({ "--picture": `url("${thumbnailOf(persona.avatar, version)}")` }),
+      h.span
+        .class(
+          cn(
+            "absolute inset-0 flex items-center justify-center bg-black/55 opacity-0 transition-opacity group-hover/picture:opacity-100",
+          ),
+        )
+        .children(Icon(h, ImageUp, "size-5")),
+      h.input
+        .class(cn("sr-only"))
+        .attrs({
+          type: "file",
+          accept: "image/png,image/jpeg,image/webp,image/gif",
+          "aria-label": `Change picture of ${persona.name ?? persona.avatar}`,
+        })
+        .value("")
+        .on("change", ({ files }) =>
+          PersonasMessage.ChosePicture({ avatar: persona.avatar, files }),
+        ),
     );
 
-const PersonaCard = (h: H, persona: Personas_Shown, isDefault: boolean) =>
+const PersonaCard = (h: H, persona: Personas_Shown, isDefault: boolean, version: number) =>
   h.article.class(cn("flex gap-4 rounded-lg border border-border bg-black/15 p-4")).children(
-    Portrait(h, persona),
+    Portrait(h, persona, version),
     h.div.class(cn("flex min-w-0 flex-1 flex-col gap-1")).children(
       h.div
         .class(cn("flex items-center gap-2"))
@@ -216,7 +264,7 @@ const view = PersonasDef.fragment((h, model: PersonasModel) => {
         ...personas.map((persona) =>
           model.editing !== null && model.editing.avatar === persona.avatar
             ? Editor(h, model.editing)
-            : PersonaCard(h, persona, listed?.default === persona.avatar),
+            : PersonaCard(h, persona, listed?.default === persona.avatar, model.picture),
         ),
       ),
     model.editing === null &&
@@ -228,8 +276,9 @@ const view = PersonasDef.fragment((h, model: PersonasModel) => {
   );
 });
 
-const PersonasNoDepsInner = PersonasDef.make({
-  init: () => ({ editing: null, error: "" }),
+/** The settings tab for the personas the user writes as. */
+export const PersonasNoDeps = PersonasDef.make({
+  init: () => ({ editing: null, error: "", picture: Date.now() }),
   update: {
     ClickedNew: ($) =>
       $.evolve({ editing: { avatar: null, name: "", description: "" }, error: "" }),
@@ -261,14 +310,18 @@ const PersonasNoDepsInner = PersonasDef.make({
     ClickedDefault: ($, { avatar }) => $.run(PickDefaultPersona.make({ avatar })),
     ClickedDelete: ($, { avatar }) =>
       $.evolve({ editing: null }).run(DeletePersona.make({ avatar })),
+    ChosePicture: ($, { avatar, files }) => {
+      const file = files[0];
+      return file === undefined
+        ? $.model
+        : $.evolve({ error: "" }).run(ReplacePersonaPicture.make({ avatar, file }));
+    },
+    SucceededPicture: ($) => $.evolve({ picture: Date.now() }),
     SucceededChange: ($) => $.evolve({ error: "" }),
     FailedChange: ($, { reason }) => $.evolve({ error: reason }),
   },
   view,
 });
-
-/** The settings tab for the personas the user writes as. */
-export const PersonasNoDeps = PersonasNoDepsInner;
 
 export const Personas = PersonasNoDeps.pipe(
   Component.provide(
@@ -277,6 +330,7 @@ export const Personas = PersonasNoDeps.pipe(
       WritePersona.layer,
       PickDefaultPersona.layer,
       DeletePersona.layer,
+      ReplacePersonaPicture.layer,
     ).pipe(Layer.provide(Taverne.layer())),
   ),
 );

@@ -2,7 +2,7 @@ import { Component } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { BookOpen, House, Plus, Settings } from "lucide";
+import { BookOpen, House, Plus, Search, Settings } from "lucide";
 import { Taverne, thumbnailUrl } from "../api/Taverne.ts";
 import { RecentChats } from "../queries/chats/RecentChats.ts";
 import { AppRoute, chatUrl } from "../routes.ts";
@@ -44,7 +44,7 @@ const recentCards = (chats: ReadonlyArray<{ readonly card: string }>): ReadonlyA
   [...new Set(chats.map((chat) => chat.card))].slice(0, shown);
 
 /**
- * The narrow column at the window's left edge: home and new, the portraits of
+ * The narrow column at the window's left edge: home, search and new, the portraits of
  * the characters chatted with most recently, lorebooks and settings. On a
  * phone it is a bar along the bottom, without the portraits.
  */
@@ -78,6 +78,11 @@ export const RailNoDeps = Html.component({
           label: "Home",
           active: props.route._tag === "Home",
         }).children(Icon(h, House)),
+        RailLink(h, {
+          href: AppRoute.print(AppRoute.Search({ search: {} })),
+          label: "Search",
+          active: props.route._tag === "Search",
+        }).children(Icon(h, Search)),
         RailLink(h, {
           href: AppRoute.print(AppRoute.NewCharacter()),
           label: "New character",

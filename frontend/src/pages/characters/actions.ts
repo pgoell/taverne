@@ -7,6 +7,7 @@ import { CharactersTag } from "../../queries/tags.ts";
 export const CharacterMessage = UiSchema.TaggedEnum({
   UpdatedField: { key: Schema.String, value: Schema.String },
   UpdatedTags: { text: Schema.String },
+  PickedWorld: { name: Schema.String },
   UpdatedGreeting: { index: Schema.Number, text: Schema.String },
   ClickedAddGreeting: {},
   ClickedRemoveGreeting: { index: Schema.Number },
