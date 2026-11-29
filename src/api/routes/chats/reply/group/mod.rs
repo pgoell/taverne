@@ -26,6 +26,7 @@ use super::turn;
 use super::turn::cast::{Cast, Ensemble, Home};
 use super::{Asked, Ended, Kind, Prompt, Slot, event, opened, save_user};
 use crate::api::error::{Code, Error, Failure, Json};
+use crate::api::routes::characters::groups::holding;
 use crate::api::routes::chats::answer::Rendered;
 use crate::api::routes::chats::{CHAT, now};
 use crate::api::state::Shared;
@@ -33,7 +34,7 @@ use crate::format::chat::NewMessage;
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
 use crate::provider::openrouter::client::KEY_VAR;
-use crate::store::chats::{Groups, Revision};
+use crate::store::chats::Revision;
 use crate::store::settings::secrets::Service;
 
 mod pick;
@@ -91,11 +92,7 @@ fn key_of(chat: &str) -> String {
 
 /// The group, with its members' cards, once it is known to hold `chat`.
 fn ensemble(shared: &Shared, id: &str, chat: &str) -> Result<Ensemble, Error> {
-    let group = Groups::new(shared.data().clone()).get(id)?;
-    if !group.chats().contains(&chat) {
-        return Err(Error::new(Code::NotFound, "the group has no such chat"));
-    }
-    Ok(Ensemble::read(shared, group))
+    Ok(Ensemble::read(shared, holding(shared, id, chat)?))
 }
 
 /// Where a group chat's replies go and what they are held to, for the whole

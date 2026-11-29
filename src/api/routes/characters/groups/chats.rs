@@ -8,7 +8,7 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use super::{CHAT, GROUP, in_group};
+use super::{CHAT, GROUP, holding};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::routes::chats::answer::{Asked, Rendered};
 use crate::api::routes::chats::files::{Named, Page, Paging, Summary, paged};
@@ -198,8 +198,7 @@ async fn read(
     Path((group, chat)): Path<(String, String)>,
     Asked(paging): Asked<Paging>,
 ) -> Result<Rendered<Page>, Error> {
-    let held = groups(&shared).get(&group)?;
-    in_group(&held, &chat)?;
+    holding(&shared, &group, &chat)?;
     let opened = shared.chats().open(Folder::Group, &chat)?;
     Ok(Rendered(StatusCode::OK, paged(&opened, &paging)))
 }

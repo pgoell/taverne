@@ -2,7 +2,7 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
-use crate::store::chats::Group;
+use crate::store::chats::{Group, Groups};
 use crate::store::settings::file::Settings;
 use crate::store::settings::tags;
 
@@ -17,7 +17,7 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .merge(chats::routes())
 }
 
-const GROUP: &str = "The group's id, which names its file.";
+pub(crate) const GROUP: &str = "The group's id, which names its file.";
 const CHAT: &str = "The chat's file name without `.jsonl`.";
 
 /// Drops the group's tags from the tag map, as SillyTavern does when a group
@@ -34,12 +34,13 @@ fn forget_tags(shared: &Shared, id: &str) -> Result<(), Error> {
     })
 }
 
-/// Checks that the group names `chat`, so that one group's route cannot read
-/// or change another group's chat out of the one `group chats` folder they
-/// share.
-fn in_group(group: &Group, chat: &str) -> Result<(), Error> {
+/// The group `id`, once it is known to name `chat`. Every group's chats lie in
+/// the one `group chats` folder, so this is what keeps one group's route from
+/// reading or changing another group's chat.
+pub(crate) fn holding(shared: &Shared, id: &str, chat: &str) -> Result<Group, Error> {
+    let group = Groups::new(shared.data().clone()).get(id)?;
     if group.chats().contains(&chat) {
-        return Ok(());
+        return Ok(group);
     }
     Err(Error::new(
         Code::NotFound,
