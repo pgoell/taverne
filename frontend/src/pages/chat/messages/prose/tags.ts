@@ -28,7 +28,7 @@ const namedColours = new Set(
 const unknown = (node: Node): node is HTMLUnknownElement =>
   Object.prototype.toString.call(node) === "[object HTMLUnknownElement]";
 
-const ownClass = (name: string) => name === "" || name.startsWith("language-");
+const ownClass = (name: string) => name.startsWith("language-");
 
 const trimEdges = (element: Element) => {
   const first = element.firstChild;
@@ -100,7 +100,8 @@ export const keepMadeUpTags = (purify: DOMPurify) => {
   purify.addHook("uponSanitizeAttribute", (_node, data) => {
     if (data.attrName === "class") {
       data.attrValue = data.attrValue
-        .split(" ")
+        .split(/[\t\n\f\r ]+/)
+        .filter((name) => name !== "")
         .map((name) => (ownClass(name) ? name : `custom-${name}`))
         .join(" ");
     }

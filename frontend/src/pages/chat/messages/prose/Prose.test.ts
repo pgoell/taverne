@@ -71,6 +71,15 @@ describe("toHtml", () => {
     expect(link?.className).toBe("custom-fixed custom-inset-0 custom-z-20");
   });
 
+  it("renames classes split by any whitespace, not only spaces", () => {
+    const links = render(
+      '<a class="x\tfixed\ninset-0">a</a><a class="y&#9;fixed&#12;z-20">b</a>',
+    ).querySelectorAll("a");
+    for (const link of links) {
+      expect([...link.classList].every((name) => name.startsWith("custom-"))).toBe(true);
+    }
+  });
+
   it("keeps the language class markdown-it gives a code fence", () => {
     expect(render("```js\nx\n```").querySelector("code")?.className).toBe("language-js");
   });
