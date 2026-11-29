@@ -7,8 +7,9 @@ use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine;
 
 /// The story string's parameters that the macro [`Context`] does not already
-/// carry. The character's fields, the persona and the names come from the
-/// [`Context`], so no caller fills a value twice.
+/// carry, or carries in another shape than the story string reads. The
+/// character's fields and the names come from the [`Context`], so no caller
+/// fills a value twice.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Story {
     /// `{{system}}`: the system prompt.
@@ -22,6 +23,15 @@ pub struct Story {
     pub anchor_before: String,
     /// `{{anchorAfter}}`: what an extension injects at the top of the prompt.
     pub anchor_after: String,
+    /// `{{persona}}`: the persona's description, which `Generate` passes only
+    /// when the persona sits in the prompt, so it is not the [`Context`]'s.
+    pub persona: String,
+    /// `{{mesExamples}}`: the example dialogue as the prompt writes it, which
+    /// instruct mode wraps in its sequences.
+    pub mes_examples: String,
+    /// `{{mesExamplesRaw}}`: the example dialogue before instruct mode wraps
+    /// it.
+    pub mes_examples_raw: String,
 }
 
 /// Whether a rendered story string ends in a newline.
@@ -127,7 +137,6 @@ struct Params<'a> {
 
 impl<'a> Params<'a> {
     fn new(story: &Story, context: &'a Context, variables: &'a mut Variables) -> Self {
-        let examples = resolved(&context.mes_examples, context, variables);
         Self {
             bound: vec![
                 (
@@ -138,7 +147,7 @@ impl<'a> Params<'a> {
                     "personality",
                     resolved(&context.personality, context, variables),
                 ),
-                ("persona", resolved(&context.persona, context, variables)),
+                ("persona", resolved(&story.persona, context, variables)),
                 ("scenario", resolved(&context.scenario, context, variables)),
                 ("system", resolved(&story.system, context, variables)),
                 ("char", context.char.clone()),
@@ -149,8 +158,14 @@ impl<'a> Params<'a> {
                 ("loreAfter", story.wi_after.clone()),
                 ("anchorBefore", story.anchor_before.clone()),
                 ("anchorAfter", story.anchor_after.clone()),
-                ("mesExamples", examples.clone()),
-                ("mesExamplesRaw", examples),
+                (
+                    "mesExamples",
+                    resolved(&story.mes_examples, context, variables),
+                ),
+                (
+                    "mesExamplesRaw",
+                    resolved(&story.mes_examples_raw, context, variables),
+                ),
             ],
             context,
             variables: RefCell::new(variables),

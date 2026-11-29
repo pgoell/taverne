@@ -1,10 +1,16 @@
+mod chance;
+mod clock;
+mod control;
+mod registry;
+mod variables;
+
 use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::macros::context::{Context, Message};
 use taverne::prompt::macros::engine::evaluate;
 
 use crate::{check, check_with, fixture};
 
-/// Every macro in scope for issue #18, with the output SillyTavern 1.19.0's own
+/// Every macro that answers a value, with the output SillyTavern 1.19.0's own
 /// engine gives for the same input and the same values. The expected strings
 /// were read off that engine, run over
 /// `public/scripts/macros/{engine,definitions}` with the globals its macro
@@ -13,6 +19,10 @@ use crate::{check, check_with, fixture};
 /// `{{mesExamples}}` is the one row that differs: SillyTavern formats the card's
 /// examples for instruct mode there, which needs settings the prompt builder
 /// holds, so taverne makes it another name for `{{mesExamplesRaw}}`.
+///
+/// `{{banned}}` writes the empty string here as it does there, and nothing
+/// else: SillyTavern collects the word for a text completion backend, which
+/// taverne's request builder has no place for yet.
 const LOOKUPS: &[(&str, &str, &str)] = &[
     ("{{user}}", "{{user}}", "Ada"),
     ("{{char}}", "{{char}}", "Bob"),
@@ -61,7 +71,133 @@ const LOOKUPS: &[(&str, &str, &str)] = &[
     ("{{lastSwipeId}}", "{{lastSwipeId}}", "2"),
     ("{{currentSwipeId}}", "{{currentSwipeId}}", "2"),
     ("{{allChatRange}}", "{{allChatRange}}", "0-1"),
+    (
+        "{{firstDisplayedMessageId}}",
+        "{{firstDisplayedMessageId}}",
+        "0",
+    ),
+    ("{{groupNotMuted}}", "{{groupNotMuted}}", "Bob"),
+    ("{{notChar}}", "{{notChar}}", "Ada, Cleo"),
+    (
+        "{{charDepthPrompt}}",
+        "{{charDepthPrompt}}",
+        "Keep it short.",
+    ),
+    (
+        "{{charCreatorNotes}}",
+        "{{charCreatorNotes}}",
+        "Made in a hurry.",
+    ),
+    ("{{creatorNotes}}", "{{creatorNotes}}", "Made in a hurry."),
+    (
+        "{{charFirstMessage}}",
+        "{{charFirstMessage}}",
+        "Hello there.",
+    ),
+    ("{{greeting}}", "{{greeting}}", "Hello there."),
+    ("{{greeting::0}}", "{{greeting::0}}", "Hello there."),
+    ("{{greeting::1}}", "{{greeting::1}}", "Oh, hi."),
+    ("{{greeting::2}}", "{{greeting::2}}", "You again."),
+    ("{{greeting}} past the last one", "[{{greeting::3}}]", "[]"),
+    ("{{isMobile}}", "{{isMobile}}", "false"),
+    ("{{lastGenerationType}}", "{{lastGenerationType}}", "normal"),
+    (
+        "{{hasExtension}} for one that is on",
+        "{{hasExtension::memory}}",
+        "true",
+    ),
+    (
+        "{{hasExtension}} ignores the case of the name",
+        "{{hasExtension::Memory}}",
+        "true",
+    ),
+    (
+        "{{hasExtension}} for one that is not",
+        "{{hasExtension::summarize}}",
+        "false",
+    ),
+    ("{{maxPrompt}}", "{{maxPrompt}}", "3072"),
+    ("{{maxPromptTokens}}", "{{maxPromptTokens}}", "3072"),
+    ("{{maxContext}}", "{{maxContext}}", "4096"),
+    ("{{maxContextTokens}}", "{{maxContextTokens}}", "4096"),
+    ("{{maxResponse}}", "{{maxResponse}}", "1024"),
+    ("{{maxResponseTokens}}", "{{maxResponseTokens}}", "1024"),
+    ("{{space}}", "a{{space}}b", "a b"),
+    ("{{space::4}}", "a{{space::4}}b", "a    b"),
+    ("{{reverse}}", "{{reverse::I am Lana}}", "anaL ma I"),
+    (
+        "{{reverse}} walks the characters, not the bytes",
+        "{{reverse::añb}}",
+        "bña",
+    ),
+    (
+        "{{banned}} writes nothing where it stands",
+        "[{{banned::delve}}]",
+        "[]",
+    ),
+    ("{{outlet}}", "{{outlet::badges}}", "A tidy bench."),
+    (
+        "{{outlet}} for a key nobody filled",
+        "[{{outlet::nothing}}]",
+        "[]",
+    ),
+    ("{{outlet}} with no key at all", "[{{outlet::}}]", "[]"),
+    ("{{summary}}", "{{summary}}", "They met in a workshop."),
+    ("{{authorsNote}}", "{{authorsNote}}", "Write plainly."),
+    ("{{charAuthorsNote}}", "{{charAuthorsNote}}", "Bob mumbles."),
+    (
+        "{{defaultAuthorsNote}}",
+        "{{defaultAuthorsNote}}",
+        "Nothing yet.",
+    ),
+    ("{{reasoningPrefix}}", "{{reasoningPrefix}}", "<think>"),
+    ("{{reasoningSuffix}}", "{{reasoningSuffix}}", "</think>"),
+    (
+        "{{reasoningSeparator}}",
+        "{{reasoningSeparator}}",
+        "\n---\n",
+    ),
+    ("{{charPrefix}}", "{{charPrefix}}", "workshop, tools"),
+    ("{{charNegativePrefix}}", "{{charNegativePrefix}}", "blurry"),
+    ("{{defaultExpression}}", "{{defaultExpression}}", "neutral"),
+    ("{{lastExpression}}", "{{lastExpression}}", "joy"),
+    (
+        "{{availableExpressions}}",
+        "{{availableExpressions}}",
+        "joy, anger",
+    ),
+    ("{{systemPrompt}}", "{{systemPrompt}}", "Answer plainly."),
 ];
+
+/// `{{systemPrompt}}` answers the card's own main prompt instead when the user
+/// asked for that, and nothing at all when the system prompt is off.
+#[test]
+fn the_system_prompt_follows_the_two_settings_that_reach_it() {
+    let preferred = Context {
+        prefer_char_prompt: true,
+        ..fixture()
+    };
+    check_with(
+        &preferred,
+        &[(
+            "{{systemPrompt}} with the card's prompt preferred",
+            "{{systemPrompt}}",
+            "Stay in character.",
+        )],
+    );
+    let off = Context {
+        system_prompt: None,
+        ..fixture()
+    };
+    check_with(
+        &off,
+        &[(
+            "{{systemPrompt}} with the system prompt off",
+            "[{{systemPrompt}}]",
+            "[]",
+        )],
+    );
+}
 
 #[test]
 fn every_macro_reads_its_value() {

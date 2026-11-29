@@ -1,0 +1,22 @@
+{
+    "id": "1767603787042",
+    "name": "Tea \"Party\" ☕",
+    "members": [
+        "Ada.png",
+        "Bob.png"
+    ],
+    "allow_self_responses": true,
+    "activation_strategy": 3,
+    "generation_mode": 1,
+    "disabled_members": [
+        "Bob.png"
+    ],
+    "fav": true,
+    "chat_id": "2026-01-05@09h03m07s042ms",
+    "chats": [
+        "2026-01-05@09h03m07s042ms"
+    ],
+    "auto_mode_delay": 5,
+    "generation_mode_join_prefix": "",
+    "generation_mode_join_suffix": ""
+}

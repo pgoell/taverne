@@ -1,0 +1,106 @@
+{
+    "world": "Skerry",
+    "settings": {
+        "firstRun": false,
+        "username": "Ada",
+        "main_api": "textgenerationwebui",
+        "max_context": 4096,
+        "amount_gen": 300,
+        "active_character": "Bob.png",
+        "user_avatar": "ada.png",
+        "textgenerationwebui_settings": {
+            "type": "ooba",
+            "server_urls": {
+                "ooba": "http://127.0.0.1:5123"
+            },
+            "streaming": false
+        },
+        "power_user": {
+            "tokenizer": 0,
+            "token_padding": 64,
+            "instruct": {
+                "input_sequence": "<|start_header_id|>user<|end_header_id|>\n\n",
+                "output_sequence": "<|start_header_id|>assistant<|end_header_id|>\n\n",
+                "last_output_sequence": "",
+                "system_sequence": "<|start_header_id|>system<|end_header_id|>\n\n",
+                "stop_sequence": "<|eot_id|>",
+                "wrap": false,
+                "macro": true,
+                "names_behavior": "force",
+                "activation_regex": "",
+                "first_output_sequence": "",
+                "skip_examples": false,
+                "output_suffix": "<|eot_id|>",
+                "input_suffix": "<|eot_id|>",
+                "system_suffix": "<|eot_id|>",
+                "user_alignment_message": "",
+                "system_same_as_user": false,
+                "last_system_sequence": "",
+                "first_input_sequence": "",
+                "last_input_sequence": "",
+                "sequences_as_stop_strings": true,
+                "story_string_prefix": "<|start_header_id|>system<|end_header_id|>\n\n",
+                "story_string_suffix": "<|eot_id|>",
+                "name": "Llama 3 Instruct",
+                "enabled": true,
+                "preset": "Llama 3 Instruct"
+            },
+            "context": {
+                "story_string": "{{#if anchorBefore}}{{anchorBefore}}\n{{/if}}{{#if system}}{{system}}\n{{/if}}{{#if wiBefore}}{{wiBefore}}\n{{/if}}{{#if description}}{{description}}\n{{/if}}{{#if personality}}{{personality}}\n{{/if}}{{#if scenario}}{{scenario}}\n{{/if}}{{#if wiAfter}}{{wiAfter}}\n{{/if}}{{#if persona}}{{persona}}\n{{/if}}{{#if anchorAfter}}{{anchorAfter}}\n{{/if}}{{trim}}",
+                "example_separator": "",
+                "chat_start": "",
+                "use_stop_strings": false,
+                "names_as_stop_strings": true,
+                "story_string_position": 0,
+                "story_string_depth": 1,
+                "story_string_role": 0,
+                "always_force_name2": true,
+                "trim_sentences": false,
+                "single_line": false,
+                "name": "Llama 3 Instruct",
+                "preset": "Llama 3 Instruct"
+            },
+            "personas": {
+                "ada.png": "Ada"
+            },
+            "persona_descriptions": {
+                "ada.png": {
+                    "description": "{{user}} is a courier who hates boats.",
+                    "position": 3,
+                    "depth": 2,
+                    "role": 0,
+                    "lorebook": "",
+                    "title": ""
+                }
+            },
+            "persona_description": "{{user}} is a courier who hates boats.",
+            "persona_description_position": 3,
+            "persona_description_depth": 2,
+            "persona_description_role": 0,
+            "sysprompt": {
+                "enabled": true,
+                "name": "Golden",
+                "content": "You are {{char}}. Stay in character.",
+                "post_history": "Reply as {{char}} only."
+            }
+        },
+        "world_info_settings": {
+            "world_info": {
+                "globalSelect": [
+                    "Skerry"
+                ]
+            },
+            "world_info_depth": 2,
+            "world_info_budget": 25,
+            "world_info_include_names": true,
+            "world_info_recursive": false
+        }
+    },
+    "cases": [
+        {
+            "name": "normal",
+            "type": "normal",
+            "reply": "Give it here.<|eot_id|>"
+        }
+    ]
+}

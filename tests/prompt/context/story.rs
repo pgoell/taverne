@@ -23,8 +23,6 @@ fn inputs(fields: &str) -> (Context, Story) {
         description: at("description"),
         personality: at("personality"),
         scenario: at("scenario"),
-        persona: at("persona"),
-        mes_examples: at("mesExamples"),
         ..Context::default()
     };
     let story = Story {
@@ -33,6 +31,9 @@ fn inputs(fields: &str) -> (Context, Story) {
         wi_after: at("wiAfter"),
         anchor_before: at("anchorBefore"),
         anchor_after: at("anchorAfter"),
+        persona: at("persona"),
+        mes_examples: at("mesExamples"),
+        mes_examples_raw: at("mesExamplesRaw"),
     };
     (context, story)
 }
@@ -123,7 +124,7 @@ fn the_three_passes_run_in_order() {
         model: "a-model".to_owned(),
         description: "{{user}}'s friend".to_owned(),
         scenario: "{{// nothing to say}}".to_owned(),
-        original: Some("{{#if description}}X{{/if}}".to_owned()),
+        original: Some("{{#unless description}}X{{/unless}}".to_owned()),
         ..Context::default()
     };
     let story = Story {
@@ -144,7 +145,7 @@ fn the_three_passes_run_in_order() {
 
     assert_eq!(
         got,
-        "Ada's friend\n{{#if description}}X{{/if}}\nmodel=a-model\n"
+        "Ada's friend\n{{#unless description}}X{{/unless}}\nmodel=a-model\n"
     );
 }
 

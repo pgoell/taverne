@@ -1,0 +1,43 @@
+{"user_name": "Ada", "character_name": "Bob", "create_date": "2026-11-01@10h00m00s", "chat_metadata": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:01:00.000Z", "mes": "The lamp turns. Who goes there?", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:02:00.000Z", "mes": "Question 1: what does the keeper do at hour 1?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:03:00.000Z", "mes": "At hour 1 I trim the wick, wind the clock and log the weather, number 1.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:04:00.000Z", "mes": "Question 2: what does the keeper do at hour 2?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:05:00.000Z", "mes": "At hour 2 I trim the wick, wind the clock and log the weather, number 2.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:06:00.000Z", "mes": "Question 3: what does the keeper do at hour 3?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:07:00.000Z", "mes": "At hour 3 I trim the wick, wind the clock and log the weather, number 3.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:08:00.000Z", "mes": "Question 4: what does the keeper do at hour 4?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:09:00.000Z", "mes": "At hour 4 I trim the wick, wind the clock and log the weather, number 4.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:10:00.000Z", "mes": "Question 5: what does the keeper do at hour 5?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:11:00.000Z", "mes": "At hour 5 I trim the wick, wind the clock and log the weather, number 5.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:12:00.000Z", "mes": "Question 6: what does the keeper do at hour 6?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:13:00.000Z", "mes": "At hour 6 I trim the wick, wind the clock and log the weather, number 6.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:14:00.000Z", "mes": "Question 7: what does the keeper do at hour 7?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:15:00.000Z", "mes": "At hour 7 I trim the wick, wind the clock and log the weather, number 7.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:16:00.000Z", "mes": "Question 8: what does the keeper do at hour 8?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:17:00.000Z", "mes": "At hour 8 I trim the wick, wind the clock and log the weather, number 8.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:18:00.000Z", "mes": "Question 9: what does the keeper do at hour 9?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:19:00.000Z", "mes": "At hour 9 I trim the wick, wind the clock and log the weather, number 9.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:20:00.000Z", "mes": "Question 10: what does the keeper do at hour 10?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:21:00.000Z", "mes": "At hour 10 I trim the wick, wind the clock and log the weather, number 10.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:22:00.000Z", "mes": "Question 11: what does the keeper do at hour 11?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:23:00.000Z", "mes": "At hour 11 I trim the wick, wind the clock and log the weather, number 11.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:24:00.000Z", "mes": "Question 12: what does the keeper do at hour 12?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:25:00.000Z", "mes": "At hour 12 I trim the wick, wind the clock and log the weather, number 12.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:26:00.000Z", "mes": "Question 13: what does the keeper do at hour 13?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:27:00.000Z", "mes": "At hour 13 I trim the wick, wind the clock and log the weather, number 13.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:28:00.000Z", "mes": "Question 14: what does the keeper do at hour 14?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:29:00.000Z", "mes": "At hour 14 I trim the wick, wind the clock and log the weather, number 14.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:30:00.000Z", "mes": "Question 15: what does the keeper do at hour 15?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:31:00.000Z", "mes": "At hour 15 I trim the wick, wind the clock and log the weather, number 15.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:32:00.000Z", "mes": "Question 16: what does the keeper do at hour 16?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:33:00.000Z", "mes": "At hour 16 I trim the wick, wind the clock and log the weather, number 16.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:34:00.000Z", "mes": "Question 17: what does the keeper do at hour 17?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:35:00.000Z", "mes": "At hour 17 I trim the wick, wind the clock and log the weather, number 17.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:36:00.000Z", "mes": "Question 18: what does the keeper do at hour 18?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:37:00.000Z", "mes": "At hour 18 I trim the wick, wind the clock and log the weather, number 18.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:38:00.000Z", "mes": "Question 19: what does the keeper do at hour 19?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:39:00.000Z", "mes": "At hour 19 I trim the wick, wind the clock and log the weather, number 19.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:40:00.000Z", "mes": "Question 20: what does the keeper do at hour 20?", "extra": {}}
+{"name": "Bob", "is_user": false, "is_system": false, "send_date": "2026-11-01T10:41:00.000Z", "mes": "At hour 20 I trim the wick, wind the clock and log the weather, number 20.", "extra": {}}
+{"name": "Ada", "is_user": true, "is_system": false, "send_date": "2026-11-01T10:42:00.000Z", "mes": "And after all that?", "extra": {}}

@@ -4,3 +4,6 @@ frontend/bun.lock
 LICENSE
 # written by mise run openapi from the code, checked by its drift test
 openapi.json
+# SillyTavern's own default settings with a fixture's patch merged in, written
+# by tests/prompt/text_completion/golden/record.mjs
+tests/prompt/text_completion/golden/*/settings.json
