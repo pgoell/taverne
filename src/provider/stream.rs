@@ -4,7 +4,7 @@ use std::pin::Pin;
 use futures_util::{Stream, StreamExt};
 use serde_json::Value;
 
-use crate::provider::backend::{Event, Finish};
+use crate::provider::backend::{Event, Finish, Usage};
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
 
@@ -113,8 +113,24 @@ impl Reply {
         if let Some(reason) = choice["finish_reason"].as_str() {
             self.ready.push_back(Event::Finish(finish(reason)));
         }
+        if let Some(usage) = usage(&chunk["usage"]) {
+            self.ready.push_back(Event::Usage(usage));
+        }
         Ok(())
     }
+}
+
+/// The `usage` object the last chunk carries, with the cached part of the
+/// prompt under `prompt_tokens_details`.
+/// <https://openrouter.ai/docs/use-cases/usage-accounting>
+fn usage(field: &Value) -> Option<Usage> {
+    field.is_object().then(|| Usage {
+        prompt: field["prompt_tokens"].as_u64().unwrap_or_default(),
+        cached: field["prompt_tokens_details"]["cached_tokens"]
+            .as_u64()
+            .unwrap_or_default(),
+        completion: field["completion_tokens"].as_u64().unwrap_or_default(),
+    })
 }
 
 fn finish(reason: &str) -> Finish {

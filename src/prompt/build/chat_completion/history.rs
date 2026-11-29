@@ -145,19 +145,25 @@ pub(super) fn inject(
     newest_first
 }
 
-/// The budget-aware part of `populateChatHistory`: the messages that still fit,
-/// newest first, and the oldest left out.
+/// The budget-aware part of `populateChatHistory`: the newest messages that
+/// still fit, oldest first.
 ///
 /// `send_if_empty` goes in below the newest message when the character spoke
 /// it, so that the model is answering the user.
+///
+/// A history that does not fit whole is cut where the oldest kept message's
+/// index is a multiple of `step`, so the start stays put for many turns and
+/// the prefix ahead of it stays cached. SillyTavern keeps every message that
+/// fits, which is a `step` of 1 or 0, and moves the start on every turn.
 pub(super) fn fitting(
     messages: &[Message],
     send_if_empty: &str,
+    step: usize,
     budget: &mut Budget,
     counter: &TokenCounter,
     model: &str,
 ) -> Vec<Message> {
-    let mut out = Vec::new();
+    let mut empty = None;
     if let Some(newest) = messages.last()
         && newest.role == Role::Assistant
         && !send_if_empty.is_empty()
@@ -171,17 +177,31 @@ pub(super) fn fitting(
         );
         if budget.affords(message.tokens) {
             budget.take(message.tokens);
-            out.push(message);
+            empty = Some(message);
         }
     }
-    for message in messages.iter().rev() {
-        if !budget.affords(message.tokens) {
-            break;
-        }
-        budget.take(message.tokens);
-        out.insert(0, message.clone());
+    let mut start = messages.len();
+    while let Some(older) = start.checked_sub(1)
+        && budget.affords(messages[older].tokens)
+    {
+        budget.take(messages[older].tokens);
+        start = older;
     }
-    out
+    let stepped = stepped(start, step, messages.len());
+    for dropped in &messages[start..stepped] {
+        budget.give_back(dropped.tokens);
+    }
+    messages[stepped..].iter().cloned().chain(empty).collect()
+}
+
+/// `start` moved up to the next multiple of `step`, unless nothing was cut or
+/// that would cut every message.
+fn stepped(start: usize, step: usize, len: usize) -> usize {
+    if start == 0 || step <= 1 {
+        return start;
+    }
+    let rounded = start.div_ceil(step).saturating_mul(step);
+    if rounded >= len { start } else { rounded }
 }
 
 /// How deep the pass has to look: the deepest text that picked a depth. Past
