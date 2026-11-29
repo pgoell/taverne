@@ -115,6 +115,7 @@ fn prompt_only_scripts_change_the_prompt_and_leave_the_chat_file_alone() {
         context: &context,
         variables,
         counter: &TokenCounter::new(),
+        group: None,
     });
 
     let found: Vec<Value> = built

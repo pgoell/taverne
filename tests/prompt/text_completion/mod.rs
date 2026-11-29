@@ -97,6 +97,8 @@ impl Fixture {
             world_info: None,
             note: &self.note,
             chara_note: None,
+            group: None,
+            member_depth_prompts: &[],
             kind,
         };
         let context = self.context();

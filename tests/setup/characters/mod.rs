@@ -15,6 +15,7 @@ use tower::ServiceExt;
 
 use crate::{CARD, Fixture, ask, delete, get, named};
 
+mod groups;
 mod imports;
 mod sites;
 

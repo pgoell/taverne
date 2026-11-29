@@ -4,7 +4,9 @@
 //! `trimToEndSentence` write it
 //! (<https://github.com/SillyTavern/SillyTavern/blob/release/public/script.js>,
 //! <https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/utils.js>)
-//! for a one-on-one chat with no regex scripts.
+//! for a chat with no regex scripts. A group chat hands over its members'
+//! names, which stop the reply where another member would speak and cut it
+//! there as `cleanGroupMessage` does.
 
 use std::sync::LazyLock;
 
@@ -33,15 +35,18 @@ const SENTENCE_ENDS: [char; 19] = [
 ];
 
 /// The stop strings for a turn of `kind`: the speakers' names when the
-/// context template asks for them, the instruct template's sequences, the
-/// context template's markers, then the user's own, each once and none empty.
-/// `last_is_user` says whether the chat's newest message is the persona's.
+/// context template asks for them, every other group member's name, the
+/// instruct template's sequences, the context template's markers, then the
+/// user's own, each once and none empty. `last_is_user` says whether the
+/// chat's newest message is the persona's, and `group` holds every member's
+/// name in a group chat.
 pub fn stops(
     options: &Options,
     context: &Context,
     variables: &mut Variables,
     kind: Kind,
     last_is_user: bool,
+    group: Option<&[String]>,
 ) -> Vec<String> {
     let mut found = Vec::new();
     let template = &options.context;
@@ -56,6 +61,9 @@ pub fn stops(
         found.push(user);
         if kind == Kind::Continue && last_is_user {
             found.push(char);
+        }
+        if !context.char.is_empty() || kind == Kind::Impersonate {
+            found.extend(others(group, &context.char).map(|name| format!("\n{name}:")));
         }
     }
     if let Some(instruct) = &options.instruct {
@@ -87,8 +95,21 @@ pub fn stops(
     unique
 }
 
+/// Every group member but the one speaking, in the group's order, as
+/// `getStoppingStrings` and `cleanGroupMessage` both pick them. Nothing for a
+/// one-on-one chat.
+fn others<'a>(group: Option<&'a [String]>, speaker: &'a str) -> impl Iterator<Item = &'a str> {
+    group
+        .unwrap_or_default()
+        .iter()
+        .map(String::as_str)
+        .filter(move |name| !name.is_empty() && *name != speaker)
+}
+
 /// `reply` cleaned up for a turn of `kind`. `stops` are the turn's stop
-/// strings: a reply that ends in the start of one loses that start.
+/// strings: a reply that ends in the start of one loses that start. `group`
+/// holds every member's name in a group chat, where the reply is cut where
+/// another member starts to speak.
 pub fn clean(
     reply: &str,
     options: &Options,
@@ -96,6 +117,7 @@ pub fn clean(
     variables: &mut Variables,
     kind: Kind,
     stops: &[String],
+    group: Option<&[String]>,
 ) -> String {
     let impersonate = kind == Kind::Impersonate;
     let mut out = reply.to_owned();
@@ -129,6 +151,11 @@ pub fn clean(
     if let Some(instruct) = &options.instruct {
         drop_sequences(&mut out, instruct, impersonate);
     }
+    if group.is_some() && !options.disable_group_trimming {
+        for name in others(group, &context.char) {
+            cut_at_line_name(&mut out, name);
+        }
+    }
     if !options.allow_name2_display {
         out = drop_line_names(&out, &context.char);
     }
@@ -158,6 +185,25 @@ fn drop_other_speaker(out: &mut String, other: &str) {
     }
     if let Some(at) = out.find(&format!("\n{other}:")) {
         out.truncate(at);
+    }
+}
+
+/// `cleanGroupMessage` for one member: the reply up to the first line that
+/// opens with `name` and a colon, the newline before that line included.
+fn cut_at_line_name(out: &mut String, name: &str) {
+    let mark = format!("{name}:");
+    let mut from = 0;
+    while let Some(at) = out[from..].find(&mark) {
+        let at = from + at;
+        if at == 0 {
+            out.clear();
+            return;
+        }
+        if out[..at].ends_with('\n') {
+            out.truncate(at - 1);
+            return;
+        }
+        from = at + mark.len();
     }
 }
 

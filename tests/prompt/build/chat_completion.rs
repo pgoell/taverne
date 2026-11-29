@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use taverne::format::card::Card;
 use taverne::format::chat::Chat;
 use taverne::prompt::build::chat_completion::message::{Message, Source};
-use taverne::prompt::build::chat_completion::{Request, Settings, build};
+use taverne::prompt::build::chat_completion::{Names, Request, Settings, build};
 use taverne::prompt::build::context::Inputs;
 use taverne::prompt::injection::prompts::{Place, Prompts};
 use taverne::prompt::macros::context::Clock;
@@ -110,6 +110,9 @@ fn settings(fields: &Value) -> Settings {
         personality_format: text(fields, "personality_format"),
         new_chat_prompt: text(fields, "new_chat_prompt"),
         new_example_chat_prompt: text(fields, "new_example_chat_prompt"),
+        new_group_chat_prompt: Settings::default().new_group_chat_prompt,
+        group_nudge_prompt: Settings::default().group_nudge_prompt,
+        names: Names::Default,
         send_if_empty: text(fields, "send_if_empty"),
         prefer_character_prompt: fields["prefer_character_prompt"]
             .as_bool()
@@ -234,6 +237,7 @@ fn built(label: &str) -> Vec<Message> {
         context: &context,
         variables: context_variables(),
         counter: &counter,
+        group: None,
     });
     assert_eq!(
         built.exceeded,
@@ -391,5 +395,6 @@ fn label(message: &Message) -> String {
         Source::AtDepth { depth, parts } => format!("depth {depth} {}", parts.join("+")),
         Source::EmptyUserMessage => "empty user message".to_owned(),
         Source::ContinueNudge => "continue nudge".to_owned(),
+        Source::GroupNudge => "group nudge".to_owned(),
     }
 }

@@ -13,8 +13,9 @@ use crate::api::state::Shared;
 use crate::format::card::Card;
 use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::{Message, Role, Source};
-use crate::prompt::build::chat_completion::{self, Request as Build, build};
+use crate::prompt::build::chat_completion::{self, Names, Request as Build, build};
 use crate::prompt::build::context::Inputs;
+use crate::prompt::build::group::party::{Member, Party};
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
 use crate::prompt::macros::context::variables::Variables;
@@ -25,6 +26,7 @@ use crate::prompt::tokens::TokenCounter;
 use crate::prompt::world_info::activation::{self, Activated, Scan, activate};
 use crate::provider::backend::{self, Caching, Effort, Lifetime, Request, Sampling};
 use crate::store::characters::Characters;
+use crate::store::chats::{Folder as ChatFolder, Group};
 use crate::store::data_dir::Kind as Folder;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::presets::folder::Folder as Presets;
@@ -56,6 +58,98 @@ const CACHING: Caching = Caching {
 };
 
 static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
+
+/// Who answers a turn, and the group they answer in, if any.
+pub(super) struct Cast {
+    /// The card file, without `.png`, of the character who answers.
+    pub speaker: String,
+    pub ensemble: Option<Ensemble>,
+}
+
+/// A group and the cards of its members that were found, in the group's
+/// order, each with its card file.
+#[derive(Clone)]
+pub(super) struct Ensemble {
+    pub group: Group,
+    pub cards: Vec<(String, Card)>,
+}
+
+impl Ensemble {
+    /// The group's members, with the cards the store holds for them.
+    pub fn read(shared: &Shared, group: Group) -> Self {
+        let characters = Characters::new(shared.data().clone());
+        let cards = group
+            .members()
+            .into_iter()
+            .filter_map(|avatar| {
+                let stem = avatar.strip_suffix(".png")?;
+                let card = characters.read(stem).ok()?.card;
+                Some((avatar.to_owned(), card))
+            })
+            .collect();
+        Self { group, cards }
+    }
+
+    fn members(&self) -> Vec<Member<'_>> {
+        self.cards
+            .iter()
+            .map(|(avatar, card)| Member { avatar, card })
+            .collect()
+    }
+}
+
+/// Where a chat lies: with a card's chats, or with the group chats.
+#[derive(Clone, Debug)]
+pub(super) enum Home {
+    Card(String),
+    Group,
+}
+
+impl Home {
+    pub fn folder(&self) -> ChatFolder<'_> {
+        match self {
+            Self::Card(card) => ChatFolder::Card(card),
+            Self::Group => ChatFolder::Group,
+        }
+    }
+}
+
+impl Cast {
+    /// Where the chat lies.
+    pub fn home(&self) -> Home {
+        match self.ensemble {
+            Some(_) => Home::Group,
+            None => Home::Card(self.speaker.clone()),
+        }
+    }
+
+    fn avatar(&self) -> String {
+        format!("{}.png", self.speaker)
+    }
+
+    /// The speaker's card: from the group's cards in a group, else from the
+    /// store.
+    fn card(&self, shared: &Shared) -> Result<Card, Error> {
+        let avatar = self.avatar();
+        let found = self.ensemble.as_ref().and_then(|ensemble| {
+            ensemble
+                .cards
+                .iter()
+                .find(|(file, _)| *file == avatar)
+                .map(|(_, card)| card.clone())
+        });
+        match found {
+            Some(card) => Ok(card),
+            None if self.ensemble.is_some() => Err(Error::new(
+                Code::NotFound,
+                "the speaker is no member of the group",
+            )),
+            None => Ok(Characters::new(shared.data().clone())
+                .read(&self.speaker)?
+                .card),
+        }
+    }
+}
 
 /// What a reply does to the chat once it has arrived.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -111,6 +205,11 @@ pub(super) struct Turn {
     pub plan: Plan,
     /// The character's name, which a new message is sent under.
     pub character: String,
+    /// The speaker's card file, which a group chat's message carries.
+    pub avatar: Option<String>,
+    /// The round a group's reply belongs to, `extra.gen_id`, which a
+    /// regenerated round takes off the chat whole.
+    pub gen_id: Option<i64>,
     /// The prompt as the builder made it, each message with its source.
     pub prompt: Vec<Message>,
     /// The prompt the budget ran out on, when it did.
@@ -173,11 +272,11 @@ fn header_of(chat: &Chat) -> Value {
     )
 }
 
-/// Builds the prompt for `kind` over `chat` of the card `card`, as the files
-/// now hold everything but the chat. `model` overrides the preset's.
+/// Builds the prompt for `kind` over `chat`, which `cast` answers, as the
+/// files now hold everything but the chat. `model` overrides the preset's.
 pub(super) fn prepare(
     shared: &Shared,
-    card: &str,
+    cast: &Cast,
     chat_id: &str,
     mut chat: Chat,
     user: Option<NewMessage>,
@@ -185,10 +284,22 @@ pub(super) fn prepare(
     model: Option<String>,
 ) -> Result<Turn, Error> {
     let settings = shared.settings()?;
-    let character = Characters::new(shared.data().clone()).read(card)?.card;
+    let card = cast.speaker.as_str();
+    let character = cast.card(shared)?;
     let fields = preset_fields(shared, &settings)?;
     let preset = Preset::from_fields(&fields);
-    let avatar = format!("{card}.png");
+    let avatar = cast.avatar();
+    let members = cast.ensemble.as_ref().map(Ensemble::members);
+    let party = cast
+        .ensemble
+        .as_ref()
+        .zip(members.as_deref())
+        .map(|(ensemble, members)| Party {
+            group: &ensemble.group,
+            members,
+            speaker: &avatar,
+        });
+    let names = party.as_ref().map(Party::names);
     let scripts = Scripts::gather(&scripts::Sources {
         settings: &settings,
         character: Some(scripts::Character {
@@ -212,7 +323,7 @@ pub(super) fn prepare(
         })?;
     let clock = clock();
     let random_seed = random();
-    let context_of = |chat: &Chat| {
+    let context_of = |chat: &Chat, variables: &mut Variables| {
         let persona = persona_of(&settings, chat);
         let inputs = Inputs {
             card: Some(&character),
@@ -224,13 +335,19 @@ pub(super) fn prepare(
             model: &model,
             input: "",
         };
-        Context {
+        let context = Context {
             user: user_name(&settings, chat),
             rules: settings.macro_rules(),
             max_context: usize::try_from(preset.openai_max_context).unwrap_or_default(),
             max_response: usize::try_from(preset.openai_max_tokens).unwrap_or_default(),
             last_generation_type: kind.trigger().to_owned(),
             ..inputs.context()
+        };
+        match &party {
+            Some(party) => {
+                party.context(context, chat.header().and_then(Header::metadata), variables)
+            }
+            None => context,
         }
     };
     let mut variables = Variables::new(
@@ -238,11 +355,12 @@ pub(super) fn prepare(
         settings.variables(),
     );
     let user = user.map(|mut message| {
+        let context = context_of(&chat, &mut variables);
         message.text = stored(
             &scripts,
             &message.text,
             Placement::UserInput,
-            &context_of(&chat),
+            &context,
             &mut variables,
         );
         let _index = chat.append(message.clone());
@@ -251,7 +369,7 @@ pub(super) fn prepare(
     let plan = Plan::of(kind, &chat)?;
     let prompted = plan.prompted(&chat);
     let persona = persona_of(&settings, &prompted);
-    let context = context_of(&prompted);
+    let context = context_of(&prompted, &mut variables);
     let mut header = header_of(&prompted);
     let lore = Lore {
         shared,
@@ -274,10 +392,15 @@ pub(super) fn prepare(
     let note = Note::read(prompted.header().and_then(Header::metadata), &settings);
     let chara_note = CharaNote::read(&settings, card);
     let depth_prompt = &character.extensions.depth_prompt;
+    let member_depth_prompts = party
+        .as_ref()
+        .map(|party| party.depth_prompts(&context, &mut variables))
+        .unwrap_or_default();
     let injections = Sources {
         note: &note,
         chara_note: chara_note.as_ref(),
         depth_prompt: (!depth_prompt.prompt.trim().is_empty()).then_some(depth_prompt),
+        member_depth_prompts: &member_depth_prompts,
         persona: persona.as_ref(),
         world_info: activated.as_ref(),
         user_messages: prompted
@@ -298,6 +421,7 @@ pub(super) fn prepare(
         context: &context,
         variables,
         counter: &COUNTER,
+        group: names.as_deref(),
     });
     let mut prompt = built.messages;
     if let Plan::Continue(_) = plan {
@@ -319,6 +443,8 @@ pub(super) fn prepare(
     };
     Ok(Turn {
         plan,
+        avatar: cast.ensemble.as_ref().map(|_| avatar.clone()),
+        gen_id: None,
         character: character.name,
         prompt,
         exceeded: built.exceeded,
@@ -380,7 +506,13 @@ fn builder_settings(fields: &Map<String, Value>, settings: &Settings) -> chat_co
         scenario_format: text("scenario_format", defaults.scenario_format),
         personality_format: text("personality_format", defaults.personality_format),
         new_chat_prompt: text("new_chat_prompt", defaults.new_chat_prompt),
+        new_group_chat_prompt: text("new_group_chat_prompt", defaults.new_group_chat_prompt),
         new_example_chat_prompt: text("new_example_chat_prompt", defaults.new_example_chat_prompt),
+        group_nudge_prompt: text("group_nudge_prompt", defaults.group_nudge_prompt),
+        names: fields
+            .get("names_behavior")
+            .and_then(Value::as_i64)
+            .map_or(defaults.names, Names::of_number),
         send_if_empty: text("send_if_empty", defaults.send_if_empty),
         prefer_character_prompt: switch(
             "prefer_character_prompt",
@@ -530,7 +662,7 @@ fn clock() -> Clock {
 
 /// A fresh seed for each turn, so every `{{random}}` and every roll of the
 /// scan draws afresh.
-fn random() -> u64 {
+pub(super) fn random() -> u64 {
     let mut bytes = [0u8; 8];
     getrandom::getrandom(&mut bytes).expect("the system has a random source");
     u64::from_le_bytes(bytes)

@@ -91,7 +91,20 @@ impl Builder<'_, '_> {
             };
             items.insert(at, item);
         }
-        self.write(items)
+        let many_authors = self.many_authors();
+        self.write(items, &many_authors)
+    }
+
+    /// `selected_group || forceAvatar` per message of the chat, by its index:
+    /// whether the prompt shows who speaks, which is what makes a template
+    /// that forces names name everyone but the persona.
+    fn many_authors(&self) -> Vec<bool> {
+        let group = self.inputs.group.is_some();
+        self.inputs
+            .chat
+            .messages()
+            .map(|message| group || message.forces_avatar())
+            .collect()
     }
 
     /// The system prompt's post-history instructions, or the card's own when
@@ -116,9 +129,14 @@ impl Builder<'_, '_> {
     /// Every message written as the prompt writes it: `formatMessageHistoryItem`
     /// with the first message's and the persona's last message's sequences,
     /// and a continued message without what follows its text.
-    pub(crate) fn write(&mut self, items: Vec<(Source, Message)>) -> Vec<Entry> {
+    pub(crate) fn write(
+        &mut self,
+        items: Vec<(Source, Message)>,
+        many_authors: &[bool],
+    ) -> Vec<Entry> {
         let instruct = self.options.instruct.clone();
         let kind = self.inputs.kind;
+        let in_group = self.inputs.group.is_some();
         let last_user = items
             .iter()
             .rposition(|(_, message)| message.role == instruct::Role::User);
@@ -130,7 +148,11 @@ impl Builder<'_, '_> {
                 Some(_) if at == 0 => Turn::First,
                 _ => Turn::Middle,
             };
-            let mut text = self.line(instruct.as_ref(), &message, turn);
+            let many = match source {
+                Source::Chat(index) => many_authors.get(index).copied().unwrap_or(in_group),
+                _ => in_group,
+            };
+            let mut text = self.line(instruct.as_ref(), &message, turn, many);
             if kind == Kind::Continue && Some(at) == newest {
                 text = match &instruct {
                     Some(found) => {
@@ -141,7 +163,7 @@ impl Builder<'_, '_> {
                             ),
                             ..message.clone()
                         };
-                        let written = self.line(Some(found), &marked, Turn::Last);
+                        let written = self.line(Some(found), &marked, Turn::Last, many);
                         cut_after(&written, FORMAT_TOKEN, "")
                     }
                     None => cut_after(&text, "", &message.text),
@@ -162,9 +184,14 @@ impl Builder<'_, '_> {
         instruct: Option<&Instruct>,
         message: &Message,
         turn: Turn,
+        many_authors: bool,
     ) -> String {
         match instruct {
-            Some(found) => found.format(&message.line(turn, false), self.context, self.variables),
+            Some(found) => found.format(
+                &message.line(turn, many_authors),
+                self.context,
+                self.variables,
+            ),
             None if message.role == instruct::Role::System || message.name.is_empty() => {
                 format!("{}\n", message.text)
             }

@@ -1,0 +1,42 @@
+{
+    "group": {
+        "id": "append-disabled",
+        "name": "Thorn Rock",
+        "members": ["Bob.png", "Cleo.png", "Dan.png"],
+        "avatar_url": "",
+        "allow_self_responses": false,
+        "activation_strategy": 1,
+        "generation_mode": 2,
+        "disabled_members": ["Cleo.png"],
+        "fav": false,
+        "chat_id": "append-disabled",
+        "chats": ["append-disabled"],
+        "auto_mode_delay": 5,
+        "generation_mode_join_prefix": "### {{char}}'s <FIELDNAME>\n",
+        "generation_mode_join_suffix": "\n--- end of {{char}}'s <FIELDNAME> ---",
+        "hideMutedSprites": false,
+        "create_date": "2026-11-01T10:00:00.000Z",
+        "date_added": 1767603787042,
+        "date_last_chat": 1767603787042,
+        "chat_size": 0,
+        "extensions": {}
+    },
+    "cases": [
+        {
+            "name": "tc",
+            "speaker": "Bob",
+            "reply": "Bob: Three of us and the cat. *He takes the letter.*  \nIt is from the harbour.\nCleo: Do not open it over my charts.\nDan: Let him read it.",
+            "settings": {
+                "main_api": "textgenerationwebui"
+            }
+        },
+        {
+            "name": "cc",
+            "speaker": "Bob",
+            "reply": "Three of us and the cat.",
+            "settings": {
+                "main_api": "openai"
+            }
+        }
+    ]
+}

@@ -26,6 +26,7 @@ fn cleaned(reply: &str, kind: Kind, tweak: impl FnOnce(&mut Options)) -> String 
         &mut Variables::default(),
         kind,
         &stops,
+        None,
     )
 }
 

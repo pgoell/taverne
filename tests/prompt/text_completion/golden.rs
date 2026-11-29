@@ -73,6 +73,8 @@ fn run(fixture: &str, case: &str) -> Outcome {
         world_info: world_info.as_ref(),
         note: &note,
         chara_note: None,
+        group: None,
+        member_depth_prompts: &[],
         kind,
     };
     let prompt = build(&inputs, &options, &context, &mut variables, &guesstimate).unwrap();
@@ -88,6 +90,7 @@ fn run(fixture: &str, case: &str) -> Outcome {
         &mut variables,
         kind,
         &prompt.stops,
+        None,
     );
     Outcome {
         sources: prompt.parts.iter().map(|part| part.source).collect(),

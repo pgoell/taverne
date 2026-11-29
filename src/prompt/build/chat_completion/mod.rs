@@ -22,9 +22,13 @@
 //! then reads the same text, so [`build`] resolves them once as well and
 //! resolves each prompt's own macros where it goes in.
 //!
-//! Out of scope, as issue #24 has it: group chats, tool calls, media, text
-//! completion, continuing a message, impersonation, the quiet prompt, the
-//! logit bias and the per-provider changes a request takes on its way out.
+//! A group chat changes four things, as `selected_group` does there: the chat
+//! opens with the group's own line, the group nudge closes it, the speakers'
+//! names go into the messages, and an example line may be any member's.
+//!
+//! Out of scope, as issue #24 has it: tool calls, media, text completion,
+//! continuing a message, impersonation, the quiet prompt, the logit bias and
+//! the per-provider changes a request takes on its way out.
 
 mod collection;
 mod examples;
@@ -52,6 +56,14 @@ const NEW_CHAT: &str = "[Start a new Chat]";
 
 /// `[Example Chat]`, its `default_new_example_chat_prompt`.
 const NEW_EXAMPLE_CHAT: &str = "[Example Chat]";
+
+/// `[Start a new group chat. Group members: {{group}}]`, its
+/// `default_new_group_chat_prompt`.
+const NEW_GROUP_CHAT: &str = "[Start a new group chat. Group members: {{group}}]";
+
+/// `[Write the next reply only as {{char}}.]`, its
+/// `default_group_nudge_prompt`.
+const GROUP_NUDGE: &str = "[Write the next reply only as {{char}}.]";
 
 /// `{0}`, its `default_wi_format`.
 const WI_FORMAT: &str = "{0}";
@@ -111,8 +123,15 @@ pub struct Settings {
     pub personality_format: String,
     /// `new_chat_prompt`: the line that opens the chat history.
     pub new_chat_prompt: String,
+    /// `new_group_chat_prompt`: the line that opens a group chat's history.
+    pub new_group_chat_prompt: String,
     /// `new_example_chat_prompt`: the line that opens one block of examples.
     pub new_example_chat_prompt: String,
+    /// `group_nudge_prompt`: the line that closes a group chat's history and
+    /// tells the model who speaks.
+    pub group_nudge_prompt: String,
+    /// `names_behavior`: whether a message carries its speaker's name.
+    pub names: Names,
     /// `send_if_empty`: a message to send as the user when the character spoke
     /// last. Empty for none, which is the default.
     pub send_if_empty: String,
@@ -142,13 +161,47 @@ impl Default for Settings {
             scenario_format: SCENARIO_FORMAT.to_owned(),
             personality_format: PERSONALITY_FORMAT.to_owned(),
             new_chat_prompt: NEW_CHAT.to_owned(),
+            new_group_chat_prompt: NEW_GROUP_CHAT.to_owned(),
             new_example_chat_prompt: NEW_EXAMPLE_CHAT.to_owned(),
+            group_nudge_prompt: GROUP_NUDGE.to_owned(),
+            names: Names::Default,
             send_if_empty: String::new(),
             prefer_character_prompt: true,
             prefer_character_jailbreak: true,
             collapse_newlines: false,
             pin_examples: false,
             history_step: HISTORY_STEP,
+        }
+    }
+}
+
+/// `character_names_behavior` of `public/scripts/openai.js`: where a
+/// message's speaker is named.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Names {
+    /// `NONE`: nowhere.
+    None,
+    /// `DEFAULT`: in front of the text of a group member's message, and of a
+    /// message that shows a picture of its own.
+    #[default]
+    Default,
+    /// `COMPLETION`: in the message's `name`, which the request to OpenRouter
+    /// leaves out, so nowhere here.
+    Completion,
+    /// `CONTENT`: in front of every message's text but a narrator's.
+    Content,
+}
+
+impl Names {
+    /// The setting the number `names_behavior` holds, `DEFAULT` for one
+    /// SillyTavern does not know.
+    #[must_use]
+    pub fn of_number(number: i64) -> Self {
+        match number {
+            -1 => Self::None,
+            1 => Self::Completion,
+            2 => Self::Content,
+            _ => Self::Default,
         }
     }
 }
@@ -184,6 +237,9 @@ pub struct Request<'a> {
     /// The token counter the budget is measured with. The tokenizer is the one
     /// [`Context::model`] names.
     pub counter: &'a TokenCounter,
+    /// The names of a group's members, in the group's order, or `None` for a
+    /// chat with one character.
+    pub group: Option<&'a [String]>,
 }
 
 /// A built prompt.
@@ -339,7 +395,12 @@ impl Filling<'_, '_> {
     /// The chat with everything that picked a depth spliced in.
     fn history(&mut self) -> Vec<Message> {
         let model = self.request.context.model.clone();
-        let chat = history::of_chat(self.request.chat, self.request.counter, &model);
+        let speakers = history::Speakers {
+            names: self.request.settings.names,
+            group: self.request.group.is_some(),
+            user: &self.request.context.user,
+        };
+        let chat = history::of_chat(self.request.chat, &speakers, self.request.counter, &model);
         history::inject(
             &self.collection.absolute(),
             self.request.injections,
@@ -359,13 +420,21 @@ impl Filling<'_, '_> {
         let Some(at) = self.collection.index(CHAT_HISTORY) else {
             return;
         };
-        let line = evaluate(
-            &self.request.settings.new_chat_prompt,
-            self.fields,
-            self.variables,
-        );
+        let settings = self.request.settings;
+        let opening_line = if self.request.group.is_some() {
+            &settings.new_group_chat_prompt
+        } else {
+            &settings.new_chat_prompt
+        };
+        let line = evaluate(opening_line, self.fields, self.variables);
         let opening = self.message(Role::System, line, Source::NewChat);
         self.budget.take(opening.tokens);
+        let nudge = self.request.group.map(|_| {
+            let line = evaluate(&settings.group_nudge_prompt, self.fields, self.variables);
+            self.message(Role::System, line, Source::GroupNudge)
+        });
+        let nudge_tokens = nudge.as_ref().map_or(0, |found| found.tokens);
+        self.budget.take(nudge_tokens);
         let model = self.request.context.model.clone();
         let mut kept = history::fitting(
             messages,
@@ -379,6 +448,11 @@ impl Filling<'_, '_> {
         if !opening.text.is_empty() {
             self.budget.take(opening.tokens);
             kept.insert(0, opening);
+        }
+        self.budget.give_back(nudge_tokens);
+        if let Some(nudge) = nudge.filter(|found| !found.text.is_empty()) {
+            self.budget.take(nudge.tokens);
+            kept.push(nudge);
         }
         self.slots[at] = kept;
     }
@@ -400,6 +474,7 @@ impl Filling<'_, '_> {
             &self.fields.mes_examples,
             &self.fields.user,
             &self.fields.char,
+            self.request.group,
         );
         let mut kept = Vec::new();
         for (block, lines) in blocks.iter().enumerate() {

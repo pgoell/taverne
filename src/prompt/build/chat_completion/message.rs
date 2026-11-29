@@ -110,6 +110,9 @@ pub enum Source {
     /// `continue_nudge_prompt`, which asks the model to go on with the last
     /// message rather than answer it.
     ContinueNudge,
+    /// `group_nudge_prompt`, which tells the model which member of a group
+    /// speaks next.
+    GroupNudge,
 }
 
 /// One message of the request.

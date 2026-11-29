@@ -67,6 +67,9 @@ async fn health() -> axum::Json<Health> {
         (name = "chats", description = "The chats of each card, and their messages. \
             Every change names the revision the chat was read at, and a chat \
             that changed since answers `conflict`."),
+        (name = "groups", description = "The groups of characters and their chats. \
+            A group's chats lie in one folder with every other group's, and each \
+            is named in the `chats` of the group it belongs to."),
         (name = "personas", description = "The personas the user writes as."),
         (name = "presets", description = "The chat completion presets."),
         (name = "worlds", description = "The lorebooks, and what each is linked to."),
@@ -90,6 +93,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::characters::imports::routes())
         .merge(routes::characters::tags::routes())
         .merge(routes::characters::stats::routes())
+        .merge(routes::characters::groups::routes())
         .merge(routes::personas::routes())
         .merge(routes::presets::routes())
         .merge(routes::worlds::routes())

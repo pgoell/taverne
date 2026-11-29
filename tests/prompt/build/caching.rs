@@ -108,6 +108,7 @@ fn turn(preset: &Preset, settings: &Settings, turn: usize) -> Vec<Message> {
         context: &inputs.context(),
         variables: inputs.variables(None),
         counter: &counter,
+        group: None,
     })
     .messages
 }

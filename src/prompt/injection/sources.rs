@@ -29,6 +29,10 @@ pub struct Sources<'a> {
     /// collapsing the newlines in it, which `baseChatReplace` does for every
     /// card field alike, is the builder's work.
     pub depth_prompt: Option<&'a DepthPrompt>,
+    /// The depth prompts of a group's members, when the group joins their
+    /// cards: each raised under its own key, in place of
+    /// [`Self::depth_prompt`], as `getGroupDepthPrompts` has them.
+    pub member_depth_prompts: &'a [DepthPrompt],
     /// The persona the chat is written with.
     pub persona: Option<&'a Persona>,
     /// The world info entries the chat activated, for the ones that sit around
@@ -58,13 +62,16 @@ impl Sources<'_> {
                 self.note.role,
             );
         }
-        if let Some(depth_prompt) = self.depth_prompt {
-            raised.set(
-                DEPTH_PROMPT,
-                depth_prompt.prompt.trim(),
-                Place::InChat,
-                depth_prompt.depth,
-                role_of_name(&depth_prompt.role),
+        if self.member_depth_prompts.is_empty()
+            && let Some(depth_prompt) = self.depth_prompt
+        {
+            raise_depth_prompt(&mut raised, DEPTH_PROMPT, depth_prompt);
+        }
+        for (index, depth_prompt) in self.member_depth_prompts.iter().enumerate() {
+            raise_depth_prompt(
+                &mut raised,
+                &format!("{DEPTH_PROMPT}_{index}"),
+                depth_prompt,
             );
         }
         if let Some(persona) = self.described_persona()
@@ -171,6 +178,16 @@ fn role_of_entry(role: book::Role) -> Role {
 
 /// `getExtensionPromptRoleByName`, which the card's `depth_prompt.role` goes
 /// through. A name it knows none of reads as the system's turn.
+fn raise_depth_prompt(raised: &mut Prompts, key: &str, depth_prompt: &DepthPrompt) {
+    raised.set(
+        key,
+        depth_prompt.prompt.trim(),
+        Place::InChat,
+        depth_prompt.depth,
+        role_of_name(&depth_prompt.role),
+    );
+}
+
 fn role_of_name(name: &str) -> Role {
     match name {
         "user" => Role::User,

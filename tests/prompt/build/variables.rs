@@ -85,6 +85,7 @@ fn a_prompt_that_writes_variables_hands_them_back_to_be_saved() {
             context: &inputs.context(),
             variables,
             counter: &counter,
+            group: None,
         })
     };
 
@@ -146,6 +147,7 @@ fn a_budget_too_small_for_a_prompt_names_it_and_sends_what_fitted() {
         context: &inputs.context(),
         variables: inputs.variables(None),
         counter: &counter,
+        group: None,
     });
 
     assert_eq!(built.exceeded.as_deref(), Some("main"));

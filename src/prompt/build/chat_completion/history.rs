@@ -6,6 +6,7 @@
 
 use serde_json::Value;
 
+use super::Names;
 use super::collection::{DEFAULT_ORDER, Entry};
 use super::message::{Budget, Message, Role, Source};
 use crate::format::chat::Chat;
@@ -29,9 +30,44 @@ const NARRATOR: &str = "narrator";
 /// the system's note ends up closest to the turn the model answers.
 const ROLES: [Role; 3] = [Role::System, Role::User, Role::Assistant];
 
+/// Who the chat's messages are named after, as `setOpenAIMessages` decides.
+pub(super) struct Speakers<'a> {
+    pub(super) names: Names,
+    /// Whether the chat is a group's.
+    pub(super) group: bool,
+    /// The persona's name, whose messages a group chat leaves unnamed.
+    pub(super) user: &'a str,
+}
+
+impl Speakers<'_> {
+    /// `text` with its speaker's name in front, where the setting puts it.
+    fn named(&self, message: &crate::format::chat::Message<'_>, text: String) -> String {
+        let name = *message.speaker().name();
+        let narrated = narrator(message);
+        let shown = match self.names {
+            Names::None | Names::Completion => false,
+            Names::Default => {
+                name != self.user && (self.group || (message.forces_avatar() && !narrated))
+            }
+            Names::Content => !narrated,
+        };
+        if shown {
+            format!("{name}: {text}")
+        } else {
+            text
+        }
+    }
+}
+
 /// What the chat sends, oldest message first: every message that is not hidden
-/// from the prompt, as `coreChat` filters them, with each `\r` dropped.
-pub(super) fn of_chat(chat: &Chat, counter: &TokenCounter, model: &str) -> Vec<Message> {
+/// from the prompt, as `coreChat` filters them, named as `speakers` says, with
+/// each `\r` dropped.
+pub(super) fn of_chat(
+    chat: &Chat,
+    speakers: &Speakers<'_>,
+    counter: &TokenCounter,
+    model: &str,
+) -> Vec<Message> {
     (0..chat.len())
         .filter_map(|index| chat.message(index).map(|message| (index, message)))
         .filter(|(_, message)| !message.hidden())
@@ -43,9 +79,10 @@ pub(super) fn of_chat(chat: &Chat, counter: &TokenCounter, model: &str) -> Vec<M
             } else {
                 Role::Assistant
             };
+            let text = speakers.named(&message, message.text().to_owned());
             Message::new(
                 role,
-                message.text().replace('\r', ""),
+                text.replace('\r', ""),
                 Source::ChatMessage(index),
                 counter,
                 model,

@@ -30,13 +30,20 @@ pub(super) struct Line {
 /// The card's `mes_example` as blocks of messages, one block per `<START>`.
 ///
 /// `user` and `char` are the two names the card writes the examples with,
-/// which is how a line's speaker is told.
-pub(super) fn blocks(examples: &str, user: &str, char: &str) -> Vec<Vec<Line>> {
+/// which is how a line's speaker is told. In a group chat, `group` holds the
+/// members' names: a line may open with any of them, and each message carries
+/// its speaker's name in front.
+pub(super) fn blocks(
+    examples: &str,
+    user: &str,
+    char: &str,
+    group: Option<&[String]>,
+) -> Vec<Vec<Line>> {
     split(examples)
         .iter()
         .map(|block| {
             let headed = block.replacen(START, HEADING, 1);
-            individual(&headed.replace('\r', ""), user, char)
+            individual(&headed.replace('\r', ""), user, char, group)
         })
         .collect()
 }
@@ -76,8 +83,17 @@ fn split_ignoring_case(text: &str) -> Vec<&str> {
 
 /// `parseExampleIntoIndividual`: a line that opens with a name switches
 /// speaker, and every line until the next switch belongs to the message
-/// before it.
-fn individual(block: &str, user: &str, char: &str) -> Vec<Line> {
+/// before it. A line that opens with another member's name makes that member
+/// the one the character's messages are named after from then on.
+fn individual(block: &str, user: &str, char: &str, group: Option<&[String]>) -> Vec<Line> {
+    let members: Vec<String> = group
+        .unwrap_or_default()
+        .iter()
+        .map(|name| format!("{name}:"))
+        .collect();
+    let own = format!("{char}:");
+    let named = group.is_some();
+    let mut speaker = char.to_owned();
     let mut out = Vec::new();
     let mut lines: Vec<&str> = Vec::new();
     let mut in_user = false;
@@ -86,30 +102,34 @@ fn individual(block: &str, user: &str, char: &str) -> Vec<Line> {
         if line.starts_with(&format!("{user}:")) {
             in_user = true;
             if in_char {
-                out.push(message(&mut lines, char, EXAMPLE_ASSISTANT));
+                out.push(message(&mut lines, &speaker, EXAMPLE_ASSISTANT, named));
             }
             in_char = false;
-        } else if line.starts_with(&format!("{char}:")) {
+        } else if line.starts_with(&own) || members.iter().any(|tag| line.starts_with(tag)) {
+            if !line.starts_with(&own) {
+                speaker = line.split(':').next().unwrap_or_default().to_owned();
+            }
             in_char = true;
             if in_user {
-                out.push(message(&mut lines, user, EXAMPLE_USER));
+                out.push(message(&mut lines, user, EXAMPLE_USER, named));
             }
             in_user = false;
         }
         lines.push(line);
     }
     if in_user {
-        out.push(message(&mut lines, user, EXAMPLE_USER));
+        out.push(message(&mut lines, user, EXAMPLE_USER, named));
     } else if in_char {
-        out.push(message(&mut lines, char, EXAMPLE_ASSISTANT));
+        out.push(message(&mut lines, &speaker, EXAMPLE_ASSISTANT, named));
     }
     out
 }
 
 /// `add_msg`: the lines so far as one message, with the first `<name>:` in
 /// them taken out wherever it stands, which is what JavaScript's
-/// `String.replace` with a string pattern does.
-fn message(lines: &mut Vec<&str>, speaker: &str, name: &'static str) -> Line {
+/// `String.replace` with a string pattern does. In a group chat the name goes
+/// back in front.
+fn message(lines: &mut Vec<&str>, speaker: &str, name: &'static str, named: bool) -> Line {
     let joined = lines.join("\n");
     lines.clear();
     let tag = format!("{speaker}:");
@@ -117,8 +137,13 @@ fn message(lines: &mut Vec<&str>, speaker: &str, name: &'static str) -> Line {
         Some(at) => format!("{}{}", &joined[..at], &joined[at + tag.len()..]),
         None => joined,
     };
+    let text = text.trim();
     Line {
         name,
-        text: text.trim().to_owned(),
+        text: if named {
+            format!("{speaker}: {text}")
+        } else {
+            text.to_owned()
+        },
     }
 }
