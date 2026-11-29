@@ -16,6 +16,9 @@ export const WorldsTag = Query.Tag("worlds");
 /** Every query that reads the backgrounds: an upload, rename or delete refetches them. */
 export const BackgroundsTag = Query.Tag("backgrounds");
 
+/** Every query that reads quick reply sets: a change to one refetches them. */
+export const QuickRepliesTag = Query.Tag("quick-replies");
+
 /** The tags of every query a change from the server can make stale. */
 export const tagsOf = (change: Change): ReadonlyArray<Query.Tag> => {
   switch (change.kind) {
@@ -26,12 +29,14 @@ export const tagsOf = (change: Change): ReadonlyArray<Query.Tag> => {
       return [CharactersTag, ChatsTag];
     case "world":
       return [WorldsTag];
+    case "quick_reply_set":
+      return [QuickRepliesTag];
     case "preset":
     case "persona":
     case "settings":
       return [SettingsTag];
     case "resync":
-      return [ChatsTag, CharactersTag, WorldsTag, SettingsTag, BackgroundsTag];
+      return [ChatsTag, CharactersTag, WorldsTag, SettingsTag, BackgroundsTag, QuickRepliesTag];
     case "background":
       return [BackgroundsTag];
     case "replying":
