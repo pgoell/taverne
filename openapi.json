@@ -312,6 +312,875 @@
         }
       }
     },
+    "/api/characters/{card}/chats": {
+      "get": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Every chat of one card, sorted by name.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chats.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/chats.Summary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Starts a chat with a card, on its first message or on one of its\nalternate greetings.",
+        "description": "The chat is written as SillyTavern starts one, with the user's default\npersona's name, and the greeting keeps its macros, which resolve when it is\nshown.",
+        "operationId": "create",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Started"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The chat is started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Named"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such greeting, or the name is taken.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}": {
+      "get": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "One page of a chat, the newest messages when no page is named.",
+        "description": "A long chat opens on its last page, and the client asks for the pages\nbefore it as the user scrolls up.",
+        "operationId": "read",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "The page ends before this message index; the chat's end when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many messages, up to 1000; 100 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Page"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Deletes a chat.",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "The revision the chat was last read at.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The chat is gone."
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/export": {
+      "get": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "A chat as a file to download: plain text, or the `.jsonl` file itself.",
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "`txt` when left out.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/chats.Form"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chat as a file.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/jsonl": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/messages": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Adds a message at the end of a chat.",
+        "operationId": "append",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Posted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The message is added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Added"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/messages/{index}": {
+      "put": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Replaces a message's text, and the text of the swipe it shows.",
+        "operationId": "edit",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The message's index, counted from 0 after the header.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Edited"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The message is changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Changed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Deletes a message. The messages after it move up by one.",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The message's index, counted from 0 after the header.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "The revision the chat was last read at.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The message is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Changed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/messages/{index}/hidden": {
+      "put": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Keeps a message out of the prompt, or lets it back in.",
+        "description": "The message stays in the chat and on screen, as SillyTavern's hide leaves\nit.",
+        "operationId": "hide",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The message's index, counted from 0 after the header.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Hidden"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The message is hidden or shown.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Changed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/messages/{index}/swipe": {
+      "put": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Shows one of a message's swipes.",
+        "operationId": "pick_swipe",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The message's index, counted from 0 after the header.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Picked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The message shows that swipe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Changed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such swipe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/messages/{index}/swipes": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Adds a swipe to a character's message. The message still shows the swipe\nit showed; picking the new one shows it.",
+        "operationId": "add_swipe",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The message's index, counted from 0 after the header.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Swiped"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The swipe is added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Added"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The message is not one SillyTavern swipes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/name": {
+      "put": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Renames a chat.",
+        "operationId": "rename",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Renamed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The chat's new name, and its revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Named"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is taken.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/persona": {
       "put": {
         "tags": [
@@ -725,6 +1594,88 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chats/recent": {
+      "get": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "The chats of every card, the one changed last first.",
+        "operationId": "recent",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many; 50 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chats.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/chats.RecentChat"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chats/search": {
+      "get": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "The messages of every chat that hold every word searched for.",
+        "description": "The chat changed last comes first, and its last message first.",
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words every hit holds, whole, without regard to case or accents.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many; 50 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The messages found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/chats.Found"
+                  }
                 }
               }
             }
@@ -1443,6 +2394,7 @@
         "enum": [
           "bad_request",
           "not_found",
+          "conflict",
           "internal",
           "upstream"
         ]
@@ -1589,6 +2541,104 @@
           }
         }
       },
+      "chats.Added": {
+        "type": "object",
+        "description": "The chat's revision after a change, and the index of what it added.",
+        "required": [
+          "revision",
+          "index"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "description": "The new message's index, or the new swipe's.",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
+      "chats.Changed": {
+        "type": "object",
+        "description": "The chat's revision after a change, which the next change sends.",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
+      "chats.Edited": {
+        "type": "object",
+        "description": "A message's new text.",
+        "required": [
+          "revision",
+          "text"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "chats.Found": {
+        "type": "object",
+        "description": "A message that matched a search.",
+        "required": [
+          "chat",
+          "message",
+          "text"
+        ],
+        "properties": {
+          "card": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The card whose chat it is, for a character's chat."
+          },
+          "chat": {
+            "type": "string"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the group whose chat it is, for a group chat."
+          },
+          "message": {
+            "type": "integer",
+            "description": "The message's index in the chat, as the message routes take it.",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "chats.Hidden": {
+        "type": "object",
+        "description": "Whether a message is kept out of the prompt.",
+        "required": [
+          "revision",
+          "hidden"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
       "chats.Linked": {
         "type": "object",
         "description": "Which lorebook a chat draws on.",
@@ -1612,6 +2662,206 @@
               "null"
             ],
             "description": "The avatar of a persona, or nothing to leave the chat to the default\npersona."
+          }
+        }
+      },
+      "chats.Named": {
+        "type": "object",
+        "description": "A chat and the revision a change to it names.",
+        "required": [
+          "name",
+          "revision"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
+      "chats.Page": {
+        "type": "object",
+        "description": "One page of a chat.",
+        "required": [
+          "revision",
+          "total",
+          "start",
+          "messages"
+        ],
+        "properties": {
+          "header": {
+            "description": "The chat's first line, `chat_metadata` and all, or nothing for a file\nthat has none."
+          },
+          "messages": {
+            "type": "array",
+            "items": {},
+            "description": "The messages, every key as the file holds it."
+          },
+          "revision": {
+            "type": "string",
+            "description": "What every change to the chat sends back, so that a change made\nagainst an older read is refused."
+          },
+          "start": {
+            "type": "integer",
+            "description": "The index of the page's first message.",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many messages the whole chat holds.",
+            "minimum": 0
+          }
+        }
+      },
+      "chats.Picked": {
+        "type": "object",
+        "description": "Which swipe a message shows.",
+        "required": [
+          "revision",
+          "swipe"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string"
+          },
+          "swipe": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "chats.Posted": {
+        "type": "object",
+        "description": "A message to add at the end of a chat.",
+        "required": [
+          "revision",
+          "name",
+          "text"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean",
+            "description": "Whether to keep it out of the prompt."
+          },
+          "is_user": {
+            "type": "boolean",
+            "description": "Whether the user sent it, rather than the character."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name it is sent under."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The revision the chat was last read at."
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "chats.RecentChat": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/chats.Summary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "card"
+            ],
+            "properties": {
+              "card": {
+                "type": "string",
+                "description": "The card's file name without `.png`."
+              }
+            }
+          }
+        ],
+        "description": "One chat of any card."
+      },
+      "chats.Renamed": {
+        "type": "object",
+        "description": "A new name for a chat.",
+        "required": [
+          "name",
+          "revision"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
+      "chats.Started": {
+        "type": "object",
+        "description": "How to start a chat.",
+        "properties": {
+          "greeting": {
+            "type": "integer",
+            "description": "Which greeting opens the chat: 0 for the card's first message, then\nthe alternate greetings in order. An empty first message is not one.",
+            "minimum": 0
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chat's file name without `.jsonl`, less what no file name can\nhold; SillyTavern's `<character> - <date>` when left out."
+          }
+        }
+      },
+      "chats.Summary": {
+        "type": "object",
+        "description": "One chat, as a list shows it.",
+        "required": [
+          "name",
+          "size",
+          "messages",
+          "last_message",
+          "last_date"
+        ],
+        "properties": {
+          "last_date": {
+            "description": "When the last message was sent, in whichever form the file holds it."
+          },
+          "last_message": {
+            "type": "string",
+            "description": "The text of the last message."
+          },
+          "messages": {
+            "type": "integer",
+            "description": "How many messages it holds.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "The file name without `.jsonl`, which every other route names the\nchat by."
+          },
+          "size": {
+            "type": "string",
+            "description": "The file's length, as SillyTavern formats it: `1.21KB`."
+          }
+        }
+      },
+      "chats.Swiped": {
+        "type": "object",
+        "description": "The text of a new swipe.",
+        "required": [
+          "revision",
+          "text"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
           }
         }
       },
@@ -1980,6 +3230,10 @@
     {
       "name": "characters",
       "description": "The characters, their cards and pictures."
+    },
+    {
+      "name": "chats",
+      "description": "The chats of each card, and their messages. Every change names the revision the chat was read at, and a chat that changed since answers `conflict`."
     },
     {
       "name": "personas",

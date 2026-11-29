@@ -1,11 +1,14 @@
+/// The markers SillyTavern rewrites before and after the engine runs.
+mod markers;
+
 use std::cell::Cell;
 use std::ops::Range;
 
 use super::chance;
-use super::context::Context;
 use super::context::variables::Variables;
+use super::context::{Context, Rules};
 use super::parse::{self, Call, Node};
-use super::registry::{self, Lookup};
+use super::registry::{self, Lookup, Phase};
 
 /// Resolves every macro in `text` against `context` and `variables`.
 ///
@@ -18,6 +21,9 @@ use super::registry::{self, Lookup};
 /// The `{{setvar}}` family writes into `variables` where it stands, so a later
 /// `{{getvar}}` in the same text reads what it wrote. The caller hands the same
 /// store to every text of one prompt and saves the two stores afterwards.
+///
+/// [`Rules::Legacy`] in the context trades all of that for the order the engine
+/// before this one resolved in.
 ///
 /// ```
 /// use taverne::prompt::macros::context::Context;
@@ -76,75 +82,209 @@ pub fn evaluate_with(
     if text.is_empty() {
         return String::new();
     }
-    let prepared = legacy_markers(&legacy_time(text));
-    let nodes = parse::parse(&prepared);
-    let mut walker = Walker {
-        text: &prepared,
+    let prepared = markers::prepare(text);
+    let run = Run {
         context,
-        variables,
+        content: chance::string_hash(text),
         original_used: Cell::new(false),
         drawn: Cell::new(0),
-        content: chance::string_hash(text),
         each,
     };
-    drop_trim_markers(&unescape_braces(&walker.run(&nodes)))
+    let resolved = resolve(&prepared, 0, context.rules, &run, variables);
+    markers::finish(&resolved)
 }
 
-struct Walker<'a> {
-    text: &'a str,
+/// The most text, in bytes, one pass of the engine writes. SillyTavern has no
+/// limit, but a card repeating `{{getvar::a}}` over a long value would
+/// otherwise ask for gigabytes. A pass that reaches it stops there, and the text
+/// it wrote is cut at this length.
+pub const MAX_OUTPUT_BYTES: usize = 1 << 23;
+
+/// What every macro of one call of [`evaluate`] reads, and what the macros that
+/// may only answer once count in.
+struct Run<'a> {
     context: &'a Context,
-    variables: &'a mut Variables,
+    /// The hash of the text the engine was handed, which `{{pick}}` seeds on.
+    content: f64,
     original_used: Cell<bool>,
     drawn: Cell<u64>,
-    content: f64,
     each: &'a dyn Fn(String) -> String,
 }
 
+/// Resolves `text`, which starts at `base` in the text the engine was handed,
+/// under `rules`: in one pass, or once per [`Phase`] in [`Phase::ORDER`], each
+/// pass reading what the passes before it wrote.
+fn resolve(text: &str, base: usize, rules: Rules, run: &Run, variables: &mut Variables) -> String {
+    match rules {
+        Rules::Current => one_pass(text, base, None, run, variables),
+        Rules::Legacy => Phase::ORDER.iter().fold(text.to_owned(), |text, &phase| {
+            one_pass(&text, base, Some(phase), run, variables)
+        }),
+    }
+}
+
+/// Resolves the macros of one phase over `text`, or every macro at once when
+/// `phase` is `None`.
+fn one_pass(
+    text: &str,
+    base: usize,
+    phase: Option<Phase>,
+    run: &Run,
+    variables: &mut Variables,
+) -> String {
+    let nodes = parse::parse(text);
+    let mut walker = Walker {
+        run,
+        text,
+        base,
+        phase,
+        variables,
+    };
+    walker.walk(&nodes)
+}
+
+struct Walker<'a> {
+    run: &'a Run<'a>,
+    text: &'a str,
+    /// Where `text` starts in the text the engine was handed, counted in UTF-16
+    /// code units, so that a `{{pick}}` a macro resolved itself seeds on the
+    /// place that macro stands at.
+    base: usize,
+    /// Which macros this pass resolves, or `None` for all of them.
+    phase: Option<Phase>,
+    variables: &'a mut Variables,
+}
+
+impl registry::Engine for Walker<'_> {
+    fn resolve(&mut self, text: &str, at: usize) -> String {
+        let rules = match self.phase {
+            None => Rules::Current,
+            Some(_) => Rules::Legacy,
+        };
+        resolve(text, at, rules, self.run, self.variables)
+    }
+
+    fn trim_content(&self, text: &str) -> String {
+        trim_block(text)
+    }
+
+    fn variables(&mut self) -> &mut Variables {
+        self.variables
+    }
+}
+
 impl Walker<'_> {
-    fn run(&mut self, nodes: &[Node]) -> String {
+    fn walk(&mut self, nodes: &[Node]) -> String {
         let mut out = String::new();
         for item in items(nodes) {
             match item {
                 Item::Literal(span) => out.push_str(&self.text[span]),
                 Item::Call { call, block } => out.push_str(&self.resolve(call, block.as_ref())),
             }
+            if out.len() > MAX_OUTPUT_BYTES {
+                let mut end = MAX_OUTPUT_BYTES;
+                while !out.is_char_boundary(end) {
+                    end -= 1;
+                }
+                out.truncate(end);
+                break;
+            }
         }
         out
     }
 
     fn resolve(&mut self, call: &Call, block: Option<&Block>) -> String {
-        let mut args: Vec<String> = call.args.iter().map(|arg| self.run(&arg.nodes)).collect();
+        let Some(found) = registry::find(&call.name) else {
+            let args = self.arguments(call);
+            return self.as_written(call, block, &args);
+        };
+        if self.phase.is_some_and(|phase| phase != found.phase) {
+            return self.deferred(call, block);
+        }
+        let mut args = if found.def.delayed {
+            call.args
+                .iter()
+                .map(|arg| self.text[arg.span.clone()].to_owned())
+                .collect()
+        } else {
+            self.arguments(call)
+        };
         let in_braces = args.len();
         if let Some(block) = block {
-            let content = self.run(block.content);
-            args.push(if call.preserve_whitespace {
-                content
-            } else {
-                trim_block(&content)
-            });
+            let content = self.content_of(block, call.preserve_whitespace, found.def.delayed);
+            args.push(content);
         }
-        let found = registry::find(&call.name).filter(|def| def.accepts(&args));
-        let Some(def) = found else {
+        if !found.def.accepts(&args) {
             return self.as_written(call, block, &args[..in_braces]);
+        }
+        let answered = {
+            let (run, offset) = (self.run, self.offset_of(call.span.start));
+            let mut lookup = Lookup {
+                args: &args,
+                context: run.context,
+                scoped: block.is_some(),
+                preserve_whitespace: call.preserve_whitespace,
+                original_used: &run.original_used,
+                offset,
+                content: run.content,
+                drawn: &run.drawn,
+                engine: self,
+            };
+            (found.def.look_up)(&mut lookup).map(run.each)
         };
-        let mut lookup = Lookup {
-            args: &args,
-            context: self.context,
-            variables: &mut *self.variables,
-            scoped: block.is_some(),
-            original_used: &self.original_used,
-            offset: self.text[..call.span.start].encode_utf16().count(),
-            content: self.content,
-            drawn: &self.drawn,
-        };
-        let answered = (def.look_up)(&mut lookup).map(self.each);
         answered.unwrap_or_else(|| self.as_written(call, block, &args[..in_braces]))
+    }
+
+    fn arguments(&mut self, call: &Call) -> Vec<String> {
+        call.args.iter().map(|arg| self.walk(&arg.nodes)).collect()
+    }
+
+    /// The block's content as its macro takes it: as it was written when the
+    /// macro resolves its own, and otherwise resolved and trimmed unless the
+    /// `#` flag asked for the whitespace to stay.
+    fn content_of(&mut self, block: &Block, preserve: bool, delayed: bool) -> String {
+        if delayed {
+            return self.text[block.span.clone()].to_owned();
+        }
+        let content = self.walk(block.content);
+        if preserve {
+            content
+        } else {
+            trim_block(&content)
+        }
+    }
+
+    fn offset_of(&self, at: usize) -> usize {
+        self.base + self.text[..at].encode_utf16().count()
     }
 
     /// The call as it stands in the text, except that the macros nested in its
     /// arguments are resolved. SillyTavern keeps an unknown or failing call this
-    /// way, so `{{unknown::{{user}}}}` becomes `{{unknown::Ada}}`.
+    /// way, so `{{unknown::{{user}}}}` becomes `{{unknown::Ada}}`. A block it
+    /// could not take keeps every character it was written with.
     fn as_written(&self, call: &Call, block: Option<&Block>, args: &[String]) -> String {
+        let mut out = self.in_braces(call, args);
+        if let Some(block) = block {
+            out.push_str(&self.text[block.span.clone()]);
+            out.push_str(&self.text[block.closing.clone()]);
+        }
+        out
+    }
+
+    /// A call another phase resolves, kept as it stands with whatever this pass
+    /// could already resolve inside it.
+    fn deferred(&mut self, call: &Call, block: Option<&Block>) -> String {
+        let args = self.arguments(call);
+        let mut out = self.in_braces(call, &args);
+        if let Some(block) = block {
+            let content = self.walk(block.content);
+            out.push_str(&content);
+            out.push_str(&self.text[block.closing.clone()]);
+        }
+        out
+    }
+
+    fn in_braces(&self, call: &Call, args: &[String]) -> String {
         let mut out = String::from("{{");
         let mut cursor = call.inner.start;
         for (arg, value) in call.args.iter().zip(args) {
@@ -154,10 +294,6 @@ impl Walker<'_> {
         }
         out.push_str(&self.text[cursor..call.inner.end]);
         out.push_str("}}");
-        if let Some(block) = block {
-            out.push_str(&self.text[block.span.clone()]);
-            out.push_str(&self.text[block.closing.clone()]);
-        }
         out
     }
 }
@@ -302,7 +438,7 @@ fn matching_close(calls: &[(usize, &Call)], roles: &[Role], open: usize) -> Opti
 /// unknown name cannot: SillyTavern does pair it and then writes a mangled
 /// `{{unknown}}content}}`, where issue #18 asks for the text to stay as it is.
 fn opens_block(call: &Call) -> bool {
-    registry::find(&call.name).is_some_and(|def| def.accepts_block(call.args.len()))
+    registry::find(&call.name).is_some_and(|found| found.def.accepts_block(call.args.len()))
 }
 
 /// Trims a block's content and takes the first non-empty line's indentation off
@@ -331,168 +467,4 @@ fn trim_block(content: &str) -> String {
         .join("\n")
         .trim()
         .to_owned()
-}
-
-/// Rewrites `{{time_UTC+2}}`, which SillyTavern's parser never sees, into the
-/// `{{time::UTC+2}}` its `{{time}}` macro takes. This runs before
-/// [`legacy_markers`], as SillyTavern's own two pre-processors do, and the
-/// offset `{{pick}}` seeds on counts from the text both have rewritten.
-///
-/// The offset travels as it was written, down to its case, so `{{time_utc+2}}`
-/// arrives at a macro whose own pattern wants `UTC` and answers the local time.
-fn legacy_time(text: &str) -> String {
-    const OPEN: &str = "{{time_";
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = find_ignoring_case(rest, OPEN) {
-        out.push_str(&rest[..at]);
-        let after = &rest[at + OPEN.len()..];
-        match utc_spec(after) {
-            Some(spec) => {
-                out.push_str("{{time::");
-                out.push_str(spec);
-                out.push_str("}}");
-                rest = &after[spec.len() + 2..];
-            }
-            None => {
-                out.push_str(OPEN);
-                rest = after;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-/// The `UTC±(offset)` that `{{time_` opens, when `}}` closes it right after.
-fn utc_spec(text: &str) -> Option<&str> {
-    const UTC: usize = 3;
-    if !text.get(..UTC)?.eq_ignore_ascii_case("UTC") {
-        return None;
-    }
-    let signed = text[UTC..].strip_prefix(['+', '-'])?;
-    let digits = signed.len()
-        - signed
-            .trim_start_matches(|byte: char| byte.is_ascii_digit())
-            .len();
-    let end = UTC + 1 + digits;
-    if digits == 0 || !text[end..].starts_with("}}") {
-        return None;
-    }
-    Some(&text[..end])
-}
-
-/// Rewrites the markers SillyTavern kept from before it had macros, so they go
-/// through the engine as the macros they stand for
-/// (`MacroEngine.js`, `#registerCorePreProcessors`).
-fn legacy_markers(text: &str) -> String {
-    const MARKERS: [(&str, &str); 5] = [
-        ("<USER>", "{{user}}"),
-        ("<BOT>", "{{char}}"),
-        ("<CHAR>", "{{char}}"),
-        ("<GROUP>", "{{group}}"),
-        ("<CHARIFNOTGROUP>", "{{charIfNotGroup}}"),
-    ];
-    MARKERS
-        .iter()
-        .fold(text.to_owned(), |text, (marker, call)| {
-            replace_ignoring_case(&text, marker, call)
-        })
-}
-
-fn replace_ignoring_case(text: &str, needle: &str, with: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = find_ignoring_case(rest, needle) {
-        out.push_str(&rest[..at]);
-        out.push_str(with);
-        rest = &rest[at + needle.len()..];
-    }
-    out.push_str(rest);
-    out
-}
-
-/// Only for an all-ASCII needle, so that a hit always lands on a character
-/// boundary.
-fn find_ignoring_case(text: &str, needle: &str) -> Option<usize> {
-    text.as_bytes()
-        .windows(needle.len())
-        .position(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
-}
-
-/// Takes the backslash off `\{` and `\}`. SillyTavern does this after resolving,
-/// because `\{\{` never looked like a macro opener to the parser in the first
-/// place, so only the backslashes are left to remove.
-fn unescape_braces(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find('\\') {
-        out.push_str(&rest[..at]);
-        let after = &rest[at + 1..];
-        if after.starts_with('{') || after.starts_with('}') {
-            out.push_str(&after[..1]);
-            rest = &after[1..];
-        } else {
-            out.push('\\');
-            rest = after;
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-const MARKER: &str = "{{trim}}";
-
-/// Removes every `{{trim}}` left in the text, with the newlines on both sides.
-///
-/// `{{trim}}` reaches past its own braces, which the engine cannot express, so
-/// SillyTavern has the macro write itself back and strips it here instead
-/// (`MacroEngine.js`, `#registerCorePostProcessors`). This runs after
-/// unescaping, so a `{{trim}}` written as `\{\{trim\}\}` to get past the parser
-/// disappears here, and so does one that a macro returned.
-fn drop_trim_markers(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut kept = 0;
-    while let Some(found) = find_marker(text, kept) {
-        out.push_str(&text[kept..newlines_before(text, found, kept)]);
-        kept = newlines_after(text, found + MARKER.len());
-    }
-    out.push_str(&text[kept..]);
-    out
-}
-
-fn find_marker(text: &str, from: usize) -> Option<usize> {
-    text[from..].match_indices("{{").find_map(|(at, _)| {
-        let start = from + at;
-        text[start..]
-            .get(..MARKER.len())
-            .filter(|found| found.eq_ignore_ascii_case(MARKER))
-            .map(|_| start)
-    })
-}
-
-fn newlines_before(text: &str, mut at: usize, floor: usize) -> usize {
-    let bytes = text.as_bytes();
-    while at > floor && bytes[at - 1] == b'\n' {
-        at -= 1;
-        if at > floor && bytes[at - 1] == b'\r' {
-            at -= 1;
-        }
-    }
-    at
-}
-
-fn newlines_after(text: &str, mut at: usize) -> usize {
-    let bytes = text.as_bytes();
-    loop {
-        let after_cr = if bytes.get(at) == Some(&b'\r') {
-            at + 1
-        } else {
-            at
-        };
-        if bytes.get(after_cr) != Some(&b'\n') {
-            return at;
-        }
-        at = after_cr + 1;
-    }
 }

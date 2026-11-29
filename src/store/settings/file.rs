@@ -6,6 +6,7 @@ use serde::Serialize;
 use serde_json::ser::{PrettyFormatter, Serializer};
 use serde_json::{Map, Value};
 
+use crate::prompt::macros::context::Rules;
 use crate::store::data_dir::{DataDir, DataDirError};
 
 /// SillyTavern writes the file as `JSON.stringify(settings, null, 4)` in
@@ -19,6 +20,10 @@ const PRESET: [&str; 2] = ["oai_settings", "preset_settings_openai"];
 /// Where SillyTavern's variables extension keeps the variables that every chat
 /// shares, as `public/scripts/variables.js` reads them.
 const VARIABLES: [&str; 3] = ["extension_settings", "variables", "global"];
+
+/// The switch between SillyTavern's two macro engines, which `public/index.html`
+/// offers as "Experimental new Macro Engine".
+const MACRO_ENGINE: [&str; 2] = ["power_user", "experimental_macro_engine"];
 
 /// Why the settings could not be read or written.
 #[derive(Debug, thiserror::Error)]
@@ -136,6 +141,23 @@ impl Settings {
     /// the keys are in.
     pub fn set_variables(&mut self, variables: &Map<String, Value>) {
         self.set(&VARIABLES, Value::Object(variables.clone()));
+    }
+
+    /// Which engine's rules resolve a prompt's macros. The key is off for the
+    /// engine SillyTavern had before 1.19.0; a file that carries no such key,
+    /// or carries something that is no boolean, gets the current engine, which
+    /// is what `public/scripts/power-user.js` defaults it to.
+    pub fn macro_rules(&self) -> Rules {
+        match self.at(&MACRO_ENGINE).and_then(Value::as_bool) {
+            Some(false) => Rules::Legacy,
+            _ => Rules::Current,
+        }
+    }
+
+    /// Switches the engine, keeping every other key and the order the keys are
+    /// in.
+    pub fn set_macro_rules(&mut self, rules: Rules) {
+        self.set(&MACRO_ENGINE, Value::Bool(rules == Rules::Current));
     }
 }
 

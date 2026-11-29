@@ -2,14 +2,17 @@ use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
 
 use super::backup::{self, Backups};
 use super::info::{self, ChatInfo};
-use crate::format::chat::{Chat, Timestamp, is_truthy};
+use super::revision::Revision;
+use super::start::{self, Start};
+use crate::format::chat::{Chat, Timestamp, is_truthy, readable};
 use crate::store::data_dir::{DataDir, DataDirError, Kind};
+use crate::store::settings::secrets;
 
 /// Why an operation on a character's chats turned out wrong.
 #[derive(Debug, thiserror::Error)]
@@ -22,8 +25,16 @@ pub enum ChatError {
     Missing(String),
     #[error("the character already has a chat {0:?}")]
     Taken(String),
+    #[error("the chat {0:?} changed since it was read; read it again")]
+    Stale(String),
     #[error("the chat {0:?} holds no header line to set that on")]
     NoHeader(String),
+    #[error("the chat has no message {0}")]
+    NoMessage(usize),
+    #[error("message {0} has no such swipe, or is not one SillyTavern swipes")]
+    NoSwipe(usize),
+    #[error("the card has no greeting {0}")]
+    NoGreeting(usize),
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
 }
@@ -42,18 +53,55 @@ pub enum Overwrite {
     Forced,
 }
 
-/// The `chats` folder of a data folder: one subfolder per character, holding
-/// that character's `.jsonl` chats. Every operation leaves the folder, and
+/// Which folder a chat lives in.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Folder<'a> {
+    /// `chats/<card>`, the chats of the character whose card is `<card>.png`.
+    Card(&'a str),
+    /// `group chats`, where the chats of every group lie side by side, each
+    /// named in the `chats` of the group it belongs to.
+    Group,
+}
+
+impl<'a> From<&'a str> for Folder<'a> {
+    fn from(card: &'a str) -> Self {
+        Self::Card(card)
+    }
+}
+
+impl Folder<'_> {
+    /// The name SillyTavern backs a chat of this folder up under: the card, or
+    /// for a group chat the chat itself, as `/api/chats/group/save` passes it
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/chats.js#L922>).
+    fn backup_name<'b>(&'b self, chat: &'b str) -> &'b str {
+        match self {
+            Self::Card(card) => card,
+            Self::Group => chat,
+        }
+    }
+}
+
+/// The chats of a data folder: the `chats` folder, with one subfolder per
+/// character holding that character's `.jsonl` chats, and the `group chats`
+/// folder. Every operation leaves the folder, and
 /// `backups/`, as SillyTavern's `src/endpoints/chats.js` leaves them, so
 /// SillyTavern and taverne can work on the same data folder
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/chats.js>).
 ///
-/// Group chats, import from other tools and search are not here.
+/// Import from other tools and search are not here.
 #[derive(Debug)]
 pub struct Chats {
     data: DataDir,
     limits: Backups,
     backed_up: Mutex<HashMap<String, Timestamp>>,
+    writing: Mutex<()>,
+}
+
+/// A chat as [`Chats::open`] read it, with the revision a change to it names.
+#[derive(Debug)]
+pub struct Opened {
+    pub chat: Chat,
+    pub revision: Revision,
 }
 
 impl Chats {
@@ -70,16 +118,21 @@ impl Chats {
             data,
             limits,
             backed_up: Mutex::new(HashMap::new()),
+            writing: Mutex::new(()),
         }
     }
 
-    /// Every chat of the character whose card is `<card>.png`, sorted by file
-    /// name. A character that was never chatted with has no chats folder, and
-    /// no chats, where SillyTavern answers its UI with an error instead. A
+    /// Every chat of `folder`, sorted by file name: for [`Folder::Group`] the
+    /// chats of every group. A character that was never chatted with has no
+    /// chats folder, and no chats, where SillyTavern answers its UI with an error instead. A
     /// chat deleted while the list is being read is left out, as it is there.
-    pub fn list(&self, card: &str) -> Result<Vec<ChatInfo>, ChatError> {
+    pub fn list<'a>(&self, folder: impl Into<Folder<'a>>) -> Result<Vec<ChatInfo>, ChatError> {
+        let paths = match folder.into() {
+            Folder::Card(card) => self.data.chats(card)?,
+            Folder::Group => self.data.files(Kind::GroupChats, "jsonl")?,
+        };
         let mut found = Vec::new();
-        for path in self.data.chats(card)? {
+        for path in paths {
             match ChatInfo::read(&path) {
                 Ok(info) => found.push(info),
                 Err(source) if source.kind() == io::ErrorKind::NotFound => (),
@@ -89,17 +142,77 @@ impl Chats {
         Ok(found)
     }
 
-    /// The chat `chats/<card>/<chat>.jsonl` holds. An empty file reads as a
+    /// The chat `<chat>.jsonl` of `folder` holds. An empty file reads as a
     /// chat with no header and no message, as SillyTavern's `getChatData`
     /// reads it, but a file that is not there is an error rather than that
     /// same empty chat.
-    pub fn read(&self, card: &str, chat: &str) -> Result<Chat, ChatError> {
-        let path = self.path(card, chat)?;
+    pub fn read<'a>(&self, folder: impl Into<Folder<'a>>, chat: &str) -> Result<Chat, ChatError> {
+        let path = self.path(folder.into(), chat)?;
         let raw = fs::read(&path).map_err(|source| failed(&path, chat, source))?;
         Ok(Chat::parse(&String::from_utf8_lossy(&raw)))
     }
 
-    /// Writes `held` to `chats/<card>/<chat>.jsonl` and backs it up, as
+    /// The chat, as [`Self::read`] reads it, and its revision.
+    pub fn open<'a>(&self, folder: impl Into<Folder<'a>>, chat: &str) -> Result<Opened, ChatError> {
+        let path = self.path(folder.into(), chat)?;
+        let raw = fs::read(&path).map_err(|source| failed(&path, chat, source))?;
+        Ok(Opened {
+            chat: Chat::parse(&String::from_utf8_lossy(&raw)),
+            revision: Revision::of(&raw),
+        })
+    }
+
+    /// Reads the chat, hands it to `edit`, writes it back and backs it up,
+    /// and answers what `edit` answered with the chat's new revision. No other
+    /// change through this store runs in between.
+    ///
+    /// Fails with [`ChatError::Stale`], and writes nothing, when the file is
+    /// no longer at revision `seen`; and writes nothing when `edit` fails. A
+    /// header gets a fresh `chat_metadata.integrity`, so that a SillyTavern
+    /// tab that read the chat before this change is asked before it overwrites
+    /// it, as SillyTavern's `checkChatIntegrity` asks.
+    pub fn change<'a, T>(
+        &self,
+        folder: impl Into<Folder<'a>>,
+        chat: &str,
+        seen: &Revision,
+        now: Timestamp,
+        edit: impl FnOnce(&mut Chat) -> Result<T, ChatError>,
+    ) -> Result<(T, Revision), ChatError> {
+        let _writing = self.writing();
+        let folder = folder.into();
+        let path = self.path(folder, chat)?;
+        let mut held = self.checked(&path, chat, seen)?;
+        let answer = edit(&mut held)?;
+        let _has_header = held.set_metadata("integrity", Some(secrets::id().into()));
+        let body = held.render();
+        self.data.write(&path, &mut body.as_bytes())?;
+        self.back_up(folder.backup_name(chat), &body, now);
+        Ok((answer, Revision::of(body.as_bytes())))
+    }
+
+    /// Starts the chat `chats/<card>/<chat>.jsonl` as SillyTavern starts a new
+    /// one, and answers the name the file ended up with, which is `chat` once
+    /// it is safe to put in a path, and its revision. Fails with
+    /// [`ChatError::Taken`] when the character has a chat of that name, and
+    /// with [`ChatError::NoGreeting`] when the card has no such greeting.
+    pub fn create(
+        &self,
+        card: &str,
+        chat: &str,
+        from: Start<'_>,
+    ) -> Result<(String, Revision), ChatError> {
+        let _writing = self.writing();
+        let path = self.path(Folder::Card(card), chat)?;
+        if path.exists() {
+            return Err(ChatError::Taken(chat.to_owned()));
+        }
+        let body = Chat::from_lines(start::lines(from)?).render();
+        self.data.write(&path, &mut body.as_bytes())?;
+        Ok((stem_of(&path), Revision::of(body.as_bytes())))
+    }
+
+    /// Writes `held` to `<chat>.jsonl` of `folder` and backs it up, as
     /// SillyTavern's `trySaveChat` does
     /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/chats.js#L525>).
     /// The file holds one JSON object per line with no newline at the end,
@@ -112,21 +225,23 @@ impl Chats {
     /// `now` is the moment the backup is named and throttled by. A backup that
     /// cannot be written does not fail the save, since the chat itself is
     /// already on disk, which is how SillyTavern treats it.
-    pub fn save(
+    pub fn save<'a>(
         &self,
-        card: &str,
+        folder: impl Into<Folder<'a>>,
         chat: &str,
         held: &Chat,
         overwrite: Overwrite,
         now: Timestamp,
     ) -> Result<(), ChatError> {
-        let path = self.path(card, chat)?;
+        let _writing = self.writing();
+        let folder = folder.into();
+        let path = self.path(folder, chat)?;
         if overwrite == Overwrite::Checked && self.changed(&path, held)? {
             return Err(ChatError::Integrity(chat.to_owned()));
         }
         let body = held.render();
         self.data.write(&path, &mut body.as_bytes())?;
-        self.back_up(card, &body, now);
+        self.back_up(folder.backup_name(chat), &body, now);
         Ok(())
     }
 
@@ -135,9 +250,33 @@ impl Chats {
     /// when there is no such chat, or when the new name is taken. The rename
     /// is one step, where SillyTavern copies and then unlinks, so a run that
     /// stops halfway leaves one file rather than two.
-    pub fn rename(&self, card: &str, from: &str, to: &str) -> Result<String, ChatError> {
-        let old = self.path(card, from)?;
-        let new = self.path(card, to)?;
+    pub fn rename<'a>(
+        &self,
+        folder: impl Into<Folder<'a>>,
+        from: &str,
+        to: &str,
+    ) -> Result<String, ChatError> {
+        let _writing = self.writing();
+        self.renamed(folder.into(), from, to)
+    }
+
+    /// [`Self::rename`], when the chat is still at revision `seen`.
+    pub fn rename_seen<'a>(
+        &self,
+        folder: impl Into<Folder<'a>>,
+        from: &str,
+        to: &str,
+        seen: &Revision,
+    ) -> Result<String, ChatError> {
+        let _writing = self.writing();
+        let folder = folder.into();
+        self.checked(&self.path(folder, from)?, from, seen)?;
+        self.renamed(folder, from, to)
+    }
+
+    fn renamed(&self, folder: Folder<'_>, from: &str, to: &str) -> Result<String, ChatError> {
+        let old = self.path(folder, from)?;
+        let new = self.path(folder, to)?;
         if !old.is_file() {
             return Err(ChatError::Missing(from.to_owned()));
         }
@@ -145,16 +284,26 @@ impl Chats {
             return Err(ChatError::Taken(to.to_owned()));
         }
         fs::rename(&old, &new).map_err(|source| ChatError::Io { path: old, source })?;
-        Ok(new
-            .file_stem()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned())
+        Ok(stem_of(&new))
     }
 
     /// Removes `<chat>.jsonl`. Fails when there is no such chat.
-    pub fn delete(&self, card: &str, chat: &str) -> Result<(), ChatError> {
-        let path = self.path(card, chat)?;
+    pub fn delete<'a>(&self, folder: impl Into<Folder<'a>>, chat: &str) -> Result<(), ChatError> {
+        let _writing = self.writing();
+        let path = self.path(folder.into(), chat)?;
+        fs::remove_file(&path).map_err(|source| failed(&path, chat, source))
+    }
+
+    /// [`Self::delete`], when the chat is still at revision `seen`.
+    pub fn delete_seen<'a>(
+        &self,
+        folder: impl Into<Folder<'a>>,
+        chat: &str,
+        seen: &Revision,
+    ) -> Result<(), ChatError> {
+        let _writing = self.writing();
+        let path = self.path(folder.into(), chat)?;
+        self.checked(&path, chat, seen)?;
         fs::remove_file(&path).map_err(|source| failed(&path, chat, source))
     }
 
@@ -163,18 +312,20 @@ impl Chats {
     /// through [`Chat::render`], so the messages, their order and the escapes
     /// SillyTavern wrote reach the file unchanged. Fails with
     /// [`ChatError::NoHeader`] when the file holds no header line.
-    pub fn set_metadata(
+    pub fn set_metadata<'a>(
         &self,
-        card: &str,
+        folder: impl Into<Folder<'a>>,
         chat: &str,
         key: &str,
         value: Option<Value>,
     ) -> Result<(), ChatError> {
-        let mut held = self.read(card, chat)?;
+        let _writing = self.writing();
+        let folder = folder.into();
+        let mut held = self.read(folder, chat)?;
         if !held.set_metadata(key, value) {
             return Err(ChatError::NoHeader(chat.to_owned()));
         }
-        let path = self.path(card, chat)?;
+        let path = self.path(folder, chat)?;
         self.data.write(&path, &mut held.render().as_bytes())?;
         Ok(())
     }
@@ -184,9 +335,29 @@ impl Chats {
     /// line apart, leaving out the messages it keeps out of the prompt
     /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/chats.js#L719>).
     /// A message whose `extra.display_text` holds something shows that instead
-    /// of its own text, and a CRLF inside a message becomes a newline.
-    pub fn export(&self, card: &str, chat: &str) -> Result<String, ChatError> {
-        Ok(as_text(&self.read(card, chat)?))
+    /// of its own text, a CRLF inside a message becomes a newline, and a lone
+    /// surrogate becomes U+FFFD.
+    pub fn export<'a>(
+        &self,
+        folder: impl Into<Folder<'a>>,
+        chat: &str,
+    ) -> Result<String, ChatError> {
+        Ok(readable(&as_text(&self.read(folder, chat)?)))
+    }
+
+    /// Holds off every other write through this store, so that a read, its
+    /// change and its write go together.
+    fn writing(&self) -> MutexGuard<'_, ()> {
+        self.writing.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The chat at `path`, when the file is still at revision `seen`.
+    fn checked(&self, path: &Path, chat: &str, seen: &Revision) -> Result<Chat, ChatError> {
+        let raw = fs::read(path).map_err(|source| failed(path, chat, source))?;
+        if Revision::of(&raw) != *seen {
+            return Err(ChatError::Stale(chat.to_owned()));
+        }
+        Ok(Chat::parse(&String::from_utf8_lossy(&raw)))
     }
 
     fn changed(&self, path: &Path, held: &Chat) -> Result<bool, ChatError> {
@@ -230,9 +401,12 @@ impl Chats {
         drop(backup::write(self.limits, &self.data, card, body, now));
     }
 
-    fn path(&self, card: &str, chat: &str) -> Result<PathBuf, ChatError> {
+    fn path(&self, folder: Folder<'_>, chat: &str) -> Result<PathBuf, ChatError> {
         let named = format!("{chat}.jsonl");
-        Ok(self.data.file(Kind::Chats, &[card, named.as_str()])?)
+        Ok(match folder {
+            Folder::Card(card) => self.data.file(Kind::Chats, &[card, named.as_str()])?,
+            Folder::Group => self.data.file(Kind::GroupChats, &[named.as_str()])?,
+        })
     }
 }
 
@@ -244,6 +418,13 @@ fn integrity_of(held: &Chat) -> Option<&Value> {
         .metadata()?
         .get("integrity")
         .filter(|slug| is_truthy(slug))
+}
+
+fn stem_of(path: &Path) -> String {
+    path.file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn as_text(held: &Chat) -> String {

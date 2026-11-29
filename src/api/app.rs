@@ -63,6 +63,9 @@ async fn health() -> axum::Json<Health> {
     tags(
         (name = "server", description = "The server itself."),
         (name = "characters", description = "The characters, their cards and pictures."),
+        (name = "chats", description = "The chats of each card, and their messages. \
+            Every change names the revision the chat was read at, and a chat \
+            that changed since answers `conflict`."),
         (name = "personas", description = "The personas the user writes as."),
         (name = "presets", description = "The chat completion presets."),
         (name = "worlds", description = "The lorebooks, and what each is linked to."),

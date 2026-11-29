@@ -43,6 +43,12 @@ const METADATA: &str = "chat_metadata";
 pub struct Header<'a>(&'a Map<String, Value>);
 
 impl<'a> Header<'a> {
+    /// Every key of the line, as the file holds them.
+    #[must_use]
+    pub fn fields(self) -> &'a Map<String, Value> {
+        self.0
+    }
+
     /// `chat_metadata`, the chat's own open bag of data.
     #[must_use]
     pub fn metadata(self) -> Option<&'a Map<String, Value>> {
@@ -73,7 +79,14 @@ impl Chat {
     /// `public/script.js` takes it.
     #[must_use]
     pub fn parse(text: &str) -> Self {
-        let mut lines = parse(text).into_iter();
+        Self::from_lines(parse(text))
+    }
+
+    /// A chat of `lines` as a file holds them: the header first, then the
+    /// messages.
+    #[must_use]
+    pub fn from_lines(lines: Vec<Value>) -> Self {
+        let mut lines = lines.into_iter();
         Self {
             header: lines.next(),
             messages: lines.collect(),
@@ -136,6 +149,13 @@ impl Chat {
         self.messages.get(index)?.as_object().map(Message::new)
     }
 
+    /// The message lines as the file holds them, every key in its place, with
+    /// the indices [`Chat::message`] takes.
+    #[must_use]
+    pub fn lines(&self) -> &[Value] {
+        &self.messages
+    }
+
     /// The messages in order, skipping any line that is not a JSON object,
     /// which SillyTavern would not have written. Indices from this iterator can
     /// differ from the ones [`Chat::message`] takes.
@@ -165,6 +185,17 @@ impl Chat {
             swipe::ensure(fields);
             swipe::set_shown_text(fields, text);
         }
+        true
+    }
+
+    /// Keeps a message out of the prompt, or lets it back in, by its
+    /// `is_system` flag, which is what SillyTavern's hide and unhide set.
+    #[must_use]
+    pub fn set_hidden(&mut self, index: usize, hidden: bool) -> bool {
+        let Some(fields) = self.fields_mut(index) else {
+            return false;
+        };
+        fields.insert("is_system".to_owned(), Value::Bool(hidden));
         true
     }
 
@@ -217,6 +248,64 @@ impl Chat {
         true
     }
 
+    /// The chat as SillyTavern's `convertSoloToGroupChat` turns a character's
+    /// chat into a group chat
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/bookmarks.js#L331>).
+    /// The header keeps `chat_metadata` without `main_chat`, beside the
+    /// `user_name` and `character_name` of `unused` a group chat carries. Each
+    /// message the character spoke gets `name`, `original_avatar` and the
+    /// `force_avatar` of the card file `avatar`, and an `extra.gen_id` of
+    /// `first_gen_id` plus its place in the chat. A user message, a hidden one,
+    /// the narrator's and one that already names a `force_avatar` stay as they
+    /// are.
+    #[must_use]
+    pub fn to_group(&self, name: &str, avatar: &str, first_gen_id: i64) -> Self {
+        let mut metadata = self
+            .header()
+            .and_then(Header::metadata)
+            .cloned()
+            .unwrap_or_default();
+        metadata.shift_remove("main_chat");
+        let mut header = Map::new();
+        header.insert(METADATA.to_owned(), Value::Object(metadata));
+        header.insert("user_name".to_owned(), Value::String("unused".to_owned()));
+        header.insert(
+            "character_name".to_owned(),
+            Value::String("unused".to_owned()),
+        );
+        let mut messages = self.messages.clone();
+        for (place, line) in (0_i64..).zip(&mut messages) {
+            let Some(fields) = line.as_object_mut() else {
+                continue;
+            };
+            if !spoken_by_character(fields) {
+                continue;
+            }
+            if !matches!(
+                fields.get("extra"),
+                Some(Value::Object(_) | Value::Array(_))
+            ) {
+                fields.insert("extra".to_owned(), Value::Object(Map::new()));
+            }
+            fields.insert("name".to_owned(), Value::String(name.to_owned()));
+            fields.insert(
+                "original_avatar".to_owned(),
+                Value::String(avatar.to_owned()),
+            );
+            fields.insert(
+                "force_avatar".to_owned(),
+                Value::String(message::thumbnail_url(avatar)),
+            );
+            if let Some(Value::Object(extra)) = fields.get_mut("extra") {
+                extra.insert("gen_id".to_owned(), Value::from(first_gen_id + place));
+            }
+        }
+        Self {
+            header: Some(Value::Object(header)),
+            messages,
+        }
+    }
+
     /// `chat_metadata` to write into, made when the header carries none or
     /// carries something that is no object. SillyTavern's own
     /// `chat_metadata` is always an object.
@@ -245,4 +334,17 @@ impl Chat {
     fn fields_mut(&mut self, index: usize) -> Option<&mut Map<String, Value>> {
         self.messages.get_mut(index)?.as_object_mut()
     }
+}
+
+/// Whether `convertSoloToGroupChat` hands the message to the group's one
+/// member: not the user's, not a hidden one, not the narrator's, and not one
+/// that already shows a picture of its own.
+fn spoken_by_character(fields: &Map<String, Value>) -> bool {
+    let flag = |key: &str| fields.get(key).is_some_and(message::is_truthy);
+    let narrator = fields
+        .get("extra")
+        .and_then(|extra| extra.get("type"))
+        .and_then(Value::as_str)
+        == Some("narrator");
+    !(flag("is_user") || flag("is_system") || narrator || fields.contains_key("force_avatar"))
 }
