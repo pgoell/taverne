@@ -78,14 +78,22 @@ names its media type, such as `application/octet-stream`.
 folder it found as it starts, and stops with the path it looked at when the
 folder is not there.
 
-**Where it finds its key.** The OpenRouter API key is the one SillyTavern
-keeps, in `secrets.json` in the user folder,
-`$TAVERNE_DATA/default-user/secrets.json`, so a key set in either app is used
-by both. The frontend sets it with `PUT /api/keys/openrouter` and clears it
-with `DELETE`; no answer carries the key back, only a hint such as
-`*******abc`. `OPENROUTER_API_KEY`, when it is set, overrides the stored key.
-The server reads the key on each request to the provider, so a new key takes
-effect without a restart.
+**Where it finds its keys.** The API keys are the ones SillyTavern keeps, in
+`secrets.json` in the user folder, `$TAVERNE_DATA/default-user/secrets.json`,
+so a key set in either app is used by both. Each provider keeps several keys,
+one of them in use: `PUT /api/keys/{provider}` adds one and makes it the one in
+use, `PUT /api/keys/{provider}/{id}/active` switches back to another,
+`DELETE /api/keys/{provider}/{id}` removes one, and `GET /api/keys` lists them
+all. No answer carries a key back, only a hint such as `*******abc`.
+`OPENROUTER_API_KEY` and `OPENAI_API_KEY`, when set, override the stored key of
+their provider. The server reads the key on each request to the provider, so a
+new key takes effect without a restart.
+
+**Connection profiles.** `/api/profiles` reads and writes SillyTavern's
+connection manager profiles, each a provider, model, preset, templates and key
+under one name. `POST /api/profiles/{id}/apply` switches to one, in the
+settings both apps share, and `POST /api/profiles/capture` saves the
+connection in use as a new profile.
 
 Vector storage embeds through the source its settings name
 (`GET /api/vectors/settings`): OpenRouter with the key above, OpenAI with

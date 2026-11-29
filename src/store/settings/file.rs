@@ -81,6 +81,17 @@ impl Settings {
         Self::parse(&text)
     }
 
+    /// Reads the `settings.json` of the data folder, or starts empty settings
+    /// when the folder has none yet, as on the first run.
+    pub fn read_or_new(data: &DataDir) -> Result<Self, SettingsError> {
+        match Self::read(data) {
+            Err(SettingsError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+                Ok(Self { keys: Map::new() })
+            }
+            read => read,
+        }
+    }
+
     /// The settings as SillyTavern writes them.
     pub fn render(&self) -> String {
         let mut text = Vec::new();
@@ -100,7 +111,8 @@ impl Settings {
         Ok(())
     }
 
-    /// Reads the `settings.json` of the data folder, hands it to `change`, and
+    /// Reads the `settings.json` of the data folder, empty settings when it has
+    /// none yet, hands it to `change`, and
     /// writes it back when `change` left it different. One change at a time
     /// runs on each data folder, so two that overlap cannot lose either's
     /// keys; a write made by SillyTavern in between still can.
@@ -110,7 +122,7 @@ impl Settings {
     ) -> Result<T, E> {
         let lock = lock(&data.settings());
         let _held = lock.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut settings = Self::read(data)?;
+        let mut settings = Self::read_or_new(data)?;
         let before = settings.render();
         let answer = change(&mut settings)?;
         if settings.render() != before {

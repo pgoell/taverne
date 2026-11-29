@@ -56,6 +56,10 @@ async fn provider_taking(key: &'static str) -> String {
     base
 }
 
+fn in_use(shown: &Value) -> Value {
+    json!([shown["origin"], shown["hint"]])
+}
+
 fn secrets_file(fixture: &Fixture) -> Value {
     let text = fs::read_to_string(fixture.data().secrets()).expect("secrets.json is there");
     serde_json::from_str(&text).expect("secrets.json is JSON")
@@ -69,7 +73,7 @@ async fn a_server_with_no_key_says_so() {
     let (status, body) = get(fixture.app(), "/api/keys/openrouter").await;
 
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, json!({"origin": null, "hint": null}));
+    assert_eq!(body, json!({"origin": null, "hint": null, "keys": []}));
 }
 
 #[tokio::test]
@@ -85,7 +89,7 @@ async fn a_key_set_from_the_frontend_is_kept_in_secrets_json_and_never_shown() {
     .await;
 
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, json!({"origin": "stored", "hint": "*******xyz"}));
+    assert_eq!(in_use(&body), json!(["stored", "*******xyz"]));
     let file = secrets_file(&fixture);
     let entries = file["api_key_openrouter"].as_array().expect("a list");
     assert_eq!(entries.len(), 1);
@@ -129,7 +133,7 @@ async fn the_environment_variable_overrides_the_stored_key() {
     .await;
     let (status, _) = get(fixture.app_asking(&base), "/api/models").await;
 
-    assert_eq!(set, json!({"origin": "environment", "hint": "*******env"}));
+    assert_eq!(in_use(&set), json!(["environment", "*******env"]));
     assert_eq!(status, StatusCode::OK);
 }
 
@@ -151,8 +155,8 @@ async fn clearing_the_key_goes_back_to_the_one_before() {
     let (_, again) = delete(app(), "/api/keys/openrouter").await;
 
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(back, json!({"origin": "stored", "hint": "*******abc"}));
-    assert_eq!(gone, json!({"origin": null, "hint": null}));
+    assert_eq!(in_use(&back), json!(["stored", "*******abc"]));
+    assert_eq!(gone, json!({"origin": null, "hint": null, "keys": []}));
     assert_eq!(again, gone);
     assert_eq!(secrets_file(&fixture), json!({}));
 }
@@ -166,5 +170,104 @@ async fn an_empty_key_is_refused() {
 
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"]["code"], "bad_request");
+    assert!(!fixture.data().secrets().exists());
+}
+
+#[tokio::test]
+async fn each_provider_keeps_several_keys_and_one_is_picked() {
+    without_env_key();
+    let fixture = Fixture::new("keys-several");
+    let app = || fixture.app();
+    put(
+        app(),
+        "/api/keys/claude",
+        json!({"key": "sk-ant-made-up-first-111", "label": "work"}),
+    )
+    .await;
+    let (_, two) = put(
+        app(),
+        "/api/keys/claude",
+        json!({"key": "sk-ant-made-up-second-222"}),
+    )
+    .await;
+    let first = two["keys"][0]["id"].as_str().unwrap().to_owned();
+
+    assert_eq!(
+        two["keys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|key| json!([key["label"], key["hint"], key["active"]]))
+            .collect::<Vec<_>>(),
+        [
+            json!(["work", "*******111", false]),
+            json!(["taverne", "*******222", true])
+        ]
+    );
+    let (status, picked) = put(
+        app(),
+        &format!("/api/keys/claude/{first}/active"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(in_use(&picked), json!(["stored", "*******111"]));
+    let (status, left) = delete(app(), &format!("/api/keys/claude/{first}")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(in_use(&left), json!(["stored", "*******222"]));
+    let (status, _) = delete(app(), &format!("/api/keys/claude/{first}")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, openrouter) = get(app(), "/api/keys/openrouter").await;
+    assert_eq!(
+        openrouter["keys"],
+        json!([]),
+        "each provider has keys of its own"
+    );
+}
+
+#[tokio::test]
+async fn no_answer_carries_a_key_in_full() {
+    without_env_key();
+    let fixture = Fixture::new("keys-never");
+    let app = || fixture.app();
+    let secrets = [
+        ("openrouter", STORED),
+        ("claude", "sk-ant-made-up-for-tests-abc"),
+        ("makersuite", "AIza-made-up-for-tests-def"),
+        ("deepseek", "short"),
+    ];
+    let mut answers = Vec::new();
+    for (provider, key) in secrets {
+        answers.push(
+            put(app(), &format!("/api/keys/{provider}"), json!({"key": key}))
+                .await
+                .1,
+        );
+        answers.push(get(app(), &format!("/api/keys/{provider}")).await.1);
+    }
+    let (status, listed) = get(app(), "/api/keys").await;
+    assert_eq!(status, StatusCode::OK);
+    answers.push(listed.clone());
+
+    let text = serde_json::to_string(&answers).unwrap();
+    for (_, key) in secrets {
+        assert!(!text.contains(key), "{key} came back in {text}");
+    }
+    let deepseek = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|provider| provider["provider"] == "deepseek")
+        .unwrap();
+    assert_eq!(deepseek["hint"], "**********");
+}
+
+#[tokio::test]
+async fn an_unknown_provider_is_not_found() {
+    let fixture = Fixture::new("keys-unknown");
+
+    let (status, _) = put(fixture.app(), "/api/keys/nowhere", json!({"key": "x"})).await;
+
+    assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(!fixture.data().secrets().exists());
 }
