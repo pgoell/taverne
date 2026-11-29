@@ -16,6 +16,7 @@ export const CharacterMessage = UiSchema.TaggedEnum({
   ClickedFavourite: {},
   ChosePicture: { files: Schema.Array(Schema.instanceOf(File)) },
   ClickedDelete: {},
+  ClickedDuplicate: {},
   SucceededSave: { fields: CardData },
   SucceededPicture: {},
   OpenedCard: { card: Schema.String },
@@ -80,6 +81,25 @@ export class ReplacePicture extends Command.Service<ReplacePicture>()("character
         uploadOf(file).pipe(
           Effect.flatMap((upload) => withReason(taverne.upload.replacePicture(card, upload))),
           Effect.match({ onSuccess: () => CharacterMessage.SucceededPicture(), onFailure: failed }),
+        );
+    }),
+  );
+}
+
+export class DuplicateCard extends Command.Service<DuplicateCard>()("characters/DuplicateCard", {
+  args: { card: Schema.String },
+  success: CharacterMessage,
+  invalidates: () => [CharactersTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ card }) =>
+        withReason(taverne.duplicateCharacter(card, undefined)).pipe(
+          Effect.match({
+            onSuccess: ({ stem }) => CharacterMessage.OpenedCard({ card: stem }),
+            onFailure: failed,
+          }),
         );
     }),
   );

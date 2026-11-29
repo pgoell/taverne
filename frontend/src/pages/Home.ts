@@ -2,7 +2,7 @@ import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { FileUp, KeyRound, Pencil, Plus, Star } from "lucide";
+import { FileUp, KeyRound, Link, Pencil, Plus, Star } from "lucide";
 import type { Characters_Entry, Chats_RecentChat } from "../api/generated.ts";
 import { pictureUrl, Taverne, uploadOf, withReason } from "../api/Taverne.ts";
 import { ago } from "../components/ago.ts";
@@ -26,9 +26,14 @@ type Filter = typeof Filter.Type;
 export const HomeMessage = UiSchema.TaggedEnum({
   ClickedFilter: { filter: Filter },
   ChoseCard: { files: Schema.Array(Schema.instanceOf(File)) },
+  ClickedFromUrl: {},
+  UpdatedUrl: { text: Schema.String },
+  SubmittedUrl: {},
+  CancelledUrl: {},
   SucceededImport: { card: Schema.String },
   FailedImport: { reason: Schema.String },
 });
+type HomeMessage = typeof HomeMessage.Type;
 
 class ImportCard extends Command.Service<ImportCard>()("home/ImportCard", {
   args: { file: Schema.instanceOf(File) },
@@ -53,7 +58,31 @@ class ImportCard extends Command.Service<ImportCard>()("home/ImportCard", {
   );
 }
 
-const HomeModel = Schema.Struct({ filter: Filter, notice: Schema.String });
+class ImportLinked extends Command.Service<ImportLinked>()("home/ImportLinked", {
+  args: { url: Schema.String },
+  success: HomeMessage,
+  invalidates: () => [CharactersTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ url }) =>
+        withReason(taverne.importCharacterUrl({ payload: { url } })).pipe(
+          Effect.match({
+            onSuccess: ({ stem }) => HomeMessage.SucceededImport({ card: stem }),
+            onFailure: (reason) => HomeMessage.FailedImport({ reason }),
+          }),
+        );
+    }),
+  );
+}
+
+const HomeModel = Schema.Struct({
+  filter: Filter,
+  notice: Schema.String,
+  linking: Schema.NullOr(Schema.String),
+  importing: Schema.Boolean,
+});
 type HomeModel = typeof HomeModel.Type;
 
 const picture = (card: string) => ({ "--picture": `url("${pictureUrl(card)}")` });
@@ -119,7 +148,7 @@ const CharacterCard = <M>(h: Html.H<M>, character: Characters_Entry, recent: str
       h.a
         .class(
           cn(
-            "absolute top-2.5 left-2.5 flex size-7 items-center justify-center rounded-full bg-black/45 text-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/70",
+            "absolute top-2.5 left-2.5 flex size-7 items-center justify-center rounded-full bg-black/45 text-foreground transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/70",
           ),
         )
         .attrs({
@@ -178,6 +207,37 @@ const lastChats = (chats: ReadonlyArray<Chats_RecentChat>): ReadonlyMap<string, 
 const smallButton = cn(
   "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
 );
+
+const UrlForm = (h: Html.H<HomeMessage>, url: string, importing: boolean) =>
+  h.form
+    .class(cn("mb-3 flex flex-wrap items-center gap-2"))
+    .on("submit", HomeMessage.SubmittedUrl())
+    .children(
+      h.input
+        .class(
+          cn(
+            "h-8 min-w-0 flex-1 basis-64 rounded-md border border-border bg-input px-3 text-sm outline-none focus:border-primary/50",
+          ),
+        )
+        .attrs({
+          type: "url",
+          "aria-label": "Card link",
+          placeholder: "A Chub, JanitorAI, RisuRealm or PNG link",
+        })
+        .value(url)
+        .on("input", ({ value }) => HomeMessage.UpdatedUrl({ text: value }))
+        .on("keydown", ({ key }) => (key === "Escape" ? HomeMessage.CancelledUrl() : undefined)),
+      h.button
+        .class(cn(button, "h-8 bg-primary text-primary-foreground hover:bg-primary/90"))
+        .attr("type", "submit")
+        .disabled(importing || url.trim() === "")
+        .children(importing ? "Importing…" : "Import link"),
+      h.button
+        .class(smallButton)
+        .attr("type", "button")
+        .on("click", HomeMessage.CancelledUrl())
+        .children("Cancel"),
+    );
 
 const KeyBanner = <M>(h: Html.H<M>) =>
   h.section
@@ -246,6 +306,11 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
                   .value("")
                   .on("change", ({ files }) => HomeMessage.ChoseCard({ files })),
               ),
+              h.button
+                .class(smallButton)
+                .attr("type", "button")
+                .on("click", HomeMessage.ClickedFromUrl())
+                .children(Icon(h, Link, "size-3.5"), "From link"),
               h.a
                 .class(smallButton)
                 .attr("href", AppRoute.print(AppRoute.NewCharacter()))
@@ -273,6 +338,7 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
                 ),
               ),
             ),
+            model.linking !== null && UrlForm(h, model.linking, model.importing),
             h.div
               .class(
                 cn(
@@ -291,16 +357,27 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
 
 /** The landing page: the last chat to continue, then every character as a portrait card. */
 export const HomeNoDeps = HomeDef.make({
-  init: () => ({ filter: { _tag: "All" }, notice: "" }),
+  init: () => ({ filter: { _tag: "All" }, notice: "", linking: null, importing: false }),
   update: {
     ClickedFilter: ($, { filter }) => $.evolve({ filter }),
     ChoseCard: ($, { files }) => {
       const file = files[0];
       return file === undefined ? $.model : $.evolve({ notice: "" }).run(ImportCard.make({ file }));
     },
+    ClickedFromUrl: ($) => $.evolve({ linking: (url) => url ?? "", notice: "" }),
+    UpdatedUrl: ($, { text }) => $.evolve({ linking: text }),
+    SubmittedUrl: ($) => {
+      const url = $.model.linking?.trim() ?? "";
+      return url === "" || $.model.importing
+        ? $.model
+        : $.evolve({ importing: true, notice: "" }).run(ImportLinked.make({ url }));
+    },
+    CancelledUrl: ($) => $.evolve({ linking: null }),
     SucceededImport: ($, { card }) =>
-      $.run(Router.push(AppRoute, AppRoute.Character({ params: { card } })).pipe(Command.asNoop)),
-    FailedImport: ($, { reason }) => $.evolve({ notice: reason }),
+      $.evolve({ linking: null, importing: false }).run(
+        Router.push(AppRoute, AppRoute.Character({ params: { card } })).pipe(Command.asNoop),
+      ),
+    FailedImport: ($, { reason }) => $.evolve({ notice: reason, importing: false }),
   },
   head: () => [Head.title("Home")],
   view,
@@ -308,8 +385,12 @@ export const HomeNoDeps = HomeDef.make({
 
 export const Home = HomeNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(ListCharacters.layer, RecentChats.layer, ListKeys.layer, ImportCard.layer).pipe(
-      Layer.provide(Taverne.layer()),
-    ),
+    Layer.mergeAll(
+      ListCharacters.layer,
+      RecentChats.layer,
+      ListKeys.layer,
+      ImportCard.layer,
+      ImportLinked.layer,
+    ).pipe(Layer.provide(Taverne.layer())),
   ),
 );
