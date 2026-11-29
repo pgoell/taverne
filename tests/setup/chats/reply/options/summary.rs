@@ -200,3 +200,32 @@ async fn a_summary_is_made_on_demand_written_by_hand_and_taken_back() {
     assert_eq!(shown["summary"], Value::Null);
     assert_eq!(memories(&scene), [None, None, None]);
 }
+
+#[tokio::test]
+async fn a_swipe_of_the_reply_after_a_summary_still_carries_it() {
+    let answers = vec![
+        quick(&["One."], 0),
+        quick(&["Ada met Bea."], 0),
+        quick(&["Uno."], 0),
+    ];
+    let (scene, revision) = Scene::new("summary-swipe", answers).await;
+    summaries(&scene, json!({"source": "main", "promptInterval": 2})).await;
+    send(&scene, &revision, "Hi.").await;
+    assert_eq!(summarised(&scene).await[1].as_deref(), Some("Ada met Bea."));
+
+    let (_, shown) = ask(scene.app.clone(), "GET", &scene.path("/summary"), None).await;
+    let events = scene
+        .reply(json!({"revision": shown["revision"], "kind": "swipe", "model": MODEL}))
+        .await;
+    assert_eq!(done(&events)["swipe"], 1);
+
+    let swiped = &scene.fake.bodies()[2]["messages"];
+    assert!(
+        swiped
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|message| message["content"] == "[Summary: Ada met Bea.]"),
+        "the swipe is asked with the summary on the message before the reply"
+    );
+}

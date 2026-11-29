@@ -398,7 +398,7 @@ pub(super) async fn prepare(
         .as_ref()
         .map(|party| party.depth_prompts(&context, &mut variables))
         .unwrap_or_default();
-    let summary = Summaries::read(&settings).summary(&prompted);
+    let summary = Summaries::read(&settings).summary(&chat);
     let mut world_info = activated.clone();
     if let Some(found) = world_info.as_mut().filter(|_| wanted.skip_wian) {
         found.at_depth.clear();
