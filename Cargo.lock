@@ -1346,6 +1346,7 @@ dependencies = [
  "base64 0.23.1",
  "crc32fast",
  "futures-util",
+ "getrandom",
  "http-body-util",
  "jiff",
  "regex",

@@ -27,7 +27,7 @@ async fn a_rejected_key_says_to_check_the_environment() {
     .await;
 
     assert!(matches!(error, ProviderError::BadKey), "{error:?}");
-    says(&error, "check the key in the environment");
+    says(&error, "check the key you set");
 }
 
 #[tokio::test]

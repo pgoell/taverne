@@ -3,3 +3,6 @@ pub mod file;
 
 /// The personas the user writes as, as the settings hold them.
 pub mod personas;
+
+/// SillyTavern's `secrets.json`, which keeps the provider API keys.
+pub mod secrets;

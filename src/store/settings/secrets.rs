@@ -1,0 +1,144 @@
+use std::fs;
+use std::io;
+
+use serde_json::{Value, json};
+
+use crate::store::data_dir::DataDir;
+use crate::store::settings::file::{Settings, SettingsError};
+
+/// The name SillyTavern keeps the OpenRouter key under, `SECRET_KEYS.OPENROUTER`.
+pub const OPENROUTER: &str = "api_key_openrouter";
+
+/// SillyTavern's `secrets.json`, which keeps every provider key under a name
+/// of its own. Since SillyTavern 1.13.2 a name holds a list of
+/// `{id, value, label, active}` entries, one of them active; before that it
+/// held the key as a plain string. Both read, and a write leaves every name it
+/// does not touch as it was, the way `SecretManager` in
+/// `src/endpoints/secrets.js` writes the file
+/// (<https://github.com/SillyTavern/SillyTavern/blob/release/src/endpoints/secrets.js>).
+///
+/// ```
+/// use taverne::store::settings::secrets::{OPENROUTER, Secrets};
+///
+/// let mut secrets = Secrets::parse(r#"{"api_key_openrouter": "sk-old"}"#).expect("parses");
+/// assert_eq!(secrets.active(OPENROUTER), Some("sk-old"));
+/// secrets.add(OPENROUTER, "sk-new", "taverne");
+/// assert_eq!(secrets.active(OPENROUTER), Some("sk-new"));
+/// secrets.remove_active(OPENROUTER);
+/// assert_eq!(secrets.active(OPENROUTER), Some("sk-old"));
+/// ```
+#[derive(Clone)]
+pub struct Secrets {
+    file: Settings,
+}
+
+impl Secrets {
+    /// Reads the text of a `secrets.json`.
+    pub fn parse(text: &str) -> Result<Self, SettingsError> {
+        Ok(Self {
+            file: Settings::parse(text)?,
+        })
+    }
+
+    /// Reads the `secrets.json` of the data folder. A folder with none has no
+    /// keys yet.
+    pub fn read(data: &DataDir) -> Result<Self, SettingsError> {
+        let path = data.secrets();
+        match fs::read_to_string(&path) {
+            Ok(text) => Self::parse(&text),
+            Err(source) if source.kind() == io::ErrorKind::NotFound => Self::parse("{}"),
+            Err(source) => Err(SettingsError::Io { path, source }),
+        }
+    }
+
+    /// Writes the keys over the `secrets.json` of the data folder, as
+    /// SillyTavern writes it.
+    pub fn save(&self, data: &DataDir) -> Result<(), SettingsError> {
+        let text = self.file.render();
+        data.write(&data.secrets(), &mut text.as_bytes())?;
+        Ok(())
+    }
+
+    /// The key in use under `name`: the active entry, or the plain string an
+    /// older SillyTavern wrote. `None` when there is none or it is empty.
+    pub fn active(&self, name: &str) -> Option<&str> {
+        let value = match self.file.at(&[name])? {
+            Value::String(value) => value.as_str(),
+            Value::Array(entries) => entries
+                .iter()
+                .find(|entry| entry["active"] == true)?
+                .get("value")?
+                .as_str()?,
+            _ => return None,
+        };
+        (!value.is_empty()).then_some(value)
+    }
+
+    /// Adds `value` under `name` as the active entry, and makes every entry
+    /// that was there inactive, as SillyTavern's `writeSecret` does. A plain
+    /// string an older SillyTavern wrote becomes the first entry, as its
+    /// migration turns it.
+    pub fn add(&mut self, name: &str, value: &str, label: &str) {
+        let mut entries = self.entries(name);
+        for entry in &mut entries {
+            entry["active"] = Value::Bool(false);
+        }
+        entries.push(json!({
+            "id": id(),
+            "value": value,
+            "label": label,
+            "active": true,
+        }));
+        self.file.set(&[name], Value::Array(entries));
+    }
+
+    /// Takes the active entry under `name` out, as SillyTavern's
+    /// `deleteSecret` with no id does: the first entry left becomes active, and
+    /// the name goes when no entry is left. Answers whether there was one.
+    pub fn remove_active(&mut self, name: &str) -> bool {
+        let mut entries = self.entries(name);
+        let Some(at) = entries.iter().position(|entry| entry["active"] == true) else {
+            return false;
+        };
+        entries.remove(at);
+        if entries.is_empty() {
+            self.file.remove(&[name]);
+            return true;
+        }
+        if !entries.iter().any(|entry| entry["active"] == true) {
+            entries[0]["active"] = Value::Bool(true);
+        }
+        self.file.set(&[name], Value::Array(entries));
+        true
+    }
+
+    fn entries(&self, name: &str) -> Vec<Value> {
+        match self.file.at(&[name]) {
+            Some(Value::Array(entries)) => entries.clone(),
+            Some(Value::String(value)) => vec![json!({
+                "id": id(),
+                "value": value,
+                "label": name,
+                "active": true,
+            })],
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// A random version 4 UUID, the kind of id SillyTavern gives an entry.
+fn id() -> String {
+    let mut bytes = [0u8; 16];
+    getrandom::getrandom(&mut bytes).expect("the system has a random source");
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..32]
+    )
+}
