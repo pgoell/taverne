@@ -45,6 +45,34 @@ use super::registry::{self, Lookup};
 /// assert_eq!(variables.chat()["mood"], "warm");
 /// ```
 pub fn evaluate(text: &str, context: &Context, variables: &mut Variables) -> String {
+    evaluate_with(text, context, variables, &|value| value)
+}
+
+/// [`evaluate`], with each value a macro answers passed through `each` before
+/// it goes in, as SillyTavern's `postProcessFn` is. A regex script's find
+/// pattern escapes the values this way, so a name matches itself.
+///
+/// ```
+/// use taverne::prompt::macros::context::Context;
+/// use taverne::prompt::macros::context::variables::Variables;
+/// use taverne::prompt::macros::engine::evaluate_with;
+///
+/// let context = Context {
+///     user: "Ada".to_owned(),
+///     ..Context::default()
+/// };
+/// let loud = |value: String| value.to_uppercase();
+/// assert_eq!(
+///     evaluate_with("hi {{user}}", &context, &mut Variables::default(), &loud),
+///     "hi ADA",
+/// );
+/// ```
+pub fn evaluate_with(
+    text: &str,
+    context: &Context,
+    variables: &mut Variables,
+    each: &dyn Fn(String) -> String,
+) -> String {
     if text.is_empty() {
         return String::new();
     }
@@ -57,6 +85,7 @@ pub fn evaluate(text: &str, context: &Context, variables: &mut Variables) -> Str
         original_used: Cell::new(false),
         drawn: Cell::new(0),
         content: chance::string_hash(text),
+        each,
     };
     drop_trim_markers(&unescape_braces(&walker.run(&nodes)))
 }
@@ -68,6 +97,7 @@ struct Walker<'a> {
     original_used: Cell<bool>,
     drawn: Cell<u64>,
     content: f64,
+    each: &'a dyn Fn(String) -> String,
 }
 
 impl Walker<'_> {
@@ -107,7 +137,7 @@ impl Walker<'_> {
             content: self.content,
             drawn: &self.drawn,
         };
-        let answered = (def.look_up)(&mut lookup);
+        let answered = (def.look_up)(&mut lookup).map(self.each);
         answered.unwrap_or_else(|| self.as_written(call, block, &args[..in_braces]))
     }
 
