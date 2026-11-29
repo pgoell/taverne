@@ -26,7 +26,8 @@
         "collapse_newlines": false,
         "pin_examples": false,
         "prefer_character_prompt": true,
-        "prefer_character_jailbreak": true
+        "prefer_character_jailbreak": true,
+        "impersonation_prompt": "[Write your next reply from the point of view of {{user}}, using the chat history so far as a guideline for the writing style of {{user}}. Don't write as {{char}} or system. Don't describe actions of {{char}}.]"
     },
     "preset": {
         "prompts": [
@@ -44,7 +45,12 @@
                 "role": "system",
                 "content": ""
             },
-            { "identifier": "dialogueExamples", "name": "Chat Examples", "system_prompt": true, "marker": true },
+            {
+                "identifier": "dialogueExamples",
+                "name": "Chat Examples",
+                "system_prompt": true,
+                "marker": true
+            },
             {
                 "identifier": "jailbreak",
                 "name": "Post-History Instructions",
@@ -52,13 +58,48 @@
                 "role": "system",
                 "content": ""
             },
-            { "identifier": "chatHistory", "name": "Chat History", "system_prompt": true, "marker": true },
-            { "identifier": "worldInfoAfter", "name": "World Info (after)", "system_prompt": true, "marker": true },
-            { "identifier": "worldInfoBefore", "name": "World Info (before)", "system_prompt": true, "marker": true },
-            { "identifier": "charDescription", "name": "Char Description", "system_prompt": true, "marker": true },
-            { "identifier": "charPersonality", "name": "Char Personality", "system_prompt": true, "marker": true },
-            { "identifier": "scenario", "name": "Scenario", "system_prompt": true, "marker": true },
-            { "identifier": "personaDescription", "name": "Persona Description", "system_prompt": true, "marker": true },
+            {
+                "identifier": "chatHistory",
+                "name": "Chat History",
+                "system_prompt": true,
+                "marker": true
+            },
+            {
+                "identifier": "worldInfoAfter",
+                "name": "World Info (after)",
+                "system_prompt": true,
+                "marker": true
+            },
+            {
+                "identifier": "worldInfoBefore",
+                "name": "World Info (before)",
+                "system_prompt": true,
+                "marker": true
+            },
+            {
+                "identifier": "charDescription",
+                "name": "Char Description",
+                "system_prompt": true,
+                "marker": true
+            },
+            {
+                "identifier": "charPersonality",
+                "name": "Char Personality",
+                "system_prompt": true,
+                "marker": true
+            },
+            {
+                "identifier": "scenario",
+                "name": "Scenario",
+                "system_prompt": true,
+                "marker": true
+            },
+            {
+                "identifier": "personaDescription",
+                "name": "Persona Description",
+                "system_prompt": true,
+                "marker": true
+            },
             {
                 "identifier": "style",
                 "name": "Style",
@@ -75,48 +116,159 @@
             }
         ],
         "order": [
-            { "identifier": "main", "enabled": true },
-            { "identifier": "worldInfoBefore", "enabled": true },
-            { "identifier": "personaDescription", "enabled": true },
-            { "identifier": "charDescription", "enabled": true },
-            { "identifier": "charPersonality", "enabled": true },
-            { "identifier": "scenario", "enabled": true },
-            { "identifier": "nsfw", "enabled": true },
-            { "identifier": "worldInfoAfter", "enabled": true },
-            { "identifier": "dialogueExamples", "enabled": true },
-            { "identifier": "chatHistory", "enabled": true },
-            { "identifier": "jailbreak", "enabled": true },
-            { "identifier": "style", "enabled": true },
-            { "identifier": "offStage", "enabled": false }
+            {
+                "identifier": "main",
+                "enabled": true
+            },
+            {
+                "identifier": "worldInfoBefore",
+                "enabled": true
+            },
+            {
+                "identifier": "personaDescription",
+                "enabled": true
+            },
+            {
+                "identifier": "charDescription",
+                "enabled": true
+            },
+            {
+                "identifier": "charPersonality",
+                "enabled": true
+            },
+            {
+                "identifier": "scenario",
+                "enabled": true
+            },
+            {
+                "identifier": "nsfw",
+                "enabled": true
+            },
+            {
+                "identifier": "worldInfoAfter",
+                "enabled": true
+            },
+            {
+                "identifier": "dialogueExamples",
+                "enabled": true
+            },
+            {
+                "identifier": "chatHistory",
+                "enabled": true
+            },
+            {
+                "identifier": "jailbreak",
+                "enabled": true
+            },
+            {
+                "identifier": "style",
+                "enabled": true
+            },
+            {
+                "identifier": "offStage",
+                "enabled": false
+            }
         ]
     },
     "cases": [
         {
             "label": "plain",
             "chat": [
-                { "name": "Zoe", "is_user": false, "mes": "The water is up to the third step." },
-                { "name": "Ada", "is_user": true, "mes": "How long have we got?" },
-                { "name": "Zoe", "is_user": false, "mes": "An hour, maybe two." },
-                { "name": "Zoe", "is_user": false, "is_system": true, "mes": "Hidden from the prompt." },
-                { "name": "Ada", "is_user": true, "mes": "Then we move the ledgers." }
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "The water is up to the third step."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "How long have we got?"
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "An hour, maybe two."
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "is_system": true,
+                    "mes": "Hidden from the prompt."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "Then we move the ledgers."
+                }
             ]
         },
         {
             "label": "cut",
-            "settings": { "openai_max_context": 260, "openai_max_tokens": 60 },
+            "settings": {
+                "openai_max_context": 260,
+                "openai_max_tokens": 60
+            },
             "chat": [
-                { "name": "Ada", "is_user": true, "mes": "Message one, the oldest of all." },
-                { "name": "Zoe", "is_user": false, "mes": "Message two, an answer." },
-                { "name": "Ada", "is_user": true, "mes": "Message three, a question." },
-                { "name": "Zoe", "is_user": false, "mes": "Message four, an answer." },
-                { "name": "Ada", "is_user": true, "mes": "Message five, a question." },
-                { "name": "Zoe", "is_user": false, "mes": "Message six, an answer." },
-                { "name": "Ada", "is_user": true, "mes": "Message seven, a question." },
-                { "name": "Zoe", "is_user": false, "mes": "Message eight, an answer." },
-                { "name": "Ada", "is_user": true, "mes": "Message nine, a question." },
-                { "name": "Zoe", "is_user": false, "mes": "Message ten, an answer." },
-                { "name": "Ada", "is_user": true, "mes": "Message eleven, a question." },
-                { "name": "Zoe", "is_user": false, "mes": "Message twelve, the newest of all." }
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "Message one, the oldest of all."
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "Message two, an answer."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "Message three, a question."
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "Message four, an answer."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "Message five, a question."
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "Message six, an answer."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "Message seven, a question."
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "Message eight, an answer."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "Message nine, a question."
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "Message ten, an answer."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "Message eleven, a question."
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "Message twelve, the newest of all."
+                }
             ]
         },
         {
@@ -128,10 +280,26 @@
                 "send_if_empty": "[Go on.]"
             },
             "chat": [
-                { "name": "Ada", "is_user": true, "mes": "Message one, the oldest of all." },
-                { "name": "Zoe", "is_user": false, "mes": "Message two, an answer." },
-                { "name": "Ada", "is_user": true, "mes": "Message three, a question." },
-                { "name": "Zoe", "is_user": false, "mes": "Message four, the newest of all." }
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "Message one, the oldest of all."
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "Message two, an answer."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "Message three, a question."
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "Message four, the newest of all."
+                }
             ]
         },
         {
@@ -141,13 +309,33 @@
                 "post_history_instructions": "Stay in {{char}}'s voice."
             },
             "world_info": {
-                "before": ["The district floods every spring.", "The hall holds the ledgers."],
-                "after": ["Zoe has surveyed it for ten years."]
+                "before": [
+                    "The district floods every spring.",
+                    "The hall holds the ledgers."
+                ],
+                "after": [
+                    "Zoe has surveyed it for ten years."
+                ]
             },
             "extension_prompts": {
-                "2_floating_prompt": { "value": "Keep {{user}} guessing.", "position": 1, "depth": 1, "role": 0 },
-                "customDepthWI_1_0": { "value": "The stairs are slick.", "position": 1, "depth": 1, "role": 0 },
-                "DEPTH_PROMPT": { "value": "Zoe never lies.", "position": 1, "depth": 2, "role": 2 }
+                "2_floating_prompt": {
+                    "value": "Keep {{user}} guessing.",
+                    "position": 1,
+                    "depth": 1,
+                    "role": 0
+                },
+                "customDepthWI_1_0": {
+                    "value": "The stairs are slick.",
+                    "position": 1,
+                    "depth": 1,
+                    "role": 0
+                },
+                "DEPTH_PROMPT": {
+                    "value": "Zoe never lies.",
+                    "position": 1,
+                    "depth": 2,
+                    "role": 2
+                }
             },
             "extra_prompts": [
                 {
@@ -179,15 +367,105 @@
                 }
             ],
             "extra_order": [
-                { "identifier": "loreGuard", "enabled": true },
-                { "identifier": "aside", "enabled": true },
-                { "identifier": "deepNote", "enabled": true }
+                {
+                    "identifier": "loreGuard",
+                    "enabled": true
+                },
+                {
+                    "identifier": "aside",
+                    "enabled": true
+                },
+                {
+                    "identifier": "deepNote",
+                    "enabled": true
+                }
             ],
             "chat": [
-                { "name": "Zoe", "is_user": false, "mes": "The water is up to the third step." },
-                { "name": "Ada", "is_user": true, "mes": "How long have we got?" },
-                { "name": "Zoe", "is_user": false, "mes": "An hour, maybe two." },
-                { "name": "Ada", "is_user": true, "mes": "Then we move the ledgers." }
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "The water is up to the third step."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "How long have we got?"
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "An hour, maybe two."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "Then we move the ledgers."
+                }
+            ]
+        },
+        {
+            "label": "impersonate",
+            "type": "impersonate",
+            "chat": [
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "The water is up to the third step."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "How long have we got?"
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "An hour, maybe two."
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "is_system": true,
+                    "mes": "Hidden from the prompt."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "Then we move the ledgers."
+                }
+            ]
+        },
+        {
+            "label": "quiet",
+            "type": "quiet",
+            "quiet_prompt": "Sum up what {{char}} told {{user}} in one line.",
+            "chat": [
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "The water is up to the third step."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "How long have we got?"
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "An hour, maybe two."
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "is_system": true,
+                    "mes": "Hidden from the prompt."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "Then we move the ledgers."
+                }
             ]
         }
     ]

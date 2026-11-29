@@ -14,8 +14,8 @@
  * `record` at the end stands in for the `Generate` steps that read the card,
  * the persona and the world info before any of this runs.
  *
- * Out of scope here as in the builder: group chats, tool calls, media,
- * continuing a message, impersonation, the quiet prompt and the bias.
+ * Out of scope here: group chats, tool calls, media, continuing a message
+ * and the bias.
  *
  *   node tests/prompt/build/chat_completion/golden/record.mjs
  */
@@ -187,7 +187,7 @@ function populateDialogueExamples(prompts, chatCompletion, messageExamples) {
     }
 }
 
-function populateChatCompletion(prompts, chatCompletion, { messages, messageExamples }) {
+function populateChatCompletion(prompts, chatCompletion, { type, messages, messageExamples }) {
     const addToChatCompletion = (source, target = null) => {
         if (false === prompts.has(source)) return;
 
@@ -219,6 +219,15 @@ function populateChatCompletion(prompts, chatCompletion, { messages, messageExam
 
     chatCompletion.setOverriddenPrompts(prompts.overriddenPrompts);
     const controlPrompts = new MessageCollection('controlPrompts');
+
+    const impersonateMessage = Message.fromPromptAsync(prompts.get('impersonate')) ?? null;
+    if (type === 'impersonate') controlPrompts.add(impersonateMessage);
+
+    const quietPromptMessage = Message.fromPromptAsync(prompts.get('quietPrompt')) ?? null;
+    if (quietPromptMessage && quietPromptMessage.content) {
+        controlPrompts.add(quietPromptMessage);
+    }
+
     chatCompletion.reserveBudget(controlPrompts);
 
     const systemPrompts = ['nsfw', 'jailbreak'];
@@ -283,9 +292,10 @@ function populateChatCompletion(prompts, chatCompletion, { messages, messageExam
     if (controlPrompts.collection.length) chatCompletion.add(controlPrompts);
 }
 
-function preparePromptsForChatCompletion({ scenario, charPersonality, worldInfoBefore, worldInfoAfter, charDescription, systemPromptOverride, jailbreakPromptOverride, type }) {
+function preparePromptsForChatCompletion({ scenario, charPersonality, worldInfoBefore, worldInfoAfter, charDescription, quietPrompt, systemPromptOverride, jailbreakPromptOverride, type }) {
     const scenarioText = scenario && st.oai_settings.scenario_format ? substituteParams(st.oai_settings.scenario_format) : (scenario || '');
     const charPersonalityText = charPersonality && st.oai_settings.personality_format ? substituteParams(st.oai_settings.personality_format) : (charPersonality || '');
+    const impersonationPrompt = st.oai_settings.impersonation_prompt ? substituteParams(st.oai_settings.impersonation_prompt) : '';
 
     const systemPrompts = [
         { role: 'system', content: formatWorldInfo(worldInfoBefore), identifier: 'worldInfoBefore' },
@@ -293,6 +303,8 @@ function preparePromptsForChatCompletion({ scenario, charPersonality, worldInfoB
         { role: 'system', content: charDescription, identifier: 'charDescription' },
         { role: 'system', content: charPersonalityText, identifier: 'charPersonality' },
         { role: 'system', content: scenarioText, identifier: 'scenario' },
+        { role: 'system', content: impersonationPrompt, identifier: 'impersonate' },
+        { role: 'system', content: quietPrompt, identifier: 'quietPrompt' },
     ];
 
     const authorsNote = st.extension_prompts['2_floating_prompt'];
@@ -404,7 +416,8 @@ function record(one) {
     const worldInfo = one.world_info ?? { before: [], after: [] };
 
     return prepareOpenAIMessages({
-        type: 'normal',
+        type: one.type ?? 'normal',
+        quietPrompt: substituteParams(one.quiet_prompt ?? ''),
         charDescription: st.fields.description,
         charPersonality: st.fields.personality,
         scenario: st.fields.scenario,

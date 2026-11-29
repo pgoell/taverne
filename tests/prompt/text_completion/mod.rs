@@ -4,6 +4,7 @@
 mod clean;
 mod examples;
 mod golden;
+mod quiet;
 mod rules;
 
 use std::path::Path;

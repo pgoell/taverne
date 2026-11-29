@@ -45,7 +45,7 @@ pub struct Inputs<'a> {
     pub note: &'a Note,
     /// The character's own note, when the settings keep one.
     pub chara_note: Option<&'a CharaNote>,
-    pub kind: Kind,
+    pub kind: Kind<'a>,
 }
 
 /// Where a part of the prompt came from.
@@ -138,8 +138,9 @@ impl Builder<'_, '_> {
         let instruct = self.options.instruct.as_ref();
         let kind = self.inputs.kind;
         let (bias, own_bias) = self.bias();
-        let force_name = kind != Kind::Impersonate
-            && ((!bias.is_empty() && !own_bias) || self.options.always_force_name2);
+        let force_name = matches!(kind, Kind::Quiet(_))
+            || (kind != Kind::Impersonate
+                && ((!bias.is_empty() && !own_bias) || self.options.always_force_name2));
 
         let separator = self.heading();
         let block_heading = if instruct.is_some() {
@@ -230,7 +231,8 @@ impl Builder<'_, '_> {
             bias: (instruct.is_none() && kind != Kind::Impersonate && !bias.trim().is_empty())
                 .then(|| bias.clone()),
             continuing: kind == Kind::Continue,
-            strip_last_newline: instruct.is_none_or(|found| found.wrap),
+            strip_last_newline: instruct
+                .is_none_or(|found| found.wrap && !matches!(kind, Kind::Quiet(_))),
             padding: self.options.token_padding,
             budget: self.options.budget(),
         };
@@ -266,7 +268,7 @@ impl Builder<'_, '_> {
     /// persona or a narrator sent, else "Start reply with". The flag says
     /// whether it is the latter.
     fn bias(&mut self) -> (String, bool) {
-        if self.inputs.kind != Kind::Normal {
+        if matches!(self.inputs.kind, Kind::Continue | Kind::Impersonate) {
             return (String::new(), false);
         }
         let mut found = String::new();

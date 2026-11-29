@@ -73,7 +73,7 @@ pub(crate) struct Case {
     pub(crate) preset: Preset,
     pub(crate) settings: Settings,
     pub(crate) chat: Chat,
-    pub(crate) kind: Kind,
+    pub(crate) kind: Kind<'static>,
     /// The group's members, or `None` for a chat with one character.
     pub(crate) group: Option<&'static str>,
     pub(crate) card: Card,

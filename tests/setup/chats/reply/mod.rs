@@ -14,6 +14,7 @@ use crate::{Fixture, ask};
 
 mod caching;
 mod fake;
+mod kinds;
 mod media;
 mod reasoning;
 
@@ -184,7 +185,7 @@ async fn regenerates_swipes_and_continues_the_last_reply() {
         quick(&["First."], 0),
         quick(&["Second."], 0),
         quick(&["Third."], 0),
-        quick(&[" And more."], 0),
+        quick(&["And more."], 0),
     ];
     let (scene, revision) = Scene::new("reply-again", answers).await;
     let sent = scene

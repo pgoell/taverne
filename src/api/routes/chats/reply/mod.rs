@@ -35,7 +35,7 @@ use crate::store::chats::Revision;
 use media::LeftOut;
 
 /// What the reply does.
-#[derive(Clone, Copy, Debug, Default, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, ToSchema)]
 #[schema(as = reply::Kind)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
@@ -51,6 +51,13 @@ pub enum Kind {
     Swipe,
     /// Adds more text at the end of the last message.
     Continue,
+    /// Writes the user's next message for them. The chat keeps none of it:
+    /// `done` carries the text, for the client to send or change.
+    Impersonate,
+    /// Answers `text`, an instruction that goes last in the prompt, from the
+    /// whole chat. The chat keeps neither the instruction nor the answer:
+    /// `done` carries the text.
+    Quiet,
 }
 
 impl Kind {
@@ -62,6 +69,8 @@ impl Kind {
             Self::Regenerate => "regenerate",
             Self::Swipe => "swipe",
             Self::Continue => "continue",
+            Self::Impersonate => "impersonate",
+            Self::Quiet => "quiet",
         }
     }
 }
@@ -74,7 +83,8 @@ pub struct Asked {
     pub revision: String,
     #[serde(default)]
     pub kind: Kind,
-    /// The user's new message, for `send`. Empty sends none.
+    /// The user's new message, for `send`, where empty sends none; the
+    /// instruction, for `quiet`.
     #[serde(default)]
     pub text: String,
     /// The model to ask, over the one the selected preset names.
@@ -145,6 +155,8 @@ pub enum Origin {
         index: usize,
     },
     AssistantPrefill,
+    /// The instruction of a `quiet` reply.
+    QuietPrompt,
 }
 
 impl Origin {
@@ -168,6 +180,7 @@ impl Origin {
             Source::ContinueNudge => Self::ContinueNudge,
             Source::ContinuePrefill(index) => Self::ContinuePrefill { index: *index },
             Source::AssistantPrefill => Self::AssistantPrefill,
+            Source::QuietPrompt => Self::QuietPrompt,
         }
     }
 }
@@ -275,6 +288,9 @@ pub struct Done {
     /// The message as the chat file now holds it.
     #[schema(value_type = Option<Object>)]
     pub message: Option<Value>,
+    /// The finished text of an `impersonate` or `quiet` reply, which the chat
+    /// does not keep.
+    pub text: Option<String>,
     pub finish: Ended,
     pub usage: Option<Used>,
     pub cache_break: Option<CacheBreak>,
@@ -331,6 +347,12 @@ fn opened(
         ));
     }
     let held = opened.chat;
+    if matches!(asked.kind, Kind::Quiet) && asked.text.trim().is_empty() {
+        return Err(Error::new(
+            Code::BadRequest,
+            "a quiet reply needs an instruction in `text`",
+        ));
+    }
     let sent = match asked.kind {
         Kind::Send if !asked.text.trim().is_empty() || !asked.attachments.is_empty() => {
             let user = turn::user_name(&shared.settings()?, &held);
@@ -363,7 +385,7 @@ fn opened(
     request_body = Asked,
     responses(
         (status = OK, description = "The reply, as server-sent events.", content_type = "text/event-stream", body = String),
-        (status = BAD_REQUEST, description = "No model or preset is chosen, or the chat has no message to swipe or continue.", body = Failure),
+        (status = BAD_REQUEST, description = "No model or preset is chosen, the chat has no message to swipe or continue, or a quiet reply has no instruction.", body = Failure),
         (status = NOT_FOUND, description = "No such card, chat or preset.", body = Failure),
         (status = CONFLICT, description = "The chat changed since that revision, or a reply to it is under way.", body = Failure),
     ),
@@ -388,7 +410,7 @@ async fn reply(
             var: KEY_VAR.to_owned(),
         })?;
     let (held, sent) = opened(&shared, &card, &chat, &asked)?;
-    let mut turn = turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model)?;
+    let mut turn = turn::prepare(&shared, &card, &chat, held, sent, &asked)?;
     turn.ready(&shared).await;
     let (out, events) = mpsc::channel(64);
     let mut revision = Revision::new(asked.revision);
@@ -464,7 +486,7 @@ async fn stop(
     request_body = Asked,
     responses(
         (status = OK, description = "The prompt.", body = Prompt),
-        (status = BAD_REQUEST, description = "No model or preset is chosen, or the chat has no message to swipe or continue.", body = Failure),
+        (status = BAD_REQUEST, description = "No model or preset is chosen, the chat has no message to swipe or continue, or a quiet reply has no instruction.", body = Failure),
         (status = NOT_FOUND, description = "No such card, chat or preset.", body = Failure),
         (status = CONFLICT, description = "The chat changed since that revision.", body = Failure),
     ),
@@ -475,7 +497,7 @@ async fn prompt(
     Json(asked): Json<Asked>,
 ) -> Result<Rendered<Prompt>, Error> {
     let (held, sent) = opened(&shared, &card, &chat, &asked)?;
-    let mut turn = turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model)?;
+    let mut turn = turn::prepare(&shared, &card, &chat, held, sent, &asked)?;
     turn.ready(&shared).await;
     Ok(Rendered(
         StatusCode::OK,

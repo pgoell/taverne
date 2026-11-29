@@ -24,7 +24,7 @@ use crate::store::settings::personas::Persona;
 
 /// Which turn the prompt asks the model for, SillyTavern's generation `type`.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum Kind {
+pub enum Kind<'a> {
     /// The character's next reply.
     #[default]
     Normal,
@@ -32,6 +32,10 @@ pub enum Kind {
     Continue,
     /// The persona's next message, written for the person at the keyboard.
     Impersonate,
+    /// An answer to this instruction, which goes last in the prompt and whose
+    /// reply never enters the chat: `generateQuietPrompt`, with its macros
+    /// still to resolve.
+    Quiet(&'a str),
 }
 
 /// `chat_metadata.pick_reroll_seed`, which `/reroll-pick` raises to move every

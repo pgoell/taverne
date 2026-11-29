@@ -118,6 +118,8 @@ pub enum Source {
     /// `assistant_prefill` or `assistant_impersonation`, which the reply is
     /// made to start with.
     AssistantPrefill,
+    /// A quiet turn's instruction, the last message before any prefill.
+    QuietPrompt,
 }
 
 /// One message of the request.

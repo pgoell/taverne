@@ -60,7 +60,7 @@ impl Reply {
         let cache_break = self.cache_break();
         let split = self.turn.split.take();
         let mut arrived = self.receive(split).await;
-        arrived.text = self.turn.received(&arrived.text, Placement::AiOutput);
+        arrived.text = self.turn.received(&arrived.text, self.turn.output);
         if !arrived.reasoning.is_empty() {
             arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
         }
@@ -204,6 +204,7 @@ impl Reply {
             index: None,
             swipe: None,
             message: None,
+            text: None,
             finish: ended,
             usage: arrived.usage.map(Used::of),
             cache_break,
@@ -213,6 +214,11 @@ impl Reply {
         if arrived.text.is_empty() && arrived.reasoning.is_empty() {
             return done;
         }
+        let Some(plan) = self.turn.plan.clone() else {
+            done.text = Some(arrived.text.trim().to_owned());
+            self.keep_aside(&mut done);
+            return done;
+        };
         let extra = self.extra(&arrived);
         let saved = self.shared.chats().change(
             self.card.as_str(),
@@ -220,7 +226,7 @@ impl Reply {
             &self.revision,
             now(),
             |chat| {
-                let (index, swipe) = self.apply(chat, &arrived.text, extra)?;
+                let (index, swipe) = self.apply(&plan, chat, &arrived.text, extra)?;
                 self.keep_state(chat);
                 Ok((index, swipe, chat.lines()[index].clone()))
             },
@@ -240,9 +246,44 @@ impl Reply {
         done
     }
 
+    /// What an impersonation or a quiet reply changed besides the chat's
+    /// messages, which it leaves alone: the variables and the world info
+    /// timers, kept as SillyTavern keeps them for every generation.
+    fn keep_aside(&self, done: &mut Done) {
+        let held = match self.shared.chats().open(self.card.as_str(), &self.chat) {
+            Ok(opened) => opened.chat,
+            Err(failed) => {
+                done.error = Some(Error::from(failed));
+                return;
+            }
+        };
+        let mut kept = held.clone();
+        self.keep_state(&mut kept);
+        if kept.lines() != held.lines() {
+            let saved = self.shared.chats().change(
+                self.card.as_str(),
+                &self.chat,
+                &self.revision,
+                now(),
+                |chat| {
+                    self.keep_state(chat);
+                    Ok(())
+                },
+            );
+            match saved {
+                Ok(((), revision)) => done.revision = revision.to_string(),
+                Err(failed) => done.error = Some(Error::from(failed)),
+            }
+        }
+        if let Err(failed) = self.keep_global() {
+            done.error.get_or_insert(failed);
+        }
+    }
+
     /// Puts the reply where the plan says.
     fn apply(
         &self,
+        plan: &Plan,
         chat: &mut Chat,
         text: &str,
         extra: Map<String, Value>,
@@ -256,7 +297,7 @@ impl Reply {
             message.extra = extra.clone();
             message
         };
-        match self.turn.plan {
+        match *plan {
             Plan::Append => Ok((chat.append(new(text)), None)),
             Plan::Replace(index) => {
                 if !chat.delete(index) {
@@ -279,7 +320,13 @@ impl Reply {
                     .ok_or(ChatError::NoMessage(index))?
                     .text()
                     .to_owned();
-                if !chat.edit(index, &format!("{before}{text}")) || !chat.set_extra(index, extra) {
+                let postfix = if before.is_empty() || before.ends_with(' ') {
+                    ""
+                } else {
+                    self.turn.builder.continue_postfix.as_str()
+                };
+                let continued = format!("{before}{postfix}{text}");
+                if !chat.edit(index, &continued) || !chat.set_extra(index, extra) {
                     return Err(ChatError::NoMessage(index));
                 }
                 Ok((index, None))

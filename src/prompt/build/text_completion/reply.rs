@@ -89,7 +89,9 @@ pub fn stops(
 }
 
 /// `reply` cleaned up for a turn of `kind`. `stops` are the turn's stop
-/// strings: a reply that ends in the start of one loses that start.
+/// strings: a reply that ends in the start of one loses that start. A quiet
+/// turn keeps an unfinished last sentence, as `Generate` shows it with
+/// `displayIncompleteSentences`.
 pub fn clean(
     reply: &str,
     options: &Options,
@@ -100,7 +102,8 @@ pub fn clean(
 ) -> String {
     let impersonate = kind == Kind::Impersonate;
     let mut out = reply.to_owned();
-    if kind == Kind::Normal && !options.user_prompt_bias.is_empty() {
+    let quiet = matches!(kind, Kind::Quiet(_));
+    if (kind == Kind::Normal || quiet) && !options.user_prompt_bias.is_empty() {
         out = format!(
             "{}{out}",
             evaluate(&options.user_prompt_bias, context, variables)
@@ -139,7 +142,7 @@ pub fn clean(
     if impersonate {
         out = out.trim().to_owned();
     }
-    if options.trim_sentences {
+    if options.trim_sentences && !quiet {
         out = trim_to_end_sentence(&out);
     }
     if options.trim_spaces {
