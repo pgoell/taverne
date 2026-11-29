@@ -10,6 +10,308 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/characters": {
+      "get": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "The characters, from the index, without opening a PNG.",
+        "description": "The index catches up with every PNG that changed since it last looked\nbefore it answers, so a card SillyTavern wrote shows up here too.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Words the name or a tag holds, each of them, without regard to case.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "A tag the card carries, matched whole and without regard to case.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What the list is ordered by.",
+              "enum": [
+                "name",
+                "created",
+                "modified"
+              ]
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which way the list runs.",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "How many matching characters to skip.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many characters the page holds at most; every one when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page of matching characters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/characters.Listed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter cannot be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Creates a character, from its fields or from a PNG card.",
+        "description": "A JSON body is a card in any of the V1, V2 or V3 shapes, which goes into a\ndefault picture. An `image/png` body is a card SillyTavern or another tool\nexported, which is imported with its picture and every key it carries,\nand is not a favourite. Either way the file is named after the card's\nname, with a number behind it when that name is taken, and the card gets\nthe `chat` and `create_date` SillyTavern gives a new character.",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {},
+                "propertyNames": {
+                  "type": "string"
+                }
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new character.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/characters.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is no card, or its name names no file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}": {
+      "get": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "One character's card.",
+        "operationId": "read",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/characters.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Deletes a character's PNG, and its chats when asked to.",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chats",
+            "in": "query",
+            "description": "Deletes the character's chats folder too, else it stays.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The character is gone."
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Changes the fields of a card and keeps its picture and its file name.",
+        "description": "The body holds the V2 fields to change, by their names in `data`, such as\n`description` or `alternate_greetings`; a field it leaves out stays as it\nis. `extensions` is merged one level deep, so `{\"extensions\": {\"fav\": true}}`\nleaves the other extensions in place. A field of the wrong type is taken as\nmissing, as SillyTavern reads it. Changing `name` here leaves the file name\nalone; the rename route moves the file.",
+        "operationId": "change",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {},
+                "propertyNames": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The card as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/characters.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is no JSON object.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats": {
       "get": {
         "tags": [
@@ -989,6 +1291,270 @@
         }
       }
     },
+    "/api/characters/{card}/export": {
+      "get": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "A character's PNG card to share, without what is the user's own.",
+        "description": "The card is no favourite and names no chat, as SillyTavern's export leaves\nit; the picture and every other key are the stored ones.",
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PNG card.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/picture": {
+      "get": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "A character's picture in full size, the PNG with its card in it.",
+        "operationId": "picture",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PNG.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Puts a character's card into a new picture, under the same file name.",
+        "operationId": "replace",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The card is in the new picture."
+          },
+          "400": {
+            "description": "The body is no PNG.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/rename": {
+      "post": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Renames a character, moving its PNG and its chats folder to the new name.",
+        "description": "When a card of that name is there already, the file gets a number behind\nthe name, as SillyTavern names it, so the answer carries the new stem.",
+        "operationId": "rename",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/characters.Renamed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The card under its new name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/characters.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file can be named that.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/thumbnail": {
+      "get": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "A character's picture as a small thumbnail, cropped to 96 by 144.",
+        "description": "The thumbnail is kept where SillyTavern keeps its own, and made again once\nthe card changes after it. It is a JPEG, or a PNG when SillyTavern made it\nwith its `thumbnails.format` set to `png`.",
+        "operationId": "thumbnail",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The thumbnail.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/world": {
       "put": {
         "tags": [
@@ -1880,6 +2446,101 @@
           "ok"
         ]
       },
+      "characters.Entry": {
+        "type": "object",
+        "description": "A character as the list shows it, read from the index rather than the PNG.",
+        "required": [
+          "stem",
+          "name",
+          "tags",
+          "modified",
+          "size"
+        ],
+        "properties": {
+          "create_date": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The card's `create_date`, in whichever form the card holds it: an ISO\ntime from a recent SillyTavern, other text or a number from older ones."
+          },
+          "modified": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The PNG's last change, in milliseconds since the Unix epoch."
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The PNG's length in bytes.",
+            "minimum": 0
+          },
+          "stem": {
+            "type": "string",
+            "description": "The card's file name without `.png`, which names the character in\nevery other route."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "characters.Listed": {
+        "type": "object",
+        "description": "One page of the characters that match.",
+        "required": [
+          "characters",
+          "total"
+        ],
+        "properties": {
+          "characters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/characters.Entry"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many characters match, on every page together.",
+            "minimum": 0
+          }
+        }
+      },
+      "characters.Renamed": {
+        "type": "object",
+        "description": "The new name of a character.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "characters.Shown": {
+        "type": "object",
+        "description": "A character's card.",
+        "required": [
+          "stem",
+          "card"
+        ],
+        "properties": {
+          "card": {
+            "type": "object",
+            "description": "The card as SillyTavern writes it: the V2 fields in `data`, their V1\ncopies at the top, and every key taverne does not know where the card\nheld it."
+          },
+          "stem": {
+            "type": "string",
+            "description": "The card's file name without `.png`."
+          }
+        }
+      },
       "chats.Added": {
         "type": "object",
         "description": "The chat's revision after a change, and the index of what it added.",
@@ -2555,6 +3216,10 @@
     {
       "name": "server",
       "description": "The server itself."
+    },
+    {
+      "name": "characters",
+      "description": "The characters, their cards and pictures."
     },
     {
       "name": "chats",

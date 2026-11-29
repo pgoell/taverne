@@ -62,6 +62,7 @@ async fn health() -> axum::Json<Health> {
     components(schemas(Failure)),
     tags(
         (name = "server", description = "The server itself."),
+        (name = "characters", description = "The characters, their cards and pictures."),
         (name = "chats", description = "The chats of each card, and their messages. \
             Every change names the revision the chat was read at, and a chat \
             that changed since answers `conflict`."),
@@ -83,12 +84,14 @@ fn parts() -> (Router<Shared>, utoipa::openapi::OpenApi) {
 fn under_api() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(health))
+        .merge(routes::characters::cards::routes())
+        .merge(routes::characters::pictures::routes())
         .merge(routes::personas::routes())
         .merge(routes::presets::routes())
         .merge(routes::worlds::routes())
         .merge(routes::chats::routes())
-        .merge(routes::models::routes())
-        .merge(routes::keys::routes())
+        .merge(routes::provider::models::routes())
+        .merge(routes::provider::keys::routes())
 }
 
 static DOCUMENT: LazyLock<String> = LazyLock::new(|| {

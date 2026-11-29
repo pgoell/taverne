@@ -25,7 +25,7 @@ impl Shared {
     pub fn new(data: DataDir, models: impl Into<String>) -> Self {
         Self {
             chats: Arc::new(Chats::new(data.clone())),
-            index: Arc::new(Mutex::new(None)),
+            index: Arc::default(),
             data,
             models: models.into(),
         }
@@ -41,8 +41,9 @@ impl Shared {
         &self.chats
     }
 
-    /// The index of the data folder, one for every route, opened on first
-    /// use, so that a server no one lists or searches on makes no index file.
+    /// The index of the data folder, one for every route. It is opened, and
+    /// built when it is missing, by the first route that asks for it, so a
+    /// server whose routes never list anything never writes one.
     pub fn index(&self) -> Result<Arc<Index>, Error> {
         let mut held = self.index.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(index) = held.as_ref() {

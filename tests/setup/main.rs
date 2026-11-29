@@ -14,11 +14,11 @@ use taverne::store::characters::Characters;
 use taverne::store::data_dir::{DataDir, Kind};
 use tower::ServiceExt;
 
+mod characters;
 mod chats;
-mod keys;
-mod models;
 mod personas;
 mod presets;
+mod provider;
 mod worlds;
 
 /// The `settings.json` the store tests read: the personas taverne knows, the

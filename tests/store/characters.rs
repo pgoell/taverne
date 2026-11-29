@@ -316,7 +316,7 @@ fn a_picture_that_is_no_png_is_refused() {
 
     let made = cards.create(&named("Ada"), Some(b"GIF89a"));
 
-    assert!(matches!(made, Err(CharacterError::Card { .. })), "{made:?}");
+    assert!(matches!(made, Err(CharacterError::Given(_))), "{made:?}");
     assert!(cards.list().expect("the cards").is_empty());
     assert!(!data.path(Kind::Characters).exists());
 }

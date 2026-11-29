@@ -160,6 +160,7 @@ impl From<CharacterError> for Error {
     fn from(error: CharacterError) -> Self {
         match error {
             CharacterError::Missing(_) => Self::new(Code::NotFound, error.to_string()),
+            CharacterError::Given(_) => Self::new(Code::BadRequest, error.to_string()),
             CharacterError::Data(inside) => inside.into(),
             _ => failed(&error),
         }

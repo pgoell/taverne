@@ -1,3 +1,5 @@
+mod thumbnail;
+
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -23,6 +25,15 @@ pub enum CharacterError {
     Card { path: PathBuf, source: CardError },
     #[error("the characters folder holds no {0:?}")]
     Missing(String),
+    /// The PNG the caller handed in is no PNG, or holds no card where one was
+    /// asked for.
+    #[error("the picture given: {0}")]
+    Given(CardError),
+    #[error("{}: {source}", path.display())]
+    Thumbnail {
+        path: PathBuf,
+        source: image::ImageError,
+    },
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
 }
@@ -102,7 +113,7 @@ impl Characters {
         let stem = self.free_stem(&name)?;
         let path = self.picture(&stem)?;
         let fresh = fresh_card(card, &name, SystemTime::now());
-        let png = png_of(picture.unwrap_or(DEFAULT_PICTURE), &fresh, &path)?;
+        let png = given(picture.unwrap_or(DEFAULT_PICTURE), &fresh)?;
         self.data.write(&path, &mut &png[..])?;
         let folder = self.data.file(Kind::Chats, &[stem.as_str()])?;
         fs::create_dir_all(&folder).map_err(|source| CharacterError::Io {
@@ -124,11 +135,40 @@ impl Characters {
     }
 
     /// Puts the card of `<stem>.png` into `picture` and writes it back under
-    /// the same name, as a SillyTavern edit with a new image does.
+    /// the same name, as a SillyTavern edit with a new image does, and drops
+    /// the kept thumbnail of the old picture.
     pub fn set_picture(&self, stem: &str, picture: &[u8]) -> Result<(), CharacterError> {
         let found = self.read(stem)?;
         let path = self.picture(stem)?;
-        self.store(&path, &png_of(picture, &found.card, &path)?)
+        self.store(&path, &given(picture, &found.card)?)?;
+        self.forget_thumbnail(stem)
+    }
+
+    /// The bytes of `<stem>.png` as the folder holds them, card and all.
+    pub fn png(&self, stem: &str) -> Result<Vec<u8>, CharacterError> {
+        read_file(&self.picture(stem)?, stem)
+    }
+
+    /// Creates a character from a PNG card, as SillyTavern's PNG import does
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/characters.js#L899>):
+    /// the card, every key it carries included, goes into `png` under a file
+    /// named after it, as [`Self::create`] writes it, and is not a favourite.
+    pub fn import(&self, png: &[u8]) -> Result<Character, CharacterError> {
+        let mut card = card::read(png).map_err(CharacterError::Given)?;
+        card.extensions.fav = false;
+        self.create(&card, Some(png))
+    }
+
+    /// `<stem>.png` with the fields SillyTavern's export takes out of the card
+    /// it hands out, `unsetPrivateFields`: not a favourite, and no `chat`
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/characters.js#L557>).
+    pub fn export(&self, stem: &str) -> Result<Vec<u8>, CharacterError> {
+        let path = self.picture(stem)?;
+        let png = read_file(&path, stem)?;
+        let mut card = card_of(&png, &path)?;
+        card.extensions.fav = false;
+        card.unknown.remove("chat");
+        png_of(&png, &card, &path)
     }
 
     /// Renames the character of `<stem>.png` to `name`: the card goes into a
@@ -146,13 +186,15 @@ impl Characters {
         self.store(&path, &png_of(&png, &card, &path)?)?;
         self.move_chats(stem, &fresh)?;
         remove_file(&old)?;
+        self.forget_thumbnail(stem)?;
         Ok(Character { stem: fresh, card })
     }
 
     /// Removes `<stem>.png`, and `chats/<stem>` with everything in it when
     /// `chats` is [`Chats::Delete`]. The chats go before the PNG, so that a
     /// run which stops halfway leaves a character whose delete can be run
-    /// again, never chats no card names any more.
+    /// again, never chats no card names any more. The card's kept thumbnail
+    /// goes last.
     pub fn delete(&self, stem: &str, chats: Chats) -> Result<(), CharacterError> {
         let path = self.picture(stem)?;
         if !path.is_file() {
@@ -167,7 +209,8 @@ impl Characters {
                 })?;
             }
         }
-        remove_file(&path)
+        remove_file(&path)?;
+        self.forget_thumbnail(stem)
     }
 
     fn store(&self, path: &Path, png: &[u8]) -> Result<(), CharacterError> {
@@ -289,6 +332,10 @@ fn png_of(picture: &[u8], card: &Card, path: &Path) -> Result<Vec<u8>, Character
         path: path.to_path_buf(),
         source,
     })
+}
+
+fn given(picture: &[u8], card: &Card) -> Result<Vec<u8>, CharacterError> {
+    card::write(picture, card).map_err(CharacterError::Given)
 }
 
 fn read_file(path: &Path, stem: &str) -> Result<Vec<u8>, CharacterError> {
