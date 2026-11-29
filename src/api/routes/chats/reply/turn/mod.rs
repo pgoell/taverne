@@ -231,6 +231,10 @@ pub(super) struct Wanted<'a> {
     pub instruction: &'a str,
     /// The model to ask, over the one the preset names.
     pub model: Option<String>,
+    /// The variables the prompt's macros read and write, over the ones the
+    /// chat file and the settings hold. A script run that generates hands its
+    /// own in, so a `/setvar` it made is in the prompt it then builds.
+    pub variables: Option<Variables>,
 }
 
 impl<'a> Wanted<'a> {
@@ -239,6 +243,7 @@ impl<'a> Wanted<'a> {
             kind: asked.kind,
             instruction: &asked.text,
             model: asked.model.clone(),
+            variables: None,
         }
     }
 }
@@ -317,10 +322,12 @@ pub(super) async fn prepare(
             None => context,
         }
     };
-    let mut variables = Variables::new(
-        chat.header().and_then(Header::variables),
-        settings.variables(),
-    );
+    let mut variables = wanted.variables.unwrap_or_else(|| {
+        Variables::new(
+            chat.header().and_then(Header::variables),
+            settings.variables(),
+        )
+    });
     let user = user.map(|mut message| {
         let context = context_of(&chat, &mut variables);
         let regexed = stored(

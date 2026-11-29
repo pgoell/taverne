@@ -13,6 +13,10 @@ pub(in crate::api::routes::chats::reply) struct Cast {
     /// The card file, without `.png`, of the character who answers.
     pub(in crate::api::routes::chats::reply) speaker: String,
     pub(in crate::api::routes::chats::reply) ensemble: Option<Ensemble>,
+    /// Where the chat lies, when that is not where [`Cast::home`] would look
+    /// for it. `/ask` has another character answer in this chat, so the
+    /// speaker is not the card whose folder holds it.
+    pub(in crate::api::routes::chats::reply) home: Option<Home>,
 }
 
 /// A group and the cards of its members that were found, in the group's
@@ -74,6 +78,9 @@ impl Home {
 impl Cast {
     /// Where the chat lies.
     pub(in crate::api::routes::chats::reply) fn home(&self) -> Home {
+        if let Some(home) = &self.home {
+            return home.clone();
+        }
         match self.ensemble {
             Some(_) => Home::Group,
             None => Home::Card(self.speaker.clone()),
