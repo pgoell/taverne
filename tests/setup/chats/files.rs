@@ -24,7 +24,7 @@ async fn lists_the_chats_of_a_card() {
 }
 
 #[tokio::test]
-async fn starts_a_chat_on_the_first_message_with_its_macros_kept() {
+async fn starts_a_chat_on_the_first_message_with_its_macros_resolved() {
     let fixture = Fixture::new("chats-start");
     bea(&fixture);
 
@@ -39,12 +39,36 @@ async fn starts_a_chat_on_the_first_message_with_its_macros_kept() {
     assert_eq!(page["header"]["user_name"], "Ada Lovelace");
     assert!(page["header"]["chat_metadata"]["integrity"].is_string());
     let greeting = &page["messages"][0];
-    assert_eq!(greeting["mes"], "Hello, {{user}}.");
+    assert_eq!(greeting["mes"], "Hello, Ada Lovelace.");
     assert_eq!(greeting["swipe_id"], 0);
     assert_eq!(
         greeting["swipes"],
-        json!(["Hello, {{user}}.", "Hi there.", "Oh, it's you."])
+        json!(["Hello, Ada Lovelace.", "Hi there.", "Oh, it's you."])
     );
+}
+
+#[tokio::test]
+async fn a_chat_whose_file_still_holds_the_greetings_macros_shows_them_resolved() {
+    let fixture = Fixture::new("chats-raw-greeting");
+    bea(&fixture);
+    let raw_chat = concat!(
+        r#"{"user_name":"Ada Lovelace","character_name":"Bea","chat_metadata":{}}"#,
+        "\n",
+        r#"{"name":"Bea","is_user":false,"is_system":false,"mes":"Hello, {{user}}. I am {{char}}.","extra":{}}"#,
+        "\n",
+    );
+    let path = fixture
+        .data()
+        .file(Kind::Chats, &[BEA, "Old.jsonl"])
+        .expect("a path");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, raw_chat).unwrap();
+
+    let (status, page) = get(fixture.app(), &route(BEA, "Old", "")).await;
+
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["messages"][0]["mes"], "Hello, Ada Lovelace. I am Bea.");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), raw_chat);
 }
 
 #[tokio::test]
