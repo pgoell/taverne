@@ -40,10 +40,9 @@ pub(super) fn cards(db: &mut Connection, data: &DataDir) -> Result<(), IndexErro
         if known.remove(&file.file) == Some(file.seen) {
             continue;
         }
-        let Some(raw) = read(&file.path)? else {
-            continue;
-        };
-        let read = card::read(&raw).ok();
+        let read = fs::read(&file.path)
+            .ok()
+            .and_then(|raw| card::read(&raw).ok());
         tx.prepare_cached(
             "INSERT OR REPLACE INTO card (file, modified, size, name, tags, create_date)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -114,14 +113,16 @@ pub(super) fn chats(db: &mut Connection, data: &DataDir) -> Result<(), IndexErro
 /// message's place in the low ones, so that a chat's messages are one range of
 /// rows and the rows run in the order the chats were read.
 fn store(tx: &Transaction<'_>, file: &Found) -> Result<(), IndexError> {
-    let info = match ChatInfo::read(&file.path) {
-        Ok(info) => info,
+    let (found, raw) = match fs::metadata(&file.path).and_then(|found| {
+        let raw = fs::read(&file.path)?;
+        Ok((found, raw))
+    }) {
+        Ok(read) => read,
         Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(source) => return Err(io_error(&file.path, source)),
     };
-    let Some(raw) = read(&file.path)? else {
-        return Ok(());
-    };
+    let text = String::from_utf8_lossy(&raw);
+    let info = ChatInfo::of(&file.path, &found, &text);
     tx.prepare_cached(
         "INSERT INTO chat (card, file, modified, size, file_size, items, mes, last_mes)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -137,7 +138,7 @@ fn store(tx: &Transaction<'_>, file: &Found) -> Result<(), IndexError> {
         json(&info.last_mes),
     ])?;
     let id = tx.last_insert_rowid();
-    let chat = Chat::parse(&String::from_utf8_lossy(&raw));
+    let chat = Chat::parse(&text);
     let mut add = tx.prepare_cached("INSERT INTO message (rowid, text) VALUES (?1, ?2)")?;
     for (place, message) in (0..=u32::MAX).zip(chat.messages()) {
         add.execute(params![id << 32 | i64::from(place), message.text()])?;
@@ -177,14 +178,6 @@ fn stat(paths: Vec<PathBuf>) -> Vec<Found> {
             })
         })
         .collect()
-}
-
-fn read(path: &Path) -> Result<Option<Vec<u8>>, IndexError> {
-    match fs::read(path) {
-        Ok(raw) => Ok(Some(raw)),
-        Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(io_error(path, source)),
-    }
 }
 
 fn io_error(path: &Path, source: io::Error) -> IndexError {

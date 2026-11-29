@@ -110,10 +110,14 @@ impl Index {
             })?;
         }
         let db = match connect(&path) {
-            Ok(db) => db,
-            Err(_) => {
+            Err(error) if not_a_database(&error) => None,
+            opened => opened?,
+        };
+        let db = match db {
+            Some(db) => db,
+            None => {
                 remove(&path)?;
-                connect(&path)?
+                connect(&path)?.ok_or(rusqlite::Error::InvalidQuery)?
             }
         };
         let index = Self {
@@ -222,13 +226,15 @@ impl Index {
     }
 }
 
-fn connect(path: &std::path::Path) -> rusqlite::Result<Connection> {
+/// The index at `path`, made when the file is new, or `None` when the file
+/// holds a database of another layout, which is to be thrown away.
+fn connect(path: &std::path::Path) -> rusqlite::Result<Option<Connection>> {
     let db = Connection::open(path)?;
     db.pragma_update(None, "journal_mode", "WAL")?;
     db.pragma_update(None, "synchronous", "NORMAL")?;
     let version: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if version == VERSION {
-        return Ok(db);
+        return Ok(Some(db));
     }
     let tables: Option<String> = db
         .query_row("SELECT name FROM sqlite_schema LIMIT 1", [], |row| {
@@ -236,11 +242,15 @@ fn connect(path: &std::path::Path) -> rusqlite::Result<Connection> {
         })
         .optional()?;
     if tables.is_some() {
-        return Err(rusqlite::Error::InvalidQuery);
+        return Ok(None);
     }
     db.execute_batch(SCHEMA)?;
     db.pragma_update(None, "user_version", VERSION)?;
-    Ok(db)
+    Ok(Some(db))
+}
+
+fn not_a_database(error: &rusqlite::Error) -> bool {
+    error.sqlite_error_code() == Some(rusqlite::ErrorCode::NotADatabase)
 }
 
 fn remove(path: &std::path::Path) -> Result<(), IndexError> {
