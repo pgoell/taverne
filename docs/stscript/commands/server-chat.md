@@ -10,7 +10,7 @@ Three things in this group need care.
 
 **The variables are shared with the macro engine.** `/setvar` and `{{setvar}}`
 write the same map. The runtime borrows one
-[`Variables`](../../src/prompt/macros/context/variables.rs) for the run and the
+[`Variables`](../../../src/prompt/macros/context/variables.rs) for the run and the
 caller saves it afterwards, so a script and a prompt built during that run agree
 about every value. The 13 variable commands are thin wrappers over the methods
 that type already has.

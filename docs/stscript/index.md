@@ -13,13 +13,13 @@ command runs, and in what order to build it.
   macro substitution, and the commands the runtime answers by itself.
 - [Quick Replies](quick-replies.md). The set files, the settings, and the eight
   triggers that run a script without anybody typing.
-- [Commands on the chat](server-chat.md). Messages, swipes, variables,
+- [Commands on the chat](commands/server-chat.md). Messages, swipes, variables,
   generation, the prompt, and the chat itself.
-- [Commands on the stores](server-data.md). Characters, groups, personas, world
+- [Commands on the stores](commands/server-data.md). Characters, groups, personas, world
   info, settings, and Quick Reply data.
-- [Commands the client runs](client.md). Popups, toasts, panels, the input box,
+- [Commands the client runs](commands/client.md). Popups, toasts, panels, the input box,
   and how a command that needs an answer gets one.
-- [Commands left out](not-yet.md). What waits on a taverne feature, and what
+- [Commands left out](commands/not-yet.md). What waits on a taverne feature, and what
   taverne will not have.
 
 ## Where the runtime lives
@@ -46,7 +46,7 @@ have to share the store.
 
 The frontend keeps the 34 commands that need a browser. The server sends those
 as effects over the run stream and waits for an answer when the command returns
-one. [Commands the client runs](client.md) has the protocol.
+one. [Commands the client runs](commands/client.md) has the protocol.
 
 ## The five groups
 
@@ -67,23 +67,23 @@ works.
 
 ## Keeping the inventory honest
 
-[`scripts/st-slash-commands`](../../scripts/st-slash-commands) reads a
+[`commands/inventory`](commands/inventory) reads a
 SillyTavern checkout and prints every command it registers. SillyTavern
 registers each one as
 `SlashCommandParser.addCommandObject(SlashCommand.fromProps({ name: ... }))`, so
 the script brace-matches that object and reads the keys at its top level.
 
 ```sh
-scripts/st-slash-commands ~/src/SillyTavern --format=count   # 293
-scripts/st-slash-commands ~/src/SillyTavern --format=names
+docs/stscript/commands/inventory ~/src/SillyTavern --format=count   # 293
+docs/stscript/commands/inventory ~/src/SillyTavern --format=names
 ```
 
 To check the tables in this folder against a checkout, compare the two sets of
 names. The command prints nothing when they agree.
 
 ```sh
-diff <(scripts/st-slash-commands ~/src/SillyTavern --format=names) \
-     <(grep -ho '^| `/[^`]*`' docs/stscript/*.md | sed 's/^| `\///;s/`$//' | sort -u)
+diff <(docs/stscript/commands/inventory ~/src/SillyTavern --format=names) \
+     <(grep -ho '^| `/[^`]*`' docs/stscript/*.md docs/stscript/commands/*.md | sed 's/^| `\///;s/`$//' | sort -u)
 ```
 
 A command may appear in more than one table, so the doc side is a set.

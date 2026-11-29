@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # List every slash command a SillyTavern checkout registers, so that
-# docs/stscript/commands.md can be checked against the source it describes.
-#   st-slash-commands <path-to-sillytavern> [--format=table|names|count]
+# docs/stscript/commands/ can be checked against the source it describes.
+#   sillytavern/slash-commands <path-to-sillytavern> [--format=table|names|count]
 # Exit 2 is a usage error or a file the scan cannot read. Exit 0 prints one row
 # per command, sorted by name, as name, aliases, file:line and help text.
 #

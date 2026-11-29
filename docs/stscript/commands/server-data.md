@@ -17,7 +17,7 @@ Four notes.
 
 **World info timed effects are chat state.** `/wi-set-timed-effect` writes a
 sticky, cooldown or delay that
-[the activation pass](../../src/prompt/world_info/activation/timed.rs) reads on
+[the activation pass](../../../src/prompt/world_info/activation/timed.rs) reads on
 the next prompt. The effect belongs to the chat, not to the book, so it goes in
 chat metadata.
 
@@ -29,7 +29,7 @@ table.
 
 **A regex script can come from three places.** `settings.json`, a card's
 `extensions.regex_scripts`, or a preset's, which
-[`script.rs`](../../src/prompt/regex/script.rs) already models. `/regex-toggle`
+[`script.rs`](../../../src/prompt/regex/script.rs) already models. `/regex-toggle`
 has to say which one it changed, and a script from a card cannot be written back
 into the settings.
 
