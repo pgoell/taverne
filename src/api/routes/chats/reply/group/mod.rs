@@ -401,7 +401,9 @@ async fn reply(
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked, &revision)?;
     let mut first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
     let checked = revision.clone();
-    triggers::before_generation(&shared, None, &chat, &mut revision).await;
+    if first.turn.is_some() {
+        triggers::before_generation(&shared, None, &chat, &mut revision).await;
+    }
     if revision != checked {
         let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked, &revision)?;
         first = first_turn(&shared, &ensemble, &chat, held, sent, &asked).await?;
