@@ -27,12 +27,11 @@ import {
   StreamReply,
   WaitForUndo,
 } from "./actions.ts";
-import { CharacterPanel } from "./CharacterPanel.ts";
 import { Composer, Header, NoChats } from "./ChatFrame.ts";
 import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
 import { Message, type ChatPage as Page } from "./messages/Message.ts";
 import { MessageView } from "./messages/MessageView.ts";
-import { PromptPanel } from "./PromptPanel.ts";
+import { SidePanel } from "./panels/SidePanel.ts";
 import { UndoBar } from "./UndoBar.ts";
 
 const Reply = Schema.Struct({
@@ -376,9 +375,13 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         ready: page !== undefined && model.deleting === null,
       }),
     ),
-    model.inspecting
-      ? PromptPanel(h, h.queries.prompt, total)
-      : CharacterPanel(h, { card, character, messages: total }),
+    SidePanel(h, {
+      card,
+      character,
+      messages: total,
+      inspecting: model.inspecting,
+      prompt: h.queries.prompt,
+    }),
   );
 });
 
