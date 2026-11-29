@@ -34,7 +34,6 @@ import {
   WaitForUndo,
 } from "./actions.ts";
 import { Composer, Header, NoChats } from "./ChatFrame.ts";
-import { arrived } from "./extensions/speech/Narrator.ts";
 import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
 import type { Message, ChatPage as Page } from "./messages/Message.ts";
 import { MessageList } from "./messages/MessageView.ts";
@@ -327,13 +326,7 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
           .attr("role", "alert")
           .children(model.notice),
       who.group !== undefined && MemberStrip(h, who.cast, ready && !busy),
-      Composer(h, {
-        name: who.name,
-        draft: model.draft,
-        streaming: streaming(model.reply),
-        ready,
-        arrived: arrived(model.reply),
-      }),
+      Composer(h, { name: who.name, draft: model.draft, reply: model.reply, ready }),
     ),
     Side(h, model, who, total, ready && !busy),
   );

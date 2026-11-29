@@ -16,8 +16,9 @@ import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { ChatPageMessage } from "./actions.ts";
 import { Microphone } from "./extensions/speech/Dictation.ts";
-import { type Arrived, AutoNarration } from "./extensions/speech/Narrator.ts";
+import { AutoNarration, arrived } from "./extensions/speech/Narrator.ts";
 import { FocusAtEnd } from "./messages/Controls.ts";
+import { type Reply, streaming } from "./messages/Pending.ts";
 
 /** The look of the one main button on a page. */
 export const primaryButton =
@@ -212,10 +213,9 @@ export const Composer = (
   options: {
     readonly name: string;
     readonly draft: string;
-    readonly streaming: boolean;
     readonly ready: boolean;
-    /** The reply that has just arrived, which speech reads aloud by itself. */
-    readonly arrived: Arrived | null;
+    /** The reply on screen: stopped while it streams, read aloud once it has arrived. */
+    readonly reply: Reply | null;
   },
 ) =>
   h.form
@@ -245,9 +245,9 @@ export const Composer = (
             key === "Enter" && !shift && !composing ? ChatPageMessage.SubmittedDraft() : undefined,
           { preventDefault: true },
         ),
-      AutoNarration(h, options.arrived),
+      AutoNarration(h, arrived(options.reply)),
       Microphone(h, options.draft, (draft) => ChatPageMessage.UpdatedDraft({ text: draft })),
-      options.streaming
+      streaming(options.reply)
         ? h.button
             .class(
               cn(
