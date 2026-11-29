@@ -9,6 +9,7 @@ import { ListCharacters } from "../../../queries/characters/ListCharacters.ts";
 import { ReadSpeech } from "../../../queries/settings/ReadSpeech.ts";
 import { SettingsTag } from "../../../queries/tags.ts";
 import {
+  DEFAULT_VOICE,
   DISABLED_VOICE,
   read,
   type Speech as Settings,
@@ -234,6 +235,10 @@ const named = (speech: Settings, characters: ReadonlyArray<string>): ReadonlyArr
   ...new Set([...characters, ...Object.keys(speech.voiceMap)]),
 ];
 
+const unlisted = (chosen: string, voices: ReadonlyArray<Voice>) =>
+  !["", DISABLED_VOICE, DEFAULT_VOICE].includes(chosen) &&
+  !voices.some((voice) => voice.name === chosen);
+
 const VoiceRow = (
   h: H,
   name: string,
@@ -253,6 +258,10 @@ const VoiceRow = (
       .children(
         h.option.attr("value", "").children("Browser default"),
         h.option.attr("value", DISABLED_VOICE).children("Silent"),
+        name !== DEFAULT_VOICE &&
+          h.option.attr("value", DEFAULT_VOICE).children(`Same as ${DEFAULT_VOICE}`),
+        unlisted(chosen, voices) &&
+          h.option.attr("value", chosen).children(`${chosen} (not in this browser)`),
         ...voices.map((voice) =>
           h.option.attr("value", voice.name).children(`${voice.name} · ${voice.lang}`),
         ),
