@@ -1,0 +1,4 @@
+# Folders over the fan-out limit, as "<folder> <count>". A folder fails
+# when it grows past its count. check-fan-out --update-baseline only
+# lowers or drops lines; to raise one, edit this file by hand.
+src 8

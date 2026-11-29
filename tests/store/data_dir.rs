@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 use taverne::store::data_dir::{DataDir, DataDirError, Kind};
@@ -270,25 +270,4 @@ fn the_binary_names_the_missing_data_folder_and_fails() {
         "{said}"
     );
     assert!(said.contains("TAVERNE_DATA"), "{said}");
-}
-
-#[test]
-fn the_binary_reads_data_in_the_working_directory_by_default() {
-    let scratch = Scratch::new("default");
-    let data = scratch.data();
-
-    let run = Command::new(env!("CARGO_BIN_EXE_taverne"))
-        .current_dir(&scratch.root)
-        .env_remove("TAVERNE_DATA")
-        .output()
-        .expect("the binary runs");
-
-    let said = String::from_utf8_lossy(&run.stdout);
-    let shown = Path::new("data").join("default-user");
-    assert!(run.status.success(), "{run:?}");
-    assert!(
-        said.contains(shown.to_str().expect("a printable path")),
-        "{said}"
-    );
-    assert!(data.exists());
 }

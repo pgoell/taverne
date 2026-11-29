@@ -1,0 +1,102 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "taverne",
+    "description": "taverne's HTTP API. It serves one user and trusts no header for who is asking, so it listens on localhost or a container network and the reverse proxy in front of it asks for the login. Every failed answer, whatever the route, carries the `Failure` shape with a `code` to branch on.",
+    "license": {
+      "name": "AGPL-3.0-only",
+      "identifier": "AGPL-3.0-only"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "Answers while the server is up.",
+        "description": "A reverse proxy or a container runtime probes this to tell whether taverne\nis answering yet.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "The server is up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Code": {
+        "type": "string",
+        "description": "What kind of failure an answer reports. A client branches on the code, and\nthe status of the answer follows from it.",
+        "enum": [
+          "bad_request",
+          "not_found",
+          "internal"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "description": "Why a request failed. The code says what kind of failure it is, the message\nis for a person to read.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/Code"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Failure": {
+        "type": "object",
+        "description": "The body of every failed answer, whatever the route and whatever went\nwrong: `{\"error\":{\"code\":\"not_found\",\"message\":\"...\"}}`.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "description": "The answer to a health check.",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          }
+        }
+      },
+      "Status": {
+        "type": "string",
+        "description": "How the server is doing. There is one answer: a server that is not up\nanswers nothing at all.",
+        "enum": [
+          "ok"
+        ]
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "server",
+      "description": "The server itself."
+    }
+  ]
+}

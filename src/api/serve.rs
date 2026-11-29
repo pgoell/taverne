@@ -1,0 +1,102 @@
+use std::future::pending;
+use std::io;
+use std::net::SocketAddr;
+
+use tokio::net::TcpListener;
+use tracing::info;
+
+use crate::api::app;
+use crate::store::data_dir::{DataDir, DataDirError};
+
+const ADDR_ENV: &str = "TAVERNE_ADDR";
+const DEFAULT_ADDR: &str = "127.0.0.1:8000";
+
+/// Why the server could not start, or could not go on.
+#[derive(Debug, thiserror::Error)]
+pub enum StartError {
+    #[error("{ADDR_ENV}={0:?} is no address; it takes one like {DEFAULT_ADDR}")]
+    Addr(String),
+    #[error(transparent)]
+    Data(#[from] DataDirError),
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
+/// What the server needs to start, all of it from the environment.
+#[derive(Clone, Debug)]
+pub struct Config {
+    addr: SocketAddr,
+    data: DataDir,
+}
+
+impl Config {
+    /// Reads `TAVERNE_ADDR`, `127.0.0.1:8000` when it is unset or empty, and
+    /// the data folder `TAVERNE_DATA` names (see [`DataDir::from_env`]).
+    ///
+    /// taverne serves one user and trusts no header for who is asking, so the
+    /// address it listens on is the whole of its access control: keep it on
+    /// localhost or a container network, behind the reverse proxy that asks
+    /// for the login.
+    pub fn from_env() -> Result<Self, StartError> {
+        let set = std::env::var_os(ADDR_ENV).unwrap_or_default();
+        let read = set.to_string_lossy();
+        let text = if read.is_empty() {
+            DEFAULT_ADDR
+        } else {
+            read.as_ref()
+        };
+        let addr = text
+            .parse()
+            .map_err(|_| StartError::Addr(text.to_owned()))?;
+        Ok(Self {
+            addr,
+            data: DataDir::from_env()?,
+        })
+    }
+}
+
+/// Serves taverne's API until SIGINT or SIGTERM, then lets the answers already
+/// in flight finish before it returns.
+pub async fn serve(config: Config) -> Result<(), StartError> {
+    let listener = TcpListener::bind(config.addr).await?;
+    announce(listener.local_addr()?, &config.data);
+    axum::serve(listener, app::router())
+        .with_graceful_shutdown(signalled())
+        .await?;
+    info!("taverne stopped");
+    Ok(())
+}
+
+fn announce(addr: SocketAddr, data: &DataDir) {
+    info!(%addr, data = %data.user().display(), "taverne is listening");
+}
+
+async fn signalled() {
+    tokio::select! {
+        () = interrupted() => {}
+        () = terminated() => {}
+    }
+}
+
+async fn interrupted() {
+    if tokio::signal::ctrl_c().await.is_err() {
+        pending::<()>().await;
+    }
+}
+
+#[cfg(unix)]
+async fn terminated() {
+    use tokio::signal::unix::{SignalKind, signal};
+
+    match signal(SignalKind::terminate()) {
+        Ok(mut signals) => {
+            signals.recv().await;
+        }
+        Err(_) => pending::<()>().await,
+    }
+}
+
+#[cfg(not(unix))]
+async fn terminated() {
+    pending::<()>().await;
+}
