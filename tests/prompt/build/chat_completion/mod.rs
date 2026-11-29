@@ -402,5 +402,7 @@ fn label(message: &Message) -> String {
         Source::ContinueNudge => "continue nudge".to_owned(),
         Source::ContinuePrefill(index) => format!("continued {index}"),
         Source::AssistantPrefill => "assistant prefill".to_owned(),
+        Source::ToolCalls(index) => format!("tool calls {index}"),
+        Source::ToolResult(index) => format!("tool result {index}"),
     }
 }

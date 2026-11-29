@@ -174,7 +174,7 @@ pub fn build(mut request: Request<'_>) -> Built {
     if request.settings.squash_system_messages {
         messages = squash(messages, request.counter, model);
     }
-    messages.retain(|message| !message.text.is_empty());
+    messages.retain(|message| !message.text.is_empty() || !message.calls.is_empty());
     if let Some(prefill) = assistant_prefill(&request, &fields, &mut variables) {
         messages.push(prefill);
     }
@@ -253,7 +253,14 @@ impl Filling<'_, '_> {
             user: &self.fields.user,
             in_group: self.request.group.is_some(),
         };
-        let mut chat = history::of_chat(self.request.chat, &speakers, self.request.counter, &model);
+        let tools = self.request.settings.function_calling;
+        let mut chat = history::of_chat(
+            self.request.chat,
+            &speakers,
+            tools,
+            self.request.counter,
+            &model,
+        );
         let newest = chat.last().and_then(|message| match message.source {
             Source::ChatMessage(index) => self.request.chat.message(index),
             _ => None,

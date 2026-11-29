@@ -138,6 +138,27 @@ struct Wire<'a> {
     plugins: Vec<Plugin>,
     #[serde(skip_serializing_if = "Option::is_none")]
     transforms: Option<Vec<&'static str>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    tools: Vec<Offered<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool_choice: Option<&'static str>,
+}
+
+/// A tool as `registerFunctionToolsOpenAI` in SillyTavern's
+/// `public/scripts/tool-calling.js` offers it, with `tool_choice: auto`.
+/// <https://openrouter.ai/docs/features/tool-calling>
+#[derive(serde::Serialize)]
+struct Offered<'a> {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    function: Defined<'a>,
+}
+
+#[derive(serde::Serialize)]
+struct Defined<'a> {
+    name: &'a str,
+    description: &'a str,
+    parameters: &'a Value,
 }
 
 /// Asks for the token counts, the cached part of the prompt among them, in the
@@ -190,6 +211,19 @@ impl<'a> Wire<'a> {
             transforms: request
                 .middle_out
                 .map(|on| if on { vec![MIDDLE_OUT] } else { Vec::new() }),
+            tools: request
+                .tools
+                .iter()
+                .map(|tool| Offered {
+                    kind: "function",
+                    function: Defined {
+                        name: &tool.name,
+                        description: &tool.description,
+                        parameters: &tool.parameters,
+                    },
+                })
+                .collect(),
+            tool_choice: (!request.tools.is_empty()).then_some("auto"),
         }
     }
 }

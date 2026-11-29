@@ -14,6 +14,28 @@ pub enum Role {
     System,
     User,
     Assistant,
+    /// The result of a tool the model called.
+    Tool,
+}
+
+/// A tool the model may call.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tool {
+    pub name: String,
+    pub description: String,
+    /// The JSON Schema of the arguments the tool takes.
+    pub parameters: serde_json::Value,
+}
+
+/// A call of a tool the model asked for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ToolCall {
+    /// What the result names to answer this call.
+    pub id: String,
+    pub name: String,
+    /// The arguments as the model wrote them, which should be JSON but may
+    /// not be.
+    pub arguments: String,
 }
 
 /// One message of the prompt.
@@ -26,6 +48,10 @@ pub struct Message {
     pub name: Option<String>,
     /// The pictures, videos and sounds that go with the text, in order.
     pub media: Vec<Medium>,
+    /// The tools an assistant message calls.
+    pub tool_calls: Vec<ToolCall>,
+    /// The call a tool message answers.
+    pub tool_call_id: Option<String>,
 }
 
 impl Message {
@@ -36,6 +62,8 @@ impl Message {
             content: content.into(),
             name: None,
             media: Vec::new(),
+            tool_calls: Vec::new(),
+            tool_call_id: None,
         }
     }
 }
@@ -203,6 +231,8 @@ pub struct Request {
     /// model, rather than refusing it. `None` leaves it to the provider.
     pub middle_out: Option<bool>,
     pub caching: Caching,
+    /// The tools the model may call. None, and the model is told of none.
+    pub tools: Vec<Tool>,
 }
 
 impl Request {
@@ -218,6 +248,7 @@ impl Request {
             web_search: false,
             middle_out: None,
             caching: Caching::default(),
+            tools: Vec::new(),
         }
     }
 }
@@ -241,6 +272,8 @@ pub enum Event {
     Finish(Finish),
     /// The tokens the reply was billed for, which arrives once, at its end.
     Usage(Usage),
+    /// The tools the model calls, whole, once the reply has ended.
+    ToolCalls(Vec<ToolCall>),
 }
 
 /// The tokens one reply was billed for.

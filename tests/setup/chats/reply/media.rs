@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 use taverne::store::data_dir::Kind;
 
-use super::caching::post_process;
 use super::fake::Answer;
+use super::options::caching::post_process;
 use super::{MODEL, Scene, done, quick};
 use crate::chats::attachments::{pixel, upload};
 

@@ -10,3 +10,6 @@ pub mod group;
 pub mod reasoning;
 /// The one string a text completion model takes.
 pub mod text_completion;
+/// Tools: the ones the model may call, running a call, and how a chat keeps
+/// the calls.
+pub mod tools;
