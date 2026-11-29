@@ -4,13 +4,14 @@ use serde_json::{Map, Value, json};
 use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::macros::context::{Context, Message};
 use taverne::prompt::tokens::TokenCounter;
-use taverne::prompt::world_info::activation::{Activated, Active, Settings, activate};
+use taverne::prompt::world_info::activation::{Activated, Active, Scan, Settings, activate};
 use taverne::prompt::world_info::book::{Book, Group};
 
 mod matching;
 mod ordering;
 mod places;
 mod reading;
+mod selecting;
 
 /// A world file holding `entries`, keyed the way SillyTavern writes it, read
 /// as a global book named after `name`.
@@ -55,13 +56,33 @@ pub fn settings() -> Settings {
     }
 }
 
+/// A chat header with no timers in it, which is what a chat that has never
+/// activated a timed entry holds.
+pub fn header() -> Value {
+    json!({})
+}
+
+/// Runs a scan of a plain reply against a throwaway chat header, so that a
+/// table that does not care about the timers does not have to carry one.
 pub fn activated(books: &[Book], chat: &Context, settings: &Settings) -> Activated {
+    let mut held = header();
+    scanned(books, chat, settings, &mut Scan::new(&mut held))
+}
+
+/// Runs a scan, leaving the timers in the header the scan names.
+pub fn scanned(
+    books: &[Book],
+    chat: &Context,
+    settings: &Settings,
+    scan: &mut Scan<'_>,
+) -> Activated {
     activate(
         books,
         chat,
         &mut Variables::default(),
         settings,
         &TokenCounter::new(),
+        scan,
     )
 }
 
@@ -75,10 +96,22 @@ pub fn uids(entries: &[Active]) -> Vec<i64> {
 /// The entry goes before the character definition, where a row that names no
 /// position puts it.
 pub fn check(settings: &Settings, rows: &[(&str, Value, &[&str], bool)]) {
+    checked(settings, rows, |books, chat, settings| {
+        activated(books, chat, settings)
+    });
+}
+
+/// Runs a table as [`check`] does, with `run` deciding how the scan is made,
+/// so that a table can fix a seed or carry a character to filter on.
+pub fn checked(
+    settings: &Settings,
+    rows: &[(&str, Value, &[&str], bool)],
+    run: impl Fn(&[Book], &Context, &Settings) -> Activated,
+) {
     let wrong: Vec<String> = rows
         .iter()
         .filter_map(|(shows, entry, messages, want)| {
-            let out = activated(&[book(slice::from_ref(entry))], &chat(messages), settings);
+            let out = run(&[book(slice::from_ref(entry))], &chat(messages), settings);
             let got = !out.before.is_empty();
             (got != *want).then(|| format!("{shows}\n  want {want}, got {got}"))
         })
