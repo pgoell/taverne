@@ -10,6 +10,7 @@ use http_body_util::BodyExt;
 use image::{ImageFormat, Rgb, RgbImage};
 use serde_json::Value;
 use taverne::api::app::router;
+use taverne::api::guard::Hosts;
 use taverne::api::state::Shared;
 use taverne::format::card::Card;
 use taverne::store::characters::Characters;
@@ -136,12 +137,15 @@ impl Fixture {
 
     /// The whole app over this folder, asking `models` for the model list.
     pub fn app_asking(&self, models: &str) -> Router {
-        router(Shared::new(self.data(), models))
+        router(Shared::new(self.data(), models), Hosts::default())
     }
 
     /// The whole app over this folder, fetching cards from `sites`.
     pub fn app_fetching(&self, sites: Sites) -> Router {
-        router(Shared::new(self.data(), "http://127.0.0.1:1/api/v1").with_sites(sites))
+        router(
+            Shared::new(self.data(), "http://127.0.0.1:1/api/v1").with_sites(sites),
+            Hosts::default(),
+        )
     }
 
     /// The text of a file under the user folder, as it now stands.
