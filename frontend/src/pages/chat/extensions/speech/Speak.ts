@@ -115,7 +115,7 @@ export const SpeakNoDeps = SpeakDef.make({
     return [
       spoken !== undefined &&
         Subscription.make("speak", $.model.asked, () =>
-          reading(spoken, SpeakMessage.FinishedSpeaking()),
+          reading([spoken], SpeakMessage.FinishedSpeaking()),
         ),
     ];
   },

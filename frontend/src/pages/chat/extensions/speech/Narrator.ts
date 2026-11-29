@@ -8,6 +8,7 @@ import { Taverne } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import { ReadSpeech } from "../../../../queries/settings/ReadSpeech.ts";
+import { type Reply, spokenTurns } from "../../messages/Pending.ts";
 import { narrate, read, voiceFor } from "./narrate.ts";
 import { ListVoices, reading, type Said, Speaker } from "./Speaker.ts";
 
@@ -18,12 +19,12 @@ const NarratorMessage = UiSchema.TaggedEnum({
 });
 
 /**
- * A reply the chat has just finished, named by the revision it was saved as,
- * which is what tells one reply from the next.
+ * A reply the chat has just finished: each turn in it, a group's members one
+ * after another, named by the revision it was saved as, which is what tells
+ * one reply from the next.
  */
 export const Arrived = Schema.Struct({
-  text: Schema.String,
-  name: Schema.String,
+  turns: Schema.Array(Schema.Struct({ text: Schema.String, name: Schema.String })),
   token: Schema.String,
 });
 export type Arrived = typeof Arrived.Type;
@@ -57,27 +58,31 @@ interface State {
 }
 
 /**
- * What the arriving reply is to be read as, or `undefined` where nothing is to
- * be read: speech switched off, `auto_generation` off, a voice of `disabled`, a
- * reply the user stopped, or no speech in this browser at all.
+ * What the arriving reply is to be read as, each turn in its speaker's voice,
+ * or nothing where nothing is to be read: speech switched off,
+ * `auto_generation` off, a voice of `disabled`, a reply the user stopped, or
+ * no speech in this browser at all.
  */
-const voiceOver = ($: State): Said | undefined => {
+const voiceOver = ($: State): ReadonlyArray<Said> => {
   const arrived = $.props.arrived;
-  if (arrived === null || arrived.token === $.model.silenced) return undefined;
-  if (orUndefined($.queries.browser)?.speaks !== true) return undefined;
+  if (arrived === null || arrived.token === $.model.silenced) return [];
+  if (orUndefined($.queries.browser)?.speaks !== true) return [];
   const speech = read(orUndefined($.queries.speech));
-  if (!speech.enabled || !speech.autoGeneration) return undefined;
-  const voice = voiceFor(speech.voiceMap, arrived.name);
-  if (voice.kind === "silent") return undefined;
-  const text = narrate(arrived.text, speech);
-  return text === ""
-    ? undefined
-    : {
-        text,
-        voice: voice.kind === "voice" ? voice.name : undefined,
-        rate: speech.rate,
-        pitch: speech.pitch,
-      };
+  if (!speech.enabled || !speech.autoGeneration) return [];
+  return arrived.turns.flatMap((turn): ReadonlyArray<Said> => {
+    const voice = voiceFor(speech.voiceMap, turn.name);
+    const text = narrate(turn.text, speech);
+    return voice.kind === "silent" || text === ""
+      ? []
+      : [
+          {
+            text,
+            voice: voice.kind === "voice" ? voice.name : undefined,
+            rate: speech.rate,
+            pitch: speech.pitch,
+          },
+        ];
+  });
 };
 
 const view = NarratorDef.view((h, model) =>
@@ -109,7 +114,7 @@ export const NarratorNoDeps = NarratorDef.make({
     const spoken = voiceOver($);
     const token = $.props.arrived?.token ?? "";
     return [
-      spoken !== undefined &&
+      spoken.length > 0 &&
         Subscription.make("narrate", token, () =>
           Stream.make(NarratorMessage.StartedReading({ token })).pipe(
             Stream.concat(reading(spoken, NarratorMessage.FinishedReading())),
@@ -135,15 +140,13 @@ export const Narrator = NarratorNoDeps.pipe(
  * It does not go back to `null` when the page reads the reply back, because
  * that would end the narration a moment after it started.
  */
-export const arrived = (
-  reply: {
-    readonly streamed: { readonly name: string; readonly mes: string };
-    readonly revision: string | null;
-  } | null,
-): Arrived | null =>
+export const arrived = (reply: Reply | null): Arrived | null =>
   reply === null || reply.revision === null
     ? null
-    : { text: reply.streamed.mes, name: reply.streamed.name, token: reply.revision };
+    : {
+        turns: spokenTurns(reply).map(({ mes, name }) => ({ text: mes, name })),
+        token: reply.revision,
+      };
 
 /** The auto narrator and its stop button, as the composer places it. */
 export const AutoNarration = <M>(h: Html.H<M>, arrived: Arrived | null) =>

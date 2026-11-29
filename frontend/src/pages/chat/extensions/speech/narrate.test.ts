@@ -1,4 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
+import type { Message } from "../../messages/Message.ts";
+import type { Reply } from "../../messages/Pending.ts";
 import { arrived } from "./Narrator.ts";
 import {
   chunks,
@@ -196,18 +198,44 @@ describe("grown", () => {
 });
 
 describe("arrived", () => {
-  const streamed = { name: "Ada", mes: "Hello." };
+  const reply = (
+    revision: string | null,
+    streamed: Message,
+    earlier: ReadonlyArray<Message> = [],
+  ): Reply => ({
+    user: null,
+    earlier,
+    streamed,
+    done: true,
+    base: 2,
+    from: "r1",
+    last: revision,
+    revision,
+    auto: false,
+  });
 
   it("reads a reply once it has been saved, named by the revision", () => {
-    assert.deepStrictEqual(arrived({ streamed, revision: "r2" }), {
-      text: "Hello.",
-      name: "Ada",
+    assert.deepStrictEqual(arrived(reply("r2", { name: "Ada", mes: "Hello." })), {
+      turns: [{ text: "Hello.", name: "Ada" }],
       token: "r2",
     });
   });
 
+  it("reads every turn of a group's round, each without its speaker's name", () => {
+    const ada = { name: "Ada", mes: "Ada: First.", original_avatar: "ada.png" };
+    const silent = { name: "Bob", mes: "", original_avatar: "bob.png" };
+    const cleo = { name: "Cleo", mes: "Cleo: Last.", original_avatar: "cleo.png" };
+    assert.deepStrictEqual(arrived(reply("r3", cleo, [ada, silent])), {
+      turns: [
+        { text: "First.", name: "Ada" },
+        { text: "Last.", name: "Cleo" },
+      ],
+      token: "r3",
+    });
+  });
+
   it("reads nothing while a reply is still arriving, or when there is none", () => {
-    assert.strictEqual(arrived({ streamed, revision: null }), null);
+    assert.strictEqual(arrived(reply(null, { name: "Ada", mes: "Hel" })), null);
     assert.strictEqual(arrived(null), null);
   });
 });

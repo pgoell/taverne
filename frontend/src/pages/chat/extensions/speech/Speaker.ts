@@ -188,8 +188,12 @@ export class ListVoices extends Query.Service<ListVoices>()("queries/ListVoices"
  * Reading `said` aloud as the Stream of a Subscription: it answers `done` when
  * the browser has finished, and stops the browser when its key leaves.
  */
-export const reading = <M>(said: Said, done: M): Stream.Stream<M, never, Speaker> =>
-  Stream.fromEffect(Effect.flatMap(Speaker, (speaker) => Effect.as(speaker.say(said), done)));
+export const reading = <M>(said: ReadonlyArray<Said>, done: M): Stream.Stream<M, never, Speaker> =>
+  Stream.fromEffect(
+    Effect.flatMap(Speaker, (speaker) =>
+      Effect.as(Effect.forEach(said, speaker.say, { discard: true }), done),
+    ),
+  );
 
 /** What the microphone hears, as the Stream of a Subscription. */
 export const listening = <M>(
