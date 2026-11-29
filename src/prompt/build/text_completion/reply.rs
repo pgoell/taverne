@@ -11,6 +11,7 @@
 use std::sync::LazyLock;
 
 use regex::Regex;
+use serde_json::Value;
 
 use crate::prompt::build::context::Kind;
 use crate::prompt::build::text_completion::build::collapse;
@@ -19,6 +20,7 @@ use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine::evaluate;
 use crate::prompt::template::instruct::Instruct;
+use crate::store::settings::file::Settings;
 
 static TRAILING_SPACE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)[^\S\r\n]+$").expect("the pattern compiles"));
@@ -187,16 +189,65 @@ fn biased(
     format!("{bias}{reply}")
 }
 
-/// A group member's reply as `cleanUpMessage` leaves it with SillyTavern's
-/// default name display, which every API's reply goes through: cut where
-/// another member starts to speak, and without the `speaker:` the model
-/// opened a line with.
-pub fn clean_group_turn(reply: &str, speaker: &str, members: &[String]) -> String {
-    let mut out = reply.to_owned();
-    for name in others(Some(members), speaker) {
-        cut_at_line_name(&mut out, name);
+/// What `cleanUpMessage` takes off a group member's reply, by the user's
+/// `power_user` settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GroupTrimming {
+    /// Cuts the reply where another member starts to speak, unless
+    /// `disable_group_trimming` is on.
+    pub others: bool,
+    /// Takes off the `speaker:` a line opens with, unless
+    /// `allow_name2_display` is on.
+    pub own_name: bool,
+}
+
+impl GroupTrimming {
+    /// The trimming the user's settings ask for, SillyTavern's defaults
+    /// where they say nothing.
+    pub fn read(settings: &Settings) -> Self {
+        let flag = |key: &str| {
+            settings
+                .at(&["power_user", key])
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        };
+        Self {
+            others: !flag("disable_group_trimming"),
+            own_name: !flag("allow_name2_display"),
+        }
     }
-    drop_line_names(&out, speaker)
+}
+
+/// A group member's reply as `cleanUpMessage` leaves it, which every API's
+/// reply goes through: cut where another member starts to speak, and without
+/// the `speaker:` the model opened a line with, as `trimming` asks.
+///
+/// ```
+/// use taverne::prompt::build::text_completion::reply::{GroupTrimming, clean_group_turn};
+///
+/// let members = ["Dot".to_owned(), "Bob".to_owned()];
+/// let reply = "Dot: One.\nBob: Two.";
+/// let all = GroupTrimming { others: true, own_name: true };
+/// assert_eq!(clean_group_turn(reply, "Dot", &members, all), "One.");
+/// let none = GroupTrimming::default();
+/// assert_eq!(clean_group_turn(reply, "Dot", &members, none), reply);
+/// ```
+pub fn clean_group_turn(
+    reply: &str,
+    speaker: &str,
+    members: &[String],
+    trimming: GroupTrimming,
+) -> String {
+    let mut out = reply.to_owned();
+    if trimming.others {
+        for name in others(Some(members), speaker) {
+            cut_at_line_name(&mut out, name);
+        }
+    }
+    if trimming.own_name {
+        out = drop_line_names(&out, speaker);
+    }
+    out
 }
 
 /// Empties a reply that opens with the other speaker's name, and cuts it

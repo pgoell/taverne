@@ -38,7 +38,7 @@ export type AppRoute = typeof AppRoute.Type;
 export const chatUrl = (card: string, chat?: string): string =>
   AppRoute.print(AppRoute.Chat({ params: { card }, search: chat === undefined ? {} : { chat } }));
 
-/** The link to one of a group's chats, the one the group is on when `chat` is left out. */
+/** The link to one of a group's chats, its newest when `chat` is left out. */
 export const groupChatUrl = (group: string, chat?: string): string =>
   AppRoute.print(
     AppRoute.GroupChat({ params: { group }, search: chat === undefined ? {} : { chat } }),
