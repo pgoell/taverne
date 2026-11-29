@@ -148,3 +148,9 @@ fn one_match_that_would_pass_the_output_limit_leaves_the_text() {
         started.elapsed()
     );
 }
+
+#[test]
+fn a_gap_that_passes_the_output_limit_leaves_the_text() {
+    let text = format!("a{}a", "b".repeat(3 << 20));
+    assert!(replaced("/a/g", "$2$2", &text) == text);
+}
