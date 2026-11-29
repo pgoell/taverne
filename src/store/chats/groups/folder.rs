@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::group::{Group, NewGroup};
 use crate::format::chat::{Timestamp, thumbnail_url};
 use crate::store::characters::{Character, humanized_time};
-use crate::store::chats::{ChatError, Chats, Folder, Overwrite};
+use crate::store::chats::{At, ChatError, Chats, Folder, Fork, Forked, Overwrite};
 use crate::store::data_dir::{DataDir, DataDirError, Kind};
 
 /// Why an operation on the groups turned out wrong.
@@ -204,6 +204,49 @@ impl Groups {
         };
         group.set_chats(names, current);
         self.save(&group)
+    }
+
+    /// Forks the group's chat at `at`, as [`Chats::fork`] does,
+    /// and puts the copy last in the group's chats, as
+    /// `saveGroupBookmarkChat` does
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/group-chats.js#L2359>).
+    /// The group stays on the chat it is on.
+    pub fn fork_chat(
+        &self,
+        chats: &Chats,
+        id: &str,
+        at: At<'_>,
+        fork: Fork<'_>,
+        now: Timestamp,
+    ) -> Result<Forked, GroupError> {
+        let mut group = self.get(id)?;
+        let mut names = member_chats(&group, at.chat)?;
+        let forked = chats.fork(Folder::Group, at, fork, now)?;
+        names.push(forked.name.clone());
+        let current = group.chat_id().to_owned();
+        group.set_chats(names, current);
+        self.save(&group)?;
+        Ok(forked)
+    }
+
+    /// Imports `text` into the group as a new chat named for `now`, as
+    /// `importGroupChat` does: the file is copied as it is and goes last in
+    /// the group's chats. Answers the chat's name.
+    pub fn import_chat(
+        &self,
+        chats: &Chats,
+        id: &str,
+        text: &str,
+        now: Timestamp,
+    ) -> Result<String, GroupError> {
+        let mut group = self.get(id)?;
+        let name = chats.import_group(text, now)?;
+        let mut names = owned(&group.chats());
+        names.push(name.clone());
+        let current = group.chat_id().to_owned();
+        group.set_chats(names, current);
+        self.save(&group)?;
+        Ok(name)
     }
 
     /// Turns the character's chat `chat` into a group chat, as

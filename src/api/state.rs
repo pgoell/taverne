@@ -7,6 +7,7 @@ use crate::api::error::Error;
 use crate::prompt::build::chat_completion::message::Message;
 use crate::provider::key::{Key, Source};
 use crate::provider::openrouter::client::KEY_VAR;
+use crate::store::characters::sites::Sites;
 use crate::store::chats::Chats;
 use crate::store::data_dir::DataDir;
 use crate::store::index::Index;
@@ -22,6 +23,7 @@ pub struct Shared {
     index: Arc<Mutex<Option<Arc<Index>>>>,
     models: String,
     replies: Arc<Replies>,
+    sites: Arc<Sites>,
 }
 
 impl Shared {
@@ -34,7 +36,21 @@ impl Shared {
             replies: Arc::default(),
             data,
             models: models.into(),
+            sites: Arc::default(),
         }
+    }
+
+    /// The same state, fetching cards from `sites`, which a test points at a
+    /// server of its own.
+    #[must_use]
+    pub fn with_sites(mut self, sites: Sites) -> Self {
+        self.sites = Arc::new(sites);
+        self
+    }
+
+    /// The card sites a character is imported from by its URL.
+    pub fn sites(&self) -> &Sites {
+        &self.sites
     }
 
     pub fn data(&self) -> &DataDir {

@@ -294,17 +294,7 @@ async fn create(
     Json(started): Json<Started>,
 ) -> Result<Rendered<Named>, Error> {
     let found = Characters::new(shared.data().clone()).read(&card)?;
-    let settings = shared.settings()?;
-    let user = personas::default(&settings)
-        .or_else(|| personas::active(&settings))
-        .map(|persona| persona.name)
-        .or_else(|| {
-            settings
-                .at(&["username"])
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        })
-        .unwrap_or_else(|| "User".to_owned());
+    let user = personas::user_name(shared.data())?;
     let now = now();
     let name = started
         .name

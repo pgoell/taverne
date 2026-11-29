@@ -363,3 +363,27 @@ fn lists_and_finds_group_chats() {
         .collect();
     assert_eq!(ada, ["first"]);
 }
+
+#[test]
+fn tells_which_cards_are_favourites_as_they_change() {
+    let folder = Folder::new("index-favourites");
+    let index = folder.index();
+    let favourites = |index: &Index| -> Vec<bool> {
+        index
+            .characters()
+            .expect("the characters")
+            .iter()
+            .map(|entry| entry.fav)
+            .collect()
+    };
+    assert_eq!(favourites(&index), [false, false]);
+
+    let path = folder.card("Bob");
+    age(&path, 60);
+    let mut changed = card::read(&fs::read(&path).expect("the png")).expect("a card");
+    changed.extensions.fav = true;
+    let png = card::write(&fs::read(&path).expect("the png"), &changed).expect("a png");
+    fs::write(&path, png).expect("the card is changed");
+
+    assert_eq!(favourites(&index), [false, true]);
+}

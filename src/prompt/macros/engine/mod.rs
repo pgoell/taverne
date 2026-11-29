@@ -1,5 +1,7 @@
 /// The markers SillyTavern rewrites before and after the engine runs.
 mod markers;
+/// Pairing each opening tag with its closing tag.
+mod pairing;
 
 use std::cell::Cell;
 use std::ops::Range;
@@ -9,6 +11,7 @@ use super::context::variables::Variables;
 use super::context::{Context, Rules};
 use super::parse::{self, Call, Node};
 use super::registry::{self, Lookup, Phase};
+use pairing::Role;
 
 /// Resolves every macro in `text` against `context` and `variables`.
 ///
@@ -51,6 +54,34 @@ use super::registry::{self, Lookup, Phase};
 /// assert_eq!(variables.chat()["mood"], "warm");
 /// ```
 pub fn evaluate(text: &str, context: &Context, variables: &mut Variables) -> String {
+    evaluate_with(text, context, variables, &|value| value)
+}
+
+/// [`evaluate`], with each value a macro answers passed through `each` before
+/// it goes in, as SillyTavern's `postProcessFn` is. A regex script's find
+/// pattern escapes the values this way, so a name matches itself.
+///
+/// ```
+/// use taverne::prompt::macros::context::Context;
+/// use taverne::prompt::macros::context::variables::Variables;
+/// use taverne::prompt::macros::engine::evaluate_with;
+///
+/// let context = Context {
+///     user: "Ada".to_owned(),
+///     ..Context::default()
+/// };
+/// let loud = |value: String| value.to_uppercase();
+/// assert_eq!(
+///     evaluate_with("hi {{user}}", &context, &mut Variables::default(), &loud),
+///     "hi ADA",
+/// );
+/// ```
+pub fn evaluate_with(
+    text: &str,
+    context: &Context,
+    variables: &mut Variables,
+    each: &dyn Fn(String) -> String,
+) -> String {
     if text.is_empty() {
         return String::new();
     }
@@ -60,6 +91,7 @@ pub fn evaluate(text: &str, context: &Context, variables: &mut Variables) -> Str
         content: chance::string_hash(text),
         original_used: Cell::new(false),
         drawn: Cell::new(0),
+        each,
     };
     let resolved = resolve(&prepared, 0, context.rules, &run, variables);
     markers::finish(&resolved)
@@ -79,6 +111,7 @@ struct Run<'a> {
     content: f64,
     original_used: Cell<bool>,
     drawn: Cell<u64>,
+    each: &'a dyn Fn(String) -> String,
 }
 
 /// Resolves `text`, which starts at `base` in the text the engine was handed,
@@ -107,6 +140,7 @@ fn one_pass(
         run,
         text,
         base,
+        counted: Cell::new((0, 0)),
         phase,
         variables,
     };
@@ -120,6 +154,11 @@ struct Walker<'a> {
     /// code units, so that a `{{pick}}` a macro resolved itself seeds on the
     /// place that macro stands at.
     base: usize,
+    /// The last byte offset into `text` that [`Walker::offset_of`] measured,
+    /// and its length in UTF-16 code units, so that the next call's offset is
+    /// counted from there, forwards or backwards, rather than from the start of
+    /// the text.
+    counted: Cell<(usize, usize)>,
     /// Which macros this pass resolves, or `None` for all of them.
     phase: Option<Phase>,
     variables: &'a mut Variables,
@@ -200,7 +239,7 @@ impl Walker<'_> {
                 drawn: &run.drawn,
                 engine: self,
             };
-            (found.def.look_up)(&mut lookup)
+            (found.def.look_up)(&mut lookup).map(run.each)
         };
         answered.unwrap_or_else(|| self.as_written(call, block, &args[..in_braces]))
     }
@@ -225,7 +264,14 @@ impl Walker<'_> {
     }
 
     fn offset_of(&self, at: usize) -> usize {
-        self.base + self.text[..at].encode_utf16().count()
+        let (byte, units) = self.counted.get();
+        let units = if byte <= at {
+            units + self.text[byte..at].encode_utf16().count()
+        } else {
+            units - self.text[at..byte].encode_utf16().count()
+        };
+        self.counted.set((at, units));
+        self.base + units
     }
 
     /// The call as it stands in the text, except that the macros nested in its
@@ -285,20 +331,6 @@ struct Block<'n> {
     closing: Range<usize>,
 }
 
-/// What pairing decided about one call.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Role {
-    /// A call on its own.
-    Plain,
-    /// Opens a block whose closing tag is this call.
-    Opens(usize),
-    /// Half of a pair the macro cannot take, or a closing tag with no opener.
-    /// SillyTavern leaves both halves of such a pair in the text.
-    Stays,
-    /// Inside another call's block, which resolves it.
-    Nested,
-}
-
 fn items(nodes: &[Node]) -> Vec<Item<'_>> {
     let calls: Vec<(usize, &Call)> = nodes
         .iter()
@@ -308,7 +340,7 @@ fn items(nodes: &[Node]) -> Vec<Item<'_>> {
             Node::Text(_) => None,
         })
         .collect();
-    let roles = roles(&calls);
+    let roles = pairing::roles(&calls);
     let mut by_node = vec![Role::Plain; nodes.len()];
     for (slot, &(at, _)) in calls.iter().enumerate() {
         by_node[at] = roles[slot];
@@ -350,65 +382,6 @@ fn items(nodes: &[Node]) -> Vec<Item<'_>> {
         }
     }
     out
-}
-
-/// Pairs each opening tag with its closing tag, outermost first, the way
-/// SillyTavern's walker does (`MacroCstWalker.js`, `#processScopedMacros`).
-fn roles(calls: &[(usize, &Call)]) -> Vec<Role> {
-    let mut roles = vec![Role::Plain; calls.len()];
-    for open in 0..calls.len() {
-        if calls[open].1.closing || roles[open] != Role::Plain {
-            continue;
-        }
-        let Some(close) = matching_close(calls, &roles, open) else {
-            continue;
-        };
-        if opens_block(calls[open].1) {
-            roles[open] = Role::Opens(close);
-            for role in &mut roles[open + 1..=close] {
-                *role = Role::Nested;
-            }
-        } else {
-            roles[open] = Role::Stays;
-            roles[close] = Role::Stays;
-        }
-    }
-    for (slot, (_, call)) in calls.iter().enumerate() {
-        if call.closing && roles[slot] == Role::Plain {
-            roles[slot] = Role::Stays;
-        }
-    }
-    roles
-}
-
-/// The closing tag that belongs to the opener at `open`, counting the depth of
-/// the tags of the same name in between. Only an opener that could still take a
-/// block adds depth, because one that already has all its arguments needs no
-/// closing tag and so cannot hide the tag this opener is looking for.
-fn matching_close(calls: &[(usize, &Call)], roles: &[Role], open: usize) -> Option<usize> {
-    let name = &calls[open].1.name;
-    let mut depth = 1usize;
-    for (slot, (_, call)) in calls.iter().enumerate().skip(open + 1) {
-        if roles[slot] != Role::Plain || !call.name.eq_ignore_ascii_case(name) {
-            continue;
-        }
-        if !call.closing {
-            depth += usize::from(opens_block(call));
-            continue;
-        }
-        depth -= 1;
-        if depth == 0 {
-            return Some(slot);
-        }
-    }
-    None
-}
-
-/// Whether a pair may hand its content to this call as one more argument. An
-/// unknown name cannot: SillyTavern does pair it and then writes a mangled
-/// `{{unknown}}content}}`, where issue #18 asks for the text to stay as it is.
-fn opens_block(call: &Call) -> bool {
-    registry::find(&call.name).is_some_and(|found| found.def.accepts_block(call.args.len()))
 }
 
 /// Trims a block's content and takes the first non-empty line's indentation off

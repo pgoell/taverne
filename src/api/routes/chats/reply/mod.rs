@@ -297,8 +297,8 @@ fn key_of(card: &str, chat: &str) -> String {
     format!("{card}/{chat}")
 }
 
-/// The chat at the client's revision, with the user's new message at its end
-/// when `asked` sends one.
+/// The chat at the client's revision, and the user's new message when `asked`
+/// sends one.
 fn opened(
     shared: &Shared,
     card: &str,
@@ -312,13 +312,15 @@ fn opened(
             "the chat changed since that revision; read it again",
         ));
     }
-    let mut held = opened.chat;
+    let held = opened.chat;
     let sent = match asked.kind {
         Kind::Send if !asked.text.trim().is_empty() => {
             let user = turn::user_name(&shared.settings()?, &held);
-            let message = NewMessage::new(Speaker::User(user), asked.text.clone(), now());
-            let _index = held.append(message.clone());
-            Some(message)
+            Some(NewMessage::new(
+                Speaker::User(user),
+                asked.text.clone(),
+                now(),
+            ))
         }
         _ => None,
     };
@@ -366,10 +368,10 @@ async fn reply(
             var: KEY_VAR.to_owned(),
         })?;
     let (held, sent) = opened(&shared, &card, &chat, &asked)?;
-    let turn = turn::prepare(&shared, &card, &chat, &held, asked.kind, asked.model)?;
+    let mut turn = turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model)?;
     let (out, events) = mpsc::channel(64);
     let mut revision = Revision::new(asked.revision);
-    if let Some(message) = sent {
+    if let Some(message) = turn.user.take() {
         let (index, saved) =
             shared
                 .chats()
@@ -451,8 +453,8 @@ async fn prompt(
     Path((card, chat)): Path<(String, String)>,
     Json(asked): Json<Asked>,
 ) -> Result<Rendered<Prompt>, Error> {
-    let (held, _) = opened(&shared, &card, &chat, &asked)?;
-    let turn = turn::prepare(&shared, &card, &chat, &held, asked.kind, asked.model)?;
+    let (held, sent) = opened(&shared, &card, &chat, &asked)?;
+    let turn = turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model)?;
     Ok(Rendered(
         StatusCode::OK,
         Prompt {

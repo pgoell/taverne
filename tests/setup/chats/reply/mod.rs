@@ -563,3 +563,36 @@ async fn a_text_injected_at_a_depth_is_reported_as_a_cache_break() {
         "{reported:?}"
     );
 }
+
+/// The regex scripts rewrite the user's message and the reply as they are
+/// stored, and a prompt-only script rewrites the prompt and leaves the chat
+/// alone.
+#[tokio::test]
+async fn regex_scripts_rewrite_what_is_stored_and_what_is_sent() {
+    let (scene, revision) = Scene::new("reply-regex", vec![quick(&["A colour."], 0)]).await;
+    let data = scene.fixture.data();
+    let mut settings = taverne::store::settings::file::Settings::read(&data).unwrap();
+    settings.set(
+        &["extension_settings", "regex"],
+        json!([
+            {"id": "a", "scriptName": "spelling", "findRegex": "/colour/g", "replaceString": "color", "placement": [1, 2]},
+            {"id": "b", "scriptName": "hush", "findRegex": "/secret/g", "replaceString": "[redacted]", "placement": [1], "promptOnly": true},
+        ]),
+    );
+    settings.save(&data).unwrap();
+
+    let events = scene
+        .reply(json!({"revision": revision, "text": "My colour is secret.", "model": MODEL}))
+        .await;
+
+    assert_eq!(done(&events)["message"]["mes"], "A color.");
+    assert_eq!(
+        scene.texts(),
+        ["Hello, {{user}}.", "My color is secret.", "A color."]
+    );
+    let sent = scene.fake.bodies()[0]["messages"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(sent.last().unwrap()["content"], "My color is [redacted].");
+}

@@ -9,6 +9,7 @@ use tower::ServiceExt;
 use crate::{Fixture, ask};
 
 mod files;
+mod forks;
 mod messages;
 mod metadata;
 mod reply;

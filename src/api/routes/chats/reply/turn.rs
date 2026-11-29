@@ -11,14 +11,16 @@ use super::Kind;
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
 use crate::format::card::Card;
-use crate::format::chat::{Chat, Header};
+use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::{Message, Role, Source};
 use crate::prompt::build::chat_completion::{self, Request as Build, build};
 use crate::prompt::build::context::Inputs;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
-use crate::prompt::macros::context::Clock;
 use crate::prompt::macros::context::variables::Variables;
+use crate::prompt::macros::context::{Clock, Context};
+use crate::prompt::regex::script::Placement;
+use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
 use crate::prompt::world_info::activation::{self, Activated, Scan, activate};
 use crate::provider::backend::{self, Caching, Effort, Lifetime, Request, Sampling};
@@ -118,9 +120,26 @@ pub(super) struct Turn {
     pub variables: Variables,
     /// The world info timers the scan left, when a lorebook was in play.
     pub timers: Option<Value>,
+    /// The user's new message, through the regex scripts, to save before the
+    /// model is asked.
+    pub user: Option<NewMessage>,
+    scripts: Scripts,
+    context: Context,
 }
 
 impl Turn {
+    /// `text` the model sent, through the regex scripts that rewrite a
+    /// received message before it is stored.
+    pub fn received(&mut self, text: &str) -> String {
+        stored(
+            &self.scripts,
+            text,
+            Placement::AiOutput,
+            &self.context,
+            &mut self.variables,
+        )
+    }
+
     /// The breakpoints the request carries.
     pub fn breakpoints(&self) -> std::collections::BTreeSet<usize> {
         crate::provider::openrouter::cache::breakpoints(&self.request.messages, &CACHING)
@@ -160,7 +179,8 @@ pub(super) fn prepare(
     shared: &Shared,
     card: &str,
     chat_id: &str,
-    chat: &Chat,
+    mut chat: Chat,
+    user: Option<NewMessage>,
     kind: Kind,
     model: Option<String>,
 ) -> Result<Turn, Error> {
@@ -168,6 +188,19 @@ pub(super) fn prepare(
     let character = Characters::new(shared.data().clone()).read(card)?.card;
     let fields = preset_fields(shared, &settings)?;
     let preset = Preset::from_fields(&fields);
+    let avatar = format!("{card}.png");
+    let scripts = Scripts::gather(&scripts::Sources {
+        settings: &settings,
+        character: Some(scripts::Character {
+            avatar: &avatar,
+            card: &character,
+        }),
+        preset: Some(scripts::Preset {
+            api: "openai",
+            name: settings.preset().unwrap_or_default(),
+            extensions: fields.get("extensions"),
+        }),
+    });
     let model = model
         .or_else(|| text_of(&fields, "openrouter_model"))
         .filter(|model| !model.is_empty() && model != ACCOUNT_MODEL)
@@ -177,8 +210,30 @@ pub(super) fn prepare(
                 "no model is chosen: pick one from the model list",
             )
         })?;
-    let plan = Plan::of(kind, chat)?;
-    let prompted = plan.prompted(chat);
+    let user = user.map(|mut message| {
+        let before = Inputs {
+            card: Some(&character),
+            persona: None,
+            chat: Some(&chat),
+            chat_id,
+            clock: clock(),
+            random_seed: random(),
+            model: &model,
+            input: "",
+        };
+        let mut variables = before.variables(settings.variables());
+        message.text = stored(
+            &scripts,
+            &message.text,
+            Placement::UserInput,
+            &before.context(),
+            &mut variables,
+        );
+        let _index = chat.append(message.clone());
+        message
+    });
+    let plan = Plan::of(kind, &chat)?;
+    let prompted = plan.prompted(&chat);
     let persona = persona_of(&settings, &prompted);
     let inputs = Inputs {
         card: Some(&character),
@@ -190,7 +245,7 @@ pub(super) fn prepare(
         model: &model,
         input: "",
     };
-    let context = crate::prompt::macros::context::Context {
+    let context = Context {
         user: user_name(&settings, &prompted),
         rules: settings.macro_rules(),
         max_context: usize::try_from(preset.openai_max_context).unwrap_or_default(),
@@ -209,11 +264,15 @@ pub(super) fn prepare(
         kind,
         preset: &preset,
     };
-    let activated = lore.activate(&context, &mut variables, &mut header)?;
-    let timers = activated
+    let scanned = lore.activate(&context, &mut variables, &mut header)?;
+    let timers = scanned
         .as_ref()
         .map(|_| header["chat_metadata"][TIMERS].clone())
         .filter(|timers| !timers.is_null());
+    let activated =
+        scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
+    let continuing = matches!(plan, Plan::Continue(_));
+    let rewritten = scripts.prompt_chat(&prompted, continuing, &context, &mut variables);
     let note = Note::read(prompted.header().and_then(Header::metadata), &settings);
     let chara_note = CharaNote::read(&settings, card);
     let depth_prompt = &character.extensions.depth_prompt;
@@ -231,7 +290,7 @@ pub(super) fn prepare(
     .gather();
     let built = build(Build {
         preset: &preset,
-        chat: &prompted,
+        chat: &rewritten,
         persona_at: persona
             .as_ref()
             .map_or(Position::Nowhere, |found| found.position),
@@ -268,7 +327,28 @@ pub(super) fn prepare(
         request,
         variables: built.variables,
         timers,
+        user,
+        scripts,
+        context,
     })
+}
+
+/// `text` through the scripts that rewrite a message as it is stored.
+fn stored(
+    scripts: &Scripts,
+    text: &str,
+    placement: Placement,
+    context: &Context,
+    variables: &mut Variables,
+) -> String {
+    let at = At {
+        placement,
+        stage: Stage::Stored,
+        depth: None,
+        edit: false,
+        character: None,
+    };
+    scripts.apply(text, &at, context, variables)
 }
 
 /// The fields of the preset the settings select.
@@ -334,7 +414,7 @@ impl Lore<'_> {
     /// The scan writes its timers into `header`.
     fn activate(
         &self,
-        context: &crate::prompt::macros::context::Context,
+        context: &Context,
         variables: &mut Variables,
         header: &mut Value,
     ) -> Result<Option<Activated>, Error> {

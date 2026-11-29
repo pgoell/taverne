@@ -48,9 +48,10 @@ struct Arrived {
 impl Reply {
     /// Asks for the reply, passes its pieces on, saves what arrived, and ends
     /// the stream with [`Done`].
-    pub async fn run(self) {
+    pub async fn run(mut self) {
         let cache_break = self.cache_break();
-        let arrived = self.receive().await;
+        let mut arrived = self.receive().await;
+        arrived.text = self.turn.received(&arrived.text);
         let done = self.save(arrived, cache_break);
         let _gone = self.out.send(event("done", &done)).await;
         drop(self.slot);

@@ -1,0 +1,5 @@
+{"user_name":"Ada","character_name":"Zoe","chat_metadata":{}}
+{"name":"Ada","is_user":true,"mes":"I *whisper* hello."}
+{"name":"Zoe","is_user":false,"mes":"*waves* Hi, Ada. <note>secret</note>"}
+{"name":"Zoe","is_user":false,"is_system":true,"mes":"*hidden*"}
+{"name":"Ada","is_user":true,"mes":"Tell me *more*."}
