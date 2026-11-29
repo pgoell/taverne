@@ -75,7 +75,7 @@ impl Reply {
     fn cache_break(&self) -> Option<CacheBreak> {
         let key = self.slot.key().to_owned();
         let previous = self.shared.replies().last_sent(&key)?;
-        let deepest = *self.turn.breakpoints().last()?;
+        let deepest = self.turn.deepest_breakpoint()?;
         let found = broken(&previous, &self.turn.prompt).filter(|found| found.at <= deepest)?;
         warn!(chat = %key, at = found.at, was = ?found.was, now = ?found.now, "the cached prefix broke");
         Some(CacheBreak::of(found))

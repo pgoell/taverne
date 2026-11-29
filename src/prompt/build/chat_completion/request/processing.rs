@@ -42,38 +42,46 @@ impl PromptNames<'_> {
     }
 }
 
+/// The messages as a mode leaves them, and where each came from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Processed {
+    pub messages: Vec<Message>,
+    /// For each message, the index of the newest message given to
+    /// [`process`] that it holds. `None` for a placeholder the mode added.
+    pub origins: Vec<Option<usize>>,
+}
+
 /// The messages as `mode` leaves them.
-pub fn process(messages: Vec<Message>, mode: Processing, names: &PromptNames<'_>) -> Vec<Message> {
-    match mode {
-        Processing::None => messages,
-        Processing::Merge | Processing::MergeTools => merge(messages, names, Merge::default()),
-        Processing::Semi | Processing::SemiTools => merge(
-            messages,
-            names,
-            Merge {
-                strict: true,
-                ..Merge::default()
-            },
-        ),
-        Processing::Strict | Processing::StrictTools => merge(
-            messages,
-            names,
-            Merge {
-                strict: true,
-                placeholders: true,
-                ..Merge::default()
-            },
-        ),
-        Processing::Single => merge(
-            messages,
-            names,
-            Merge {
-                strict: true,
-                single: true,
-                ..Merge::default()
-            },
-        ),
-    }
+pub fn process(messages: Vec<Message>, mode: Processing, names: &PromptNames<'_>) -> Processed {
+    let traced = messages
+        .into_iter()
+        .enumerate()
+        .map(|(index, message)| (message, Some(index)))
+        .collect();
+    let options = match mode {
+        Processing::None => None,
+        Processing::Merge | Processing::MergeTools => Some(Merge::default()),
+        Processing::Semi | Processing::SemiTools => Some(Merge {
+            strict: true,
+            ..Merge::default()
+        }),
+        Processing::Strict | Processing::StrictTools => Some(Merge {
+            strict: true,
+            placeholders: true,
+            ..Merge::default()
+        }),
+        Processing::Single => Some(Merge {
+            strict: true,
+            single: true,
+            ..Merge::default()
+        }),
+    };
+    let traced = match options {
+        Some(options) => merge(traced, names, options),
+        None => traced,
+    };
+    let (messages, origins) = traced.into_iter().unzip();
+    Processed { messages, origins }
 }
 
 /// The options of `mergeMessages`.
@@ -87,41 +95,48 @@ struct Merge {
     single: bool,
 }
 
-fn merge(mut messages: Vec<Message>, names: &PromptNames<'_>, options: Merge) -> Vec<Message> {
-    for message in &mut messages {
+type Traced = Vec<(Message, Option<usize>)>;
+
+fn placeholder() -> (Message, Option<usize>) {
+    (Message::text(Role::User, PLACEHOLDER), None)
+}
+
+fn merge(mut messages: Traced, names: &PromptNames<'_>, options: Merge) -> Traced {
+    for (message, _) in &mut messages {
         named(message, names, options.single);
     }
-    let mut merged: Vec<Message> = Vec::new();
-    for message in messages {
+    let mut merged: Traced = Vec::new();
+    for (message, origin) in messages {
         match merged.last_mut() {
-            Some(last)
+            Some((last, last_origin))
                 if last.role == message.role
                     && (!message.content.is_empty() || !message.media.is_empty()) =>
             {
                 last.content.push_str(JOIN);
                 last.content.push_str(&message.content);
                 last.media.extend(message.media);
+                *last_origin = origin.or(*last_origin);
             }
-            _ => merged.push(message),
+            _ => merged.push((message, origin)),
         }
     }
     if merged.is_empty() {
-        merged.push(Message::text(Role::User, PLACEHOLDER));
+        merged.push(placeholder());
     }
     if !options.strict {
         return merged;
     }
-    for message in merged.iter_mut().skip(1) {
+    for (message, _) in merged.iter_mut().skip(1) {
         if message.role == Role::System {
             message.role = Role::User;
         }
     }
     if options.placeholders {
-        let first = merged[0].role;
-        if first == Role::System && merged.get(1).is_none_or(|next| next.role != Role::User) {
-            merged.insert(1, Message::text(Role::User, PLACEHOLDER));
+        let first = merged[0].0.role;
+        if first == Role::System && merged.get(1).is_none_or(|next| next.0.role != Role::User) {
+            merged.insert(1, placeholder());
         } else if first != Role::System && first != Role::User {
-            merged.insert(0, Message::text(Role::User, PLACEHOLDER));
+            merged.insert(0, placeholder());
         }
     }
     merge(

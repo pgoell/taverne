@@ -53,7 +53,8 @@ pub fn request(outgoing: &Outgoing<'_>) -> backend::Request {
         counter,
     } = outgoing;
     let wire = messages.iter().map(wire).collect();
-    let mut request = backend::Request::new(*model, process(wire, settings.processing, names));
+    let mut request =
+        backend::Request::new(*model, process(wire, settings.processing, names).messages);
     request.sampling = backend::Sampling {
         temperature: Some(preset.temperature),
         top_p: Some(preset.top_p),

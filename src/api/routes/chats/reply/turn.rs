@@ -15,7 +15,7 @@ use crate::api::state::Shared;
 use crate::format::card::Card;
 use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::Message;
-use crate::prompt::build::chat_completion::request::processing::{PromptNames, process};
+use crate::prompt::build::chat_completion::request::processing::{Processed, PromptNames, process};
 use crate::prompt::build::chat_completion::request::{Outgoing, request};
 use crate::prompt::build::chat_completion::settings::{self as chat_completion, Processing};
 use crate::prompt::build::chat_completion::{Request as Build, build};
@@ -137,6 +137,9 @@ pub(super) struct Turn {
     pending: Vec<Pending>,
     inlining: Inlining,
     processing: Processing,
+    /// Where each message of the processed request came from, once it is
+    /// ready.
+    origins: Option<Vec<Option<usize>>>,
     scripts: Scripts,
     context: Context,
 }
@@ -174,12 +177,28 @@ impl Turn {
             group: &[],
         };
         let messages = std::mem::take(&mut self.request.messages);
-        self.request.messages = process(messages, self.processing, &names);
+        let Processed { messages, origins } = process(messages, self.processing, &names);
+        self.request.messages = messages;
+        self.origins = Some(origins);
     }
 
-    /// The breakpoints the request carries.
-    pub fn breakpoints(&self) -> std::collections::BTreeSet<usize> {
-        crate::provider::openrouter::cache::breakpoints(&self.request.messages, &CACHING)
+    /// The deepest breakpoint the request carries, as an index into
+    /// [`Turn::prompt`]: the newest built message the cached prefix holds,
+    /// which post-processing may have merged into fewer messages.
+    pub fn deepest_breakpoint(&self) -> Option<usize> {
+        let deepest =
+            *crate::provider::openrouter::cache::breakpoints(&self.request.messages, &CACHING)
+                .last()?;
+        match &self.origins {
+            Some(origins) => origins
+                .get(..=deepest)?
+                .iter()
+                .rev()
+                .flatten()
+                .next()
+                .copied(),
+            None => Some(deepest),
+        }
     }
 }
 
@@ -402,6 +421,7 @@ pub(super) fn prepare(
         pending,
         inlining: Inlining::of(&fields),
         processing: builder.processing,
+        origins: None,
         scripts,
         context,
     })

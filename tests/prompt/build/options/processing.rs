@@ -77,7 +77,7 @@ fn check(name: &str) {
             .iter()
             .map(message)
             .collect();
-        let processed = process(messages, mode(name), &names);
+        let processed = process(messages, mode(name), &names).messages;
         assert_eq!(
             processed.iter().map(recorded_shape).collect::<Value>(),
             case["processed"][name],
@@ -159,7 +159,7 @@ fn merging_keeps_the_media_of_every_message_it_joins() {
         user: "User",
         group: &[],
     };
-    let processed = process(messages, Processing::Merge, &names);
+    let processed = process(messages, Processing::Merge, &names).messages;
     assert_eq!(
         processed,
         vec![Message {
