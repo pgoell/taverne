@@ -65,6 +65,12 @@ pub fn evaluate(text: &str, context: &Context, variables: &mut Variables) -> Str
     markers::finish(&resolved)
 }
 
+/// The most text, in bytes, one pass of the engine writes. SillyTavern has no
+/// limit, but a card repeating `{{getvar::a}}` over a long value would
+/// otherwise ask for gigabytes. A pass that reaches it stops there, and the text
+/// it wrote is cut at this length.
+pub const MAX_OUTPUT_BYTES: usize = 1 << 23;
+
 /// What every macro of one call of [`evaluate`] reads, and what the macros that
 /// may only answer once count in.
 struct Run<'a> {
@@ -144,6 +150,14 @@ impl Walker<'_> {
             match item {
                 Item::Literal(span) => out.push_str(&self.text[span]),
                 Item::Call { call, block } => out.push_str(&self.resolve(call, block.as_ref())),
+            }
+            if out.len() > MAX_OUTPUT_BYTES {
+                let mut end = MAX_OUTPUT_BYTES;
+                while !out.is_char_boundary(end) {
+                    end -= 1;
+                }
+                out.truncate(end);
+                break;
             }
         }
         out

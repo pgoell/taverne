@@ -522,3 +522,19 @@ fn a_write_past_the_limit_leaves_the_old_value() {
 
     assert_eq!(variables.chat()["a"], "small");
 }
+
+#[test]
+fn reading_a_long_value_over_and_over_stops_at_the_limit() {
+    use taverne::prompt::macros::context::variables::MAX_VALUE_BYTES;
+    use taverne::prompt::macros::engine::MAX_OUTPUT_BYTES;
+
+    let long = "x".repeat(MAX_VALUE_BYTES);
+    let mut variables = Variables::new(
+        Some(&json!({ "a": long }).as_object().cloned().unwrap()),
+        None,
+    );
+
+    let got = evaluate(&"{{getvar::a}}".repeat(100), &fixture(), &mut variables);
+
+    assert_eq!(got.len(), MAX_OUTPUT_BYTES);
+}
