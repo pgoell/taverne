@@ -1,0 +1,111 @@
+[
+  {
+    "role": "system",
+    "content": "Write Bea's next reply in a fictional chat between Bea and Ada Lovelace.",
+    "source": {
+      "kind": "prompt",
+      "identifier": "main"
+    }
+  },
+  {
+    "role": "system",
+    "content": "Related information:\nThe sword was forged in a storm.\n\nThe castle has a dragon gate.\n\n",
+    "source": {
+      "kind": "prompt",
+      "identifier": "vectorsDataBank"
+    }
+  },
+  {
+    "role": "system",
+    "content": "The dragon sleeps under the castle.",
+    "source": {
+      "kind": "prompt",
+      "identifier": "worldInfoBefore"
+    }
+  },
+  {
+    "role": "system",
+    "content": "[Start a new Chat]",
+    "source": {
+      "kind": "new_chat"
+    }
+  },
+  {
+    "role": "assistant",
+    "content": "Hello, {{user}}.",
+    "source": {
+      "kind": "chat_message",
+      "index": 0
+    }
+  },
+  {
+    "role": "assistant",
+    "content": "The river keeps what it takes.",
+    "source": {
+      "kind": "chat_message",
+      "index": 2
+    }
+  },
+  {
+    "role": "user",
+    "content": "A mathematician who writes \"notes\" on an engine.\nShe takes her time.",
+    "source": {
+      "kind": "at_depth",
+      "depth": 5,
+      "parts": [
+        "PERSONA_DESCRIPTION"
+      ]
+    }
+  },
+  {
+    "role": "user",
+    "content": "Let us bake bread.",
+    "source": {
+      "kind": "chat_message",
+      "index": 3
+    }
+  },
+  {
+    "role": "assistant",
+    "content": "Bread needs a warm oven.",
+    "source": {
+      "kind": "chat_message",
+      "index": 4
+    }
+  },
+  {
+    "role": "user",
+    "content": "Sing me some music.",
+    "source": {
+      "kind": "chat_message",
+      "index": 5
+    }
+  },
+  {
+    "role": "system",
+    "content": "Past events:\nUser: I lost my sword by the river.",
+    "source": {
+      "kind": "at_depth",
+      "depth": 2,
+      "parts": [
+        "3_vectors"
+      ]
+    }
+  },
+  {
+    "role": "assistant",
+    "content": "Music fills the hall.",
+    "source": {
+      "kind": "chat_message",
+      "index": 6
+    }
+  },
+  {
+    "role": "user",
+    "content": "Where did my sword go, near the dragon castle?",
+    "source": {
+      "kind": "chat_message",
+      "index": 7
+    }
+  }
+]

@@ -3,6 +3,7 @@
 
 mod media;
 mod preset;
+mod recall;
 mod run;
 mod turn;
 
@@ -381,7 +382,8 @@ async fn reply(
             var: KEY_VAR.to_owned(),
         })?;
     let (held, sent) = opened(&shared, &card, &chat, &asked)?;
-    let mut turn = turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model)?;
+    let mut turn =
+        turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model).await?;
     turn.attach(&shared).await;
     let (out, events) = mpsc::channel(64);
     let mut revision = Revision::new(asked.revision);
@@ -468,7 +470,8 @@ async fn prompt(
     Json(asked): Json<Asked>,
 ) -> Result<Rendered<Prompt>, Error> {
     let (held, sent) = opened(&shared, &card, &chat, &asked)?;
-    let mut turn = turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model)?;
+    let mut turn =
+        turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model).await?;
     turn.attach(&shared).await;
     Ok(Rendered(
         StatusCode::OK,

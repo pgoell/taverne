@@ -29,6 +29,8 @@ pub(super) struct Gate<'a> {
     pub(super) character: &'a str,
     /// The tag ids a `characterFilter` answers to.
     pub(super) tags: &'a [String],
+    /// The entries a vector search activated, by book name and id.
+    pub(super) forced: &'a [(String, i64)],
     /// `currentRecursionDelayLevel`: the highest delay level a recursion pass
     /// has opened.
     pub(super) level: usize,
@@ -39,14 +41,14 @@ impl Gate<'_> {
     /// recursion flags leave it in play, and whether the text it scans matches
     /// its keys.
     ///
-    /// A constant entry and one an earlier turn made sticky match whatever the
-    /// chat says.
+    /// A constant entry, one a vector search activated and one an earlier
+    /// turn made sticky match whatever the chat says.
     pub(super) fn fires(&self, at: usize, state: State) -> bool {
         if !self.allowed(at, state) {
             return false;
         }
         let entry = self.weighed[at].entry;
-        if entry.constant || self.running(at, Timer::Sticky) {
+        if entry.constant || self.forced(at) || self.running(at, Timer::Sticky) {
             return true;
         }
         if entry.keys.is_empty() {
@@ -81,6 +83,14 @@ impl Gate<'_> {
             Logic::AndAll if secondary == entry.secondary_keys.len() => primary + secondary,
             _ => primary,
         }
+    }
+
+    /// `isExternallyActivated`.
+    fn forced(&self, at: usize) -> bool {
+        let weighed = &self.weighed[at];
+        self.forced
+            .iter()
+            .any(|(book, uid)| book == weighed.book && *uid == weighed.entry.uid)
     }
 
     /// Whether `timer` is running for the entry, `isEffectActive`.

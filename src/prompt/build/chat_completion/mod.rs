@@ -34,7 +34,7 @@ pub mod message;
 /// Where a prompt stops starting with the one the turn before sent.
 pub mod prefix;
 
-use collection::{AUTHORS_NOTE_PROMPT, Beside, Collection, resolved_fields};
+use collection::{BESIDE_MAIN, Beside, Collection, resolved_fields};
 use message::{Budget, Message, Role, Source};
 
 use crate::format::chat::Chat;
@@ -265,7 +265,9 @@ impl Filling<'_, '_> {
             self.add(&identifier)?;
         }
         self.add(ENHANCE_DEFINITIONS)?;
-        self.beside_main()?;
+        for identifier in BESIDE_MAIN {
+            self.beside_main(identifier)?;
+        }
         let messages = self.history();
         if self.request.settings.pin_examples {
             self.examples();
@@ -300,11 +302,12 @@ impl Filling<'_, '_> {
         Ok(())
     }
 
-    /// `injectToMain`: the author's note above or below the main prompt, where
-    /// its own place says. Nothing goes in when the request sends no main
-    /// prompt, because the note has nothing to sit against.
-    fn beside_main(&mut self) -> Result<(), String> {
-        let Some(note) = self.collection.index(AUTHORS_NOTE_PROMPT) else {
+    /// `injectToMain`: an extension prompt of [`BESIDE_MAIN`] above or below
+    /// the main prompt, where its own place says. Nothing goes in when the
+    /// request sends no main prompt, because the prompt has nothing to sit
+    /// against.
+    fn beside_main(&mut self, identifier: &str) -> Result<(), String> {
+        let Some(note) = self.collection.index(identifier) else {
             return Ok(());
         };
         let entry = self.collection.at(note);
@@ -320,10 +323,10 @@ impl Filling<'_, '_> {
         let message = self.message(
             entry.role,
             entry.text.clone(),
-            Source::Prompt(AUTHORS_NOTE_PROMPT.to_owned()),
+            Source::Prompt(identifier.to_owned()),
         );
         if !self.budget.affords(message.tokens) {
-            return Err(AUTHORS_NOTE_PROMPT.to_owned());
+            return Err(identifier.to_owned());
         }
         if message.text.is_empty() {
             return Ok(());
