@@ -134,6 +134,47 @@ fn the_checked_in_document_is_the_one_the_code_generates() {
     );
 }
 
+/// The frontend's client is generated from the document, one function per
+/// operation id, and its schemas from the components the refs name.
+#[test]
+fn every_operation_has_its_own_id_and_every_ref_resolves() {
+    let doc: Value = serde_json::from_str(document()).unwrap();
+    let mut ids: Vec<&str> = doc["paths"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|path| path.as_object().unwrap().values())
+        .map(|operation| operation["operationId"].as_str().expect("an operation id"))
+        .collect();
+    let all = ids.len();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), all, "operation ids repeat: {ids:?}");
+
+    let mut refs = Vec::new();
+    collect_refs(&doc, &mut refs);
+    for name in refs {
+        let name = name.strip_prefix("#/components/schemas/").unwrap_or(&name);
+        assert!(
+            doc["components"]["schemas"].get(name).is_some(),
+            "{name} is referenced but not in components"
+        );
+    }
+}
+
+fn collect_refs(value: &Value, found: &mut Vec<String>) {
+    match value {
+        Value::Object(fields) => {
+            if let Some(Value::String(target)) = fields.get("$ref") {
+                found.push(target.clone());
+            }
+            fields.values().for_each(|field| collect_refs(field, found));
+        }
+        Value::Array(items) => items.iter().for_each(|item| collect_refs(item, found)),
+        _ => {}
+    }
+}
+
 #[test]
 fn the_binary_names_the_address_it_cannot_read_and_fails() {
     let run = Command::new(env!("CARGO_BIN_EXE_taverne"))

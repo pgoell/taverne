@@ -37,6 +37,7 @@ use crate::store::chats::Revision;
 use crate::store::settings::secrets::Service;
 use media::LeftOut;
 use turn::cast::{Cast, Home};
+use turn::tools::Called;
 
 /// What the reply does.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, ToSchema)]
@@ -316,6 +317,33 @@ pub struct Done {
     pub left_out: Vec<LeftOut>,
 }
 
+/// One event of a character's reply stream, as the event's data. Its `type` is
+/// the event's name, so a client that reads only the data can tell `saved`
+/// from `done` and `text` from `reasoning`.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = reply::Streamed)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Streamed {
+    Saved(Saved),
+    Text(Piece),
+    Reasoning(Piece),
+    Tools(Called),
+    Done(Box<Done>),
+}
+
+impl Streamed {
+    fn event(&self) -> Event {
+        let name = match self {
+            Self::Saved(_) => "saved",
+            Self::Text(_) => "text",
+            Self::Reasoning(_) => "reasoning",
+            Self::Tools(_) => "tools",
+            Self::Done(_) => "done",
+        };
+        event(name, self)
+    }
+}
+
 /// A server-sent event, its data written through [`chat::render`] so a lone
 /// surrogate escape reaches the client as SillyTavern wrote it. An object's
 /// `type` is the event's name.
@@ -400,11 +428,12 @@ fn opened(
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/reply",
+    operation_id = "reply",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT)),
     request_body = Asked,
     responses(
-        (status = OK, description = "The reply, as server-sent events.", content_type = "text/event-stream", body = String),
+        (status = OK, description = "The reply, as server-sent events.", content_type = "text/event-stream", body = Streamed),
         (status = BAD_REQUEST, description = "No model or preset is chosen, the chat has no message to swipe or continue, or a quiet reply has no instruction.", body = Failure),
         (status = NOT_FOUND, description = "No such card, chat or preset.", body = Failure),
         (status = CONFLICT, description = "The chat changed since that revision, or a reply to it is under way.", body = Failure),
@@ -473,6 +502,7 @@ async fn reply(
 #[utoipa::path(
     delete,
     path = "/characters/{card}/chats/{chat}/reply",
+    operation_id = "stopReply",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT)),
     responses(
@@ -499,6 +529,7 @@ async fn stop(
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/reply/prompt",
+    operation_id = "replyPrompt",
     tag = "chats",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT)),
     request_body = Asked,
@@ -555,13 +586,12 @@ fn save_user(
         .change(home.folder(), chat, &revision, now(), |chat| {
             Ok(chat.append(message))
         })?;
-    let _fresh = out.try_send(event(
-        "saved",
-        &Saved {
-            revision: saved.to_string(),
-            index,
-        },
-    ));
+    let event = Streamed::Saved(Saved {
+        revision: saved.to_string(),
+        index,
+    })
+    .event();
+    let _fresh = out.try_send(event);
     Ok(saved)
 }
 

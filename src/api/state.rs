@@ -123,9 +123,10 @@ impl Shared {
         &self.replies
     }
 
-    /// The settings as the file holds them.
+    /// The settings as the file holds them, or none set when the data folder
+    /// has no `settings.json` yet, as a folder SillyTavern never ran on has not.
     pub(crate) fn settings(&self) -> Result<Settings, Error> {
-        Ok(Settings::read(&self.data)?)
+        Ok(Settings::read_or_new(&self.data)?)
     }
 
     /// The keys of the data folder's `secrets.json`.

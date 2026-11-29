@@ -142,6 +142,7 @@ fn now() -> i64 {
 #[utoipa::path(
     post,
     path = "/user/images/{folder}",
+    operation_id = "addMedia",
     tag = "attachments",
     params(("folder" = String, Path, description = "The folder it goes in, the character's name.")),
     request_body(content = Vec<u8>, content_type = "application/octet-stream"),
@@ -177,6 +178,7 @@ async fn add_media(
 #[utoipa::path(
     post,
     path = "/user/files",
+    operation_id = "addFile",
     tag = "attachments",
     params(Named),
     request_body(content = Vec<u8>, content_type = "application/octet-stream"),
@@ -217,6 +219,7 @@ fn served(shared: &Shared, url: &str) -> Result<impl IntoResponse + use<>, Error
 #[utoipa::path(
     get,
     path = "/user/images/{folder}/{name}",
+    operation_id = "readMedia",
     tag = "attachments",
     params(("folder" = String, Path), ("name" = String, Path)),
     responses(
@@ -236,6 +239,7 @@ async fn media(
 #[utoipa::path(
     delete,
     path = "/user/images/{folder}/{name}",
+    operation_id = "deleteMedia",
     tag = "attachments",
     params(("folder" = String, Path), ("name" = String, Path)),
     responses(
@@ -256,6 +260,7 @@ async fn delete_media(
 #[utoipa::path(
     get,
     path = "/user/files/{name}",
+    operation_id = "readFile",
     tag = "attachments",
     params(("name" = String, Path)),
     responses(
@@ -276,6 +281,7 @@ async fn file(
 #[utoipa::path(
     delete,
     path = "/user/files/{name}",
+    operation_id = "deleteFile",
     tag = "attachments",
     params(("name" = String, Path)),
     responses(

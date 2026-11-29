@@ -70,6 +70,15 @@ run = [
   "cargo run --quiet -- openapi > openapi.json",
 ]
 
+# A redirect would truncate the client before a generator failure, so write aside first.
+[tasks."fe:client"]
+description = "Generate the frontend's API client from openapi.json"
+dir = "frontend"
+run = [
+  "bun run --silent client > src/api/generated.ts.new",
+  "mv src/api/generated.ts.new src/api/generated.ts",
+]
+
 [tasks."fe:dev"]
 description = "Run the frontend dev server"
 dir = "frontend"

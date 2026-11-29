@@ -1,0 +1,26 @@
+[
+  {
+    "op": "replace",
+    "path": "/paths/~1api~1characters~1{card}~1chats~1{chat}~1export/get/responses/200/content/text~1plain/schema",
+    "value": {
+      "type": "string",
+      "format": "binary"
+    }
+  },
+  {
+    "op": "replace",
+    "path": "/paths/~1api~1characters~1{card}~1chats~1{chat}~1export/get/responses/200/content/application~1jsonl/schema",
+    "value": {
+      "type": "string",
+      "format": "binary"
+    }
+  },
+  {
+    "op": "replace",
+    "path": "/paths/~1api~1user~1files~1{name}/get/responses/200/content/text~1plain/schema",
+    "value": {
+      "type": "string",
+      "format": "binary"
+    }
+  }
+]

@@ -126,6 +126,7 @@ impl Shown {
 #[utoipa::path(
     get,
     path = "/personas",
+    operation_id = "listPersonas",
     tag = "personas",
     responses((status = OK, description = "The personas.", body = Listed)),
 )]
@@ -147,6 +148,7 @@ async fn list(State(shared): State<Shared>) -> Result<axum::Json<Listed>, Error>
 #[utoipa::path(
     put,
     path = "/personas/{avatar}",
+    operation_id = "writePersona",
     tag = "personas",
     params(("avatar" = String, Path, description = "The persona's picture file name.")),
     request_body = Fields,
@@ -176,6 +178,7 @@ async fn write(
 #[utoipa::path(
     delete,
     path = "/personas/{avatar}",
+    operation_id = "deletePersona",
     tag = "personas",
     params(("avatar" = String, Path, description = "The persona's picture file name.")),
     responses(
@@ -199,6 +202,7 @@ async fn delete(
 #[utoipa::path(
     put,
     path = "/personas/default",
+    operation_id = "pickDefaultPersona",
     tag = "personas",
     request_body = Picked,
     responses(
@@ -227,6 +231,7 @@ async fn pick_default(
 #[utoipa::path(
     get,
     path = "/personas/pictures",
+    operation_id = "listPersonaPictures",
     tag = "personas",
     responses((status = OK, description = "The file names, sorted.", body = Vec<String>)),
 )]
@@ -238,6 +243,7 @@ async fn pictures(State(shared): State<Shared>) -> Result<axum::Json<Vec<String>
 #[utoipa::path(
     get,
     path = "/personas/{avatar}/picture",
+    operation_id = "readPersonaPicture",
     tag = "personas",
     params(("avatar" = String, Path, description = "The persona's picture file name.")),
     responses(
@@ -261,6 +267,7 @@ async fn picture(
 #[utoipa::path(
     put,
     path = "/personas/{avatar}/picture",
+    operation_id = "replacePersonaPicture",
     tag = "personas",
     params(
         ("avatar" = String, Path, description = "The persona's picture file name, such as `user.png`."),
@@ -288,6 +295,7 @@ async fn replace_picture(
 #[utoipa::path(
     delete,
     path = "/personas/{avatar}/picture",
+    operation_id = "deletePersonaPicture",
     tag = "personas",
     params(("avatar" = String, Path, description = "The persona's picture file name.")),
     responses(
@@ -310,6 +318,7 @@ async fn delete_picture(
 #[utoipa::path(
     get,
     path = "/personas/{avatar}/thumbnail",
+    operation_id = "readPersonaThumbnail",
     tag = "personas",
     params(("avatar" = String, Path, description = "The persona's picture file name.")),
     responses(

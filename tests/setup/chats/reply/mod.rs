@@ -18,6 +18,7 @@ mod media;
 mod options;
 pub(crate) mod vectors;
 
+pub(crate) use fake::events;
 use fake::{Answer, Fake, data, reply};
 
 pub(crate) const MODEL: &str = "openai/gpt-4o-mini";
@@ -101,25 +102,6 @@ pub(crate) fn posted(path: &str, sent: &Value) -> Request<Body> {
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(sent.to_string()))
         .unwrap()
-}
-
-/// The events of a `text/event-stream` body, each its name and its data.
-pub(crate) fn events(body: &str) -> Vec<(String, Value)> {
-    body.split("\n\n")
-        .filter_map(|block| {
-            let mut name = None;
-            let mut data = None;
-            for line in block.lines() {
-                if let Some(found) = line.strip_prefix("event: ") {
-                    name = Some(found.to_owned());
-                }
-                if let Some(found) = line.strip_prefix("data: ") {
-                    data = Some(serde_json::from_str(found).unwrap());
-                }
-            }
-            Some((name?, data?))
-        })
-        .collect()
 }
 
 fn done(events: &[(String, Value)]) -> &Value {

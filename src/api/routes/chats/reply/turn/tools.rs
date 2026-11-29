@@ -9,7 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 use utoipa::ToSchema;
 
-use super::super::event;
+use super::super::Streamed;
 use super::super::run::{Arrived, Reply};
 use super::{Plan, random};
 use crate::api::error::Error;
@@ -97,7 +97,7 @@ impl Reply {
             message,
             failed,
         };
-        let _gone = self.out.send(event("tools", &called)).await;
+        let _gone = self.out.send(Streamed::Tools(called).event()).await;
         self.send_back(&arrived.text, &invocations);
         if round >= ROUNDS {
             self.turn.request.may_call = false;

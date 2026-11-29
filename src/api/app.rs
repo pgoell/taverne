@@ -42,6 +42,7 @@ pub struct Health {
 #[utoipa::path(
     get,
     path = "/health",
+    operation_id = "health",
     tag = "server",
     responses((status = OK, description = "The server is up.", body = Health)),
 )]

@@ -87,6 +87,7 @@ impl Counted {
 #[utoipa::path(
     get,
     path = "/stats",
+    operation_id = "readStats",
     tag = "characters",
     responses((status = OK, description = "The stats.", body = Shown)),
 )]
@@ -99,6 +100,7 @@ async fn read(State(shared): State<Shared>) -> Result<axum::Json<Shown>, Error> 
 #[utoipa::path(
     post,
     path = "/stats/recalculate",
+    operation_id = "recalculateStats",
     tag = "characters",
     responses((status = OK, description = "The stats as worked out now.", body = Shown)),
 )]

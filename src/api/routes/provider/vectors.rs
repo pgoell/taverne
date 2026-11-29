@@ -112,6 +112,7 @@ fn shown(shared: &Shared) -> Result<axum::Json<Map<String, Value>>, Error> {
 #[utoipa::path(
     get,
     path = "/vectors/settings",
+    operation_id = "showVectorSettings",
     tag = "vectors",
     responses((status = OK, description = "Every setting.", body = Vectors)),
 )]
@@ -126,6 +127,7 @@ async fn show(State(shared): State<Shared>) -> Result<axum::Json<Map<String, Val
 #[utoipa::path(
     put,
     path = "/vectors/settings",
+    operation_id = "changeVectorSettings",
     tag = "vectors",
     request_body = Vectors,
     responses(

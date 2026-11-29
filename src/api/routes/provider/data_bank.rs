@@ -149,6 +149,7 @@ fn missing(url: &str) -> Error {
 #[utoipa::path(
     get,
     path = "/data-bank",
+    operation_id = "listGlobalDataBank",
     tag = "vectors",
     responses((status = OK, description = "The files.", body = [Listed])),
 )]
@@ -163,6 +164,7 @@ async fn global(State(shared): State<Shared>) -> Result<axum::Json<Vec<Listed>>,
 #[utoipa::path(
     post,
     path = "/data-bank",
+    operation_id = "addGlobalDataBank",
     tag = "vectors",
     request_body = Shelved,
     responses(
@@ -182,6 +184,7 @@ async fn add_global(
 #[utoipa::path(
     delete,
     path = "/data-bank",
+    operation_id = "removeGlobalDataBank",
     tag = "vectors",
     params(Named),
     responses(
@@ -200,6 +203,7 @@ async fn remove_global(
 #[utoipa::path(
     put,
     path = "/data-bank/disabled",
+    operation_id = "switchDataBank",
     tag = "vectors",
     request_body = Switched,
     responses((status = NO_CONTENT, description = "Switched.")),
@@ -219,6 +223,7 @@ async fn switch(
 #[utoipa::path(
     get,
     path = "/characters/{card}/data-bank",
+    operation_id = "listCharacterDataBank",
     tag = "vectors",
     params(("card" = String, Path, description = CARD)),
     responses(
@@ -238,6 +243,7 @@ async fn character(
 #[utoipa::path(
     post,
     path = "/characters/{card}/data-bank",
+    operation_id = "addCharacterDataBank",
     tag = "vectors",
     params(("card" = String, Path, description = CARD)),
     request_body = Shelved,
@@ -261,6 +267,7 @@ async fn add_character(
 #[utoipa::path(
     delete,
     path = "/characters/{card}/data-bank",
+    operation_id = "removeCharacterDataBank",
     tag = "vectors",
     params(("card" = String, Path, description = CARD), Named),
     responses(
@@ -294,6 +301,7 @@ fn write_chat(shared: &Shared, card: &str, chat: &str, list: Value) -> Result<()
 #[utoipa::path(
     get,
     path = "/characters/{card}/chats/{chat}/data-bank",
+    operation_id = "listChatDataBank",
     tag = "vectors",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT)),
     responses(
@@ -312,6 +320,7 @@ async fn chat(
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/data-bank",
+    operation_id = "addChatDataBank",
     tag = "vectors",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT)),
     request_body = Shelved,
@@ -342,6 +351,7 @@ async fn add_chat(
 #[utoipa::path(
     delete,
     path = "/characters/{card}/chats/{chat}/data-bank",
+    operation_id = "removeChatDataBank",
     tag = "vectors",
     params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT), Named),
     responses(

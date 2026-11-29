@@ -72,6 +72,7 @@ const JSON: &str = "application/json";
 #[utoipa::path(
     get,
     path = "/characters/{card}/picture",
+    operation_id = "readPicture",
     tag = "characters",
     params(("card" = String, Path, description = "The card's file name without `.png`.")),
     responses(
@@ -94,6 +95,7 @@ async fn picture(
 #[utoipa::path(
     put,
     path = "/characters/{card}/picture",
+    operation_id = "replacePicture",
     tag = "characters",
     params(
         ("card" = String, Path, description = "The card's file name without `.png`."),
@@ -125,6 +127,7 @@ async fn replace(
 #[utoipa::path(
     get,
     path = "/characters/{card}/thumbnail",
+    operation_id = "readThumbnail",
     tag = "characters",
     params(("card" = String, Path, description = "The card's file name without `.png`.")),
     responses(
@@ -171,6 +174,7 @@ pub struct Export {
 #[utoipa::path(
     get,
     path = "/characters/{card}/export",
+    operation_id = "exportCharacter",
     tag = "characters",
     params(
         ("card" = String, Path, description = "The card's file name without `.png`."),

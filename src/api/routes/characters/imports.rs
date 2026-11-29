@@ -40,6 +40,7 @@ pub struct Linked {
 #[utoipa::path(
     post,
     path = "/characters/import",
+    operation_id = "importCharacter",
     tag = "characters",
     request_body(content = Vec<u8>, content_type = "application/octet-stream"),
     responses(
@@ -63,6 +64,7 @@ async fn import(
 #[utoipa::path(
     post,
     path = "/characters/import-url",
+    operation_id = "importCharacterUrl",
     tag = "characters",
     request_body = Linked,
     responses(
@@ -88,6 +90,7 @@ async fn import_url(
 #[utoipa::path(
     post,
     path = "/characters/{card}/duplicate",
+    operation_id = "duplicateCharacter",
     tag = "characters",
     params(("card" = String, Path, description = "The card's file name without `.png`.")),
     responses(
@@ -110,6 +113,7 @@ async fn duplicate(
 #[utoipa::path(
     post,
     path = "/characters/{card}/world",
+    operation_id = "saveCharacterWorld",
     tag = "characters",
     params(("card" = String, Path, description = "The card's file name without `.png`.")),
     responses(

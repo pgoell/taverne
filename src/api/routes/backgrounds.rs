@@ -23,6 +23,7 @@ pub struct Named {
 #[utoipa::path(
     get,
     path = "/backgrounds",
+    operation_id = "listBackgrounds",
     tag = "backgrounds",
     responses((status = OK, description = "The file names.", body = Vec<String>)),
 )]
@@ -34,6 +35,7 @@ async fn list(State(shared): State<Shared>) -> Result<axum::Json<Vec<String>>, E
 #[utoipa::path(
     get,
     path = "/backgrounds/{name}",
+    operation_id = "readBackground",
     tag = "backgrounds",
     params(("name" = String, Path, description = "The background's file name.")),
     responses(
@@ -56,6 +58,7 @@ async fn picture(
 #[utoipa::path(
     put,
     path = "/backgrounds/{name}",
+    operation_id = "uploadBackground",
     tag = "backgrounds",
     params(("name" = String, Path, description = "The file name, ending in a picture's extension such as `.jpg`.")),
     request_body(content = Vec<u8>, content_type = "image/jpeg"),
@@ -79,6 +82,7 @@ async fn upload(
 #[utoipa::path(
     post,
     path = "/backgrounds/{name}/rename",
+    operation_id = "renameBackground",
     tag = "backgrounds",
     params(("name" = String, Path, description = "The background's file name.")),
     request_body = Named,
@@ -102,6 +106,7 @@ async fn rename(
 #[utoipa::path(
     delete,
     path = "/backgrounds/{name}",
+    operation_id = "deleteBackground",
     tag = "backgrounds",
     params(("name" = String, Path, description = "The background's file name.")),
     responses(
@@ -126,6 +131,7 @@ async fn delete(
 #[utoipa::path(
     get,
     path = "/backgrounds/{name}/thumbnail",
+    operation_id = "readBackgroundThumbnail",
     tag = "backgrounds",
     params(("name" = String, Path, description = "The background's file name.")),
     responses(

@@ -3,13 +3,18 @@
   "private": true,
   "type": "module",
   "version": "0.1.0",
+  "scripts": {
+    "client": "openapigen --spec ../openapi.json --patch src/api/openapi-patch.json --name TaverneApi"
+  },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@94271bb",
     "effect": "^4.1.7"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.7",
+    "@effect/openapi-generator": "4.1.7",
     "@effect/vitest": "^4.1.7",
+    "@types/node": "22",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
