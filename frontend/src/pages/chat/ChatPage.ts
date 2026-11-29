@@ -118,7 +118,10 @@ const ChatPageDef = Html.component({
           AsyncResult.getOrElse(queries.chats, () => []),
         );
         const page = AsyncResult.getOrElse(queries.page, () => undefined);
-        return !model.inspecting || model.reply !== null || chat === undefined || page === undefined
+        return !model.inspecting ||
+          replying(model.reply, page) ||
+          chat === undefined ||
+          page === undefined
           ? undefined
           : { card: props.card, chat, revision: page.revision, text: model.draft };
       },
@@ -328,7 +331,7 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const shown = withRemote(
     shownMessages(page, model.reply, model.deleting?.index ?? null),
     page,
-    model.reply === null ? (orUndefined(h.queries.remote) ?? null) : null,
+    replying(model.reply, page) ? null : (orUndefined(h.queries.remote) ?? null),
   );
   const controls = controlsOf(model, page);
   const failed = AsyncResult.isFailure(h.queries.page) || AsyncResult.isFailure(h.queries.chats);
