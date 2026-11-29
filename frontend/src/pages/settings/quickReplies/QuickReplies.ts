@@ -45,6 +45,7 @@ const QuickRepliesModel = Schema.Struct({
   creating: Schema.NullOr(Schema.String),
   renaming: Schema.NullOr(Schema.String),
   dirty: Schema.Boolean,
+  confirmingDelete: Schema.Boolean,
   error: Schema.String,
 });
 type QuickRepliesModel = typeof QuickRepliesModel.Type;
@@ -191,6 +192,7 @@ const view = QuickRepliesDef.fragment((h, model: QuickRepliesModel) => {
           open: model.reply,
           renaming: model.renaming,
           dirty: model.dirty,
+          confirmingDelete: model.confirmingDelete,
         }),
     ),
   );
@@ -210,6 +212,7 @@ export const QuickRepliesNoDeps = QuickRepliesDef.make({
     creating: null,
     renaming: null,
     dirty: false,
+    confirmingDelete: false,
     error: "",
   }),
   update: {
@@ -252,6 +255,7 @@ export const QuickRepliesNoDeps = QuickRepliesDef.make({
         reply: null,
         renaming: null,
         dirty: false,
+        confirmingDelete: false,
         error: "",
       }),
     LoadedSet: ($) => {
@@ -261,7 +265,14 @@ export const QuickRepliesNoDeps = QuickRepliesDef.make({
         : $.evolve({ draft: read, dirty: false });
     },
     ClosedSet: ($) =>
-      $.evolve({ open: null, draft: null, reply: null, renaming: null, dirty: false }),
+      $.evolve({
+        open: null,
+        draft: null,
+        reply: null,
+        renaming: null,
+        dirty: false,
+        confirmingDelete: false,
+      }),
     ClickedNewSet: ($) => $.evolve({ creating: (was) => (was === null ? "" : null) }),
     UpdatedNewSet: ($, { text }) => $.evolve({ creating: text }),
     SubmittedNewSet: ($) => {
@@ -287,11 +298,17 @@ export const QuickRepliesNoDeps = QuickRepliesDef.make({
     CancelledRenameSet: ($) => $.evolve({ renaming: null }),
     ClickedDeleteSet: ($) => {
       const name = $.model.open;
+      if (name !== null && !$.model.confirmingDelete) return $.evolve({ confirmingDelete: true });
       return name === null
         ? $.model
-        : $.evolve({ open: null, draft: null, reply: null, renaming: null, error: "" }).run(
-            DeleteSet.make({ name }),
-          );
+        : $.evolve({
+            open: null,
+            draft: null,
+            reply: null,
+            renaming: null,
+            confirmingDelete: false,
+            error: "",
+          }).run(DeleteSet.make({ name }));
     },
     ToggledSetFlag: ($, { field, on }) =>
       $.evolve({ draft: edited((set) => ({ ...set, [field]: on })), dirty: true }),

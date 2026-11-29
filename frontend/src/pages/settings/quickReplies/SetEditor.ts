@@ -223,6 +223,7 @@ export const SetEditor = (
     readonly open: number | null;
     readonly renaming: string | null;
     readonly dirty: boolean;
+    readonly confirmingDelete: boolean;
   },
 ) => {
   const { set } = options;
@@ -236,7 +237,10 @@ export const SetEditor = (
           .class(cn(quietButton, "hover:text-destructive"))
           .attr("type", "button")
           .on("click", QuickRepliesMessage.ClickedDeleteSet())
-          .children(Icon(h, Trash2, "size-4"), "Delete set"),
+          .children(
+            Icon(h, Trash2, "size-4"),
+            options.confirmingDelete ? "Click again to delete this set" : "Delete set",
+          ),
         h.button
           .class(cn(quietButton))
           .attr("type", "button")
