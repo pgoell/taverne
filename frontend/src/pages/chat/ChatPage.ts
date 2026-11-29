@@ -12,6 +12,7 @@ import { ListChats } from "../../queries/chats/ListChats.ts";
 import { ReadChat } from "../../queries/chats/ReadChat.ts";
 import { ReadPrompt } from "../../queries/chats/ReadPrompt.ts";
 import { type Arriving, RemoteReply } from "../../queries/chats/RemoteReply.ts";
+import { ListPersonas } from "../../queries/settings/ListPersonas.ts";
 import { AppRoute } from "../../routes.ts";
 import {
   type AskedKind,
@@ -32,6 +33,7 @@ import { type Controls, nextSwipe, type Shown } from "./messages/Controls.ts";
 import { Message, type ChatPage as Page } from "./messages/Message.ts";
 import { MessageView } from "./messages/MessageView.ts";
 import { SidePanel } from "./panels/SidePanel.ts";
+import { lockedPersona, personaFor, personaNameOf } from "./persona/Persona.ts";
 import { UndoBar } from "./UndoBar.ts";
 
 const Reply = Schema.Struct({
@@ -74,6 +76,8 @@ const ChatPageModel = Schema.Struct({
   editing: Schema.NullOr(Schema.Struct({ index: Schema.Number, text: Schema.String })),
   deleting: Schema.NullOr(Schema.Struct({ index: Schema.Number, token: Schema.Number })),
   inspecting: Schema.Boolean,
+  /** Whether a reply is streaming into the draft instead of into the chat. `reply` stays null. */
+  impersonating: Schema.Boolean,
 });
 type ChatPageModel = typeof ChatPageModel.Type;
 
@@ -88,6 +92,7 @@ const ChatPageDef = Html.component({
   queries: {
     chats: { query: ListChats, args: ({ props }) => ({ card: props.card }) },
     character: { query: ReadCharacter, args: ({ props }) => ({ card: props.card }) },
+    personas: { query: ListPersonas, args: () => ({}) },
     page: {
       query: ReadChat,
       args: ({ props, queries }) => {
@@ -126,7 +131,13 @@ const ChatPageDef = Html.component({
       },
     },
   },
-  restore: (model) => ({ ...model, reply: null, editing: null, deleting: null }),
+  restore: (model) => ({
+    ...model,
+    reply: null,
+    editing: null,
+    deleting: null,
+    impersonating: false,
+  }),
 });
 
 type State = {
@@ -150,6 +161,9 @@ const target = ($: State) => {
 };
 
 const streaming = (model: ChatPageModel) => model.reply !== null && model.reply.revision === null;
+
+/** Whether a reply is being generated at all, into the chat or into the draft. Only one runs. */
+const generating = (model: ChatPageModel) => streaming(model) || model.impersonating;
 
 /** Whether a reply is on screen that the page does not show yet: still streaming, or not read back. */
 const replying = (reply: Reply | null, page: Page | undefined) =>
@@ -197,18 +211,21 @@ const submittedDraft = ChatPageDef.update("SubmittedDraft", ($) => {
   const text = $.model.draft.trim();
   if (
     open === undefined ||
-    streaming($.model) ||
+    generating($.model) ||
     $.model.editing !== null ||
     $.model.deleting !== null
   )
     return $.model;
   const name = orUndefined($.queries.character)?.name ?? $.props.card;
+  const writer = personaNameOf(
+    personaFor(orUndefined($.queries.personas), lockedPersona(open.page.header)),
+  );
   return $.evolve({
     draft: "",
     notice: "",
     reply: {
       at: null,
-      user: text === "" ? null : { name: "You", is_user: true, mes: text, send_date: Date.now() },
+      user: text === "" ? null : { name: writer, is_user: true, mes: text, send_date: Date.now() },
       streamed: streamedFrom(name),
       from: open.revision,
       revision: null,
@@ -220,7 +237,7 @@ const askedReply = ChatPageDef.update("AskedReply", ($, { kind }) => {
   const open = target($);
   if (
     open === undefined ||
-    streaming($.model) ||
+    generating($.model) ||
     $.model.editing !== null ||
     $.model.deleting !== null
   )
@@ -232,6 +249,24 @@ const askedReply = ChatPageDef.update("AskedReply", ($, { kind }) => {
     notice: "",
     reply: { ...where, user: null, from: open.revision, revision: null },
   }).run(StreamReply.make({ ...open, kind, text: "" }));
+});
+
+/**
+ * Asks the model to write the user's next turn. The chat keeps none of it, so
+ * the text streams into the draft for the user to change and send.
+ */
+const clickedImpersonate = ChatPageDef.update("ClickedImpersonate", ($) => {
+  const open = target($);
+  if (
+    open === undefined ||
+    generating($.model) ||
+    $.model.editing !== null ||
+    $.model.deleting !== null
+  )
+    return $.model;
+  return $.evolve({ draft: "", notice: "", impersonating: true }).run(
+    StreamReply.make({ ...open, kind: "impersonate", text: "" }),
+  );
 });
 
 const growStreamed =
@@ -333,6 +368,8 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
     replying(model.reply, page) ? null : (orUndefined(h.queries.remote) ?? null),
   );
   const controls = controlsOf(model, page);
+  const locked = lockedPersona(page?.header);
+  const persona = personaFor(orUndefined(h.queries.personas), locked);
   const failed = AsyncResult.isFailure(h.queries.page) || AsyncResult.isFailure(h.queries.chats);
   const noChat = AsyncResult.isSuccess(h.queries.chats) && chat === undefined;
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
@@ -354,11 +391,13 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
           ? NoChats(h)
           : h.div
               .class(cn("flex-1 overflow-y-auto"))
-              .onMount(ScrollToEnd({ size: sizeOf(shown) }))
+              .onMount(ScrollToEnd({ size: sizeOf(shown) + model.draft.length }))
               .children(
                 h.div
                   .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))
-                  .children(...shown.map((message) => MessageView(h, card, message, controls))),
+                  .children(
+                    ...shown.map((message) => MessageView(h, card, message, controls, persona)),
+                  ),
               ),
       model.deleting !== null && UndoBar(h),
       model.notice !== "" &&
@@ -369,9 +408,13 @@ const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
           .attr("role", "alert")
           .children(model.notice),
       Composer(h, {
+        card,
+        chat,
+        locked,
         name,
         draft: model.draft,
         streaming: streaming(model),
+        impersonating: model.impersonating,
         ready: page !== undefined && model.deleting === null,
       }),
     ),
@@ -397,11 +440,13 @@ export const ChatPageNoDeps = ChatPageDef.make({
     editing: null,
     deleting: null,
     inspecting: false,
+    impersonating: false,
   }),
   update: {
     UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
     SubmittedDraft: submittedDraft,
     AskedReply: askedReply,
+    ClickedImpersonate: clickedImpersonate,
     ClickedStop: ($) => {
       const open = target($);
       return open === undefined ? $.model : $.run(StopReply.make(open));
@@ -411,7 +456,9 @@ export const ChatPageNoDeps = ChatPageDef.make({
     PickedChat: ($, { chat }) => $.run(openChat($.props.card, chat)),
     SavedMessage: ($) => $.model,
     ReceivedText: ($, { text }) =>
-      $.evolve({ reply: growStreamed((message) => ({ ...message, mes: message.mes + text })) }),
+      $.model.impersonating
+        ? $.evolve({ draft: (draft) => draft + text })
+        : $.evolve({ reply: growStreamed((message) => ({ ...message, mes: message.mes + text })) }),
     ReceivedReasoning: ($, { text }) =>
       $.evolve({
         reply: growStreamed((message) => ({
@@ -419,13 +466,19 @@ export const ChatPageNoDeps = ChatPageDef.make({
           extra: { ...message.extra, reasoning: (message.extra?.reasoning ?? "") + text },
         })),
       }),
-    FinishedReply: ($, { revision, error }) =>
-      $.evolve({
-        reply: (reply) =>
-          reply === null || reply.from === revision ? null : { ...reply, revision },
-        notice: error ?? "",
-      }),
-    FailedReply: ($, { reason }) => $.evolve({ reply: null, notice: reason }),
+    FinishedReply: ($, { revision, error, text }) =>
+      $.model.impersonating
+        ? $.evolve({
+            impersonating: false,
+            draft: (draft) => text ?? draft,
+            notice: error ?? "",
+          })
+        : $.evolve({
+            reply: (reply) =>
+              reply === null || reply.from === revision ? null : { ...reply, revision },
+            notice: error ?? "",
+          }),
+    FailedReply: ($, { reason }) => $.evolve({ reply: null, impersonating: false, notice: reason }),
     ClickedEdit: ($, { index, text }) =>
       replying($.model.reply, orUndefined($.queries.page)) || $.model.deleting !== null
         ? $.model
@@ -516,6 +569,7 @@ export const ChatPage = ChatPageNoDeps.pipe(
   Component.provide(
     Layer.mergeAll(
       ListChats.layer,
+      ListPersonas.layer,
       ReadCharacter.layer,
       ReadChat.layer,
       ReadPrompt.layer,

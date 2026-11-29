@@ -12,6 +12,7 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   UpdatedDraft: { text: Schema.String },
   SubmittedDraft: {},
   AskedReply: { kind: AskedKind },
+  ClickedImpersonate: {},
   ClickedStop: {},
   ClickedNewChat: {},
   ClickedInspect: {},
@@ -19,7 +20,11 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   SavedMessage: { revision: Schema.String },
   ReceivedText: { text: Schema.String },
   ReceivedReasoning: { text: Schema.String },
-  FinishedReply: { revision: Schema.String, error: Schema.NullOr(Schema.String) },
+  FinishedReply: {
+    revision: Schema.String,
+    error: Schema.NullOr(Schema.String),
+    text: Schema.NullOr(Schema.String),
+  },
   FailedReply: { reason: Schema.String },
   ClickedEdit: { index: Schema.Number, text: Schema.String },
   UpdatedEdit: { text: Schema.String },
@@ -51,6 +56,7 @@ const toMessage = (data: Reply_Streamed): ChatPageMessage | undefined => {
       return ChatPageMessage.FinishedReply({
         revision: data.revision,
         error: data.error?.message ?? null,
+        text: data.text ?? null,
       });
     default:
       return undefined;
@@ -72,7 +78,7 @@ export class StreamReply extends Command.Service<StreamReply>()("chat/StreamRepl
   args: {
     ...Chat,
     revision: Schema.String,
-    kind: Schema.Literals(["send", "regenerate", "swipe", "continue"]),
+    kind: Schema.Literals(["send", "regenerate", "swipe", "continue", "impersonate"]),
     text: Schema.String,
   },
   success: ChatPageMessage,

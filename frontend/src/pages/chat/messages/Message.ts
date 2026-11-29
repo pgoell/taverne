@@ -13,6 +13,8 @@ export const Message = Schema.Struct({
   send_date: Schema.optionalKey(Schema.Json),
   swipes: Schema.optionalKey(Schema.Array(Schema.String)),
   swipe_id: Schema.optionalKey(Schema.Number),
+  original_avatar: Schema.optionalKey(Schema.String),
+  force_avatar: Schema.optionalKey(Schema.String),
   extra: Schema.optionalKey(
     Schema.Struct({
       reasoning: Schema.optionalKey(Schema.String),
@@ -31,6 +33,7 @@ export const ChatPage = Schema.Struct({
   total: Schema.Number,
   start: Schema.Number,
   messages: Schema.Array(Message),
+  header: Schema.optionalKey(Schema.Json),
 });
 export type ChatPage = typeof ChatPage.Type;
 

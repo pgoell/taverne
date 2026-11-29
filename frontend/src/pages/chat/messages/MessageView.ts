@@ -1,9 +1,11 @@
 import type { Html } from "@effect/ui/html";
 import { EyeOff } from "lucide";
+import type { Personas_Shown } from "../../../api/generated.ts";
 import { pictureUrl, thumbnailUrl } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import type { ChatPageMessage } from "../actions.ts";
+import { PersonaFace, userPicture } from "../persona/Persona.ts";
 import { actionable, type Controls, Editor, type Shown, Swipes, Toolbar } from "./Controls.ts";
 import { type Message, sentAt, shownText } from "./Message.ts";
 import { Prose } from "./Prose.ts";
@@ -11,13 +13,6 @@ import { Prose } from "./Prose.ts";
 type H = Html.H<ChatPageMessage>;
 
 const pill = cn("rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground");
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
-    .join("");
 
 const Avatar = (h: H, card: string) =>
   h.img
@@ -121,7 +116,12 @@ const CharacterMessage = (h: H, card: string, shown: Shown, controls: Controls) 
     );
 };
 
-const UserMessage = (h: H, shown: Shown, controls: Controls) => {
+const UserMessage = (
+  h: H,
+  shown: Shown,
+  controls: Controls,
+  persona: Personas_Shown | undefined,
+) => {
   const edited = editingText(shown, controls);
   const hidden = shown.message.is_system === true;
   return h.article
@@ -132,14 +132,11 @@ const UserMessage = (h: H, shown: Shown, controls: Controls) => {
       ),
     )
     .children(
-      h.div
-        .class(
-          cn(
-            "flex size-[38px] shrink-0 items-center justify-center rounded-full bg-primary/25 text-sm font-semibold ring-2 ring-border",
-          ),
-        )
-        .attr("aria-hidden", "true")
-        .children(initials(shown.message.name)),
+      PersonaFace(h, {
+        picture: userPicture(shown.message, persona),
+        name: shown.message.name,
+        className: "size-[38px] text-sm",
+      }),
       h.div
         .class(
           cn(
@@ -167,9 +164,15 @@ const SystemMessage = (h: H, shown: Shown) =>
     .children(Prose(h, shownText(shown.message)));
 
 /** One message of the chat: the character's on an Echo card with its portrait, the user's as a bubble. */
-export const MessageView = (h: H, card: string, shown: Shown, controls: Controls) =>
+export const MessageView = (
+  h: H,
+  card: string,
+  shown: Shown,
+  controls: Controls,
+  persona: Personas_Shown | undefined,
+) =>
   shown.message.extra?.type === "narrator"
     ? SystemMessage(h, shown)
     : shown.message.is_user === true
-      ? UserMessage(h, shown, controls)
+      ? UserMessage(h, shown, controls, persona)
       : CharacterMessage(h, card, shown, controls);

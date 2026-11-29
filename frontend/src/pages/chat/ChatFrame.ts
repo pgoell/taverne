@@ -1,10 +1,11 @@
 import type { Html } from "@effect/ui/html";
-import { ScrollText, SendHorizontal, Square } from "lucide";
+import { PenLine, ScrollText, SendHorizontal, Square } from "lucide";
 import type { Chats_Summary } from "../../api/generated.ts";
 import { thumbnailUrl } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { ChatPageMessage } from "./actions.ts";
+import { PersonaPicker } from "./persona/Persona.ts";
 
 /** The look of the one main button on a page. */
 export const primaryButton =
@@ -76,62 +77,97 @@ export const Header = (
         .children(`${options.total} ${options.total === 1 ? "message" : "messages"}`),
     );
 
+/**
+ * How tall the box is for a draft, counting the lines a long one wraps onto so
+ * that an impersonated turn, which arrives as one long line, is readable
+ * without scrolling inside the box. The CSS caps the height.
+ */
+const composerRows = (draft: string) =>
+  Math.min(8, Math.max(1, draft.split("\n").length + Math.floor(draft.length / 60)));
+
 /** The box a person writes the next message in, which turns into Stop while a reply streams. */
 export const Composer = (
   h: Html.H<ChatPageMessage>,
   options: {
+    readonly card: string;
+    readonly chat: string | undefined;
+    readonly locked: string | null;
     readonly name: string;
     readonly draft: string;
     readonly streaming: boolean;
+    readonly impersonating: boolean;
     readonly ready: boolean;
   },
 ) =>
   h.form
     .class(
       cn(
-        "mx-2 mb-2 flex items-end gap-2 rounded-2xl sm:mx-5 sm:mb-4 border border-border bg-input py-2 pr-2 pl-4 focus-within:border-primary/50",
+        "mx-2 mb-2 flex flex-col gap-2 rounded-2xl sm:mx-5 sm:mb-4 border border-border bg-input p-2 pl-4 focus-within:border-primary/50",
       ),
     )
     .on("submit", ChatPageMessage.SubmittedDraft())
     .children(
-      h.textarea
-        .class(
-          cn(
-            "max-h-56 min-h-10 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none placeholder:text-muted-foreground",
+      options.chat !== undefined &&
+        PersonaPicker(h, {
+          props: { card: options.card, chat: options.chat, locked: options.locked },
+        }),
+      h.div.class(cn("flex items-end gap-2")).children(
+        h.textarea
+          .class(
+            cn(
+              "max-h-56 min-h-10 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none placeholder:text-muted-foreground",
+            ),
+          )
+          .attrs({
+            "aria-label": "Message",
+            placeholder: `Message ${options.name}…`,
+            rows: String(composerRows(options.draft)),
+          })
+          .value(options.draft)
+          .on("input", ({ value }) => ChatPageMessage.UpdatedDraft({ text: value }))
+          .on(
+            "keydown",
+            ({ key, shift, composing }) =>
+              key === "Enter" && !shift && !composing
+                ? ChatPageMessage.SubmittedDraft()
+                : undefined,
+            { preventDefault: true },
           ),
-        )
-        .attrs({
-          "aria-label": "Message",
-          placeholder: `Message ${options.name}…`,
-          rows: String(Math.min(8, Math.max(1, options.draft.split("\n").length))),
-        })
-        .value(options.draft)
-        .on("input", ({ value }) => ChatPageMessage.UpdatedDraft({ text: value }))
-        .on(
-          "keydown",
-          ({ key, shift, composing }) =>
-            key === "Enter" && !shift && !composing ? ChatPageMessage.SubmittedDraft() : undefined,
-          { preventDefault: true },
-        ),
-      options.streaming
-        ? h.button
-            .class(
-              cn(
-                "flex size-10 items-center justify-center rounded-xl bg-foreground text-background transition-opacity hover:opacity-90",
-              ),
-            )
-            .attrs({ type: "button", "aria-label": "Stop" })
-            .on("click", ChatPageMessage.ClickedStop())
-            .children(Icon(h, Square, "size-4 fill-current"))
-        : h.button
-            .class(
-              cn(
-                "flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
-              ),
-            )
-            .attrs({ type: "submit", "aria-label": "Send" })
-            .disabled(!options.ready)
-            .children(Icon(h, SendHorizontal)),
+        h.button
+          .class(
+            cn(
+              "flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
+              options.impersonating && "bg-accent text-foreground",
+            ),
+          )
+          .attrs({
+            type: "button",
+            "aria-label": "Impersonate",
+            title: "Write my turn for me, into the box",
+          })
+          .disabled(!options.ready || options.streaming || options.impersonating)
+          .on("click", ChatPageMessage.ClickedImpersonate())
+          .children(Icon(h, PenLine, "size-[18px]")),
+        options.streaming || options.impersonating
+          ? h.button
+              .class(
+                cn(
+                  "flex size-10 shrink-0 items-center justify-center rounded-xl bg-foreground text-background transition-opacity hover:opacity-90",
+                ),
+              )
+              .attrs({ type: "button", "aria-label": "Stop" })
+              .on("click", ChatPageMessage.ClickedStop())
+              .children(Icon(h, Square, "size-4 fill-current"))
+          : h.button
+              .class(
+                cn(
+                  "flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
+                ),
+              )
+              .attrs({ type: "submit", "aria-label": "Send" })
+              .disabled(!options.ready)
+              .children(Icon(h, SendHorizontal)),
+      ),
     );
 
 /** What a character's page shows before it has any chat. */
