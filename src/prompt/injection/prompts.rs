@@ -163,10 +163,24 @@ impl Prompts {
         )
     }
 
+    /// The keys of the [`Place::InChat`] prompts that go in `depth` messages
+    /// from the end as `role`, in the order [`Prompts::at_depth`] joins their
+    /// texts. A builder names them as the source of the message it makes of
+    /// them.
+    pub fn keys_at_depth(&self, depth: i64, role: Role) -> Vec<&str> {
+        self.raised
+            .iter()
+            .filter(|prompt| prompt.place == Place::InChat && prompt.depth == depth)
+            .filter(|prompt| prompt.role == role)
+            .map(|prompt| prompt.key.as_str())
+            .collect()
+    }
+
     /// The deepest [`Place::InChat`] prompt, or `None` when nothing goes in
     /// the chat. Never past `MAX_INJECTION_DEPTH`, which is as deep as
-    /// SillyTavern looks.
-    fn deepest(&self) -> Option<i64> {
+    /// SillyTavern looks. A builder reads it to know how far down to look,
+    /// rather than walking every depth SillyTavern's own loop runs through.
+    pub fn deepest(&self) -> Option<i64> {
         self.raised
             .iter()
             .filter(|prompt| prompt.place == Place::InChat)

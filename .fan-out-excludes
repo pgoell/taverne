@@ -16,3 +16,8 @@ tests/prompt/context/golden
 # One file per instruct preset SillyTavern 1.19.0 ships, copied in as the
 # fixture the round-trip test reads.
 tests/instruct/presets
+
+# One file per recorded case, plus the inputs and the recorder that writes
+# them, which is SillyTavern's own code split over the modules the file size
+# limit allows. The list grows with the recorded cases rather than by concept.
+tests/prompt/build/golden
