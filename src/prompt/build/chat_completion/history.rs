@@ -154,7 +154,10 @@ pub(super) fn inject(
 /// A history that does not fit whole is cut where the oldest kept message's
 /// index is a multiple of `step`, so the start stays put for many turns and
 /// the prefix ahead of it stays cached. SillyTavern keeps every message that
-/// fits, which is a `step` of 1 or 0, and moves the start on every turn.
+/// fits, which is a `step` of 1 or 0, and moves the start on every turn. The
+/// messages the step drops keep their tokens taken, so that what is weighed
+/// after the history, the dialogue examples among them, sees the budget it
+/// would see without the step and does not come and go as the cut moves.
 pub(super) fn fitting(
     messages: &[Message],
     send_if_empty: &str,
@@ -188,9 +191,6 @@ pub(super) fn fitting(
         start = older;
     }
     let stepped = stepped(start, step, messages.len());
-    for dropped in &messages[start..stepped] {
-        budget.give_back(dropped.tokens);
-    }
     messages[stepped..].iter().cloned().chain(empty).collect()
 }
 

@@ -34,6 +34,7 @@ fn preset(main: &str) -> Preset {
         "openai_max_tokens": 100,
         "prompts": [
             { "identifier": "main", "name": "Main Prompt", "system_prompt": true, "role": "system", "content": main },
+            { "identifier": "dialogueExamples", "name": "Chat Examples", "system_prompt": true, "marker": true },
             { "identifier": "chatHistory", "name": "Chat History", "system_prompt": true, "marker": true },
             { "identifier": "jailbreak", "name": "Post-History Instructions", "system_prompt": true, "role": "system", "content": "Stay in character." },
         ],
@@ -41,6 +42,7 @@ fn preset(main: &str) -> Preset {
             "character_id": ORDER_CHARACTER,
             "order": [
                 { "identifier": "main", "enabled": true },
+                { "identifier": "dialogueExamples", "enabled": true },
                 { "identifier": "chatHistory", "enabled": true },
                 { "identifier": "jailbreak", "enabled": true },
             ],
@@ -75,6 +77,7 @@ fn chat(turns: usize) -> Chat {
 fn turn(preset: &Preset, settings: &Settings, turn: usize) -> Vec<Message> {
     let card = Card {
         name: "Zoe".to_owned(),
+        mes_example: "<START>\n{{user}}: Hi.\n{{char}}: Hello.\n<START>\n{{user}}: Ships?\n{{char}}: Many.".to_owned(),
         ..Card::default()
     };
     let chat = chat(25 + turn);
