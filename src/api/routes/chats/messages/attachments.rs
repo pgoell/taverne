@@ -178,7 +178,7 @@ async fn add_media(
     path = "/user/files",
     tag = "attachments",
     params(Named),
-    request_body(content = Vec<u8>, content_type = "text/plain"),
+    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
     responses(
         (status = CREATED, description = "Kept. Put the entry in the message's `attachments.files`.", body = FileEntry),
         (status = BAD_REQUEST, description = "Too large, or no UTF-8 text.", body = Failure),

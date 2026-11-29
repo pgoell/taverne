@@ -260,9 +260,118 @@ fn the_document_describes_the_health_route_and_the_one_error_shape() {
         json!([
             "bad_request",
             "not_found",
+            "forbidden",
             "conflict",
             "internal",
             "upstream"
         ])
+    );
+}
+
+async fn writes() -> StatusCode {
+    StatusCode::NO_CONTENT
+}
+
+/// A wrapped route that takes any write, so only the guard can turn one down.
+fn writable() -> Router {
+    wrap(Router::new().route("/api/write", post(writes).delete(writes).get(writes)))
+}
+
+fn writing(method: &str, headers: &[(&str, &str)]) -> Request<Body> {
+    let mut request = Request::builder().method(method).uri("/api/write");
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    request.body(Body::empty()).unwrap()
+}
+
+async fn status_of(request: Request<Body>) -> StatusCode {
+    writable().oneshot(request).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn a_write_from_another_site_answers_forbidden_in_the_one_shape() {
+    let request = writing("POST", &[("sec-fetch-site", "cross-site")]);
+
+    let (status, body) = ask(writable(), request).await;
+
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "forbidden");
+}
+
+#[tokio::test]
+async fn sec_fetch_site_lets_through_only_the_same_origin_or_the_user() {
+    for (site, expected) in [
+        ("same-origin", StatusCode::NO_CONTENT),
+        ("none", StatusCode::NO_CONTENT),
+        ("same-site", StatusCode::FORBIDDEN),
+        ("cross-site", StatusCode::FORBIDDEN),
+    ] {
+        let headers = [("sec-fetch-site", site), ("origin", "http://evil.test")];
+        assert_eq!(
+            status_of(writing("POST", &headers)).await,
+            expected,
+            "{site}"
+        );
+        assert_eq!(
+            status_of(writing("DELETE", &headers)).await,
+            expected,
+            "{site}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn without_sec_fetch_site_the_origin_must_name_the_host() {
+    let host = [("host", "taverne.test:8000")];
+    let cases = [
+        ("http://taverne.test:8000", StatusCode::NO_CONTENT),
+        ("https://Taverne.test:8000", StatusCode::NO_CONTENT),
+        ("http://taverne.test", StatusCode::FORBIDDEN),
+        ("http://evil.test", StatusCode::FORBIDDEN),
+        ("null", StatusCode::FORBIDDEN),
+    ];
+    for (origin, expected) in cases {
+        let headers = [host[0], ("origin", origin)];
+        assert_eq!(
+            status_of(writing("POST", &headers)).await,
+            expected,
+            "{origin}"
+        );
+    }
+    let bare = writing("POST", &[("origin", "http://taverne.test")]);
+    assert_eq!(status_of(bare).await, StatusCode::FORBIDDEN, "no host");
+}
+
+#[tokio::test]
+async fn reads_and_requests_from_no_browser_pass() {
+    let cross = [("sec-fetch-site", "cross-site")];
+    assert_eq!(
+        status_of(writing("GET", &cross)).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        status_of(writing("POST", &[])).await,
+        StatusCode::NO_CONTENT
+    );
+}
+
+#[tokio::test]
+async fn a_write_whose_body_a_page_may_send_unasked_answers_bad_request() {
+    for kind in [
+        "text/plain",
+        "text/plain;charset=UTF-8",
+        "application/x-www-form-urlencoded",
+        "Multipart/Form-Data; boundary=x",
+    ] {
+        let headers = [("content-type", kind), ("sec-fetch-site", "same-origin")];
+        let (status, body) = ask(writable(), writing("POST", &headers)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{kind}");
+        assert_eq!(body["error"]["code"], "bad_request");
+    }
+    let raw = [("content-type", "application/octet-stream")];
+    assert_eq!(
+        status_of(writing("POST", &raw)).await,
+        StatusCode::NO_CONTENT
     );
 }
