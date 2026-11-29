@@ -25,7 +25,7 @@ use streamed::{GroupEvent, GroupStreamed};
 use super::run::Reply;
 use super::turn;
 use super::turn::cast::{Cast, Ensemble, Home};
-use super::{Asked, Ended, Kind, Prompt, Slot, current, opened, save_user};
+use super::{Asked, Ended, Kind, Prompt, Slot, opened, save_user};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::routes::characters::groups::{GROUP, holding};
 use crate::api::routes::chats::answer::Rendered;
@@ -398,10 +398,14 @@ async fn reply(
         })?;
     let ensemble = ensemble(&shared, &group, &chat)?;
     let mut revision = Revision::new(asked.asked.revision.clone());
-    current(&shared, &Home::Group, &chat, &revision)?;
-    triggers::before_generation(&shared, None, &chat, &mut revision).await;
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked, &revision)?;
-    let first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
+    let mut first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
+    let checked = revision.clone();
+    triggers::before_generation(&shared, None, &chat, &mut revision).await;
+    if revision != checked {
+        let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked, &revision)?;
+        first = first_turn(&shared, &ensemble, &chat, held, sent, &asked).await?;
+    }
     let (out, events) = mpsc::channel(64);
     let mut kind = asked.asked.kind;
     if matches!(kind, Kind::Regenerate) {

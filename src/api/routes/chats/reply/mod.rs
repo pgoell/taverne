@@ -356,8 +356,6 @@ async fn reply(
             var: KEY_VAR.to_owned(),
         })?;
     let mut revision = Revision::new(asked.revision.clone());
-    current(&shared, &Home::Card(card.clone()), &chat, &revision)?;
-    triggers::before_generation(&shared, Some(&card), &chat, &mut revision).await;
     let cast = Cast {
         speaker: card,
         ensemble: None,
@@ -367,6 +365,12 @@ async fn reply(
     let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
     let mut turn =
         turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
+    let checked = revision.clone();
+    triggers::before_generation(&shared, home.card(), &chat, &mut revision).await;
+    if revision != checked {
+        let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
+        turn = turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
+    }
     turn.ready(&shared).await;
     let (out, events) = mpsc::channel(64);
     let mut revision = save_user(&shared, &home, &chat, turn.user.take(), revision, &out).await?;
