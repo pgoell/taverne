@@ -247,3 +247,23 @@ fn finds_the_chat_changed_last_first() {
         ["Ada", "Bob"]
     );
 }
+
+#[test]
+fn a_look_at_one_card_keeps_the_order_of_changes() {
+    let folder = Folder::new("index-one-card");
+    let index = folder.index();
+    let bob = folder.chat("Bob", "only");
+    let ada = folder.chat("Ada", "first");
+    age(&bob);
+    age(&ada);
+    fs::write(&bob, BOB_CHAT.replace("Gears", "Engine")).expect("a chat");
+    fs::write(&ada, format!("{ADA_CHAT}\n")).expect("a chat");
+    index.chats("Ada").expect("Ada's chats");
+    let cards: Vec<String> = index
+        .search("engine", 10)
+        .expect("a search")
+        .into_iter()
+        .map(|hit| hit.card)
+        .collect();
+    assert_eq!(cards, ["Ada", "Bob"]);
+}

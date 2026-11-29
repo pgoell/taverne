@@ -67,23 +67,15 @@ pub(super) fn cards(db: &mut Connection, data: &DataDir) -> Result<(), IndexErro
 }
 
 /// Brings the `chat` and `message` tables in line with the chats folder: the
-/// chats of the one card whose chats folder is named `card`, or of every card.
-pub(super) fn chats(
-    db: &mut Connection,
-    data: &DataDir,
-    card: Option<&str>,
-) -> Result<(), IndexError> {
-    let found = stat(match card {
-        Some(card) => data.chats(card)?,
-        None => data.files(Kind::Chats, "jsonl")?,
-    });
+/// chats of every card, so that the chats one refresh stores, in the order of
+/// their last change, always come after those of the refreshes before it.
+pub(super) fn chats(db: &mut Connection, data: &DataDir) -> Result<(), IndexError> {
+    let found = stat(data.files(Kind::Chats, "jsonl")?);
     let tx = db.transaction()?;
     let mut known: HashMap<(String, String), (i64, Seen)> = HashMap::new();
     {
-        let mut rows = tx.prepare_cached(
-            "SELECT id, card, file, modified, size FROM chat WHERE ?1 IS NULL OR card = ?1",
-        )?;
-        let read = rows.query_map([card], |row| {
+        let mut rows = tx.prepare_cached("SELECT id, card, file, modified, size FROM chat")?;
+        let read = rows.query_map([], |row| {
             Ok((
                 (row.get(1)?, row.get(2)?),
                 (row.get(0)?, (row.get(3)?, row.get(4)?)),

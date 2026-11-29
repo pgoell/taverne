@@ -122,7 +122,7 @@ impl Index {
         };
         index.with(|db, data| {
             refresh::cards(db, data)?;
-            refresh::chats(db, data, None)
+            refresh::chats(db, data)
         })?;
         Ok(index)
     }
@@ -158,7 +158,7 @@ impl Index {
         self.with(|db, data| {
             let folder = data.file(Kind::Chats, &[card])?;
             let card = folder.file_name().unwrap_or_default().to_string_lossy();
-            refresh::chats(db, data, Some(&card))?;
+            refresh::chats(db, data)?;
             let mut query = db.prepare_cached(
                 "SELECT file, file_size, items, mes, last_mes FROM chat
                  WHERE card = ?1 ORDER BY file",
@@ -179,8 +179,11 @@ impl Index {
     }
 
     /// The messages of every chat that hold each word of `words`, at most
-    /// `limit` of them: the chat whose file changed last first, and the last
-    /// message of a chat first. A word matches whole words of a
+    /// `limit` of them: the chat the index saw change last first, and the last
+    /// message of a chat first. The index sees changes in the order of the
+    /// files' last change, except that a file put in place with an older time
+    /// kept, as a restore from a backup does, counts as changed when it was
+    /// seen. A word matches whole words of a
     /// message, without regard to case or accents. Quotes and operators in
     /// `words` are taken as text, not as SQLite's query syntax.
     pub fn search(&self, words: &str, limit: usize) -> Result<Vec<Hit>, IndexError> {
@@ -188,7 +191,7 @@ impl Index {
             return Ok(Vec::new());
         };
         self.with(|db, data| {
-            refresh::chats(db, data, None)?;
+            refresh::chats(db, data)?;
             let mut found = db.prepare_cached(
                 "SELECT chat.card, chat.file, message.rowid, message.text
                  FROM message JOIN chat ON chat.id = message.rowid >> 32
