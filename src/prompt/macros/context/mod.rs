@@ -1,6 +1,8 @@
 /// The two stores the `{{setvar}}` family reads and writes.
 pub mod variables;
 
+use std::collections::BTreeMap;
+
 use crate::prompt::template::instruct::Instruct;
 
 /// A chat message, holding the fields the macros read from SillyTavern's
@@ -49,14 +51,38 @@ pub struct Clock {
     pub offset: i32,
 }
 
-/// Everything the macros can look up. The prompt builder fills it, so the
-/// engine itself reads no files and no global state.
+/// Which of SillyTavern's two macro engines resolves a text.
 ///
-/// Every field is a name SillyTavern's `MacroEnv` carries, so filling it is a
-/// copy rather than a decision. A field left empty makes its macro expand to
-/// the empty string, which is what SillyTavern does for a missing value.
+/// SillyTavern 1.19.0 keeps both and switches between them on
+/// `power_user.experimental_macro_engine`, which is on in a fresh
+/// installation. A preset written before that engine arrived can rely on the
+/// order the one before it resolved in, so the choice travels with the values
+/// the macros read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Rules {
+    /// The engine SillyTavern 1.19.0 runs unless the user turns it off: one
+    /// pass in the order the text is written, and what a macro answers is
+    /// never scanned again.
+    #[default]
+    Current,
+    /// The engine before it: one macro at a time over the whole text, in an
+    /// order of its own, each one reading what the ones before it wrote.
+    Legacy,
+}
+
+/// Everything the macros can look up, and which engine's rules read it. The
+/// prompt builder fills it, so the engine itself reads no files and no global
+/// state.
+///
+/// Every field but [`Context::rules`] is a name SillyTavern's `MacroEnv`
+/// carries, or a value one of its macros reaches for in the running program, so
+/// filling it is a copy rather than a decision. A field left empty makes its
+/// macro expand to the empty string, which is what SillyTavern does for a
+/// missing value.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Context {
+    /// Which engine's rules resolve the text.
+    pub rules: Rules,
     /// The instruct template in force, or `None` when instruct mode is off.
     /// Every `{{instruct...}}` macro then expands to the empty string, as
     /// SillyTavern's `registerInstructMacros` does for a disabled template.
@@ -79,6 +105,10 @@ pub struct Context {
     /// here for a one-on-one chat, so the caller does that too; the engine does
     /// not fall back to [`Context::char`] on its own.
     pub group: String,
+    /// `{{groupNotMuted}}`: the same names without the muted members.
+    pub group_not_muted: String,
+    /// `{{notChar}}`: every participant's name but the one about to speak.
+    pub not_char: String,
     /// `{{description}}`, `{{charDescription}}`.
     pub description: String,
     /// `{{personality}}`, `{{charPersonality}}`.
@@ -92,15 +122,74 @@ pub struct Context {
     pub mes_examples: String,
     /// `{{charPrompt}}`: the card's main prompt override.
     pub char_prompt: String,
+    /// Whether the card's main prompt override replaces the system prompt,
+    /// which is SillyTavern's `power_user.prefer_character_prompt`. Only
+    /// `{{systemPrompt}}` reads it.
+    pub prefer_char_prompt: bool,
     /// `{{charInstruction}}`, `{{charJailbreak}}`: the card's post-history
     /// instructions.
     pub char_instruction: String,
+    /// `{{charDepthPrompt}}`: the card's note at depth.
+    pub char_depth_prompt: String,
+    /// `{{charCreatorNotes}}`, `{{creatorNotes}}`: the card's creator notes.
+    pub creator_notes: String,
+    /// `{{charFirstMessage}}`, `{{greeting}}`: the card's first message.
+    pub first_message: String,
+    /// `{{greeting::1}}` and up: the card's alternate greetings, the first of
+    /// them at one.
+    pub alternate_greetings: Vec<String>,
     /// `{{charVersion}}`, `{{version}}`, `{{char_version}}`.
     pub char_version: String,
+    /// `{{charPrefix}}`: the card's positive image generation prompt prefix.
+    pub image_prefix: String,
+    /// `{{charNegativePrefix}}`: the card's negative one.
+    pub image_negative_prefix: String,
     /// `{{input}}`: what the user has typed and not yet sent.
     pub input: String,
     /// `{{model}}`: the model that will answer.
     pub model: String,
+    /// `{{isMobile}}`: whether the client that asked is a mobile one.
+    pub is_mobile: bool,
+    /// `{{lastGenerationType}}`: what the last request was for, such as
+    /// `normal`, `swipe`, `continue`, `impersonate` or `quiet`. Empty until
+    /// one has been made.
+    pub last_generation_type: String,
+    /// `{{hasExtension::name}}`: the extensions that are turned on. A name this
+    /// does not carry reads as `false`, whether it is installed or not.
+    pub extensions: Vec<String>,
+    /// `{{maxPrompt}}`, `{{maxPromptTokens}}`: how many tokens the prompt may
+    /// take, which is the context minus the answer.
+    pub max_prompt: usize,
+    /// `{{maxContext}}`, `{{maxContextTokens}}`: the context's size in tokens.
+    pub max_context: usize,
+    /// `{{maxResponse}}`, `{{maxResponseTokens}}`: how many tokens the answer
+    /// may take.
+    pub max_response: usize,
+    /// `{{authorsNote}}`: the chat's author's note.
+    pub authors_note: String,
+    /// `{{charAuthorsNote}}`: the character's own author's note.
+    pub char_authors_note: String,
+    /// `{{defaultAuthorsNote}}`: the author's note a new chat starts with.
+    pub default_authors_note: String,
+    /// `{{reasoningPrefix}}`: what stands before a reasoning block.
+    pub reasoning_prefix: String,
+    /// `{{reasoningSuffix}}`: what stands after one.
+    pub reasoning_suffix: String,
+    /// `{{reasoningSeparator}}`: what stands between the reasoning and the
+    /// answer.
+    pub reasoning_separator: String,
+    /// `{{summary}}`: the chat's latest summary, which SillyTavern's memory
+    /// extension writes.
+    pub summary: String,
+    /// `{{defaultExpression}}`: the expression to fall back to.
+    pub default_expression: String,
+    /// `{{lastExpression}}`: the expression last used.
+    pub last_expression: String,
+    /// `{{availableExpressions}}`: every expression the classifier offers,
+    /// which the macro writes comma separated.
+    pub available_expressions: Vec<String>,
+    /// `{{outlet::key}}`: the world info outlet prompts, by their keys.
+    pub outlets: BTreeMap<String, String>,
     /// `{{original}}`: the text a prompt override replaces. `None` leaves
     /// `{{original}}` in the text untouched. The first `{{original}}` of a run
     /// consumes the value and every later one is empty, as SillyTavern's
@@ -127,6 +216,10 @@ pub struct Context {
     /// `{{firstIncludedMessageId}}`: the chat metadata's
     /// `lastInContextMessageId`, the first message the context still holds.
     pub first_included_message_id: Option<usize>,
+    /// `{{firstDisplayedMessageId}}`: the first message the client is showing,
+    /// which SillyTavern reads off the browser's own chat view. A server is
+    /// told rather than reading it, and `None` leaves the macro empty.
+    pub first_displayed_message_id: Option<usize>,
 }
 
 impl Context {
@@ -169,6 +262,11 @@ impl Context {
     /// `{{firstIncludedMessageId}}`.
     pub(super) fn first_included_id(&self) -> String {
         number_or_empty(self.first_included_message_id)
+    }
+
+    /// `{{firstDisplayedMessageId}}`.
+    pub(super) fn first_displayed_id(&self) -> String {
+        number_or_empty(self.first_displayed_message_id)
     }
 
     /// `{{lastSwipeId}}`: how many swipes the last message has. Counts the
