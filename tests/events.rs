@@ -259,9 +259,9 @@ async fn sends_a_reconnecting_reader_what_it_missed() {
     put_world(app.clone(), "First").await;
     let (first, _) = events.next_of("world").await;
     drop(events);
-    put_world(app.clone(), "Second").await;
     let mut watching = Events::open(app.clone(), None).await;
-    watching.next_of("world").await;
+    put_world(app.clone(), "Second").await;
+    while watching.next_of("world").await.1["world"] != "Second" {}
     let mut events = Events::open(app, first.as_deref()).await;
     let (_, data) = events.next().await;
     assert_eq!(data, json!({"kind": "world", "world": "Second"}));
