@@ -10,6 +10,287 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/backgrounds": {
+      "get": {
+        "tags": [
+          "backgrounds"
+        ],
+        "summary": "The file names of every background, sorted.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "The file names.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backgrounds/{name}": {
+      "get": {
+        "tags": [
+          "backgrounds"
+        ],
+        "summary": "A background in full size.",
+        "operationId": "picture",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The background's file name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture, of the media type its extension names.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such background.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "backgrounds"
+        ],
+        "summary": "Uploads a background, over the one of that name if there is one.",
+        "description": "The bytes are stored as they came, as SillyTavern stores them. The name\nloses the characters no file name may hold, and the answer says what it\nbecame.",
+        "operationId": "upload",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The file name, ending in a picture's extension such as `.jpg`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The background is stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/backgrounds.Named"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is no picture's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "backgrounds"
+        ],
+        "summary": "Deletes a background and its thumbnail.",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The background's file name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The background is gone."
+          },
+          "404": {
+            "description": "No such background.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backgrounds/{name}/rename": {
+      "post": {
+        "tags": [
+          "backgrounds"
+        ],
+        "summary": "Renames a background.",
+        "description": "A chat locked to the old name keeps it, as in SillyTavern.",
+        "operationId": "rename",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The background's file name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/backgrounds.Named"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The name it now has.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/backgrounds.Named"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The new name is no picture's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such background.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another background has the new name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/backgrounds/{name}/thumbnail": {
+      "get": {
+        "tags": [
+          "backgrounds"
+        ],
+        "summary": "A background as a small thumbnail, as many pixels as 160 by 90 in the\npicture's own proportions.",
+        "description": "The thumbnail is kept where SillyTavern keeps its own, and made again once\nthe background changes after it. A GIF, or a picture taverne cannot read,\ncomes back whole.",
+        "operationId": "thumbnail",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The background's file name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The thumbnail.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such background.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters": {
       "get": {
         "tags": [
@@ -681,6 +962,61 @@
           },
           "409": {
             "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/background": {
+      "put": {
+        "tags": [
+          "backgrounds"
+        ],
+        "summary": "Locks a background to one chat.",
+        "description": "The chat is shown on that background whatever the background of the other\nchats is. It is written as SillyTavern writes it, a CSS `url()` of the file\nunder `backgrounds/`, so SillyTavern shows the same one.",
+        "operationId": "lock_background",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Background"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The background is locked to the chat."
+          },
+          "404": {
+            "description": "No such chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2069,6 +2405,7 @@
           "characters"
         ],
         "summary": "Puts a character's card into a new picture, under the same file name.",
+        "description": "Every field of the card stays as it was. The picture may be cropped, and\nresized to 512 by 768, on the way in; a picture that is not a PNG is\nconverted to one.",
         "operationId": "replace",
         "parameters": [
           {
@@ -2078,6 +2415,59 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "x",
+            "in": "query",
+            "description": "Pixels from the left edge to the kept part.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "y",
+            "in": "query",
+            "description": "Pixels from the top edge to the kept part.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "description": "The kept part's width in pixels.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "description": "The kept part's height in pixels.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "resize",
+            "in": "query",
+            "description": "Resizes the kept part to 512 by 768, the size SillyTavern gives a card.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -2101,7 +2491,7 @@
             "description": "The card is in the new picture."
           },
           "400": {
-            "description": "The body is no PNG.",
+            "description": "The body is no picture, or the crop is not one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2604,6 +2994,30 @@
         }
       }
     },
+    "/api/personas/pictures": {
+      "get": {
+        "tags": [
+          "personas"
+        ],
+        "summary": "The file names of every picture in the `User Avatars` folder, whether a\npersona has it or not.",
+        "operationId": "pictures",
+        "responses": {
+          "200": {
+            "description": "The file names, sorted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/personas/{avatar}": {
       "put": {
         "tags": [
@@ -2680,6 +3094,236 @@
           },
           "404": {
             "description": "No persona of that avatar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/personas/{avatar}/picture": {
+      "get": {
+        "tags": [
+          "personas"
+        ],
+        "summary": "A persona's picture in full size.",
+        "operationId": "picture",
+        "parameters": [
+          {
+            "name": "avatar",
+            "in": "path",
+            "description": "The persona's picture file name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No picture of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "personas"
+        ],
+        "summary": "Writes a persona's picture, over the one of that name if there is one.",
+        "description": "The picture is stored as a PNG, as SillyTavern stores it, whatever format\nit came in, and may be cropped, and resized to 512 by 768, on the way in.\nIts thumbnail is made again on the next request for it. No persona needs to\nhave the name yet.",
+        "operationId": "replace_picture",
+        "parameters": [
+          {
+            "name": "avatar",
+            "in": "path",
+            "description": "The persona's picture file name, such as `user.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x",
+            "in": "query",
+            "description": "Pixels from the left edge to the kept part.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "y",
+            "in": "query",
+            "description": "Pixels from the top edge to the kept part.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "description": "The kept part's width in pixels.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "description": "The kept part's height in pixels.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "resize",
+            "in": "query",
+            "description": "Resizes the kept part to 512 by 768, the size SillyTavern gives a card.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The picture is written."
+          },
+          "400": {
+            "description": "The body is no picture, the crop is not one, or the name is no picture's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "personas"
+        ],
+        "summary": "Removes a persona's picture and its thumbnail. The persona stays, and shows\nthe default picture.",
+        "operationId": "delete_picture",
+        "parameters": [
+          {
+            "name": "avatar",
+            "in": "path",
+            "description": "The persona's picture file name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The picture is gone."
+          },
+          "404": {
+            "description": "No picture of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/personas/{avatar}/thumbnail": {
+      "get": {
+        "tags": [
+          "personas"
+        ],
+        "summary": "A persona's picture as a small thumbnail, cropped to 96 by 144.",
+        "description": "The thumbnail is kept where SillyTavern keeps its own, and made again once\nthe picture changes after it.",
+        "operationId": "thumbnail",
+        "parameters": [
+          {
+            "name": "avatar",
+            "in": "path",
+            "description": "The persona's picture file name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The thumbnail.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No picture of that name.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3501,6 +4145,18 @@
           "ok"
         ]
       },
+      "backgrounds.Named": {
+        "type": "object",
+        "description": "The file name a background is stored under.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "characters.Doomed": {
         "type": "object",
         "description": "Characters to delete together.",
@@ -3657,6 +4313,19 @@
           },
           "revision": {
             "type": "string"
+          }
+        }
+      },
+      "chats.Background": {
+        "type": "object",
+        "description": "Which background a chat is shown on.",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file name of a background, or nothing to show the chat on the\nbackground every chat is shown on."
           }
         }
       },
@@ -4977,6 +5646,10 @@
     {
       "name": "personas",
       "description": "The personas the user writes as."
+    },
+    {
+      "name": "backgrounds",
+      "description": "The pictures a chat is shown on."
     },
     {
       "name": "presets",

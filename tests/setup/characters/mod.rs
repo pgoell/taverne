@@ -1,61 +1,16 @@
 use std::fs::{self, OpenOptions};
-use std::io::Cursor;
 
-use axum::Router;
-use axum::body::{Body, Bytes};
-use axum::http::{HeaderMap, Request, StatusCode, header};
-use http_body_util::BodyExt;
-use image::{ImageFormat, Rgb, RgbImage};
+use axum::http::{StatusCode, header};
 use serde_json::{Value, json};
 use taverne::api::app::document;
 use taverne::format::card::{self, Card};
 use taverne::store::characters::Characters;
 use taverne::store::data_dir::Kind;
-use tower::ServiceExt;
 
-use crate::{CARD, Fixture, ask, delete, get, named};
+use crate::{CARD, Fixture, ask, delete, fetch, get, named, picture, send, size};
 
 mod imports;
 mod sites;
-
-/// Sends `body` as `kind`, and reads the answer as bytes, headers and all.
-async fn send(
-    app: Router,
-    method: &str,
-    path: &str,
-    kind: &str,
-    body: Vec<u8>,
-) -> (StatusCode, HeaderMap, Bytes) {
-    let request = Request::builder()
-        .method(method)
-        .uri(path)
-        .header(header::CONTENT_TYPE, kind)
-        .body(Body::from(body))
-        .expect("a request");
-    let answer = app.oneshot(request).await.expect("an answer");
-    let status = answer.status();
-    let headers = answer.headers().clone();
-    let bytes = answer
-        .into_body()
-        .collect()
-        .await
-        .expect("the whole body")
-        .to_bytes();
-    (status, headers, bytes)
-}
-
-async fn fetch(app: Router, path: &str) -> (StatusCode, HeaderMap, Bytes) {
-    send(app, "GET", path, "application/octet-stream", Vec::new()).await
-}
-
-/// A plain PNG of `width` by `height` in one colour, with no card in it.
-fn picture(width: u32, height: u32, colour: [u8; 3]) -> Vec<u8> {
-    let mut out = Cursor::new(Vec::new());
-    RgbImage::from_pixel(width, height, Rgb(colour))
-        .write_to(&mut out, ImageFormat::Png)
-        .expect("a PNG");
-    out.into_inner()
-}
 
 /// A PNG card another tool wrote: a V3 card with keys taverne does not know,
 /// at the top and in `data`, marked as a favourite.
@@ -406,6 +361,91 @@ async fn serves_a_thumbnail_and_makes_it_again_when_the_picture_changes() {
     assert_ne!(second, first, "the old thumbnail outlived the picture");
     let (missing, _, _) = fetch(fixture.app(), "/api/characters/Nobody/thumbnail").await;
     assert_eq!(missing, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_cropped_picture_keeps_the_card_and_takes_the_cropped_size() {
+    let fixture = Fixture::new("characters-crop");
+    let path = format!("/api/characters/{CARD}/picture");
+    ask(
+        fixture.app(),
+        "PATCH",
+        &format!("/api/characters/{CARD}"),
+        Some(json!({"description": "Counts in base two."})),
+    )
+    .await;
+    let source = picture(400, 300, [0, 120, 0]);
+
+    let (cropped, _, _) = send(
+        fixture.app(),
+        "PUT",
+        &format!("{path}?x=10&y=20&width=100&height=150"),
+        "image/png",
+        source.clone(),
+    )
+    .await;
+    let (_, _, small) = fetch(fixture.app(), &path).await;
+    let (resized, _, _) = send(
+        fixture.app(),
+        "PUT",
+        &format!("{path}?x=0&y=0&width=200&height=300&resize=true"),
+        "image/png",
+        source.clone(),
+    )
+    .await;
+    let (_, _, large) = fetch(fixture.app(), &path).await;
+    let (half, _, _) = send(
+        fixture.app(),
+        "PUT",
+        &format!("{path}?x=0&y=0"),
+        "image/png",
+        source,
+    )
+    .await;
+
+    assert_eq!(cropped, StatusCode::NO_CONTENT);
+    assert_eq!(resized, StatusCode::NO_CONTENT);
+    assert_eq!(size(&small), (100, 150));
+    assert_eq!(size(&large), (512, 768));
+    let kept = card::read(&large).expect("the card");
+    assert_eq!(kept.name, CARD);
+    assert_eq!(kept.description, "Counts in base two.");
+    assert!(kept.unknown.contains_key("create_date"));
+    assert_eq!(half, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_jpeg_picture_goes_into_the_card_as_a_png() {
+    let fixture = Fixture::new("characters-jpeg");
+    let path = format!("/api/characters/{CARD}/picture");
+    let mut jpeg = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(64, 32, image::Rgb([9, 9, 9]))
+        .write_to(&mut jpeg, image::ImageFormat::Jpeg)
+        .expect("a JPEG");
+
+    let (status, _, _) = send(fixture.app(), "PUT", &path, "image/jpeg", jpeg.into_inner()).await;
+    let (_, _, png) = fetch(fixture.app(), &path).await;
+
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(size(&png), (64, 32));
+    assert_eq!(card::read(&png).expect("the card").name, CARD);
+}
+
+#[tokio::test]
+async fn a_second_thumbnail_request_is_served_from_the_kept_one() {
+    let fixture = Fixture::new("characters-thumbnail-cache");
+    let path = format!("/api/characters/{CARD}/thumbnail");
+    let kept = named(
+        &fixture.data(),
+        Kind::ThumbnailsAvatar,
+        &format!("{CARD}.png"),
+    );
+    fetch(fixture.app(), &path).await;
+    fs::write(&kept, b"kept bytes").expect("the kept thumbnail is replaced");
+
+    let (_, _, second) = fetch(fixture.app(), &path).await;
+
+    assert_eq!(&second[..], b"kept bytes");
 }
 
 #[tokio::test]

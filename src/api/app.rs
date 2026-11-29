@@ -68,6 +68,7 @@ async fn health() -> axum::Json<Health> {
             Every change names the revision the chat was read at, and a chat \
             that changed since answers `conflict`."),
         (name = "personas", description = "The personas the user writes as."),
+        (name = "backgrounds", description = "The pictures a chat is shown on."),
         (name = "presets", description = "The chat completion presets."),
         (name = "worlds", description = "The lorebooks, and what each is linked to."),
         (name = "models", description = "The models a chat can be sent to."),
@@ -94,6 +95,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::presets::routes())
         .merge(routes::worlds::routes())
         .merge(routes::chats::routes())
+        .merge(routes::backgrounds::routes())
         .merge(routes::provider::models::routes())
         .merge(routes::provider::keys::routes())
 }

@@ -1,3 +1,6 @@
+/// The backgrounds a chat is shown on: the files, their thumbnails, and
+/// uploading, renaming and deleting them.
+pub mod backgrounds;
 /// The characters: their cards, their pictures, and PNG import and export.
 pub mod characters;
 /// The chats of each card and their messages: list, search, start, read a page

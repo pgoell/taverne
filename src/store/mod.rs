@@ -10,6 +10,10 @@ pub mod chats;
 /// named and written.
 pub mod data_dir;
 
+/// The pictures of the data folder: backgrounds, the personas' pictures, and
+/// the thumbnails of those and of the cards.
+pub mod pictures;
+
 /// SillyTavern's presets: the `.json` files a preset folder holds, and the
 /// shape of each kind of preset.
 pub mod presets;
