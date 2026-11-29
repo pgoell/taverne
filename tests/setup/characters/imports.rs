@@ -97,6 +97,20 @@ async fn imports_a_v1_json_card_as_sillytavern_converts_it() {
 }
 
 #[tokio::test]
+async fn imports_a_tagged_card_when_the_settings_cannot_be_read() {
+    let fixture = Fixture::new("import-bad-settings");
+    let data = fixture.data();
+    data.write(&data.settings(), &mut b"{".as_slice())
+        .expect("broken settings");
+    let tagged = json!({"spec": "chara_card_v2", "data": {"name": "Tam", "tags": ["x"]}});
+
+    let (status, shown) = import(&fixture, tagged.to_string().into_bytes()).await;
+
+    assert_eq!(status, StatusCode::CREATED, "{shown}");
+    assert_eq!(stored(&fixture, "Tam").tags, ["x"]);
+}
+
+#[tokio::test]
 async fn imports_a_pygmalion_notepad_export() {
     let fixture = Fixture::new("import-gradio");
     let gradio = json!({

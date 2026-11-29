@@ -221,7 +221,7 @@
           "characters"
         ],
         "summary": "Imports a character from a card file of any kind SillyTavern imports.",
-        "description": "The body is a PNG card, a JSON card (V1, V2, V3 or a Pygmalion notepad\nexport), a CharX archive or a BYAF archive, told apart by what it holds.\nA CharX archive's sprites, backgrounds and other pictures go where\nSillyTavern files them; a BYAF archive's scenarios become chats, spoken in\nby the persona the settings name, and its other pictures and backgrounds\nare kept. The card's tags join the tag list and are given to it. An archive that unpacks outside its folder or past 256 MB is\nrefused.",
+        "description": "The body is a PNG card, a JSON card (V1, V2, V3 or a Pygmalion notepad\nexport), a CharX archive or a BYAF archive, told apart by what it holds.\nA CharX archive's sprites, backgrounds and other pictures go where\nSillyTavern files them; a BYAF archive's scenarios become chats, spoken in\nby the persona the settings name, and its other pictures and backgrounds\nare kept. The card's tags join the tag list and are given to it. An\narchive that unpacks outside its folder or past 256 MB is refused.",
         "operationId": "import",
         "requestBody": {
           "content": {

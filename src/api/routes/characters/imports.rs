@@ -34,8 +34,8 @@ pub struct Linked {
 /// A CharX archive's sprites, backgrounds and other pictures go where
 /// SillyTavern files them; a BYAF archive's scenarios become chats, spoken in
 /// by the persona the settings name, and its other pictures and backgrounds
-/// are kept. The card's tags join the tag list and are given to it. An archive that unpacks outside its folder or past 256 MB is
-/// refused.
+/// are kept. The card's tags join the tag list and are given to it. An
+/// archive that unpacks outside its folder or past 256 MB is refused.
 #[utoipa::path(
     post,
     path = "/characters/import",
@@ -51,7 +51,7 @@ async fn import(
     body: Bytes,
 ) -> Result<(StatusCode, axum::Json<Shown>), Error> {
     let made = cards(&shared).import_file(&body, &user(&shared))?;
-    add_tags(&shared, &made)?;
+    add_tags(&shared, &made);
     Ok((StatusCode::CREATED, axum::Json(Shown::of(&made))))
 }
 
@@ -76,7 +76,7 @@ async fn import_url(
 ) -> Result<(StatusCode, axum::Json<Shown>), Error> {
     let file = shared.sites().card(&linked.url).await?;
     let made = cards(&shared).import_file(&file, &user(&shared))?;
-    add_tags(&shared, &made)?;
+    add_tags(&shared, &made);
     Ok((StatusCode::CREATED, axum::Json(Shown::of(&made))))
 }
 
@@ -126,9 +126,10 @@ async fn world(
 
 /// Puts the card's tags into the tag list, making the ones it lacks, and
 /// gives them to the new character, as SillyTavern's `importTags` does with
-/// its tag import set to all. A data folder without settings keeps no tag
-/// list, so it is left alone.
-fn add_tags(shared: &Shared, made: &Character) -> Result<(), Error> {
+/// its tag import set to all. The character is written by then, so a data
+/// folder without readable settings keeps the card untagged rather than
+/// failing an import that has already happened.
+fn add_tags(shared: &Shared, made: &Character) {
     let names: Vec<&str> = made
         .card
         .tags
@@ -137,17 +138,20 @@ fn add_tags(shared: &Shared, made: &Character) -> Result<(), Error> {
         .filter(|name| !name.is_empty())
         .collect();
     if names.is_empty() || !shared.data().settings().is_file() {
-        return Ok(());
+        return;
     }
     let key = vec![tags::character_key(&made.stem)];
     let now = Timestamp::now().as_millisecond();
-    shared.change_settings(|settings| {
-        for name in names {
+    let tagged = shared.change_settings(|settings| {
+        for name in &names {
             let tag = tags::create(settings, name, now);
             tags::assign(settings, &tag.id, &key);
         }
         Ok(())
-    })
+    });
+    if let Err(failed) = tagged {
+        tracing::warn!(stem = made.stem, %failed, "the imported card's tags were not added");
+    }
 }
 
 fn user(shared: &Shared) -> String {
