@@ -52,11 +52,26 @@ fn split(examples: &str) -> Vec<String> {
     } else {
         format!("{START}\n{}", examples.trim())
     };
-    owned
-        .split(START)
+    split_ignoring_case(&owned)
+        .into_iter()
         .skip(1)
         .map(|block| format!("{START}\n{}\n", block.trim()))
         .collect()
+}
+
+/// `split(/<START>/gi)`: the marker matches in any case. ASCII lowercasing
+/// keeps every byte offset, so the offsets found in the lowered copy cut the
+/// original.
+fn split_ignoring_case(text: &str) -> Vec<&str> {
+    let lowered = text.to_ascii_lowercase();
+    let marker = START.to_ascii_lowercase();
+    let mut cuts = vec![0];
+    for (at, _) in lowered.match_indices(&marker) {
+        cuts.push(at);
+        cuts.push(at + marker.len());
+    }
+    cuts.push(text.len());
+    cuts.chunks(2).map(|pair| &text[pair[0]..pair[1]]).collect()
 }
 
 /// `parseExampleIntoIndividual`: a line that opens with a name switches
