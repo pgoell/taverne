@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { FileUp, KeyRound, Pencil, Plus, Star } from "lucide";
-import type { Characters_Entry, Chats_RecentChat } from "../api/generated.ts";
+import type { Characters_Entry, Chats_RecentChat, Tags_Shown } from "../api/generated.ts";
 import { pictureUrl, Taverne, uploadOf, withReason } from "../api/Taverne.ts";
 import { ago } from "../components/ago.ts";
 import { Snippet } from "../components/Snippet.ts";
@@ -11,8 +11,9 @@ import { cn } from "../components/ui/cn.ts";
 import { glass } from "../components/ui/glass.ts";
 import { Icon } from "../components/ui/Icon.ts";
 import { ListCharacters } from "../queries/characters/ListCharacters.ts";
+import { ListTags } from "../queries/characters/ListTags.ts";
 import { RecentChats } from "../queries/chats/RecentChats.ts";
-import { ListKeys } from "../queries/settings/ListKeys.ts";
+import { ListKeys, openRouterOf } from "../queries/settings/ListKeys.ts";
 import { CharactersTag } from "../queries/tags.ts";
 import { AppRoute, chatUrl } from "../routes.ts";
 
@@ -104,7 +105,12 @@ const Hero = <M>(h: Html.H<M>, chat: Chats_RecentChat) =>
         ),
     );
 
-const CharacterCard = <M>(h: Html.H<M>, character: Characters_Entry, recent: string) =>
+const CharacterCard = <M>(
+  h: Html.H<M>,
+  character: Characters_Entry,
+  recent: string,
+  chips: ReadonlyArray<Chip>,
+) =>
   h.div
     .class(
       cn(
@@ -145,29 +151,103 @@ const CharacterCard = <M>(h: Html.H<M>, character: Characters_Entry, recent: str
         )
         .children(
           h.span.class(cn("block truncate font-serif text-lg")).children(character.name),
-          h.span
-            .class(cn("block truncate text-xs text-muted-foreground"))
-            .children(recent === "" ? character.tags.join(" · ") : `Chatted ${recent}`),
+          chips.length > 0 &&
+            h.span
+              .class(cn("mt-1 flex gap-1 overflow-hidden"))
+              .children(
+                ...chips
+                  .slice(0, 3)
+                  .map((chip) =>
+                    h.span
+                      .class(
+                        cn(
+                          "truncate rounded-full bg-black/50 px-1.5 py-px text-[10px] leading-4 text-foreground/90",
+                        ),
+                      )
+                      .style(chipStyle(chip))
+                      .children(chip.name),
+                  ),
+              ),
+          recent !== "" &&
+            h.span
+              .class(cn("mt-0.5 block truncate text-xs text-muted-foreground"))
+              .children(`Chatted ${recent}`),
         ),
     );
 
-const filters = (characters: ReadonlyArray<Characters_Entry>): ReadonlyArray<Filter> => [
+interface Chip {
+  readonly name: string;
+  readonly color: string;
+  readonly text: string;
+  readonly cards: ReadonlySet<string>;
+}
+
+const chipsOf = (
+  characters: ReadonlyArray<Characters_Entry>,
+  tags: ReadonlyArray<Tags_Shown>,
+): ReadonlyArray<Chip> => {
+  const chips = new Map<
+    string,
+    { name: string; color: string; text: string; cards: Set<string> }
+  >();
+  const chip = (name: string) => {
+    const key = name.toLowerCase();
+    const found = chips.get(key) ?? { name, color: "", text: "", cards: new Set<string>() };
+    chips.set(key, found);
+    return found;
+  };
+  for (const tag of tags) {
+    if (tag.characters.length === 0) continue;
+    const found = chip(tag.name);
+    found.color ||= tag.color;
+    found.text ||= tag.color2;
+    for (const card of tag.characters) found.cards.add(card);
+  }
+  const known = new Set(characters.map(({ stem }) => stem));
+  for (const character of characters)
+    for (const name of character.tags)
+      if (name.trim() !== "") chip(name.trim()).cards.add(character.stem);
+  return [...chips.values()].filter((found) => [...found.cards].some((card) => known.has(card)));
+};
+
+const filters = (chips: ReadonlyArray<Chip>): ReadonlyArray<Filter> => [
   { _tag: "All" },
   { _tag: "Favourites" },
-  ...[...new Set(characters.flatMap((character) => character.tags))]
-    .sort()
-    .slice(0, 8)
-    .map((tag): Filter => ({ _tag: "Tag", tag })),
+  ...chips.map((chip): Filter => ({ _tag: "Tag", tag: chip.name })),
 ];
 
 const label = (filter: Filter) =>
   filter._tag === "Tag" ? filter.tag : filter._tag === "All" ? "All" : "Favourites";
 
-const sameFilter = (a: Filter, b: Filter) => label(a) === label(b) && a._tag === b._tag;
+const sameFilter = (a: Filter, b: Filter) =>
+  a._tag === b._tag && label(a).toLowerCase() === label(b).toLowerCase();
 
-const keep = (filter: Filter) => (character: Characters_Entry) =>
-  filter._tag === "All" ||
-  (filter._tag === "Favourites" ? character.fav : character.tags.includes(filter.tag));
+const keep = (filter: Filter, chips: ReadonlyArray<Chip>) => {
+  const chip =
+    filter._tag === "Tag"
+      ? chips.find(({ name }) => name.toLowerCase() === filter.tag.toLowerCase())
+      : undefined;
+  return (character: Characters_Entry) =>
+    filter._tag === "All" ||
+    (filter._tag === "Favourites" ? character.fav : chip?.cards.has(character.stem) === true);
+};
+
+const tagsOn = (stem: string, chips: ReadonlyArray<Chip>, tags: ReadonlyArray<Tags_Shown>) => {
+  const hidden = new Set(
+    tags.filter((tag) => tag.hidden_on_card).map((tag) => tag.name.toLowerCase()),
+  );
+  return chips.filter((chip) => chip.cards.has(stem) && !hidden.has(chip.name.toLowerCase()));
+};
+
+const dotStyle = (chips: ReadonlyArray<Chip>, name: string) => {
+  const color = chips.find((chip) => chip.name === name)?.color ?? "";
+  return color === "" ? {} : { "background-color": color };
+};
+
+const chipStyle = (chip: Chip) => ({
+  ...(chip.color === "" ? {} : { "background-color": chip.color }),
+  ...(chip.text === "" ? {} : { color: chip.text }),
+});
 
 const lastChats = (chats: ReadonlyArray<Chats_RecentChat>): ReadonlyMap<string, string> => {
   const last = new Map<string, string>();
@@ -211,6 +291,7 @@ const HomeDef = Html.component({
     characters: { query: ListCharacters, args: () => ({}) },
     recent: { query: RecentChats, args: () => ({}) },
     key: { query: ListKeys, args: () => ({}) },
+    tags: { query: ListTags, args: () => ({}) },
   },
 });
 
@@ -218,19 +299,21 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
   const recent = AsyncResult.getOrElse(h.queries.recent, () => []);
   const latest = recent[0];
   const last = lastChats(recent);
+  const tags = AsyncResult.getOrElse(h.queries.tags, () => []);
   return h.main
     .class(cn(glass, "flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-4 sm:gap-7 sm:p-7"))
     .children(
       AsyncResult.isSuccess(h.queries.key) &&
-        (h.queries.key.value === null || h.queries.key.value.origin == null) &&
+        openRouterOf(h.queries.key.value)?.origin == null &&
         KeyBanner(h),
       latest !== undefined && Hero(h, latest),
       AsyncResult.match(h.queries.characters, {
         onInitial: () => h.p.class(cn("text-muted-foreground")).children("Loading characters…"),
         onFailure: ({ cause }) =>
           h.p.class(cn("text-destructive")).attr("role", "alert").children(String(cause)),
-        onSuccess: ({ value: characters }) =>
-          h.section.children(
+        onSuccess: ({ value: characters }) => {
+          const chips = chipsOf(characters, tags);
+          return h.section.children(
             h.div.class(cn("mb-3 flex flex-wrap items-center gap-2")).children(
               h.h2.class(cn("text-base font-semibold")).children("Characters"),
               h.span.class(cn("text-sm text-muted-foreground")).children(String(characters.length)),
@@ -255,23 +338,35 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
                   .class(cn("text-sm text-destructive"))
                   .attr("role", "alert")
                   .children(model.notice),
-              h.div.class(cn("flex w-full flex-wrap gap-1.5 sm:ml-auto sm:w-auto")).children(
-                ...filters(characters).map((filter) =>
-                  h.button
-                    .class(
-                      cn(
-                        "rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground",
-                        sameFilter(filter, model.filter) && "bg-primary/20 text-foreground",
+              h.div
+                .class(
+                  cn(
+                    "-mx-4 flex w-[calc(100%+2rem)] gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:ml-auto sm:w-auto sm:max-w-full sm:flex-wrap sm:justify-end sm:overflow-visible sm:px-0 sm:pb-0",
+                  ),
+                )
+                .children(
+                  ...filters(chips).map((filter) =>
+                    h.button
+                      .class(
+                        cn(
+                          "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
+                          sameFilter(filter, model.filter) && "bg-primary/20 text-foreground",
+                        ),
+                      )
+                      .attrs({
+                        type: "button",
+                        "aria-pressed": String(sameFilter(filter, model.filter)),
+                      })
+                      .on("click", HomeMessage.ClickedFilter({ filter }))
+                      .children(
+                        filter._tag === "Tag" &&
+                          h.span
+                            .class(cn("size-2 rounded-full bg-muted-foreground/50"))
+                            .style(dotStyle(chips, filter.tag)),
+                        label(filter),
                       ),
-                    )
-                    .attrs({
-                      type: "button",
-                      "aria-pressed": String(sameFilter(filter, model.filter)),
-                    })
-                    .on("click", HomeMessage.ClickedFilter({ filter }))
-                    .children(label(filter)),
+                  ),
                 ),
-              ),
             ),
             h.div
               .class(
@@ -281,10 +376,18 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
               )
               .children(
                 ...characters
-                  .filter(keep(model.filter))
-                  .map((character) => CharacterCard(h, character, last.get(character.stem) ?? "")),
+                  .filter(keep(model.filter, chips))
+                  .map((character) =>
+                    CharacterCard(
+                      h,
+                      character,
+                      last.get(character.stem) ?? "",
+                      tagsOn(character.stem, chips, tags),
+                    ),
+                  ),
               ),
-          ),
+          );
+        },
       }),
     );
 });
@@ -308,8 +411,12 @@ export const HomeNoDeps = HomeDef.make({
 
 export const Home = HomeNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(ListCharacters.layer, RecentChats.layer, ListKeys.layer, ImportCard.layer).pipe(
-      Layer.provide(Taverne.layer()),
-    ),
+    Layer.mergeAll(
+      ListCharacters.layer,
+      RecentChats.layer,
+      ListKeys.layer,
+      ListTags.layer,
+      ImportCard.layer,
+    ).pipe(Layer.provide(Taverne.layer())),
   ),
 );

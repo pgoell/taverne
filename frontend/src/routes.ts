@@ -2,7 +2,13 @@ import { Route } from "@effect/ui";
 import { Schema } from "effect";
 
 /** The parts of the settings page, each its own tab. */
-export const SettingsSection = Schema.Literals(["connection", "generation", "personas"]);
+export const SettingsSection = Schema.Literals([
+  "connection",
+  "generation",
+  "prompts",
+  "profiles",
+  "personas",
+]);
 export type SettingsSection = typeof SettingsSection.Type;
 
 /** Every page of the app. Build each URL with `AppRoute.print`. */
