@@ -191,25 +191,29 @@ export const MessageView = (
       ? UserMessage(h, shown, controls)
       : CharacterMessage(h, portrait, shown, controls);
 
+/**
+ * Holds the list at its end: on mount, as messages grow, and as the box itself
+ * shrinks under something that takes room below it, such as the quick reply
+ * bar once its sets have been read.
+ */
 const ScrollToEnd = Mount.make(
   "ScrollToEnd",
   { args: { size: Schema.Number } },
-  (node: HTMLElement, _args, changes) =>
-    Effect.sync(() => {
+  (node: HTMLElement, _args, changes) => {
+    const pin = () => {
+      if (node.scrollHeight - node.scrollTop - node.clientHeight < 240) {
+        node.scrollTop = node.scrollHeight;
+      }
+    };
+    return Effect.sync(() => {
       node.scrollTop = node.scrollHeight;
+      new ResizeObserver(pin).observe(node);
     }).pipe(
-      Effect.andThen(
-        Stream.runForEach(changes, () =>
-          Effect.sync(() => {
-            if (node.scrollHeight - node.scrollTop - node.clientHeight < 240) {
-              node.scrollTop = node.scrollHeight;
-            }
-          }),
-        ),
-      ),
+      Effect.andThen(Stream.runForEach(changes, () => Effect.sync(pin))),
       Effect.andThen(Effect.never),
       Effect.as(Component.noop),
-    ),
+    );
+  },
 );
 
 const sizeOf = (shown: ReadonlyArray<Shown>) =>

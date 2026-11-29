@@ -31,3 +31,9 @@ tests/prompt/build/chat_completion/golden
 # its own converters make of it and the script that writes those, so the list
 # grows with the formats.
 tests/import/sillytavern
+
+# One entry per tab of the settings page, beside the page itself and the Panel
+# look its tabs share. Each tab is already a module of its own, so this folder
+# is as long as the `sections` list in SettingsPage.ts rather than a group of
+# concepts.
+frontend/src/pages/settings
