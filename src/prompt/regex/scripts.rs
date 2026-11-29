@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::Value;
 
-use super::pattern::Pattern;
+use super::pattern::{Found, Pattern};
 use super::replace;
 use super::script::{Placement, Script, Substitute};
 use crate::format::card::Card;
@@ -19,6 +19,12 @@ use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine::{evaluate, evaluate_with};
 use crate::prompt::world_info::activation::{Activated, Active};
 use crate::store::settings::file::Settings;
+
+/// The most text, in bytes, one script may make of a text. A `g` script whose
+/// replacement repeats the whole text per match would otherwise grow with the
+/// square of the text's length. A script that reaches it leaves the text as
+/// it was.
+pub const MAX_OUTPUT_BYTES: usize = 1 << 23;
 
 /// Where the scripts' lists and their permissions sit in `settings.json`.
 const EXTENSION_SETTINGS: &str = "extension_settings";
@@ -287,31 +293,13 @@ impl Scripts {
                 return text.to_owned();
             }
         };
-        let trim_context = character.map(|name| Context {
-            char: name.to_owned(),
-            ..context.clone()
-        });
-        let trim_context = trim_context.as_ref().unwrap_or(context);
-        let mut out = String::new();
-        let mut last = 0;
-        for one in &found {
-            let Some(whole) = one.captures.get(0) else {
-                continue;
-            };
-            out.push_str(&text[last..whole.start()]);
-            let replaced = {
-                let mut trim = |value: &str| {
-                    script.trim.iter().fold(value.to_owned(), |kept, trim| {
-                        kept.replace(&evaluate(trim, trim_context, variables), "")
-                    })
-                };
-                replace::expand(&script.replace, one, text, &pattern, &mut trim)
-            };
-            out.push_str(&evaluate(&replaced, context, variables));
-            last = whole.end();
-        }
-        out.push_str(&text[last..]);
-        out
+        replace_matches(
+            script, text, &pattern, &found, character, context, variables,
+        )
+        .unwrap_or_else(|| {
+            tracing::warn!(script = %script.name, "a regex script wrote past its output limit");
+            text.to_owned()
+        })
     }
 
     fn compile(&self, source: &str) -> Option<Arc<Pattern>> {
@@ -321,6 +309,47 @@ impl Scripts {
             .or_insert_with(|| Pattern::parse(source).map(Arc::new))
             .clone()
     }
+}
+
+/// `text` with each of `found` replaced as `script` says, or `None` once the
+/// result passes [`MAX_OUTPUT_BYTES`].
+fn replace_matches(
+    script: &Script,
+    text: &str,
+    pattern: &Pattern,
+    found: &[Found<'_>],
+    character: Option<&str>,
+    context: &Context,
+    variables: &mut Variables,
+) -> Option<String> {
+    let trim_context = character.map(|name| Context {
+        char: name.to_owned(),
+        ..context.clone()
+    });
+    let trim_context = trim_context.as_ref().unwrap_or(context);
+    let mut out = String::new();
+    let mut last = 0;
+    for one in found {
+        let Some(whole) = one.captures.get(0) else {
+            continue;
+        };
+        out.push_str(&text[last..whole.start()]);
+        let replaced = {
+            let mut trim = |value: &str| {
+                script.trim.iter().fold(value.to_owned(), |kept, trim| {
+                    kept.replace(&evaluate(trim, trim_context, variables), "")
+                })
+            };
+            replace::expand(&script.replace, one, text, pattern, &mut trim)
+        };
+        out.push_str(&evaluate(&replaced, context, variables));
+        if out.len() > MAX_OUTPUT_BYTES {
+            return None;
+        }
+        last = whole.end();
+    }
+    out.push_str(&text[last..]);
+    Some(out)
 }
 
 /// Whether `script` runs `at` a text, as `getRegexedString` decides, leaving

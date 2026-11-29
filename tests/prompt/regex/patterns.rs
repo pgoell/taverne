@@ -129,3 +129,10 @@ fn a_pattern_that_runs_away_stops_at_the_step_limit() {
         started.elapsed()
     );
 }
+
+#[test]
+fn a_script_that_writes_past_the_output_limit_leaves_the_text() {
+    let text = "a".repeat(5000);
+    assert_eq!(replaced(r"/(?:)/g", "$2", &text), text);
+    assert_eq!(replaced(r"/a/g", "$2", "aa"), "aaaa");
+}
