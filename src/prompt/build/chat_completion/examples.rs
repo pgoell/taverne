@@ -7,6 +7,9 @@
 //! `public/scripts/openai.js`
 //! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/openai.js>).
 
+use super::message::{Message, Role, Source};
+use crate::prompt::tokens::TokenCounter;
+
 /// The marker a card puts between two blocks of examples.
 const START: &str = "<START>";
 
@@ -22,28 +25,54 @@ pub const EXAMPLE_USER: &str = "example_user";
 pub const EXAMPLE_ASSISTANT: &str = "example_assistant";
 
 /// One message of an example block: the name the request carries and the text.
-pub(super) struct Line {
-    pub(super) name: &'static str,
-    pub(super) text: String,
+struct Line {
+    name: &'static str,
+    text: String,
 }
 
-/// The card's `mes_example` as blocks of messages, one block per `<START>`.
-///
-/// `user` and `char` are the two names the card writes the examples with,
-/// which is how a line's speaker is told. In a group chat, `group` holds the
-/// members' names: a line may open with any of them, and each message carries
-/// its speaker's name in front.
-pub(super) fn blocks(
-    examples: &str,
-    user: &str,
-    char: &str,
-    group: Option<&[String]>,
-) -> Vec<Vec<Line>> {
+/// Who the examples are written by and counted for.
+pub(super) struct Writers<'a> {
+    /// The persona's name the card writes the examples with.
+    pub(super) user: &'a str,
+    /// The character's name the card writes the examples with.
+    pub(super) char: &'a str,
+    /// The members' names in a group chat: a line may open with any of them,
+    /// and each message carries its speaker's name in front.
+    pub(super) group: Option<&'a [String]>,
+    pub(super) counter: &'a TokenCounter,
+    pub(super) model: &'a str,
+}
+
+/// The card's `mes_example` as blocks of system messages, one block per
+/// `<START>`. A line's speaker is told by the name it opens with.
+pub(super) fn blocks(examples: &str, writers: &Writers<'_>) -> Vec<Vec<Message>> {
     split(examples)
         .iter()
-        .map(|block| {
-            let headed = block.replacen(START, HEADING, 1);
-            individual(&headed.replace('\r', ""), user, char, group)
+        .enumerate()
+        .map(|(block, text)| {
+            let headed = text.replacen(START, HEADING, 1);
+            individual(
+                &headed.replace('\r', ""),
+                writers.user,
+                writers.char,
+                writers.group,
+            )
+            .into_iter()
+            .enumerate()
+            .map(|(index, line)| {
+                Message::named(
+                    Role::System,
+                    line.text,
+                    line.name,
+                    Source::Example {
+                        block,
+                        message: index,
+                    },
+                    writers.counter,
+                    writers.model,
+                )
+            })
+            .collect()
         })
         .collect()
 }

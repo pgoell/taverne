@@ -32,13 +32,15 @@
 
 mod collection;
 mod examples;
-mod history;
+/// The chat's own messages in the prompt, and how their speakers are named.
+pub mod history;
 /// One message of the request, where it came from, and what it costs.
 pub mod message;
 /// Where a prompt stops starting with the one the turn before sent.
 pub mod prefix;
 
 use collection::{AUTHORS_NOTE_PROMPT, Beside, Collection, resolved_fields};
+use history::Names;
 use message::{Budget, Message, Role, Source};
 
 use crate::format::chat::Chat;
@@ -171,37 +173,6 @@ impl Default for Settings {
             collapse_newlines: false,
             pin_examples: false,
             history_step: HISTORY_STEP,
-        }
-    }
-}
-
-/// `character_names_behavior` of `public/scripts/openai.js`: where a
-/// message's speaker is named.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum Names {
-    /// `NONE`: nowhere.
-    None,
-    /// `DEFAULT`: in front of the text of a group member's message, and of a
-    /// message that shows a picture of its own.
-    #[default]
-    Default,
-    /// `COMPLETION`: in the message's `name`, which the request to OpenRouter
-    /// leaves out, so nowhere here.
-    Completion,
-    /// `CONTENT`: in front of every message's text but a narrator's.
-    Content,
-}
-
-impl Names {
-    /// The setting the number `names_behavior` holds, `DEFAULT` for one
-    /// SillyTavern does not know.
-    #[must_use]
-    pub fn of_number(number: i64) -> Self {
-        match number {
-            -1 => Self::None,
-            1 => Self::Completion,
-            2 => Self::Content,
-            _ => Self::Default,
         }
     }
 }
@@ -470,31 +441,15 @@ impl Filling<'_, '_> {
             self.variables,
         );
         let opening = self.message(Role::System, line, Source::NewExampleChat);
-        let blocks = examples::blocks(
-            &self.fields.mes_examples,
-            &self.fields.user,
-            &self.fields.char,
-            self.request.group,
-        );
+        let writers = examples::Writers {
+            user: &self.fields.user,
+            char: &self.fields.char,
+            group: self.request.group,
+            counter: self.request.counter,
+            model: self.model(),
+        };
         let mut kept = Vec::new();
-        for (block, lines) in blocks.iter().enumerate() {
-            let messages: Vec<Message> = lines
-                .iter()
-                .enumerate()
-                .map(|(index, line)| {
-                    Message::named(
-                        Role::System,
-                        line.text.clone(),
-                        line.name,
-                        Source::Example {
-                            block,
-                            message: index,
-                        },
-                        self.request.counter,
-                        self.model(),
-                    )
-                })
-                .collect();
+        for messages in examples::blocks(&self.fields.mes_examples, &writers) {
             let wanted =
                 opening.tokens + messages.iter().map(|message| message.tokens).sum::<usize>();
             if !self.budget.affords(wanted) {

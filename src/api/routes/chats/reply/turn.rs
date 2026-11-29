@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use serde_json::Value;
 
 use super::Kind;
+use super::lore::{self, Lore};
 use super::media::{self, LeftOut, Pending};
 use super::preset::{Inlining, builder_settings, effort, preset_fields, sampling, text_of};
 use crate::api::error::{Code, Error};
@@ -29,14 +30,12 @@ use crate::prompt::macros::context::{Clock, Context};
 use crate::prompt::regex::script::Placement;
 use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
-use crate::prompt::world_info::activation::{self, Activated, Scan, activate};
 use crate::provider::backend::{self, Caching, Lifetime, Request};
 use crate::store::characters::Characters;
 use crate::store::chats::{Folder as ChatFolder, Group};
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona, Position};
-use crate::store::worlds::{self, Worlds};
 
 /// `continue_nudge_prompt` of SillyTavern 1.19.0's shipped preset.
 const CONTINUE_NUDGE: &str = "[Continue your last message without repeating its original content.]";
@@ -44,12 +43,6 @@ const CONTINUE_NUDGE: &str = "[Continue your last message without repeating its 
 /// `OR_Website`, the model SillyTavern names for "the one the OpenRouter
 /// account picks", which the API itself does not take.
 const ACCOUNT_MODEL: &str = "OR_Website";
-
-/// `chat_metadata.world_info`, the lorebook the chat draws on.
-const CHAT_BOOK: &str = "world_info";
-
-/// `chat_metadata.timedWorldInfo`, where the sticky and cooldown timers live.
-const TIMERS: &str = "timedWorldInfo";
 
 /// Where a request marks the prompt for a provider that caches only what it
 /// is told to: the end of the system prompts it opens with, and two changes of
@@ -61,7 +54,7 @@ const CACHING: Caching = Caching {
     lifetime: Lifetime::FiveMinutes,
 };
 
-static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
+pub(super) static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
 
 /// Who answers a turn, and the group they answer in, if any.
 pub(super) struct Cast {
@@ -411,10 +404,7 @@ pub(super) fn prepare(
         preset: &preset,
     };
     let scanned = lore.activate(&context, &mut variables, &mut header)?;
-    let timers = scanned
-        .as_ref()
-        .map(|_| header["chat_metadata"][TIMERS].clone())
-        .filter(|timers| !timers.is_null());
+    let timers = scanned.as_ref().and_then(|_| lore::timers(&header));
     let activated =
         scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
     let continuing = matches!(plan, Plan::Continue(_));
@@ -529,87 +519,6 @@ fn stored(
         character: None,
     };
     scripts.apply(text, &at, context, variables)
-}
-
-/// The lorebooks a turn draws on, and the scan over them.
-struct Lore<'a> {
-    shared: &'a Shared,
-    settings: &'a Settings,
-    card: &'a str,
-    character: &'a Card,
-    chat: &'a Chat,
-    kind: Kind,
-    preset: &'a Preset,
-}
-
-impl Lore<'_> {
-    /// The entries the chat activates, or `None` when no lorebook is in play.
-    /// The scan writes its timers into `header`.
-    fn activate(
-        &self,
-        context: &Context,
-        variables: &mut Variables,
-        header: &mut Value,
-    ) -> Result<Option<Activated>, Error> {
-        let chat_book = self
-            .chat
-            .header()
-            .and_then(Header::metadata)
-            .and_then(|metadata| metadata.get(CHAT_BOOK))
-            .and_then(Value::as_str);
-        let books = Worlds::new(self.shared.data()).selected(
-            Some(self.character),
-            chat_book,
-            &worlds::global(self.settings),
-        )?;
-        if books.is_empty() {
-            return Ok(None);
-        }
-        let settings = activation::Settings {
-            max_context: usize::try_from(self.preset.openai_max_context).unwrap_or_default(),
-            model: context.model.clone(),
-            ..self.world_info_settings()
-        };
-        let mut scan = Scan {
-            trigger: self.kind.trigger().to_owned(),
-            character: self.card.to_owned(),
-            creator_notes: self.character.creator_notes.clone(),
-            depth_prompt: self.character.extensions.depth_prompt.prompt.clone(),
-            seed: random(),
-            ..Scan::new(header)
-        };
-        Ok(Some(activate(
-            &books, context, variables, &settings, &COUNTER, &mut scan,
-        )))
-    }
-
-    /// The scan settings `settings.json` holds under `world_info`, with
-    /// SillyTavern's defaults for any it leaves out.
-    fn world_info_settings(&self) -> activation::Settings {
-        let defaults = activation::Settings::default();
-        let number = |key: &str, default: usize| {
-            self.settings
-                .at(&["world_info", key])
-                .and_then(Value::as_u64)
-                .and_then(|found| usize::try_from(found).ok())
-                .unwrap_or(default)
-        };
-        let switch = |key: &str, default: bool| {
-            self.settings
-                .at(&["world_info", key])
-                .and_then(Value::as_bool)
-                .unwrap_or(default)
-        };
-        activation::Settings {
-            scan_depth: number("depth", defaults.scan_depth),
-            budget_percent: number("budget", defaults.budget_percent),
-            budget_cap: number("budget_cap", defaults.budget_cap),
-            recursive: switch("recursive", defaults.recursive),
-            case_sensitive: switch("case_sensitive", defaults.case_sensitive),
-            match_whole_words: switch("match_whole_words", defaults.match_whole_words),
-            ..defaults
-        }
-    }
 }
 
 /// The prompt as the provider takes it. A dialogue example's `name` has no

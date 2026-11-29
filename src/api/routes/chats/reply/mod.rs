@@ -2,6 +2,7 @@
 //! server-sent events, stopped on demand, and shown without being sent.
 
 mod group;
+mod lore;
 mod media;
 mod preset;
 mod run;

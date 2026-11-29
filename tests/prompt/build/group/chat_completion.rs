@@ -5,7 +5,8 @@
 use serde_json::{Map, Value};
 use taverne::format::card::Card;
 use taverne::format::chat::Chat;
-use taverne::prompt::build::chat_completion::{Names, Request, Settings, build};
+use taverne::prompt::build::chat_completion::history::Names;
+use taverne::prompt::build::chat_completion::{Request, Settings, build};
 use taverne::prompt::build::context::Inputs;
 use taverne::prompt::build::group::party::{Member, Party};
 use taverne::prompt::injection::note::Note;

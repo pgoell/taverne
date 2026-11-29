@@ -6,7 +6,6 @@
 
 use serde_json::Value;
 
-use super::Names;
 use super::collection::{DEFAULT_ORDER, Entry};
 use super::message::{Budget, Message, Role, Source};
 use crate::format::chat::Chat;
@@ -29,6 +28,37 @@ const NARRATOR: &str = "narrator";
 /// pushes them. The messages are newest first while they are spliced in, so
 /// the system's note ends up closest to the turn the model answers.
 const ROLES: [Role; 3] = [Role::System, Role::User, Role::Assistant];
+
+/// `character_names_behavior` of `public/scripts/openai.js`: where a
+/// message's speaker is named.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Names {
+    /// `NONE`: nowhere.
+    None,
+    /// `DEFAULT`: in front of the text of a group member's message, and of a
+    /// message that shows a picture of its own.
+    #[default]
+    Default,
+    /// `COMPLETION`: in the message's `name`, which the request to OpenRouter
+    /// leaves out, so nowhere here.
+    Completion,
+    /// `CONTENT`: in front of every message's text but a narrator's.
+    Content,
+}
+
+impl Names {
+    /// The setting the number `names_behavior` holds, `DEFAULT` for one
+    /// SillyTavern does not know.
+    #[must_use]
+    pub fn of_number(number: i64) -> Self {
+        match number {
+            -1 => Self::None,
+            1 => Self::Completion,
+            2 => Self::Content,
+            _ => Self::Default,
+        }
+    }
+}
 
 /// Who the chat's messages are named after, as `setOpenAIMessages` decides.
 pub(super) struct Speakers<'a> {

@@ -84,7 +84,7 @@ pub(super) fn builder_settings(
         names: fields
             .get("names_behavior")
             .and_then(Value::as_i64)
-            .map_or(defaults.names, chat_completion::Names::of_number),
+            .map_or(defaults.names, chat_completion::history::Names::of_number),
         send_if_empty: text("send_if_empty", defaults.send_if_empty),
         prefer_character_prompt: switch(
             "prefer_character_prompt",
