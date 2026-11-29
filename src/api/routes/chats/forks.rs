@@ -7,12 +7,13 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::answer::Rendered;
-use super::{CARD, CHAT, now, user_name};
+use super::{CARD, CHAT, now};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::format::import::{Names, Source};
 use crate::store::characters::Characters;
 use crate::store::chats::{At, Fork, Forked, Revision};
+use crate::store::settings::personas;
 
 /// Where to branch a chat.
 #[derive(Debug, Deserialize, ToSchema)]
@@ -200,7 +201,7 @@ async fn import(
             ));
         };
     let found = Characters::new(shared.data().clone()).read(&card)?;
-    let user = user_name(&shared)?;
+    let user = personas::user_name(shared.data())?;
     let names = Names {
         user: &user,
         character: &found.card.name,

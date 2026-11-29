@@ -78,7 +78,7 @@ impl Chats {
             Fork::Checkpoint { name: Some(name) } => (Some(name.to_owned()), None),
             Fork::Checkpoint { name: None } => (numbered(chat, "Checkpoint #", &taken), None),
         };
-        let wanted = wanted.ok_or_else(|| ChatError::Taken(chat.to_owned()))?;
+        let wanted = wanted.ok_or_else(|| ChatError::Taken(format!("{chat} - #{TRIES}")))?;
         let copy = parent
             .fork(at, swipe, chat, &secrets::id())
             .ok_or(ChatError::NoSwipe(at))?;

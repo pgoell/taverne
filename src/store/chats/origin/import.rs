@@ -48,11 +48,9 @@ impl Chats {
         text: &str,
         now: Timestamp,
     ) -> Result<String, ChatError> {
-        let names = self.put_all(Folder::Group, &humanized(now), &[text.to_owned()])?;
-        names
-            .into_iter()
-            .next()
-            .ok_or_else(|| ChatError::Taken(humanized(now)))
+        let _writing = self.writing();
+        let (name, _revision) = self.put_new(Folder::Group, &humanized(now), text)?;
+        Ok(name)
     }
 
     /// Writes each body as a new chat named `base`, or `base (<n>)` when that
