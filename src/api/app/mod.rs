@@ -157,6 +157,8 @@ fn event(note: &Note) -> Event {
             message's translation in `extra.display_text`."),
         (name = "caption", description = "Captioning: what an uploaded picture holds, said by a model \
             that can see it, so that the model answering the chat knows."),
+        (name = "expressions", description = "Character expressions: the sprites of each \
+            character, the settings, and what a message classifies as."),
     ),
 )]
 struct Description;

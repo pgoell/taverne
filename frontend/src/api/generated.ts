@@ -89,6 +89,14 @@ export type Data_bank_File = { readonly "created"?: number, readonly "name": str
 
 export const Data_bank_File = Schema.StructWithRest(Schema.Struct({ "created": Schema.optionalKey(Schema.Number.annotate({ "description": "When it was uploaded, in milliseconds since the epoch.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))), "name": Schema.String.annotate({ "description": "The name it was uploaded under." }), "size": Schema.optionalKey(Schema.Number.annotate({ "description": "Its length in bytes.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" }))), "url": Schema.String.annotate({ "description": "Where the file is stored, `/user/files/<name>`." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A file of the Data Bank, as SillyTavern lists it and as\n`POST /api/user/files` answers it.", "identifier": "data_bank.File" })
 
+export type Expressions_Asked = { readonly "index"?: number | null }
+
+export const Expressions_Asked = Schema.Struct({ "index": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The message the expression is wanted for. The chat is read as if it\nended there, so an older message is classified on its own story.\nLeft out, the chat's last message is classified.", "default": null })) }).annotate({ "description": "Which message to classify.", "identifier": "expressions.Asked" })
+
+export type Expressions_Classified = { readonly "label"?: string | null } & { readonly [x: string]: Schema.Json }
+
+export const Expressions_Classified = Schema.StructWithRest(Schema.Struct({ "label": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The label the classifier named, or `fallback_expression` where it\nnamed none; nothing at all when no fallback is set." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "What a chat's message was classified as.", "identifier": "expressions.Classified" })
+
 export type Groups_Group = { readonly [x: string]: Schema.Json }
 
 export const Groups_Group = Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })).annotate({ "description": "A group as its file holds it: every key of `groups/<id>.json`, which\nSillyTavern's own keys and another tool's alike reach the client\nunchanged. A list adds the `date_added`, `create_date`, `date_last_chat`\nand `chat_size` that `/api/groups/all` works out from the files\n(<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/groups.js>).", "identifier": "groups.Group" })
@@ -249,6 +257,10 @@ export type Characters_Renamed = { readonly "name": string } & { readonly [x: st
 
 export const Characters_Renamed = Schema.StructWithRest(Schema.Struct({ "name": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The new name of a character.", "identifier": "characters.Renamed" })
 
+export type Expressions_Sprite = { readonly "label": string, readonly "name": string, readonly "version": number } & { readonly [x: string]: Schema.Json }
+
+export const Expressions_Sprite = Schema.StructWithRest(Schema.Struct({ "label": Schema.String.annotate({ "description": "The expression it is shown for: the file name, lower case, cut at the\nfirst `-` or `.`, so that `joy`, `joy-1` and `joy.expressive` all\nanswer for `joy`." }), "name": Schema.String.annotate({ "description": "The file's name without its extension, which names it in a route." }), "version": Schema.Number.annotate({ "description": "When the file was last written, in milliseconds since the Unix epoch.\nA reader that asks for the sprite under this number is never shown a\nreplaced sprite from its cache.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One sprite file of a character.", "identifier": "expressions.Sprite" })
+
 export type Worlds_Linked = { readonly "name"?: string | null } & { readonly [x: string]: Schema.Json }
 
 export const Worlds_Linked = Schema.StructWithRest(Schema.Struct({ "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The name of a lorebook, or nothing to leave it linked to none." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Which lorebook something is linked to.", "identifier": "worlds.Linked" })
@@ -268,6 +280,10 @@ export const Data_bank_Switched = Schema.StructWithRest(Schema.Struct({ "disable
 export type Change = { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "chat", readonly "revision"?: string | null } & { readonly [x: string]: Schema.Json } | { readonly "card": string, readonly "kind": "character" } & { readonly [x: string]: Schema.Json } | { readonly "group": string, readonly "kind": "group" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "world", readonly "world": string } & { readonly [x: string]: Schema.Json } | { readonly "kind": "preset", readonly "preset": string } & { readonly [x: string]: Schema.Json } | { readonly "kind": "quick_reply_set", readonly "set": string } & { readonly [x: string]: Schema.Json } | { readonly "kind": "persona" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "background" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "settings" } & { readonly [x: string]: Schema.Json } | { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "replying", readonly "reasoning": string, readonly "speaker": string, readonly "text": string } & { readonly [x: string]: Schema.Json } | { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "replied" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "resync" } & { readonly [x: string]: Schema.Json }
 
 export const Change = Schema.Union([Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("chat"), "revision": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The chat's revision now, or none once it is gone." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A chat was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.String.annotate({ "description": "The card's file name without `.png`." }), "kind": Schema.Literal("character") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A card, or the folder of its chats, was written, made, renamed or\ndeleted." }), Schema.StructWithRest(Schema.Struct({ "group": Schema.String.annotate({ "description": "The group's id." }), "kind": Schema.Literal("group") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A group was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("world"), "world": Schema.String.annotate({ "description": "The lorebook's name." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A lorebook was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("preset"), "preset": Schema.String.annotate({ "description": "The preset's name." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A chat completion preset was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("quick_reply_set"), "set": Schema.String.annotate({ "description": "The set's name." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A quick reply set was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("persona") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A persona's picture was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("background") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A background was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("settings") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The settings or the keys changed." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("replying"), "reasoning": Schema.String, "speaker": Schema.String.annotate({ "description": "The name of the character who replies." }), "text": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A reply to a chat is arriving: all of it that arrived so far. These\ncome at most a few times a second, and are never sent again to a\nreader that reconnects." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("replied") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The reply to a chat ended. A `chat` change follows when it went into\nthe chat." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("resync") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Changes were missed, so whatever the reader holds may be stale: read\nit all again." })], { mode: "oneOf" }).annotate({ "description": "Something in the data folder changed, by taverne or by any other writer,\nSillyTavern and hand edits included; or a reply is arriving.", "identifier": "Change" })
+
+export type Expressions_Settings = { readonly "allowMultiple"?: boolean | null, readonly "api"?: number | null, readonly "custom"?: globalThis.ReadonlyArray<string> | null, readonly "fallback_expression"?: string | null, readonly "filterAvailable"?: boolean | null, readonly "llmPrompt"?: string | null, readonly "rerollIfSame"?: boolean | null }
+
+export const Expressions_Settings = Schema.Struct({ "allowMultiple": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a label with several sprites shows one of them at random." })), "api": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Which classifier runs: 2 for `llm`, a quiet generation of the chat, or\n99 for none. SillyTavern's `local`, `extras` and `webllm` classifiers\nrun a model inside its own processes or in the browser, so taverne\noffers neither and turns a request to classify with one down.", "format": "int64" })), "custom": Schema.optionalKey(Schema.Union([Schema.Array(Schema.String), Schema.Null]).annotate({ "description": "Labels of the user's own, besides the 28 built-in ones." })), "fallback_expression": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The label an answer that names none falls back to, or empty for no\nsprite at all." })), "filterAvailable": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether the classifier may answer only with labels the character has\na sprite for." })), "llmPrompt": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The instruction the classifier answers, with `{{labels}}` where the\nlabels it may answer with go." })), "rerollIfSame": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether that draw never shows the sprite that is already up." })) }).annotate({ "description": "The expression settings, under the names SillyTavern's\n`extension_settings.expressions` gives them. An answer carries every one;\na change carries only the ones it changes.", "identifier": "expressions.Settings" })
 
 export type Groups_Strategy = "natural" | "list" | "manual" | "pooled"
 
@@ -828,6 +844,30 @@ export const ExportChatPathParams = Schema.Struct({ "card": Schema.String, "chat
 export type ExportChat404 = Failure
 
 export const ExportChat404 = Failure
+
+export type ClassifyExpressionPathParams = { readonly "card": string, readonly "chat": string }
+
+export const ClassifyExpressionPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
+
+export type ClassifyExpressionRequestJson = Expressions_Asked
+
+export const ClassifyExpressionRequestJson = Expressions_Asked
+
+export type ClassifyExpression200 = Expressions_Classified
+
+export const ClassifyExpression200 = Expressions_Classified
+
+export type ClassifyExpression400 = Failure
+
+export const ClassifyExpression400 = Failure
+
+export type ClassifyExpression404 = Failure
+
+export const ClassifyExpression404 = Failure
+
+export type ClassifyExpression409 = Failure
+
+export const ClassifyExpression409 = Failure
 
 export type ConvertChatToGroupPathParams = { readonly "card": string, readonly "chat": string }
 
@@ -1413,6 +1453,66 @@ export type RenameCharacter404 = Failure
 
 export const RenameCharacter404 = Failure
 
+export type ListSpritesPathParams = { readonly "card": string }
+
+export const ListSpritesPathParams = Schema.Struct({ "card": Schema.String })
+
+export type ListSprites200 = globalThis.ReadonlyArray<Expressions_Sprite>
+
+export const ListSprites200 = Schema.Array(Expressions_Sprite)
+
+export type ListSprites404 = Failure
+
+export const ListSprites404 = Failure
+
+export type UploadSpritePackPathParams = { readonly "card": string }
+
+export const UploadSpritePackPathParams = Schema.Struct({ "card": Schema.String })
+
+export type UploadSpritePack200 = globalThis.ReadonlyArray<Expressions_Sprite>
+
+export const UploadSpritePack200 = Schema.Array(Expressions_Sprite)
+
+export type UploadSpritePack400 = Failure
+
+export const UploadSpritePack400 = Failure
+
+export type UploadSpritePack404 = Failure
+
+export const UploadSpritePack404 = Failure
+
+export type ReadSpritePathParams = { readonly "card": string, readonly "sprite": string }
+
+export const ReadSpritePathParams = Schema.Struct({ "card": Schema.String, "sprite": Schema.String })
+
+export type ReadSprite404 = Failure
+
+export const ReadSprite404 = Failure
+
+export type UploadSpritePathParams = { readonly "card": string, readonly "sprite": string }
+
+export const UploadSpritePathParams = Schema.Struct({ "card": Schema.String, "sprite": Schema.String })
+
+export type UploadSprite200 = Expressions_Sprite
+
+export const UploadSprite200 = Expressions_Sprite
+
+export type UploadSprite400 = Failure
+
+export const UploadSprite400 = Failure
+
+export type UploadSprite404 = Failure
+
+export const UploadSprite404 = Failure
+
+export type DeleteSpritePathParams = { readonly "card": string, readonly "sprite": string }
+
+export const DeleteSpritePathParams = Schema.Struct({ "card": Schema.String, "sprite": Schema.String })
+
+export type DeleteSprite404 = Failure
+
+export const DeleteSprite404 = Failure
+
 export type ReadThumbnailPathParams = { readonly "card": string }
 
 export const ReadThumbnailPathParams = Schema.Struct({ "card": Schema.String })
@@ -1496,6 +1596,22 @@ export const EventsParams = Schema.Struct({ "Last-Event-ID": Schema.optionalKey(
 export type Events200Sse = Change
 
 export const Events200Sse = Change
+
+export type ShowExpressionSettings200 = Expressions_Settings
+
+export const ShowExpressionSettings200 = Expressions_Settings
+
+export type ChangeExpressionSettingsRequestJson = Expressions_Settings
+
+export const ChangeExpressionSettingsRequestJson = Expressions_Settings
+
+export type ChangeExpressionSettings200 = Expressions_Settings
+
+export const ChangeExpressionSettings200 = Expressions_Settings
+
+export type ChangeExpressionSettings400 = Failure
+
+export const ChangeExpressionSettings400 = Failure
 
 export type ListGroups200 = globalThis.ReadonlyArray<Groups_Group>
 
@@ -2935,6 +3051,18 @@ export const make = <E, R>(
       binaryRequest
     ))
   )),
+    "classifyExpression": (card, chat, options: Parameters<TaverneApi["classifyExpression"]>[2]) => __makePathRequest(HttpClientRequest.post, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/expression").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ClassifyExpression200),
+      "400": decodeError("ClassifyExpression400", ClassifyExpression400),
+      "404": decodeError("ClassifyExpression404", ClassifyExpression404),
+      "409": decodeError("ClassifyExpression409", ClassifyExpression409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "convertChatToGroup": (card, chat, options: Parameters<TaverneApi["convertChatToGroup"]>[2]) => __makePathRequest(HttpClientRequest.post, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/group").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -3315,6 +3443,58 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "listSprites": (card, options: Parameters<TaverneApi["listSprites"]>[1]) => __makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/sprites").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ListSprites200),
+      "404": decodeError("ListSprites404", ListSprites404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "uploadSpritePack": (card, options: Parameters<TaverneApi["uploadSpritePack"]>[1]) => __makePathRequest(HttpClientRequest.post, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/sprites").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(UploadSpritePack200),
+      "400": decodeError("UploadSpritePack400", UploadSpritePack400),
+      "404": decodeError("UploadSpritePack404", UploadSpritePack404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "readSprite": (card, sprite, options: Parameters<TaverneApi["readSprite"]>[2]) => __makePathRequest(HttpClientRequest.get, [card, sprite], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/sprites/" + __encodePathParam("sprite", sprite, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeBinary,
+      "404": decodeError("ReadSprite404", ReadSprite404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "readSpriteStream": (card, sprite) => Stream.unwrap(__makePathRequest(HttpClientRequest.get, [card, sprite], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/sprites/" + __encodePathParam("sprite", sprite, "simple", false) + "").pipe(
+    Effect.map((request) => request.pipe(
+      binaryRequest
+    ))
+  )),
+    "uploadSprite": (card, sprite, options: Parameters<TaverneApi["uploadSprite"]>[2]) => __makePathRequest(HttpClientRequest.put, [card, sprite], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/sprites/" + __encodePathParam("sprite", sprite, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(UploadSprite200),
+      "400": decodeError("UploadSprite400", UploadSprite400),
+      "404": decodeError("UploadSprite404", UploadSprite404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "deleteSprite": (card, sprite, options: Parameters<TaverneApi["deleteSprite"]>[2]) => __makePathRequest(HttpClientRequest.delete, [card, sprite], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/sprites/" + __encodePathParam("sprite", sprite, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "404": decodeError("DeleteSprite404", DeleteSprite404),
+      "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "readThumbnail": (card, options: Parameters<TaverneApi["readThumbnail"]>[1]) => __makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/thumbnail").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -3400,6 +3580,20 @@ export const make = <E, R>(
     "eventsSse": (options) => HttpClientRequest.get("/api/events").pipe(
       HttpClientRequest.setHeaders({ "Last-Event-ID": options?.params?.["Last-Event-ID"] ?? undefined }),
       sseRequest(Events200Sse)
+    ),
+    "showExpressionSettings": (options: Parameters<TaverneApi["showExpressionSettings"]>[0]) => HttpClientRequest.get("/api/expressions/settings").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ShowExpressionSettings200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "changeExpressionSettings": (options: Parameters<TaverneApi["changeExpressionSettings"]>[0]) => HttpClientRequest.put("/api/expressions/settings").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ChangeExpressionSettings200),
+      "400": decodeError("ChangeExpressionSettings400", ChangeExpressionSettings400),
+      orElse: unexpectedStatus
+    }))
     ),
     "listGroups": (options: Parameters<TaverneApi["listGroups"]>[0]) => HttpClientRequest.get("/api/groups").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -4494,6 +4688,19 @@ readonly "exportChat": {
 */
 readonly "exportChatStream": (card: (typeof ExportChatPathParams.Encoded)["card"], chat: (typeof ExportChatPathParams.Encoded)["chat"], options: { readonly params?: typeof ExportChatParams.Encoded | undefined } | undefined) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
   /**
+* What the chat's last message, or the message `index` names, classifies as.
+* 
+* The `llm` classifier runs: a quiet generation of the chat, as the reply
+* route's `kind: quiet` builds one, asked with
+* `extension_settings.expressions.llmPrompt` and the labels the character
+* has sprites for, or all 28 default labels and the user's own. The chat
+* keeps neither the question nor the answer.
+*/
+readonly "classifyExpression": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ClassifyExpressionPathParams.Encoded)["card"], chat: (typeof ClassifyExpressionPathParams.Encoded)["chat"], options: { readonly payload: typeof ClassifyExpressionRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ClassifyExpression200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ClassifyExpression400", ClassifyExpression400> | TaverneApiError<"ClassifyExpression404", ClassifyExpression404> | TaverneApiError<"ClassifyExpression409", ClassifyExpression409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ClassifyExpressionPathParams.Encoded)["card"], chat: (typeof ClassifyExpressionPathParams.Encoded)["chat"], options: { readonly payload: typeof ClassifyExpressionRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ClassifyExpression200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ClassifyExpression400", ClassifyExpression400> | TaverneApiError<"ClassifyExpression404", ClassifyExpression404> | TaverneApiError<"ClassifyExpression409", ClassifyExpression409>, R>;
+  }
+  /**
 * Turns a character's chat into a group chat.
 * 
 * A new group named `Group: <character>` holds that character alone and a
@@ -4882,6 +5089,56 @@ readonly "renameCharacter": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof RenameCharacterPathParams.Encoded)["card"], options: { readonly payload: typeof RenameCharacterRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<RenameCharacter200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RenameCharacter400", RenameCharacter400> | TaverneApiError<"RenameCharacter404", RenameCharacter404>, R>;
   }
   /**
+* Every expression sprite of a character, sorted by file name.
+* 
+* They are the picture files of the character's own folder,
+* `characters/<card>/`, where SillyTavern's `expressions` extension keeps
+* them. A character that was given none has none.
+*/
+readonly "listSprites": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ListSpritesPathParams.Encoded)["card"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListSprites200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ListSprites404", ListSprites404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ListSpritesPathParams.Encoded)["card"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListSprites200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ListSprites404", ListSprites404>, R>;
+  }
+  /**
+* Keeps every picture of a zip as a sprite, as SillyTavern's sprite pack
+* upload does: each is named after the file it came from, a sprite of that
+* name is replaced, and anything in the zip that is no picture is skipped.
+*/
+readonly "uploadSpritePack": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof UploadSpritePackPathParams.Encoded)["card"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<UploadSpritePack200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"UploadSpritePack400", UploadSpritePack400> | TaverneApiError<"UploadSpritePack404", UploadSpritePack404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof UploadSpritePackPathParams.Encoded)["card"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<UploadSpritePack200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"UploadSpritePack400", UploadSpritePack400> | TaverneApiError<"UploadSpritePack404", UploadSpritePack404>, R>;
+  }
+  /**
+* One sprite's picture, as its own media type.
+*/
+readonly "readSprite": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadSpritePathParams.Encoded)["card"], sprite: (typeof ReadSpritePathParams.Encoded)["sprite"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadSprite404", ReadSprite404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadSpritePathParams.Encoded)["card"], sprite: (typeof ReadSpritePathParams.Encoded)["sprite"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadSprite404", ReadSprite404>, R>;
+  }
+  /**
+* One sprite's picture, as its own media type.
+*/
+readonly "readSpriteStream": (card: (typeof ReadSpritePathParams.Encoded)["card"], sprite: (typeof ReadSpritePathParams.Encoded)["sprite"]) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
+  /**
+* Puts a picture in the character's folder as the sprite `sprite`.
+* 
+* The extension comes from the picture itself, and a sprite of that name
+* already there is replaced, whatever its extension was. A picture that is
+* no PNG, JPEG, GIF, WebP, AVIF or BMP is turned down, because a browser
+* would not show it or could run what it carries.
+*/
+readonly "uploadSprite": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof UploadSpritePathParams.Encoded)["card"], sprite: (typeof UploadSpritePathParams.Encoded)["sprite"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<UploadSprite200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"UploadSprite400", UploadSprite400> | TaverneApiError<"UploadSprite404", UploadSprite404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof UploadSpritePathParams.Encoded)["card"], sprite: (typeof UploadSpritePathParams.Encoded)["sprite"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<UploadSprite200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"UploadSprite400", UploadSprite400> | TaverneApiError<"UploadSprite404", UploadSprite404>, R>;
+  }
+  /**
+* Removes a sprite from the character's folder, whatever its extension.
+*/
+readonly "deleteSprite": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof DeleteSpritePathParams.Encoded)["card"], sprite: (typeof DeleteSpritePathParams.Encoded)["sprite"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DeleteSprite404", DeleteSprite404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof DeleteSpritePathParams.Encoded)["card"], sprite: (typeof DeleteSpritePathParams.Encoded)["sprite"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DeleteSprite404", DeleteSprite404>, R>;
+  }
+  /**
 * A character's picture as a small thumbnail, cropped to 96 by 144.
 * 
 * The thumbnail is kept where SillyTavern keeps its own, and made again once
@@ -4994,6 +5251,24 @@ readonly "events": {
 * and is sent what it missed, or `resync` when that is no longer kept.
 */
 readonly "eventsSse": (options: { readonly params?: typeof EventsParams.Encoded | undefined } | undefined) => Stream.Stream<{ readonly event: string; readonly id: string | undefined; readonly data: Events200Sse }, E | HttpClientError.HttpClientError | SchemaError | Sse.Retry | Sse.SseError, R | typeof Events200Sse.DecodingServices>
+  /**
+* The expression settings, each at SillyTavern's default where
+* `settings.json` holds none.
+*/
+readonly "showExpressionSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowExpressionSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowExpressionSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Changes the expression settings named, and leaves the rest.
+* 
+* They are kept in `settings.json` where SillyTavern keeps them, so both
+* read the same.
+*/
+readonly "changeExpressionSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeExpressionSettingsRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChangeExpressionSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeExpressionSettings400", ChangeExpressionSettings400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeExpressionSettingsRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChangeExpressionSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeExpressionSettings400", ChangeExpressionSettings400>, R>;
+  }
   /**
 * Every group, sorted by file name, with when it was made and what its chats
 * add up to.

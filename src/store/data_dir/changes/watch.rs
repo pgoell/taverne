@@ -158,6 +158,11 @@ pub(super) fn change_of(data: &DataDir, path: &Path) -> Option<Change> {
             chat: stem(file, ".jsonl")?,
             revision: revision(path),
         }),
+        [folder, card, _sprite] if *folder == Kind::Characters.folder() => {
+            Some(Change::Character {
+                card: (*card).to_owned(),
+            })
+        }
         [folder, file] => in_folder(folder, file, path),
         _ => None,
     }

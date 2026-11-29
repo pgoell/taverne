@@ -8,6 +8,7 @@ import { policyOf } from "../../../queries/settings/ReadExternalMedia.ts";
 import { AppRoute } from "../../../routes.ts";
 import { ChatPageMessage } from "../actions.ts";
 import { PictureRow } from "../extensions/caption/PictureRow.ts";
+import { Sprite } from "../extensions/expressions/Sprite.ts";
 import { QuickReplyBar } from "../extensions/quickReplies/QuickReplyBar.ts";
 import type { Controls, Shown } from "../messages/Controls.ts";
 import type { ChatPage as Page } from "../messages/Message.ts";
@@ -79,6 +80,13 @@ const whoOf = (h: ViewH): Who => {
     }),
   });
 };
+
+/** The sprite for what the chat's last message sounds like, under the messages. */
+const Expression = (h: ViewH, who: Who, chat: string | undefined, page: Page | undefined) =>
+  who.portrait !== undefined &&
+  chat !== undefined &&
+  page !== undefined &&
+  Sprite(h, { key: "sprite", props: { card: who.portrait, chat, revision: page.revision } });
 
 /** The chat's quick replies, which fill the draft or send one straight away. */
 const QuickReplies = (h: ViewH, who: Who, chat: string | undefined, draft: string) =>
@@ -190,6 +198,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
           )
           .attr("role", "alert")
           .children(model.notice),
+      Expression(h, who, chat, page),
       who.group !== undefined && MemberStrip(h, who.cast, ready && !busy),
       QuickReplies(h, who, chat, model.draft),
       PictureRow(h, model.picture, busy),

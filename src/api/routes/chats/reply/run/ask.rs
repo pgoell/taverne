@@ -50,6 +50,10 @@ pub(crate) struct Asking {
     /// A message to put in the chat as the user's before the reply is asked
     /// for.
     pub send: Option<String>,
+    /// The last message the prompt is built from, for an answer about an
+    /// earlier message than the chat's last. The chat file itself is left
+    /// alone, so only this one prompt is shorter.
+    pub upto: Option<usize>,
     /// The tokens the reply may run to, over the preset's.
     pub length: Option<u32>,
     /// The stop strings this one request carries, besides the preset's.
@@ -69,6 +73,7 @@ impl Asking {
             instruction: String::new(),
             speaker: None,
             send: None,
+            upto: None,
             length: None,
             stop: Vec::new(),
             variables: None,
@@ -174,9 +179,15 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         home: Some(home.clone()),
     };
     let opened = shared.chats().open(home.folder(), &asking.chat)?;
+    let mut read = opened.chat;
+    if let Some(upto) = asking.upto {
+        while read.len() > upto + 1 {
+            let _dropped = read.delete(read.len() - 1);
+        }
+    }
     let sent = match asking.send.as_deref() {
         Some(text) if !text.trim().is_empty() => {
-            let name = filling::user_name(&shared.settings()?, &opened.chat);
+            let name = filling::user_name(&shared.settings()?, &read);
             Some(NewMessage::new(Speaker::User(name), text.to_owned(), now()))
         }
         _ => None,
@@ -185,7 +196,7 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         shared,
         &cast,
         &asking.chat,
-        opened.chat,
+        read,
         sent,
         Wanted {
             kind: asking.kind,

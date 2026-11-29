@@ -4,6 +4,9 @@ use crate::api::state::Shared;
 
 /// Captioning: what an uploaded picture holds, for a model that cannot see it.
 pub mod caption;
+/// Character expressions: the sprites, the settings, and classifying a
+/// message.
+pub mod expressions;
 /// Speech: which voice reads a message aloud and how the text is shaped
 /// first, kept where SillyTavern's `tts` extension keeps it.
 pub mod speech;
@@ -15,6 +18,7 @@ pub mod translate;
 pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .merge(caption::routes())
+        .merge(expressions::routes())
         .merge(speech::routes())
         .merge(translate::routes())
 }

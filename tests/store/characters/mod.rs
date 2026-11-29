@@ -353,4 +353,5 @@ fn shape_of(text: &str) -> String {
         .collect()
 }
 
+mod sprites;
 mod stats;

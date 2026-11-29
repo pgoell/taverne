@@ -135,14 +135,27 @@ impl Reply {
 
     /// Where this prompt stops starting with the one the chat sent last,
     /// when that is before the deepest cache breakpoint, which is the prefix
-    /// the provider could have read back.
+    /// the provider could have read back. A turn the chat keeps nothing of is
+    /// no part of that chain, so it neither reads the prefix nor writes it.
     fn cache_break(&self) -> Option<CacheBreak> {
+        self.turn.plan.as_ref()?;
         let key = self.slot.clone();
         let previous = self.shared.replies().last_sent(&key)?;
         let deepest = self.turn.deepest_breakpoint()?;
         let found = broken(&previous, &self.turn.prompt).filter(|found| found.at <= deepest)?;
         warn!(chat = %key, at = found.at, was = ?found.was, now = ?found.now, "the cached prefix broke");
         Some(CacheBreak::of(found))
+    }
+
+    /// Keeps this prompt as the one the chat sent last, which the next turn
+    /// is compared against. A turn the chat keeps nothing of is no part of
+    /// that chain and leaves it as it is.
+    fn keep_sent(&self) {
+        if self.turn.plan.is_some() {
+            self.shared
+                .replies()
+                .keep_sent(&self.slot, self.turn.prompt.clone());
+        }
     }
 
     /// The reply's events, its text through `split` when there is one. A
@@ -164,9 +177,7 @@ impl Reply {
         };
         let mut events = match asked {
             Ok(events) => {
-                self.shared
-                    .replies()
-                    .keep_sent(&self.slot, self.turn.prompt.clone());
+                self.keep_sent();
                 events
             }
             Err(failure) => {
