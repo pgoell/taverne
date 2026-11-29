@@ -1,4 +1,5 @@
 mod runtime;
+mod settings;
 mod stores;
 mod syntax;
 

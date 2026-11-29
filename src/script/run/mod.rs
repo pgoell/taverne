@@ -203,8 +203,13 @@ impl<'a> Runtime<'a> {
     }
 
     /// Runs `closure` in a scope under `parent`, binding its declared
-    /// parameters against the new scope and `provided` against `parent`, as
+    /// parameters against the new scope and `provided` against the chain, as
     /// SillyTavern binds the two lists.
+    ///
+    /// A provided name no scope in the chain holds is declared in the new
+    /// scope, which is how a tool's arguments reach its action: SillyTavern's
+    /// `/tools-register` binds them with `letVariable` on the closure's own
+    /// scope, under names such as `arg.message` that nothing declared.
     pub fn call<'s>(
         &'s mut self,
         closure: Arc<Closure>,
@@ -244,7 +249,13 @@ impl<'a> Runtime<'a> {
             }
         }
         for (name, value) in provided {
-            let _declared = self.scopes.set(scope, &name, value, None, None);
+            if self
+                .scopes
+                .set(scope, &name, value.clone(), None, None)
+                .is_err()
+            {
+                let _fresh = self.scopes.declare(scope, &name, value);
+            }
         }
         if closure.executors.is_empty() {
             self.scopes.set_pipe(scope, Value::default());

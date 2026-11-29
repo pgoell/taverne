@@ -26,6 +26,7 @@ use crate::format::chat::{Chat, NewMessage, Speaker};
 use crate::prompt::build::chat_completion::request::prefix::broken;
 use crate::prompt::build::reasoning::split::{Piece as Part, Split};
 use crate::prompt::build::reasoning::stored::{Kind, Reasoning};
+use crate::prompt::macros::context::variables::Store;
 use crate::prompt::regex::script::Placement;
 use crate::provider::backend::{Backend, Event, Finish, ToolCall, Usage};
 use crate::provider::error::ProviderError;
@@ -425,14 +426,23 @@ impl Reply {
     /// The chat's own variables, the world info timers and the resolved
     /// greeting, as the build left them. A chat with no header has nowhere to
     /// keep the first two.
+    ///
+    /// Only the names the turn itself wrote are applied, so that a name a
+    /// tool's closure set while the reply ran is kept rather than written over
+    /// with the map the turn started from.
     pub(super) fn keep_state(&self, chat: &mut Chat) {
         let held = chat
             .header()
             .and_then(|header| header.variables())
             .cloned()
             .unwrap_or_default();
-        if &held != self.turn.variables.chat() {
-            let _kept = chat.set_variables(self.turn.variables.chat());
+        let wanted = self.turn.variables.applied(
+            Store::Chat,
+            self.turn.variables_before.chat(),
+            held.clone(),
+        );
+        if held != wanted {
+            let _kept = chat.set_variables(&wanted);
         }
         if let Some(greeting) = &self.turn.greeting {
             greeting.keep(chat);
@@ -443,20 +453,24 @@ impl Reply {
     }
 
     /// The global variables, written back into the settings when the build
-    /// changed them.
+    /// changed them, again only in the names the turn itself wrote.
     fn keep_global(&self) -> Result<(), Error> {
-        let global = self.turn.variables.global();
         let held = self
             .shared
             .settings()?
             .variables()
             .cloned()
             .unwrap_or_default();
-        if &held == global {
+        let wanted = self.turn.variables.applied(
+            Store::Global,
+            self.turn.variables_before.global(),
+            held.clone(),
+        );
+        if held == wanted {
             return Ok(());
         }
         Settings::change(self.shared.data(), |settings| {
-            settings.set_variables(global);
+            settings.set_variables(&wanted);
             Ok(())
         })
     }

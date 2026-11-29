@@ -7,7 +7,7 @@ use axum::extract::{Path, State};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use futures_util::Stream;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use tokio::sync::mpsc;
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -16,19 +16,12 @@ use utoipa_axum::routes;
 use super::{CARD, CHAT};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::{Replies, Shared};
-use crate::format::chat::{self, Chat, Header};
-use crate::prompt::build::context::Inputs;
-use crate::prompt::macros::context::variables::Variables;
-use crate::prompt::macros::context::{Clock, Context};
-use crate::script::commands::registry;
+use crate::format::chat;
 use crate::script::run::effect::{self, Abort, Sink};
 use crate::script::run::error::Error as RunError;
-use crate::script::run::{Runtime, Setting, Site};
+use crate::script::session::Session;
 use crate::store::characters::Characters;
 use crate::store::chats::Folder;
-use crate::store::settings::file::Settings;
-use crate::store::settings::personas;
-use crate::store::settings::personas::Persona;
 
 /// A script to run.
 #[derive(Debug, Deserialize, ToSchema)]
@@ -173,7 +166,7 @@ async fn run(
         key,
     };
     let _card = Characters::new(shared.data().clone()).read(&card)?;
-    let held = shared.chats().read(Folder::Card(&card), &chat)?;
+    let _held = shared.chats().read(Folder::Card(&card), &chat)?;
     let (out, events) = mpsc::channel(256);
     let run = Run {
         shared,
@@ -183,7 +176,7 @@ async fn run(
         out,
     };
     tokio::spawn(async move {
-        run.go(held).await;
+        run.go().await;
         drop(slot);
     });
     let stream = futures_util::stream::unfold(events, |mut events| async move {
@@ -214,7 +207,7 @@ struct Run {
 }
 
 impl Run {
-    async fn go(self, held: Chat) {
+    async fn go(self) {
         let (sent, mut events) = mpsc::channel(256);
         let abort = Abort::default();
         let watched = (abort.clone(), self.out.clone());
@@ -232,7 +225,7 @@ impl Run {
                 }
             })
         };
-        let ended = self.script(held, Sink::new(sent), abort).await;
+        let ended = self.script(Sink::new(sent), abort).await;
         forwarding.await.ok();
         gone.abort();
         let _last = self.out.send(ended.event()).await;
@@ -240,163 +233,19 @@ impl Run {
 
     /// Runs the script against the chat and saves the two variable stores,
     /// whichever way the run ended.
-    async fn script(&self, held: Chat, sink: Sink, abort: Abort) -> Streamed {
-        let settings = match self.shared.settings() {
-            Ok(settings) => settings,
+    async fn script(&self, sink: Sink, abort: Abort) -> Streamed {
+        let mut session = match Session::open(&self.shared, &self.card, &self.chat) {
+            Ok(session) => session,
             Err(error) => return failure(&error.to_string()),
         };
-        let context = self.context(&held, &settings);
-        let mut variables = Variables::new(
-            held.header().and_then(Header::variables),
-            settings.variables(),
-        );
-        let registry = registry();
-        let mut runtime = Runtime::new(Setting {
-            registry: &registry,
-            variables: &mut variables,
-            context: &context,
-            state: &self.shared,
-            sink: &sink,
-            abort,
-            site: Site {
-                card: Some(self.card.clone()),
-                chat: self.chat.clone(),
-            },
-            flags: settings.parser_flags(),
-        });
-        let ended = runtime.script(&self.script).await;
-        let site = runtime.site().clone();
-        drop(runtime);
-        if let Err(error) = self.keep(&site, &held, &settings, &variables) {
+        let ended = session.script(&self.script, &sink, abort).await;
+        if let Err(error) = session.keep() {
             return failure(&error.to_string());
         }
         match ended {
             Ok(pipe) => Streamed::Done(Done { pipe: pipe.text() }),
             Err(error) => stopped(&error),
         }
-    }
-
-    /// The macro context the script's arguments resolve against: the same
-    /// values a prompt for this chat would be built from.
-    fn context(&self, held: &Chat, settings: &Settings) -> Context {
-        let header = Value::Object(
-            held.header()
-                .map(Header::fields)
-                .cloned()
-                .unwrap_or_default(),
-        );
-        let persona = personas::for_chat(settings, &header);
-        let card = Characters::new(self.shared.data().clone())
-            .read(&self.card)
-            .ok()
-            .map(|found| found.card);
-        let inputs = Inputs {
-            card: card.as_ref(),
-            persona: persona.as_ref(),
-            chat: Some(held),
-            chat_id: &self.chat,
-            clock: now(),
-            random_seed: random(),
-            model: "",
-            input: "",
-        };
-        Context {
-            rules: settings.macro_rules(),
-            user: user_name(settings, persona.as_ref()),
-            ..inputs.context()
-        }
-    }
-
-    /// What this run set or deleted in the chat's own variables, applied to
-    /// `chat_metadata.variables` as the file holds it when the run ends; and
-    /// likewise for the shared ones in `settings.json`. A variable someone
-    /// else wrote while the run went on keeps its value.
-    /// The chat is the one `site` names when the run ends, which a rename
-    /// in the run may have moved.
-    fn keep(
-        &self,
-        site: &Site,
-        held: &Chat,
-        settings: &Settings,
-        variables: &Variables,
-    ) -> Result<(), Error> {
-        let before = held
-            .header()
-            .and_then(Header::variables)
-            .cloned()
-            .unwrap_or_default();
-        if &before != variables.chat() {
-            let card = site.card.as_deref().unwrap_or(&self.card);
-            self.shared.chats().update_metadata(
-                Folder::Card(card),
-                &site.chat,
-                "variables",
-                |now| {
-                    let now = now.and_then(Value::as_object).cloned().unwrap_or_default();
-                    Some(Value::Object(applied(&before, variables.chat(), now)))
-                },
-            )?;
-        }
-        let shared: Map<String, Value> = settings.variables().cloned().unwrap_or_default();
-        if &shared != variables.global() {
-            Settings::change(self.shared.data(), |settings| {
-                let now = settings.variables().cloned().unwrap_or_default();
-                settings.set_variables(&applied(&shared, variables.global(), now));
-                Ok::<(), Error>(())
-            })?;
-        }
-        Ok(())
-    }
-}
-
-/// `now` with the keys `after` changed against `before`: those it set, and
-/// those it removed.
-fn applied(
-    before: &Map<String, Value>,
-    after: &Map<String, Value>,
-    mut now: Map<String, Value>,
-) -> Map<String, Value> {
-    for (key, value) in after {
-        if before.get(key) != Some(value) {
-            now.insert(key.clone(), value.clone());
-        }
-    }
-    for key in before.keys() {
-        if !after.contains_key(key) {
-            now.remove(key);
-        }
-    }
-    now
-}
-
-/// The name the user writes under: the chat's persona's, else the settings'
-/// `username`, else SillyTavern's own default.
-fn user_name(settings: &Settings, persona: Option<&Persona>) -> String {
-    persona
-        .map(|persona| persona.name.clone())
-        .or_else(|| {
-            settings
-                .at(&["username"])
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        })
-        .unwrap_or_else(|| "User".to_owned())
-}
-
-/// A fresh seed for each run, so every `{{random}}` and every `{{roll}}` in
-/// the script's arguments draws afresh.
-fn random() -> u64 {
-    let mut bytes = [0u8; 8];
-    getrandom::getrandom(&mut bytes).expect("the system has a random source");
-    u64::from_le_bytes(bytes)
-}
-
-/// This moment, in the zone the server runs in, which the time macros read.
-fn now() -> Clock {
-    let now = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system());
-    Clock {
-        now: now.timestamp().as_millisecond(),
-        offset: now.offset().seconds() / 60,
     }
 }
 

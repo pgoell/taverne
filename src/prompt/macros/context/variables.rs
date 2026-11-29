@@ -66,6 +66,34 @@ impl Variables {
         &self.global
     }
 
+    /// `now`, as the file holds it this moment, with what this store changed
+    /// against `before` applied: the names it set, and the names it removed.
+    ///
+    /// A run reads the two stores when it starts and writes them when it
+    /// ends, so a name someone else wrote in between would be lost by writing
+    /// the whole map back. This keeps that name and writes only what the run
+    /// itself touched.
+    #[must_use]
+    pub fn applied(
+        &self,
+        scope: Store,
+        before: &Map<String, Value>,
+        mut now: Map<String, Value>,
+    ) -> Map<String, Value> {
+        let after = self.store(scope);
+        for (name, value) in after {
+            if before.get(name) != Some(value) {
+                now.insert(name.clone(), value.clone());
+            }
+        }
+        for name in before.keys() {
+            if !after.contains_key(name) {
+                now.remove(name);
+            }
+        }
+        now
+    }
+
     /// The value as text, a value JSON holds as text and nothing else written
     /// the way JSON writes it, so that an object or a list arrives as the text
     /// SillyTavern's `JSON.stringify` makes of it. A name the store does not
