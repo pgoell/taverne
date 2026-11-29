@@ -28,7 +28,7 @@ use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::{Replies, Shared};
 use crate::format::chat::{self, Chat, NewMessage, Speaker};
 use crate::prompt::build::chat_completion::message::{Message, Source};
-use crate::prompt::build::chat_completion::prefix::Break;
+use crate::prompt::build::chat_completion::request::prefix::Break;
 use crate::provider::backend::Usage;
 use crate::provider::error::ProviderError;
 use crate::provider::openrouter::client::KEY_VAR;
@@ -141,6 +141,11 @@ pub enum Origin {
     },
     EmptyUserMessage,
     ContinueNudge,
+    /// The message to continue, by its index, sent last.
+    ContinuePrefill {
+        index: usize,
+    },
+    AssistantPrefill,
 }
 
 impl Origin {
@@ -162,6 +167,8 @@ impl Origin {
             },
             Source::EmptyUserMessage => Self::EmptyUserMessage,
             Source::ContinueNudge => Self::ContinueNudge,
+            Source::ContinuePrefill(index) => Self::ContinuePrefill { index: *index },
+            Source::AssistantPrefill => Self::AssistantPrefill,
         }
     }
 }
@@ -384,7 +391,7 @@ async fn reply(
     let (held, sent) = opened(&shared, &card, &chat, &asked)?;
     let mut turn =
         turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model).await?;
-    turn.attach(&shared).await;
+    turn.ready(&shared).await;
     let (out, events) = mpsc::channel(64);
     let mut revision = Revision::new(asked.revision);
     if let Some(message) = turn.user.take() {
@@ -472,7 +479,7 @@ async fn prompt(
     let (held, sent) = opened(&shared, &card, &chat, &asked)?;
     let mut turn =
         turn::prepare(&shared, &card, &chat, held, sent, asked.kind, asked.model).await?;
-    turn.attach(&shared).await;
+    turn.ready(&shared).await;
     Ok(Rendered(
         StatusCode::OK,
         Prompt {

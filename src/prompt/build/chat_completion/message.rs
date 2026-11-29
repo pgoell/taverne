@@ -20,6 +20,9 @@ const PADDING: usize = 3;
 /// which every chat completion count is.
 const DISCOUNT: usize = 2;
 
+/// The group nudge's identifier, which squashing leaves apart.
+pub(super) const GROUP_NUDGE: &str = "groupNudge";
+
 /// Who a message is from, as the chat completion API names it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Role {
@@ -107,9 +110,14 @@ pub enum Source {
     /// `send_if_empty`, the user message that follows a chat the character
     /// spoke last in.
     EmptyUserMessage,
-    /// `continue_nudge_prompt`, which asks the model to go on with the last
-    /// message rather than answer it.
+    /// `continue_nudge_prompt`, which follows the message to continue.
     ContinueNudge,
+    /// The message to continue, sent last so that the reply goes on from it,
+    /// with the assistant prefill before it when the character spoke it.
+    ContinuePrefill(usize),
+    /// `assistant_prefill` or `assistant_impersonation`, which the reply is
+    /// made to start with.
+    AssistantPrefill,
 }
 
 /// One message of the request.
@@ -174,6 +182,36 @@ fn cost(role: Role, text: &str, name: Option<&str>, counter: &TokenCounter, mode
     let named = name.map_or(0, |name| counter.count(model, name) + PER_NAME);
     PER_MESSAGE + counter.count(model, role.as_str()) + counter.count(model, text) + named + PADDING
         - DISCOUNT
+}
+
+/// `squashSystemMessages` of `ChatCompletion`: a run of system messages that
+/// carry no name becomes one, joined by a newline. The lines that open the
+/// chat history and an example block, and the group nudge, stay apart, and an
+/// empty system message is dropped.
+pub(super) fn squash(messages: Vec<Message>, counter: &TokenCounter, model: &str) -> Vec<Message> {
+    let mut out: Vec<Message> = Vec::new();
+    let mut joining = false;
+    for message in messages {
+        if message.role == Role::System && message.text.is_empty() {
+            continue;
+        }
+        let squashes = message.role == Role::System
+            && message.name.is_none()
+            && !matches!(message.source, Source::NewChat | Source::NewExampleChat)
+            && message.source != Source::Prompt(GROUP_NUDGE.to_owned());
+        match out.last_mut() {
+            Some(last) if squashes && joining => {
+                last.text.push('\n');
+                last.text.push_str(&message.text);
+                last.tokens = cost(last.role, &last.text, None, counter, model);
+            }
+            _ => {
+                joining = squashes;
+                out.push(message);
+            }
+        }
+    }
+    out
 }
 
 /// The tokens left for the prompt, as `ChatCompletion`'s `tokenBudget` holds

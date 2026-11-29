@@ -11,9 +11,10 @@ use serde_json::Value;
 
 use crate::format::card::Card;
 use crate::format::chat::Chat;
+use crate::prompt::build::context::Kind;
 use crate::prompt::build::text_completion::examples;
 use crate::prompt::build::text_completion::history::{self, Frame};
-use crate::prompt::build::text_completion::options::{Examples, Kind, Options};
+use crate::prompt::build::text_completion::options::{Examples, Options};
 use crate::prompt::build::text_completion::reply;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::prompts::{Place, Prompts};

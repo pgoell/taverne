@@ -5640,6 +5640,40 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The message to continue, by its index, sent last.",
+            "required": [
+              "index",
+              "kind"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "continue_prefill"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "assistant_prefill"
+                ]
+              }
+            }
           }
         ],
         "description": "What put a message in the prompt."

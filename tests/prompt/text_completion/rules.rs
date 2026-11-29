@@ -2,8 +2,9 @@
 //! option changed.
 
 use serde_json::{Map, json};
+use taverne::prompt::build::context::Kind;
 use taverne::prompt::build::text_completion::build::Source;
-use taverne::prompt::build::text_completion::options::{Examples, Kind};
+use taverne::prompt::build::text_completion::options::Examples;
 use taverne::prompt::build::text_completion::reply::stops;
 use taverne::prompt::macros::context::variables::Variables;
 use taverne::prompt::macros::engine::evaluate;

@@ -73,6 +73,13 @@ impl<'a> Message<'a> {
         self.flag("is_system")
     }
 
+    /// Whether it was sent under another character's name and picture, as the
+    /// `/sendas` command sends one: `force_avatar`.
+    #[must_use]
+    pub fn force_avatar(&self) -> bool {
+        self.flag("force_avatar")
+    }
+
     /// The text shown for the message: `mes`.
     ///
     /// A chat that held a lone surrogate escape carries it in the private form
