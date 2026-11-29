@@ -11,6 +11,8 @@
 //! The changes SillyTavern makes for one model family, such as the samplers it
 //! drops for OpenAI's reasoning models, are not made here.
 
+/// Where a prompt stops starting with the one the turn before sent.
+pub mod prefix;
 /// The post-processing modes.
 pub mod processing;
 

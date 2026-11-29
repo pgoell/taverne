@@ -18,6 +18,10 @@ const WI_FORMAT: &str = "{0}";
 const PERSONALITY_FORMAT: &str = "{{personality}}";
 const SCENARIO_FORMAT: &str = "{{scenario}}";
 
+/// Ten messages are five turns, the start of the history moving once in that
+/// many.
+const HISTORY_STEP: usize = 10;
+
 /// `names_behavior`: how a chat message says who spoke it,
 /// `character_names_behavior`.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -161,6 +165,11 @@ pub struct Settings {
     /// `power_user.pin_examples`: whether the dialogue examples are weighed
     /// against the budget before the chat history rather than after it.
     pub pin_examples: bool,
+    /// How many messages the history is cut by at a time when it does not fit
+    /// whole, so that its start, and the cached prefix up to it, stays put for
+    /// many turns. Taverne's own; 1 cuts as SillyTavern does. Where stepping
+    /// would cut every message, the history is cut as SillyTavern cuts it.
+    pub history_step: usize,
 }
 
 impl Default for Settings {
@@ -194,6 +203,7 @@ impl Default for Settings {
             prefer_character_jailbreak: true,
             collapse_newlines: false,
             pin_examples: false,
+            history_step: HISTORY_STEP,
         }
     }
 }

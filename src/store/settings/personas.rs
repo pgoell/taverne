@@ -1,9 +1,10 @@
+use std::io;
 use std::path::PathBuf;
 
 use serde_json::Value;
 
 use crate::store::data_dir::{DataDir, DataDirError, Kind};
-use crate::store::settings::file::Settings;
+use crate::store::settings::file::{Settings, SettingsError};
 
 const POWER_USER: &str = "power_user";
 const NAMES: &str = "personas";
@@ -167,6 +168,29 @@ pub fn active(settings: &Settings) -> Option<Persona> {
 /// with. `None` when it is unset or names no listed persona.
 pub fn default(settings: &Settings) -> Option<Persona> {
     by_avatar(settings, settings.at(&[POWER_USER, DEFAULT])?.as_str()?)
+}
+
+/// The name a new chat writes the user under: the default persona's, else
+/// the active one's, else the `username` of the settings, else `User`, which
+/// is also the name in a data folder SillyTavern has not yet written its
+/// settings into.
+pub fn user_name(data: &DataDir) -> Result<String, SettingsError> {
+    let settings = match Settings::read(data) {
+        Err(SettingsError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+            return Ok("User".to_owned());
+        }
+        read => read?,
+    };
+    Ok(default(&settings)
+        .or_else(|| active(&settings))
+        .map(|persona| persona.name)
+        .or_else(|| {
+            settings
+                .at(&["username"])
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "User".to_owned()))
 }
 
 /// The persona a chat is written with: the one locked to the chat by its

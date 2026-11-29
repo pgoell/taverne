@@ -1,0 +1,6 @@
+{"user_name":"User","character_name":"Ada","create_date":"2024-01-01@10h00m00s","chat_metadata":{"integrity":"abc"}}
+{"name":"Ada","is_user":false,"mes":"Hello there, traveller! It's a fine_day."}
+{"name":"User","is_user":true,"send_date":1704000000000,"mes":"Numbers for dates"}
+{"name":"User","is_user":true,"send_date":"2023-12-30@08h05m09s","mes":"humanized date, no ms"}
+{"name":"Ada","is_user":false,"mes":"bad timing","gen_started":"whenever","gen_finished":"2024-02-01T09:02:00.000Z"}
+{"name":"Ada","is_user":false,"mes":"null swipe info","swipes":["null swipe info","second go"],"swipe_info":[{},null]}

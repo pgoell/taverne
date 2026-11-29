@@ -134,7 +134,7 @@ pub struct Message {
 
 impl Message {
     /// A message and its cost under `model`'s tokenizer.
-    pub(super) fn new(
+    pub fn new(
         role: Role,
         text: String,
         source: Source,

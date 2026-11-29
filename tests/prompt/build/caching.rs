@@ -1,0 +1,226 @@
+//! A chat sent turn after turn, as a provider's cache sees it: each request
+//! has to start with the prefix the one before it marked.
+
+use serde_json::{Map, Value, json};
+use taverne::format::card::Card;
+use taverne::format::chat::Chat;
+use taverne::prompt::build::chat_completion::message::{Message, Role, Source};
+use taverne::prompt::build::chat_completion::request::prefix::{Break, broken};
+use taverne::prompt::build::chat_completion::settings::Settings;
+use taverne::prompt::build::chat_completion::{Request, build};
+use taverne::prompt::build::context::Inputs;
+use taverne::prompt::build::context::Kind;
+use taverne::prompt::injection::prompts::Prompts;
+use taverne::prompt::macros::context::Clock;
+use taverne::prompt::tokens::TokenCounter;
+use taverne::provider::backend::{self, Caching};
+use taverne::provider::openrouter::cache::breakpoints;
+use taverne::store::presets::chat_completion::{ORDER_CHARACTER, Preset};
+use taverne::store::settings::personas::Position;
+
+const TURNS: usize = 10;
+
+const MODEL: &str = "anthropic/claude-sonnet-4.5";
+
+/// Where the request marks the prompt: the end of the system prompt, and two
+/// changes of role into the history.
+const CACHING: Caching = Caching {
+    at_depth: Some(2),
+    system_prompt: true,
+    lifetime: backend::Lifetime::FiveMinutes,
+};
+
+fn preset(main: &str) -> Preset {
+    let fields: Map<String, Value> = json!({
+        "openai_max_context": 700,
+        "openai_max_tokens": 100,
+        "prompts": [
+            { "identifier": "main", "name": "Main Prompt", "system_prompt": true, "role": "system", "content": main },
+            { "identifier": "dialogueExamples", "name": "Chat Examples", "system_prompt": true, "marker": true },
+            { "identifier": "chatHistory", "name": "Chat History", "system_prompt": true, "marker": true },
+            { "identifier": "jailbreak", "name": "Post-History Instructions", "system_prompt": true, "role": "system", "content": "Stay in character. It is {{time}}." },
+        ],
+        "prompt_order": [{
+            "character_id": ORDER_CHARACTER,
+            "order": [
+                { "identifier": "main", "enabled": true },
+                { "identifier": "dialogueExamples", "enabled": true },
+                { "identifier": "chatHistory", "enabled": true },
+                { "identifier": "jailbreak", "enabled": true },
+            ],
+        }],
+    })
+    .as_object()
+    .expect("an object")
+    .clone();
+    Preset::from_fields(&fields)
+}
+
+/// A chat of `turns` exchanges that ends on the user's message, as it stands
+/// when the user has just sent one.
+fn chat(turns: usize) -> Chat {
+    let mut lines = vec!["{}".to_owned()];
+    for turn in 0..turns {
+        lines.push(
+            json!({"name": "Ada", "is_user": true, "mes": format!("Tell me about the harbour, part {turn:02}.")})
+                .to_string(),
+        );
+        lines.push(
+            json!({"name": "Zoe", "is_user": false, "mes": format!("The harbour is busy today, part {turn:02}.")})
+                .to_string(),
+        );
+    }
+    lines.push(json!({"name": "Ada", "is_user": true, "mes": "And then?"}).to_string());
+    Chat::parse(&lines.join("\n"))
+}
+
+/// The prompt of the `turn`th request, each on a clock and a seed of its own,
+/// as the real turns are.
+fn turn(preset: &Preset, settings: &Settings, turn: usize) -> Vec<Message> {
+    let card = Card {
+        name: "Zoe".to_owned(),
+        mes_example:
+            "<START>\n{{user}}: Hi.\n{{char}}: Hello.\n<START>\n{{user}}: Ships?\n{{char}}: Many."
+                .to_owned(),
+        ..Card::default()
+    };
+    let chat = chat(25 + turn);
+    let counter = TokenCounter::new();
+    let step = i64::try_from(turn).expect("a small turn");
+    let inputs = Inputs {
+        card: Some(&card),
+        persona: None,
+        chat: Some(&chat),
+        chat_id: "Zoe - 2026-11-29",
+        clock: Clock {
+            now: 1_764_400_000_000 + step * 60_000,
+            offset: 60,
+        },
+        random_seed: 1000 + u64::try_from(turn).expect("a small turn"),
+        model: MODEL,
+        input: "",
+    };
+    build(Request {
+        preset,
+        chat: &chat,
+        persona_at: Position::Nowhere,
+        world_info: None,
+        injections: &Prompts::default(),
+        settings,
+        kind: Kind::Normal,
+        in_group: false,
+        context: &inputs.context(),
+        variables: inputs.variables(None),
+        counter: &counter,
+    })
+    .messages
+}
+
+fn sent(messages: &[Message]) -> Vec<backend::Message> {
+    messages
+        .iter()
+        .map(|message| backend::Message {
+            role: match message.role {
+                Role::System => backend::Role::System,
+                Role::User => backend::Role::User,
+                Role::Assistant => backend::Role::Assistant,
+            },
+            content: message.text.clone(),
+            name: None,
+        })
+        .collect()
+}
+
+fn first_kept(messages: &[Message]) -> Option<usize> {
+    messages.iter().find_map(|message| match message.source {
+        Source::ChatMessage(index) => Some(index),
+        _ => None,
+    })
+}
+
+/// Ten turns of a chat too long for the budget, on a step wide enough that the
+/// start of the history does not move in them, and with the clock read after
+/// the history: every request starts with the one before it up to that one's
+/// breakpoint in the history, and its own
+/// deeper breakpoint lands on the same message, so it reads the prefix the
+/// turn before wrote.
+#[test]
+fn ten_turns_in_a_row_each_start_with_the_prefix_the_turn_before_marked() {
+    let preset = preset("You are {{char}}, talking with {{user}}.");
+    let settings = Settings {
+        history_step: 20,
+        ..Settings::default()
+    };
+    let prompts: Vec<Vec<Message>> = (0..TURNS)
+        .map(|index| turn(&preset, &settings, index))
+        .collect();
+    assert!(
+        first_kept(&prompts[0]).is_some_and(|index| index > 0),
+        "this chat is meant to be cut"
+    );
+
+    for pair in prompts.windows(2) {
+        let (before, now) = (&pair[0], &pair[1]);
+        let marked = breakpoints(&sent(before), &CACHING);
+        let shallow = *marked.last().expect("a breakpoint");
+        assert_eq!(
+            now[..=shallow],
+            before[..=shallow],
+            "the prefix moved: {:?}",
+            broken(before, now)
+        );
+        assert!(
+            breakpoints(&sent(now), &CACHING).contains(&shallow),
+            "no breakpoint where the turn before wrote its prefix"
+        );
+        let system = now
+            .iter()
+            .take_while(|message| message.role == Role::System)
+            .count();
+        assert_eq!(
+            breakpoints(&sent(now), &CACHING).first(),
+            Some(&(system - 1)),
+            "the system prompts the request opens with are cached apart"
+        );
+    }
+}
+
+/// SillyTavern's own cut keeps every message that fits, so the start of the
+/// history moves on every turn, and the report names it.
+#[test]
+fn a_history_cut_on_every_turn_is_reported_as_the_break() {
+    let preset = preset("You are {{char}}.");
+    let settings = Settings {
+        history_step: 1,
+        ..Settings::default()
+    };
+    let before = turn(&preset, &settings, 0);
+    let now = turn(&preset, &settings, 1);
+    let first = first_kept(&before).expect("a history");
+
+    let found = broken(&before, &now).expect("a break");
+    assert_eq!(found.was, Source::ChatMessage(first));
+    assert_eq!(found.now, Some(Source::ChatMessage(first + 2)));
+}
+
+/// `{{random}}` ahead of the history draws anew on every turn, so the prompt
+/// it sits in is what breaks the cache.
+#[test]
+fn random_ahead_of_the_history_is_reported_as_breaking_the_cache() {
+    let preset = preset("You are {{char}}, in a {{random::calm::stormy::foggy::bright}} mood.");
+    let settings = Settings::default();
+    let before = turn(&preset, &settings, 0);
+    let now = (1..TURNS)
+        .map(|index| turn(&preset, &settings, index))
+        .find(|now| now[0].text != before[0].text)
+        .expect("one of the turns draws another mood");
+
+    assert_eq!(
+        broken(&before, &now),
+        Some(Break {
+            at: 0,
+            was: Source::Prompt("main".to_owned()),
+            now: Some(Source::Prompt("main".to_owned())),
+        })
+    );
+}

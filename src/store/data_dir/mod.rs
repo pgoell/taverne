@@ -206,6 +206,12 @@ impl DataDir {
         self.user.join("secrets.json")
     }
 
+    /// The `stats.json` of the user folder, where SillyTavern keeps how much
+    /// each character was chatted with.
+    pub fn stats(&self) -> PathBuf {
+        self.user.join("stats.json")
+    }
+
     /// Where taverne keeps its index over the cards and chats:
     /// `<root>/_taverne/index.sqlite`, beside `default-user` rather than in it,
     /// so that SillyTavern never sees it.
@@ -291,7 +297,7 @@ const RESERVED: [&str; 24] = [
 
 const NAME_BYTES: usize = 255;
 
-fn safe_name(name: &str) -> Option<String> {
+pub(crate) fn safe_name(name: &str) -> Option<String> {
     let kept: String = name
         .chars()
         .filter(|letter| !ILLEGAL.contains(letter))

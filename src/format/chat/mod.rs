@@ -6,7 +6,7 @@ mod swipe;
 
 pub use date::{DateForm, SendDate, Timestamp};
 pub use escape::readable;
-pub use file::{Chat, Header, parse, render};
+pub use file::{Chat, Header, Link, parse, render};
 pub use message::{Message, NewMessage, Speaker, is_truthy, thumbnail_url};
 
 pub(crate) use escape::{mark, unmark};

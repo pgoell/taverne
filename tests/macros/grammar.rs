@@ -350,3 +350,35 @@ fn malformed_input_stays_as_it_was_written() {
         ),
     ]);
 }
+
+#[test]
+fn many_calls_without_closing_tags_resolve_quickly() {
+    let text = "{{getvar::a}}{{if::1}}{{user}}".repeat(20_000);
+    let mut variables = taverne::prompt::macros::context::variables::Variables::default();
+
+    let started = std::time::Instant::now();
+    let got = taverne::prompt::macros::engine::evaluate(&text, &fixture(), &mut variables);
+
+    assert!(got.contains("Ada"));
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(10),
+        "60 000 calls took {:?}",
+        started.elapsed(),
+    );
+}
+
+#[test]
+fn many_calls_nested_in_arguments_resolve_quickly() {
+    let text = "{{reverse::{{user}}}}{{if::1}}{{user}}{{/if}}".repeat(15_000);
+    let mut variables = taverne::prompt::macros::context::variables::Variables::default();
+
+    let started = std::time::Instant::now();
+    let got = taverne::prompt::macros::engine::evaluate(&text, &fixture(), &mut variables);
+
+    assert!(got.starts_with("adA"));
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(10),
+        "45 000 nested calls took {:?}",
+        started.elapsed(),
+    );
+}

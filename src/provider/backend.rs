@@ -119,6 +119,31 @@ impl Routing {
     }
 }
 
+/// How long a provider keeps a cached prefix after its last read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum Lifetime {
+    #[default]
+    #[serde(rename = "5m")]
+    FiveMinutes,
+    #[serde(rename = "1h")]
+    OneHour,
+}
+
+/// Where to mark the prompt for a provider that caches only what it is told
+/// to: the `claude` block of SillyTavern's `default/config.yaml`. The default
+/// marks nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Caching {
+    /// `cachingAtDepth`: how many changes of role from the end of the history
+    /// the breakpoint sits, not counting a reply the prompt ends on.
+    pub at_depth: Option<usize>,
+    /// `enableSystemPromptCache`: a breakpoint at the end of the system
+    /// prompts the request opens with.
+    pub system_prompt: bool,
+    /// `extendedTTL`.
+    pub lifetime: Lifetime,
+}
+
 /// A reply to ask for.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Request {
@@ -139,6 +164,7 @@ pub struct Request {
     /// Whether the provider cuts the middle out of a prompt too long for the
     /// model, rather than refusing it. `None` leaves it to the provider.
     pub middle_out: Option<bool>,
+    pub caching: Caching,
 }
 
 impl Request {
@@ -153,6 +179,7 @@ impl Request {
             verbosity: None,
             web_search: false,
             middle_out: None,
+            caching: Caching::default(),
         }
     }
 }
@@ -174,6 +201,25 @@ pub enum Event {
     /// The model's reasoning, which belongs apart from the text.
     Reasoning(String),
     Finish(Finish),
+    /// The tokens the reply was billed for, which arrives once, at its end.
+    Usage(Usage),
+}
+
+/// The tokens one reply was billed for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Usage {
+    /// Every token of the prompt, cached or not.
+    pub prompt: u64,
+    /// The tokens of the prompt read from the provider's cache.
+    pub cached: u64,
+    pub completion: u64,
+}
+
+impl Usage {
+    /// The tokens of the prompt the provider read afresh.
+    pub fn uncached(&self) -> u64 {
+        self.prompt.saturating_sub(self.cached)
+    }
 }
 
 /// The events of one reply. Dropping it stops the request, so a caller stops a

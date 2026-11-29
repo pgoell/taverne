@@ -1,6 +1,7 @@
 //! Each chat completion preset option beyond the prompt list, turned on, and
 //! what it changes in the built messages or in the request.
 
+mod processing;
 mod prompt;
 mod request;
 

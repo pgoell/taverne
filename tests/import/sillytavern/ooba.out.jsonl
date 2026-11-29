@@ -1,0 +1,5 @@
+{"chat_metadata":{},"user_name":"unused","character_name":"unused"}
+{"name":"Ada","is_user":false,"send_date":"2026-01-05T09:03:07.042Z","mes":"I am Ada.","extra":{}}
+{"name":"Pat","is_user":true,"send_date":"2026-01-05T09:03:07.042Z","mes":"Hi there","extra":{}}
+{"name":"Ada","is_user":false,"send_date":"2026-01-05T09:03:07.042Z","mes":"Hello &amp; welcome","extra":{}}
+{"name":"Pat","is_user":true,"send_date":"2026-01-05T09:03:07.042Z","mes":"Only me","extra":{}}

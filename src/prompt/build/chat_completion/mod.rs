@@ -417,6 +417,7 @@ impl Filling<'_, '_> {
         let mut kept = history::fitting(
             &messages,
             &settings.send_if_empty,
+            settings.history_step,
             self.budget,
             self.request.counter,
             &model,

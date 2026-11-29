@@ -38,6 +38,24 @@
             }
           },
           {
+            "name": "tag_id",
+            "in": "query",
+            "description": "The id of a tag the settings give the character.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "favourite",
+            "in": "query",
+            "description": "Only favourites when true, only the others when false.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -47,7 +65,8 @@
               "enum": [
                 "name",
                 "created",
-                "modified"
+                "modified",
+                "favourite"
               ]
             }
           },
@@ -152,6 +171,138 @@
           },
           "400": {
             "description": "The body is no card, or its name names no file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Deletes several characters, and their chats when asked to, as\nSillyTavern's bulk delete does, with their tags.",
+        "description": "Every card is looked up before any is deleted, so a stem that names no\ncard deletes nothing.",
+        "operationId": "delete_many",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/characters.Doomed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The characters are gone."
+          },
+          "404": {
+            "description": "A stem names no card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/import": {
+      "post": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Imports a character from a card file of any kind SillyTavern imports.",
+        "description": "The body is a PNG card, a JSON card (V1, V2, V3 or a Pygmalion notepad\nexport), a CharX archive or a BYAF archive, told apart by what it holds.\nA CharX archive's sprites, backgrounds and other pictures go where\nSillyTavern files them; a BYAF archive's scenarios become chats, spoken in\nby the persona the settings name, and its other pictures and backgrounds\nare kept. The card's tags join the tag list and are given to it. An\narchive that unpacks outside its folder or past 256 MB is refused.",
+        "operationId": "import",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new character.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/characters.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is no card file taverne imports.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/import-url": {
+      "post": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Imports a character from its page on a card site.",
+        "description": "Only the sites SillyTavern imports from are asked, over HTTPS, and every\nredirect or picture link they answer with must lead to one of them too.",
+        "operationId": "import_url",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/characters.Linked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new character.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/characters.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The URL is on no site taverne fetches from, or names no character.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The site failed or answered with no card.",
             "content": {
               "application/json": {
                 "schema": {
@@ -836,6 +987,190 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/messages/{index}/branches": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Copies a chat up to a message into a new chat, as SillyTavern branches.",
+        "description": "The branch is named `<chat> - Branch #<n>`, and its `chat_metadata`\nnames the chat it came from as `main_chat`. The message gets the\nbranch's name last in its `extra.branches`.",
+        "operationId": "branch",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The index of the message the copy ends on.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Branched"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The branch is made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Copied"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such swipe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/messages/{index}/checkpoint": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Copies a chat up to a message into a named checkpoint.",
+        "description": "The checkpoint's `chat_metadata` names the chat it came from as\n`main_chat`, and the message names the checkpoint in its\n`extra.bookmark_link`, in place of an older one.",
+        "operationId": "checkpoint",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The index of the message the copy ends on.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Checkpointed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The checkpoint is made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Copied"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is taken.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/messages/{index}/hidden": {
       "put": {
         "tags": [
@@ -1236,6 +1571,211 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/reply": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Asks for the character's reply and streams it.",
+        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, then one `done` event (`Done`) once\nthe reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped, fails, or loses its reader, so\nwhat arrived is kept whichever way it ends.",
+        "operationId": "reply",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/reply.Asked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The reply, as server-sent events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No model or preset is chosen, or the chat has no message to swipe or continue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card, chat or preset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision, or a reply to it is under way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Stops the reply under way. What arrived is saved, and the reply's stream\nends with `done` as it ends any other way.",
+        "operationId": "stop",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The reply is stopping."
+          },
+          "404": {
+            "description": "No reply to this chat is under way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/reply/prompt": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "The prompt a reply would be asked with, without asking the model or\nchanging the chat: each message with what put it there and what it costs.",
+        "operationId": "prompt",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/reply.Asked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/reply.Prompt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No model or preset is chosen, or the chat has no message to swipe or continue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card, chat or preset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/world": {
       "put": {
         "tags": [
@@ -1291,14 +1831,14 @@
         }
       }
     },
-    "/api/characters/{card}/export": {
-      "get": {
+    "/api/characters/{card}/duplicate": {
+      "post": {
         "tags": [
           "characters"
         ],
-        "summary": "A character's PNG card to share, without what is the user's own.",
-        "description": "The card is no favourite and names no chat, as SillyTavern's export leaves\nit; the picture and every other key are the stored ones.",
-        "operationId": "export",
+        "summary": "Copies a character's PNG under a new file name, as SillyTavern does.",
+        "description": "A file name that ends in `_<number>` gets the next number, any other one\n`_1`, counting up past the names taken. The chats stay with the original.",
+        "operationId": "duplicate",
         "parameters": [
           {
             "name": "card",
@@ -1311,8 +1851,64 @@
           }
         ],
         "responses": {
+          "201": {
+            "description": "The copy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/characters.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/export": {
+      "get": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "A character's card to share, as a PNG or as JSON, without what is the\nuser's own.",
+        "description": "The card is no favourite and names no chat, as SillyTavern's export leaves\nit; the picture and every other key are the stored ones. The JSON card is\nindented by four spaces, as SillyTavern writes it.",
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What [`export`] hands out.",
+              "enum": [
+                "png",
+                "json"
+              ]
+            }
+          }
+        ],
+        "responses": {
           "200": {
-            "description": "The PNG card.",
+            "description": "The card.",
             "content": {
               "image/png": {
                 "schema": {
@@ -1322,6 +1918,89 @@
                     "format": "int32",
                     "minimum": 0
                   }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such format.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/imports": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Imports a chat file as new chats of a card.",
+        "description": "An `application/jsonl` body is a SillyTavern chat, or a Chub one; an\n`application/json` body is a chat from text-generation-webui, Agnai,\nCAI Tools, KoboldAI Lite or RisuAI. Each chat is named\n`<character> - <date> imported`, and a message the file names no\nspeaker for goes under the card's name or the user's.",
+        "operationId": "import",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "application/jsonl": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The chats are imported.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Imported"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file is no chat SillyTavern imports.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -1590,6 +2269,57 @@
           },
           "404": {
             "description": "No card of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Saves the lorebook a card embeds as a lorebook and links the card to it.",
+        "description": "The lorebook is named after the embedded book's `name`, else\n`<character>'s Lorebook`, and replaces a lorebook of that name.",
+        "operationId": "world",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card, linked to the lorebook by `data.extensions.world`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/characters.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The card embeds no lorebook.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2245,6 +2975,331 @@
         }
       }
     },
+    "/api/stats": {
+      "get": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "The usage stats of every character, as SillyTavern keeps them in\n`stats.json`.",
+        "description": "A data folder without that file gets one worked out from its chats first,\nas SillyTavern does when it starts.",
+        "operationId": "read",
+        "responses": {
+          "200": {
+            "description": "The stats.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/stats.Shown"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stats/recalculate": {
+      "post": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "Works the usage stats out again from every chat, as SillyTavern's\n\"Recalculate\" does, and writes them to `stats.json`.",
+        "operationId": "recalculate",
+        "responses": {
+          "200": {
+            "description": "The stats as worked out now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/stats.Shown"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tags": {
+      "get": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Every tag, in the order the settings hold them, with who carries each.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "The tags.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/tags.Shown"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Makes a tag, as a plain tag after every other in the sort order.",
+        "description": "A tag of that name, without regard to case, is answered instead when\nthere is one, as SillyTavern does, with `200` rather than `201`.",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/tags.New"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The tag of that name that was there already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/tags.Shown"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new tag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/tags.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is empty.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tags/{id}": {
+      "delete": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Deletes a tag and takes it off every character and group, putting\n`merge_into` on them instead when it is given.",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The tag's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "merge_into",
+            "in": "query",
+            "description": "The id of a tag to put on everything that carried the deleted one.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The tag is gone."
+          },
+          "400": {
+            "description": "`merge_into` names no other tag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No tag has that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Renames a tag, makes it a folder or a plain tag again, moves it in the\nsort order or colours it.",
+        "operationId": "change",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The tag's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/tags.Changed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The tag as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/tags.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No tag has that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tags/{id}/assign": {
+      "post": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Puts a tag on characters and groups, each once.",
+        "operationId": "assign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The tag's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/tags.Members"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The tag, with who carries it now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/tags.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No tag has that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tags/{id}/unassign": {
+      "post": {
+        "tags": [
+          "tags"
+        ],
+        "summary": "Takes a tag off characters and groups.",
+        "operationId": "unassign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The tag's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/tags.Members"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The tag, with who carries it now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/tags.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No tag has that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds": {
       "get": {
         "tags": [
@@ -2446,6 +3501,26 @@
           "ok"
         ]
       },
+      "characters.Doomed": {
+        "type": "object",
+        "description": "Characters to delete together.",
+        "required": [
+          "characters"
+        ],
+        "properties": {
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The stems of the cards."
+          },
+          "chats": {
+            "type": "boolean",
+            "description": "Deletes their chats folders too, else they stay."
+          }
+        }
+      },
       "characters.Entry": {
         "type": "object",
         "description": "A character as the list shows it, read from the index rather than the PNG.",
@@ -2453,6 +3528,8 @@
           "stem",
           "name",
           "tags",
+          "fav",
+          "tag_ids",
           "modified",
           "size"
         ],
@@ -2463,6 +3540,10 @@
               "null"
             ],
             "description": "The card's `create_date`, in whichever form the card holds it: an ISO\ntime from a recent SillyTavern, other text or a number from older ones."
+          },
+          "fav": {
+            "type": "boolean",
+            "description": "Whether the card is a favourite."
           },
           "modified": {
             "type": "integer",
@@ -2482,11 +3563,31 @@
             "type": "string",
             "description": "The card's file name without `.png`, which names the character in\nevery other route."
           },
+          "tag_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the tags the settings give the character, which the tags\nroutes name."
+          },
           "tags": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "characters.Linked": {
+        "type": "object",
+        "description": "The page of a card site to import the character from.",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "A character's page on Chub, JanitorAI, Pygmalion, RisuRealm or AI\nCharacter Cards, or a PNG or JSON card on Discord's CDN, catbox or raw\nGitHub."
           }
         }
       },
@@ -2559,6 +3660,27 @@
           }
         }
       },
+      "chats.Branched": {
+        "type": "object",
+        "description": "Where to branch a chat.",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string",
+            "description": "The revision the chat was last read at."
+          },
+          "swipe": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The swipe the branch's last message shows; the one it shows now when\nleft out.",
+            "minimum": 0
+          }
+        }
+      },
       "chats.Changed": {
         "type": "object",
         "description": "The chat's revision after a change, which the next change sends.",
@@ -2568,6 +3690,49 @@
         "properties": {
           "revision": {
             "type": "string"
+          }
+        }
+      },
+      "chats.Checkpointed": {
+        "type": "object",
+        "description": "What to call a checkpoint.",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The checkpoint's name; `<chat> - Checkpoint #<n>` when left out or\nempty."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The revision the chat was last read at."
+          }
+        }
+      },
+      "chats.Copied": {
+        "type": "object",
+        "description": "The new chat, and the chat it was made from, which now links to it.",
+        "required": [
+          "name",
+          "revision",
+          "parent_revision"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The new chat's name."
+          },
+          "parent_revision": {
+            "type": "string",
+            "description": "The revision of the chat it was made from, which its next change\nsends."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The new chat's revision."
           }
         }
       },
@@ -2636,6 +3801,22 @@
           },
           "revision": {
             "type": "string"
+          }
+        }
+      },
+      "chats.Imported": {
+        "type": "object",
+        "description": "The chats an import made.",
+        "required": [
+          "names"
+        ],
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Their names, in the order the file holds them."
           }
         }
       },
@@ -3169,6 +4350,560 @@
           }
         }
       },
+      "reply.Asked": {
+        "type": "object",
+        "description": "A reply to ask for.",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/reply.Kind"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model to ask, over the one the selected preset names."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The revision the chat was last read at."
+          },
+          "text": {
+            "type": "string",
+            "description": "The user's new message, for `send`. Empty sends none."
+          }
+        }
+      },
+      "reply.Kind": {
+        "type": "string",
+        "description": "What the reply does.",
+        "enum": [
+          "send",
+          "regenerate",
+          "swipe",
+          "continue"
+        ]
+      },
+      "reply.Origin": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A prompt or marker of the preset, by its identifier.",
+            "required": [
+              "identifier",
+              "kind"
+            ],
+            "properties": {
+              "identifier": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "prompt"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "new_chat"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "new_example_chat"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One message of a block of the card's dialogue examples.",
+            "required": [
+              "block",
+              "message",
+              "kind"
+            ],
+            "properties": {
+              "block": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "example"
+                ]
+              },
+              "message": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A message of the chat, by its index.",
+            "required": [
+              "index",
+              "kind"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "chat_message"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Texts injected `depth` messages from the end of the chat.",
+            "required": [
+              "depth",
+              "parts",
+              "kind"
+            ],
+            "properties": {
+              "depth": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "at_depth"
+                ]
+              },
+              "parts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "empty_user_message"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "continue_nudge"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The message to continue, by its index, sent last.",
+            "required": [
+              "index",
+              "kind"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "continue_prefill"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "assistant_prefill"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What put a message in the prompt."
+      },
+      "reply.Prompt": {
+        "type": "object",
+        "description": "The prompt a reply would be asked with, as the provider would get it.",
+        "required": [
+          "model",
+          "messages",
+          "tokens"
+        ],
+        "properties": {
+          "exceeded": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it."
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/reply.Shown"
+            }
+          },
+          "model": {
+            "type": "string"
+          },
+          "tokens": {
+            "type": "integer",
+            "description": "What the prompt costs against the preset's budget.",
+            "minimum": 0
+          }
+        }
+      },
+      "reply.Shown": {
+        "type": "object",
+        "description": "One message of the prompt and what put it there.",
+        "required": [
+          "role",
+          "content",
+          "source",
+          "tokens"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name a dialogue example carries, which the provider is not sent."
+          },
+          "role": {
+            "type": "string",
+            "description": "`system`, `user` or `assistant`."
+          },
+          "source": {
+            "$ref": "#/components/schemas/reply.Origin"
+          },
+          "tokens": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "stats.Shown": {
+        "type": "object",
+        "description": "The usage of every character.",
+        "required": [
+          "characters"
+        ],
+        "properties": {
+          "characters": {
+            "type": "object",
+            "description": "By the stem of the character's card.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/stats.Usage"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "timestamp": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the stats were last worked out or changed, in milliseconds since\nthe Unix epoch."
+          }
+        }
+      },
+      "stats.Usage": {
+        "type": "object",
+        "description": "How much one character was chatted with. A count is `null` where\nSillyTavern's own tally of it came to no number.",
+        "properties": {
+          "chat_size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The bytes of every chat file together."
+          },
+          "date_first_chat": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the user first wrote, in milliseconds since the Unix epoch;\n`253402300799999`, the last moment of the year 9999, before that."
+          },
+          "date_last_chat": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The last change of the newest chat, in milliseconds since the Unix\nepoch; `0` without chats."
+          },
+          "non_user_msg_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The other messages, each swipe counted as a message."
+          },
+          "non_user_word_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "total_gen_time": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Milliseconds spent generating the character's messages and swipes."
+          },
+          "total_swipe_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "user_msg_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The user's messages, each swipe counted as a message."
+          },
+          "user_word_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "tags.Changed": {
+        "type": "object",
+        "description": "The changes to make to a tag; a field left out stays as it is.",
+        "properties": {
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "color2": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "folder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/tags.Folder"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "hidden_on_card": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": null
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "sort_order": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "default": null
+          }
+        }
+      },
+      "tags.Folder": {
+        "type": "string",
+        "description": "What a tag does in the character list when it is a folder.",
+        "enum": [
+          "none",
+          "open",
+          "closed"
+        ]
+      },
+      "tags.Members": {
+        "type": "object",
+        "description": "The characters and groups a tag goes on or comes off, all at once.",
+        "properties": {
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Stems of characters.",
+            "default": []
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids of groups.",
+            "default": []
+          }
+        }
+      },
+      "tags.New": {
+        "type": "object",
+        "description": "The name of a new tag.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "tags.Shown": {
+        "type": "object",
+        "description": "A tag, and who carries it.",
+        "required": [
+          "id",
+          "name",
+          "folder",
+          "color",
+          "color2",
+          "hidden_on_card",
+          "characters",
+          "groups"
+        ],
+        "properties": {
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The stems of the characters that carry it."
+          },
+          "color": {
+            "type": "string",
+            "description": "The background colour, as CSS; empty for the default."
+          },
+          "color2": {
+            "type": "string",
+            "description": "The text colour, as CSS; empty for the default."
+          },
+          "create_date": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the tag was made, in milliseconds since the Unix epoch."
+          },
+          "folder": {
+            "$ref": "#/components/schemas/tags.Folder"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of the groups that carry it."
+          },
+          "hidden_on_card": {
+            "type": "boolean",
+            "description": "Whether the tag stays off the character's card in the UI."
+          },
+          "id": {
+            "type": "string",
+            "description": "The id the characters and groups carry the tag by."
+          },
+          "name": {
+            "type": "string"
+          },
+          "sort_order": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The tag's place in a sorted tag list; none puts it after those with\none."
+          }
+        }
+      },
       "worlds.Global": {
         "type": "object",
         "description": "Which lorebooks every chat draws on.",
@@ -3229,7 +4964,11 @@
     },
     {
       "name": "characters",
-      "description": "The characters, their cards and pictures."
+      "description": "The characters, their cards and pictures, and how much each was chatted with."
+    },
+    {
+      "name": "tags",
+      "description": "The tags and tag folders of the character list."
     },
     {
       "name": "chats",
