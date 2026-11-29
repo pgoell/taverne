@@ -175,6 +175,7 @@ fn in_folder(folder: &str, file: &str, path: &Path) -> Option<Change> {
         Kind::Groups => stem(file, ".json").map(|group| Change::Group { group }),
         Kind::Worlds => stem(file, ".json").map(|world| Change::World { world }),
         Kind::OpenAiSettings => stem(file, ".json").map(|preset| Change::Preset { preset }),
+        Kind::QuickReplies => stem(file, ".json").map(|set| Change::QuickReplySet { set }),
         Kind::UserAvatars => Some(Change::Persona),
         Kind::Backgrounds => Some(Change::Background),
         _ => None,
