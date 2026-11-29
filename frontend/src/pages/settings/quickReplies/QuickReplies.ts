@@ -24,6 +24,7 @@ import {
 import { SetPicker } from "./Picker.ts";
 import { SetEditor } from "./SetEditor.ts";
 import {
+  isTaken,
   movedReply,
   movedSet,
   shownSet,
@@ -266,6 +267,9 @@ export const QuickRepliesNoDeps = QuickRepliesDef.make({
     SubmittedNewSet: ($) => {
       const name = $.model.creating?.trim() ?? "";
       if (name === "") return $.model;
+      if (isTaken(namesOf($), name)) {
+        return $.evolve({ error: `A set called “${name}” is already there.` });
+      }
       return $.evolve({ creating: null, open: name, draft: null, reply: null, error: "" }).run(
         CreateSet.make({ name }),
       );

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { freshReply, freshSet, type QuickReplySet } from "../../../queries/quickReplies/Set.ts";
 import {
+  isTaken,
   movedReply,
   movedSet,
   runsItself,
@@ -123,5 +124,15 @@ describe("runsItself", () => {
     expect(runsItself(freshReply)).toBe(false);
     expect(runsItself({ ...freshReply, executeOnNewChat: true })).toBe(true);
     expect(runsItself({ ...freshReply, automationId: "greet" })).toBe(true);
+  });
+});
+
+describe("isTaken", () => {
+  it("finds a set of that name, whatever its case", () => {
+    expect(isTaken(["Greetings", "Tone"], "greetings")).toBe(true);
+  });
+
+  it("lets a new name through", () => {
+    expect(isTaken(["Greetings", "Tone"], "Scene")).toBe(false);
   });
 });
