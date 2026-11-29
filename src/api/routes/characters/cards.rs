@@ -12,11 +12,13 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::pictures::LARGEST_PICTURE;
+use super::tags::{key, move_tags, settings};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::format::card::Card;
 use crate::store::characters::{Character, Characters, Chats};
 use crate::store::index::CardEntry;
+use crate::store::settings::tags;
 
 /// A character as the list shows it, read from the index rather than the PNG.
 #[derive(Debug, Serialize, ToSchema)]
@@ -27,6 +29,11 @@ pub struct Entry {
     pub stem: String,
     pub name: String,
     pub tags: Vec<String>,
+    /// Whether the card is a favourite.
+    pub fav: bool,
+    /// The ids of the tags the settings give the character, which the tags
+    /// routes name.
+    pub tag_ids: Vec<String>,
     /// The card's `create_date`, in whichever form the card holds it: an ISO
     /// time from a recent SillyTavern, other text or a number from older ones.
     #[schema(value_type = Option<Object>)]
@@ -59,6 +66,8 @@ pub enum Sort {
     Created,
     /// The PNG's last change.
     Modified,
+    /// Favourites first, then the name.
+    Favourite,
 }
 
 /// Which way the list runs.
@@ -80,6 +89,10 @@ pub struct Filter {
     pub search: Option<String>,
     /// A tag the card carries, matched whole and without regard to case.
     pub tag: Option<String>,
+    /// The id of a tag the settings give the character.
+    pub tag_id: Option<String>,
+    /// Only favourites when true, only the others when false.
+    pub favourite: Option<bool>,
     #[param(inline)]
     pub sort: Sort,
     #[param(inline)]
@@ -96,6 +109,17 @@ pub struct Filter {
 #[into_params(parameter_in = Query)]
 pub struct Removal {
     /// Deletes the character's chats folder too, else it stays.
+    pub chats: bool,
+}
+
+/// Characters to delete together.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = characters::Doomed)]
+pub struct Doomed {
+    /// The stems of the cards.
+    pub characters: Vec<String>,
+    /// Deletes their chats folders too, else they stay.
+    #[serde(default)]
     pub chats: bool,
 }
 
@@ -129,8 +153,10 @@ impl Shown {
 }
 
 impl Entry {
-    fn of(entry: CardEntry) -> Self {
+    fn of(entry: CardEntry, map: &Map<String, Value>) -> Self {
         Self {
+            tag_ids: tags::of(map, &key(&entry.stem)),
+            fav: entry.fav,
             modified: entry.modified.as_millisecond(),
             stem: entry.stem,
             name: entry.name,
@@ -149,6 +175,11 @@ impl Entry {
     }
 
     fn matches(&self, filter: &Filter) -> bool {
+        let carried = filter
+            .tag_id
+            .as_ref()
+            .is_none_or(|wanted| self.tag_ids.contains(wanted));
+        let favoured = filter.favourite.is_none_or(|wanted| self.fav == wanted);
         let tagged = filter.tag.as_deref().is_none_or(|wanted| {
             let wanted = wanted.to_lowercase();
             self.tags.iter().any(|tag| tag.to_lowercase() == wanted)
@@ -160,7 +191,7 @@ impl Entry {
                 .split_whitespace()
                 .all(|word| haystack.contains(word))
         });
-        tagged && found
+        carried && favoured && tagged && found
     }
 
     fn compare(&self, other: &Self, sort: Sort) -> Ordering {
@@ -168,6 +199,10 @@ impl Entry {
             Sort::Name => self.name.to_lowercase().cmp(&other.name.to_lowercase()),
             Sort::Created => self.created().cmp(&other.created()),
             Sort::Modified => self.modified.cmp(&other.modified),
+            Sort::Favourite => other
+                .fav
+                .cmp(&self.fav)
+                .then_with(|| self.compare(other, Sort::Name)),
         };
         by.then_with(|| self.stem.cmp(&other.stem))
     }
@@ -193,11 +228,14 @@ async fn list(
 ) -> Result<axum::Json<Listed>, Error> {
     let Query(filter) =
         filter.map_err(|refused| Error::new(Code::BadRequest, refused.body_text()))?;
+    let map = settings(&shared)?
+        .map(|settings| tags::map(&settings))
+        .unwrap_or_default();
     let mut matching: Vec<Entry> = shared
         .index()?
         .characters()?
         .into_iter()
-        .map(Entry::of)
+        .map(|entry| Entry::of(entry, &map))
         .filter(|entry| entry.matches(&filter))
         .collect();
     matching.sort_by(|one, other| match filter.direction {
@@ -326,9 +364,11 @@ async fn rename(
     Path(card): Path<String>,
     Json(renamed): Json<Renamed>,
 ) -> Result<axum::Json<Shown>, Error> {
-    Ok(axum::Json(Shown::of(
-        &cards(&shared).rename(&card, &renamed.name)?,
-    )))
+    let moved = cards(&shared).rename(&card, &renamed.name)?;
+    if moved.stem != card {
+        move_tags(&shared, &card, Some(&moved.stem))?;
+    }
+    Ok(axum::Json(Shown::of(&moved)))
 }
 
 /// Deletes a character's PNG, and its chats when asked to.
@@ -358,6 +398,42 @@ async fn delete(
         Chats::Keep
     };
     cards(&shared).delete(&card, chats)?;
+    move_tags(&shared, &card, None)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes several characters, and their chats when asked to, as
+/// SillyTavern's bulk delete does, with their tags.
+///
+/// Every card is looked up before any is deleted, so a stem that names no
+/// card deletes nothing.
+#[utoipa::path(
+    delete,
+    path = "/characters",
+    tag = "characters",
+    request_body = Doomed,
+    responses(
+        (status = NO_CONTENT, description = "The characters are gone."),
+        (status = NOT_FOUND, description = "A stem names no card.", body = Failure),
+    ),
+)]
+async fn delete_many(
+    State(shared): State<Shared>,
+    Json(doomed): Json<Doomed>,
+) -> Result<StatusCode, Error> {
+    let cards = cards(&shared);
+    for card in &doomed.characters {
+        cards.read(card)?;
+    }
+    let chats = if doomed.chats {
+        Chats::Delete
+    } else {
+        Chats::Keep
+    };
+    for card in &doomed.characters {
+        cards.delete(card, chats)?;
+        move_tags(&shared, card, None)?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -395,7 +471,7 @@ fn changed(card: &Card, fields: Map<String, Value>) -> Card {
 /// The routes over the characters' cards.
 pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
-        .routes(routes!(list, create))
+        .routes(routes!(list, create, delete_many))
         .routes(routes!(read, change, delete))
         .routes(routes!(rename))
         .layer(DefaultBodyLimit::max(LARGEST_PICTURE))
