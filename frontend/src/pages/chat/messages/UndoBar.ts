@@ -1,8 +1,8 @@
 import type { Html } from "@effect/ui/html";
 import { Undo2, X } from "lucide";
-import { cn } from "../../components/ui/cn.ts";
-import { Icon } from "../../components/ui/Icon.ts";
-import { ChatPageMessage } from "./actions.ts";
+import { cn } from "../../../components/ui/cn.ts";
+import { Icon } from "../../../components/ui/Icon.ts";
+import { ChatPageMessage } from "../actions.ts";
 
 /** The note that a message is about to be deleted, with buttons to keep it or delete it at once. */
 export const UndoBar = (h: Html.H<ChatPageMessage>) =>
