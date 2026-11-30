@@ -72,4 +72,10 @@ describe("a colour tag with a variant", () => {
       "mailto:a@example.com",
     ]);
   });
+
+  it("reads an unclosed name with a colon as a link, not a tag", () => {
+    const root = tree("call <skype:echo123> later");
+    expect(spoken(root, "skype:echo123")).toHaveLength(0);
+    expect(root.querySelector("a")?.textContent).toBe("skype:echo123");
+  });
 });

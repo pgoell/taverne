@@ -15,7 +15,7 @@ import { actionable, type Controls, Editor, type Shown, Swipes, Toolbar } from "
 import { messageAttribute, ScrollToMessage } from "./jump.ts";
 import { authorOf, type Message, sentAt, shownReasoning, shownText } from "./Message.ts";
 import { Prose, render } from "./prose/Prose.ts";
-import { type Display, display, type Placement } from "./prose/scripts/display.ts";
+import { type Display, depthsOf, display, type Placement } from "./prose/scripts/display.ts";
 
 type H = Html.H<ChatPageMessage>;
 
@@ -30,21 +30,17 @@ interface Drawn {
   readonly media: ChatMedia;
   /** The regex scripts that change how a message is shown. */
   readonly display: Display;
+  /**
+   * How many shown messages are newer than this one, as SillyTavern counts
+   * the depth display scripts read: hidden ones left out, and none for a
+   * hidden message itself.
+   */
+  readonly depth?: number | undefined;
 }
 
 /** `text` of the message at `index` as the chat's display scripts show it at `placement`. */
-const shownAs = (
-  text: string,
-  options: Drawn,
-  index: number,
-  placement: Placement,
-  char = options.display.char,
-) =>
-  display(
-    text,
-    { ...options.display, char },
-    { placement, depth: Math.max(0, options.controls.last - index) },
-  );
+const shownAs = (text: string, options: Drawn, placement: Placement, char = options.display.char) =>
+  display(text, { ...options.display, char }, { placement, depth: options.depth });
 
 /**
  * What stands under text whose media was held back: what happened, and the
@@ -87,7 +83,7 @@ const Avatar = (h: H, card: string) =>
 
 const Reasoning = (h: H, shown: Shown, options: Drawn) => {
   const { message, streaming } = shown;
-  const reasoning = shownAs(shownReasoning(message), options, shown.index, 6, message.name);
+  const reasoning = shownAs(shownReasoning(message), options, 6, message.name);
   if (reasoning === "") return undefined;
   const seconds = Math.round((message.extra?.reasoning_duration ?? 0) / 1000);
   return h.details
@@ -138,7 +134,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const { message, streaming } = shown;
   const card = authorOf(message) ?? options.portrait;
   const text = shownText(message);
-  const prose = render(shownAs(text, options, shown.index, 2, message.name), media.policy);
+  const prose = render(shownAs(text, options, 2, message.name), media.policy);
   const edited = editingText(shown, controls);
   const hidden = message.is_system === true;
   return h.article
@@ -205,7 +201,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
 const UserMessage = (h: H, shown: Shown, options: Drawn) => {
   const { controls, persona, media } = options;
   const edited = editingText(shown, controls);
-  const prose = render(shownAs(shownText(shown.message), options, shown.index, 1), media.policy);
+  const prose = render(shownAs(shownText(shown.message), options, 1), media.policy);
   const hidden = shown.message.is_system === true;
   return h.article
     .class(
@@ -295,13 +291,14 @@ const MessageRow = (
   index: number,
   streaming: boolean,
   stored: boolean,
+  depth: number | undefined,
   editing: Controls["editing"],
   drawn: Drawn,
 ) =>
   MessageView(
     h,
     { key, index, message, streaming, stored },
-    { ...drawn, controls: { ...drawn.controls, editing } },
+    { ...drawn, depth, controls: { ...drawn.controls, editing } },
   );
 
 /**
@@ -363,7 +360,11 @@ const Rows = (h: H, shown: ReadonlyArray<Shown>, options: Drawn) => {
     media: options.media,
     display: options.display,
   });
-  return shown.map((row) =>
+  const depths = depthsOf(
+    shown.map((row) => row.message.is_system === true),
+    Math.max(0, options.controls.last - (shown.at(-1)?.index ?? 0)),
+  );
+  return shown.map((row, at) =>
     h.lazy(
       MessageRow,
       row.key,
@@ -371,6 +372,7 @@ const Rows = (h: H, shown: ReadonlyArray<Shown>, options: Drawn) => {
       row.index,
       row.streaming,
       row.stored,
+      depths[at],
       editingOf(editing, row.index),
       drawn,
     ),

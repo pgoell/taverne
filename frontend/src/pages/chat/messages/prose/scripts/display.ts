@@ -19,8 +19,8 @@ export interface Display {
 /** Where a text is, for the scripts to choose by. */
 export interface Where {
   readonly placement: Placement;
-  /** How many messages are newer than this one; the newest is 0. */
-  readonly depth: number;
+  /** How many messages are newer than this one; the newest is 0. None for a hidden message, which every depth takes. */
+  readonly depth: number | undefined;
 }
 
 type Shown = Display & Where;
@@ -86,9 +86,25 @@ const compile = (source: string) => {
 
 const runs = (script: DisplayScript, shown: Shown) => {
   const { min_depth: min, max_depth: max } = script;
+  if (shown.depth === undefined) return script.placement.includes(shown.placement);
   if (typeof min === "number" && min >= -1 && shown.depth < min) return false;
   if (typeof max === "number" && max >= 0 && shown.depth > max) return false;
   return script.placement.includes(shown.placement);
+};
+
+/**
+ * The depth of each of a run of messages, oldest first, for display scripts:
+ * counted over the messages that are not hidden, as SillyTavern's
+ * `messageFormatting` counts it, with none for a hidden one. `unseen` newer
+ * messages past the run count as shown.
+ */
+export const depthsOf = (hidden: ReadonlyArray<boolean>, unseen: number) => {
+  let newer = unseen;
+  const depths: Array<number | undefined> = [];
+  for (let at = hidden.length - 1; at >= 0; at--) {
+    depths[at] = hidden[at] === true ? undefined : newer++;
+  }
+  return depths;
 };
 
 const reference = /\$(\d+)|\$<([^>]+)>/g;

@@ -1,11 +1,11 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
 import { render } from "../Prose.ts";
-import { type DisplayScript, display as through } from "./display.ts";
+import { type DisplayScript, depthsOf, display as through } from "./display.ts";
 
 interface Shown {
   readonly placement: 1 | 2 | 6;
-  readonly depth: number;
+  readonly depth: number | undefined;
   readonly char: string;
   readonly user: string;
 }
@@ -69,6 +69,16 @@ describe("display scripts", () => {
     expect(display("shout", [shout], { ...answer, placement: 1 })).toBe("shout");
     expect(display("shout", [shout], { ...answer, depth: 2 })).toBe("shout");
     expect(display("shout", [script("/shout/g", "x", { min_depth: 1 })], answer)).toBe("shout");
+    expect(display("shout", [shout], { ...answer, depth: undefined })).toBe("SHOUT");
+  });
+
+  it("count depth over the messages that are not hidden", () => {
+    const lastOnly = script("/panel/g", "PANEL", { max_depth: 0 });
+    const depths = depthsOf([false, false, true], 0);
+    expect(depths).toEqual([1, 0, undefined]);
+    const shown = depths.map((depth) => display("panel", [lastOnly], { ...answer, depth }));
+    expect(shown).toEqual(["panel", "PANEL", "PANEL"]);
+    expect(depthsOf([false, true], 3)).toEqual([3, undefined]);
   });
 
   it("fill groups less their trim strings, {{match}} and names", () => {
