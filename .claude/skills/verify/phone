@@ -103,8 +103,14 @@ const measure = (page) =>
       ...wider("the chat", document.querySelector("main")),
       ...wider("the header", document.querySelector("main header")),
       ...wider("the message column", document.querySelector("main .overflow-y-auto")),
-      ...[...document.querySelectorAll("main article header")].flatMap((header, i) =>
-        wider(`the header of message ${i}`, header),
+      ...[...document.querySelectorAll("main article :is(header, footer)")].flatMap((header, i) =>
+        wider(`the header or footer ${i} of the messages`, header),
+      ),
+      ...[...document.querySelectorAll("main article")].flatMap((article, i) =>
+        article.querySelector(":scope > footer button[aria-label=Edit]") === null ||
+        article.querySelector("header button") !== null
+          ? [`the actions of message ${i} are not under its card`]
+          : [],
       ),
       ...(box !== null && box.scrollHeight > box.clientHeight + 1
         ? [`the empty message box scrolls: ${box.scrollHeight}px in ${box.clientHeight}px`]
@@ -150,7 +156,7 @@ const main = async () => {
     const report = [
       `taverne phone check, ${width}px wide`,
       ...(faults.length === 0
-        ? ["page, chat, header, message column and message headers fit; the empty box does not scroll", "ok"]
+        ? ["page, chat, header, message column, message headers and footers fit, actions sit under each card; the empty box does not scroll", "ok"]
         : faults),
     ].join("\n");
     fs.writeFileSync(path.join(out, "phone.txt"), `${report}\n`);
