@@ -35,7 +35,7 @@ export class AttachPicture extends Command.Service<AttachPicture>()("chat/Attach
               const { url, type } = Array.isArray(answer) ? answer[0] : answer;
               return ChatPageMessage.AttachedPicture({ url, kind: type });
             },
-            onFailure: (reason) => ChatPageMessage.FailedCaption({ reason }),
+            onFailure: (reason) => ChatPageMessage.FailedCaption({ url: null, reason }),
           }),
         );
     }),
@@ -58,8 +58,8 @@ export class CaptionPicture extends Command.Service<CaptionPicture>()("chat/Capt
           taverne.captionPicture({ payload: { url, ...(card === null ? {} : { card }) } }),
         ).pipe(
           Effect.match({
-            onSuccess: ({ text }) => ChatPageMessage.ReceivedCaption({ text }),
-            onFailure: (reason) => ChatPageMessage.FailedCaption({ reason }),
+            onSuccess: ({ text }) => ChatPageMessage.ReceivedCaption({ url, text }),
+            onFailure: (reason) => ChatPageMessage.FailedCaption({ url, reason }),
           }),
         );
     }),

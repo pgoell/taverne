@@ -294,16 +294,20 @@ export const ChatPageNoDeps = ChatPageDef.make({
           );
     },
     ClickedDropPicture: ($) => $.evolve({ picture: null }),
-    ReceivedCaption: ($, { text }) =>
-      $.evolve({
-        draft: (draft) => drafted(draft, text),
-        picture: (picture) => (picture === null ? null : { ...picture, captioning: false }),
-      }),
-    FailedCaption: ($, { reason }) =>
-      $.evolve({
-        notice: reason,
-        picture: (picture) => (picture === null ? null : { ...picture, captioning: false }),
-      }),
+    ReceivedCaption: ($, { url, text }) =>
+      $.model.picture?.url !== url
+        ? $.model
+        : $.evolve({
+            draft: (draft) => drafted(draft, text),
+            picture: (picture) => (picture === null ? null : { ...picture, captioning: false }),
+          }),
+    FailedCaption: ($, { url, reason }) =>
+      url !== null && $.model.picture?.url !== url
+        ? $.model
+        : $.evolve({
+            notice: reason,
+            picture: (picture) => (picture === null ? null : { ...picture, captioning: false }),
+          }),
     ClickedAllowMedia: ($) => {
       const owner = $.props.owner;
       if (!("card" in owner)) return $.model;

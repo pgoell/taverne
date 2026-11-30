@@ -76,8 +76,8 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   AttachedPicture: { url: Schema.String, kind: Attachments_Medium },
   ClickedCaption: {},
   ClickedDropPicture: {},
-  ReceivedCaption: { text: Schema.String },
-  FailedCaption: { reason: Schema.String },
+  ReceivedCaption: { url: Schema.String, text: Schema.String },
+  FailedCaption: { url: Schema.NullOr(Schema.String), reason: Schema.String },
 });
 export type ChatPageMessage = typeof ChatPageMessage.Type;
 
