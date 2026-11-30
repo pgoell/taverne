@@ -19,6 +19,7 @@ import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { ChatPageMessage } from "../actions.ts";
 import { SpeakAction } from "../extensions/speech/Speak.ts";
+import { TranslateAction } from "../extensions/translate/TranslateAction.ts";
 import { type Message, shownText } from "./Message.ts";
 
 /** A message as the chat draws it, live while it streams. */
@@ -41,6 +42,12 @@ export interface Controls {
    * character's chat can: the server's fork routes take a card, not a group.
    */
   readonly forks: boolean;
+  /**
+   * The chat an action that changes a message names, with the revision it
+   * changes it at. A group's chat is none: its messages are changed through
+   * routes of their own.
+   */
+  readonly open: { readonly card: string; readonly chat: string; readonly revision: string } | null;
 }
 
 type H = Html.H<ChatPageMessage>;
@@ -86,6 +93,16 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls) => {
       IconButton(h, Pencil, "Edit", ChatPageMessage.ClickedEdit({ index, text: message.mes })),
       IconButton(h, Copy, "Copy", ChatPageMessage.ClickedCopy({ text: shownText(message) })),
       SpeakAction(h, shown.key, message),
+      controls.open !== null &&
+        TranslateAction(h, {
+          key: String(index),
+          props: {
+            ...controls.open,
+            index,
+            translated: message.extra?.display_text !== undefined,
+          },
+          onEmit: { Failed: ({ reason }) => ChatPageMessage.FailedChange({ reason }) },
+        }),
       controls.forks &&
         IconButton(h, GitBranch, "Branch from here", ChatPageMessage.ClickedBranch({ index })),
       controls.forks &&

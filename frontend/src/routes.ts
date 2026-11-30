@@ -10,6 +10,7 @@ export const SettingsSection = Schema.Literals([
   "profiles",
   "personas",
   "speech",
+  "translate",
   "quick-replies",
   "media",
 ]);

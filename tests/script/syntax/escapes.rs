@@ -96,7 +96,7 @@ fn a_flag_nobody_knows_is_ignored() {
     assert_eq!(script.executors.len(), 1);
     assert_eq!(
         script.executors[0].flags,
-        taverne::script::parse::Flags::default()
+        taverne::extensions::script::parse::Flags::default()
     );
 }
 

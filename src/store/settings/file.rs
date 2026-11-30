@@ -8,8 +8,8 @@ use serde::Serialize;
 use serde_json::ser::{PrettyFormatter, Serializer};
 use serde_json::{Map, Value};
 
+use crate::extensions::script::parse::Flags;
 use crate::prompt::macros::context::Rules;
-use crate::script::parse::Flags;
 use crate::store::data_dir::{DataDir, DataDirError};
 
 /// SillyTavern writes the file as `JSON.stringify(settings, null, 4)` in

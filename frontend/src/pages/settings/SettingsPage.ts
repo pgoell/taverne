@@ -3,6 +3,7 @@ import {
   type IconNode,
   ImageOff,
   KeyRound,
+  Languages,
   ListOrdered,
   PlugZap,
   SlidersHorizontal,
@@ -15,6 +16,7 @@ import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { AppRoute, type SettingsSection } from "../../routes.ts";
 import { Speech } from "./extensions/Speech.ts";
+import { Translate } from "./extensions/translate/Translate.ts";
 import { Generation } from "./Generation.ts";
 import { Media } from "./Media.ts";
 import { Personas } from "./Personas.ts";
@@ -34,6 +36,7 @@ const sections: ReadonlyArray<{
   { section: "profiles", label: "Profiles & keys", icon: KeyRound },
   { section: "personas", label: "Personas", icon: UserRound },
   { section: "speech", label: "Speech", icon: Volume2 },
+  { section: "translate", label: "Translation", icon: Languages },
   { section: "quick-replies", label: "Quick Replies", icon: Zap },
   { section: "media", label: "Media", icon: ImageOff },
 ];
@@ -50,6 +53,8 @@ const Pane = <M>(h: Html.H<M>, current: SettingsSection) => {
       return Profiles(h, { key: "profiles" });
     case "speech":
       return Speech(h, { key: "speech" });
+    case "translate":
+      return Translate(h, { key: "translate" });
     case "personas":
       return Personas(h, { key: "personas" });
     case "quick-replies":

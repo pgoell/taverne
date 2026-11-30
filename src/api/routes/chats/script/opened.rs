@@ -11,7 +11,7 @@ use crate::api::error::{Error, Failure};
 use crate::api::routes::chats::answer::Rendered;
 use crate::api::routes::chats::{CARD, CHAT};
 use crate::api::state::Shared;
-use crate::script::quick_replies::triggers;
+use crate::extensions::script::quick_replies::triggers;
 use crate::store::characters::Characters;
 use crate::store::chats::Folder;
 

@@ -1,5 +1,5 @@
 use crate::{named, parse, unnamed};
-use taverne::script::parse::Kind;
+use taverne::extensions::script::parse::Kind;
 
 #[test]
 fn both_comment_forms_run_to_the_next_pipe_and_leave_no_step() {

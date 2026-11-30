@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use serde_json::{Value as Json, json};
-use taverne::script::quick_replies::triggers;
+use taverne::extensions::script::quick_replies::triggers;
 use taverne::store::chats::{Folder, Revision};
 
 use crate::{CARD, CHAT, EVERY_FIELD, Scene, wrote};

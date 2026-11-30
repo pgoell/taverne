@@ -26,6 +26,7 @@ use crate::api::routes::chats::messages::filling::{
     Filled, Filling, Place, clock, fill_greeting, header_of, persona_of, user_name,
 };
 use crate::api::state::Shared;
+use crate::extensions::script::tools::Actions;
 use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::Message;
 use crate::prompt::build::chat_completion::request::processing::{Processed, PromptNames, process};
@@ -50,7 +51,6 @@ use crate::prompt::regex::script::Placement;
 use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
 use crate::provider::backend::Request;
-use crate::script::tools::Actions;
 use crate::store::characters::Characters;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::personas::Position;

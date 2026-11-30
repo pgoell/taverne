@@ -57,15 +57,22 @@ First backends: `google` (the keyless `translate.googleapis.com` endpoint
 SillyTavern's `google-translate-api-x` calls), `libre` (LibreTranslate at a
 URL in `libre_url`, optional key `libre`) and `deepl` (key `deepl`, `deepl_endpoint` free or
 pro). Lingva, DeepLX, Bing, Yandex and OneRing follow if asked for.
+`GET`/`PUT /api/translate/settings` read and change the settings, and
+`GET /api/translate/keys`, `PUT`/`DELETE /api/translate/keys/{secret}` the
+`deepl`, `libre` and `libre_url` secrets.
+`POST`/`DELETE /api/characters/{card}/chats/{chat}/messages/{index}/translation`
+write a message's translation to `extra.display_text` (and
+`extra.reasoning_display_text`) and take it out again. A translation asked for
+with `auto` is made only when `auto_mode` asks for one, so the mode is read in
+one place and every device behaves the same.
 
-**Frontend.** "Translate" in each message's menu writes the translation to
-`extra.display_text` (and `extra.reasoning_display_text`) through the message
-change route; a translated message shows the translation with a toggle back to
-the original. `auto_mode` follows SillyTavern: `responses` translates each new
-reply to `target_language`, `inputs` translates what the user sends from
-`target_language` to `internal_language` before it is saved, `both` does both.
-A settings panel picks provider, languages, mode and DeepL endpoint, and
-stores the DeepL key.
+**Frontend.** "Translate" in each message's menu translates it, and the same
+action shows the original again. The chat page asks about each new reply, which
+`auto_mode: responses` translates to `target_language`. `inputs` and `both`,
+which translate what the user sends from `target_language` to
+`internal_language` before it is saved, are stored and shown but translate
+nothing yet: #142 puts the prompt out of scope. A settings panel picks
+provider, languages, mode and DeepL endpoint, and stores the keys.
 
 ## Captioning (`caption`)
 

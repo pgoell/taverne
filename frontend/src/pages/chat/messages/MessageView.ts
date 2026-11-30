@@ -8,10 +8,11 @@ import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import type { ChatMedia, MediaPolicy } from "../../../queries/settings/ReadExternalMedia.ts";
 import { ChatPageMessage } from "../actions.ts";
+import { AutoTranslate } from "../extensions/translate/AutoTranslate.ts";
 import { initialsOf, PersonaFace, userPicture } from "../persona/Persona.ts";
 import { actionable, type Controls, Editor, type Shown, Swipes, Toolbar } from "./Controls.ts";
 import { messageAttribute, ScrollToMessage } from "./jump.ts";
-import { authorOf, type Message, sentAt, shownText } from "./Message.ts";
+import { authorOf, type Message, sentAt, shownReasoning, shownText } from "./Message.ts";
 import { Prose, render } from "./prose/Prose.ts";
 
 type H = Html.H<ChatPageMessage>;
@@ -67,7 +68,7 @@ const Avatar = (h: H, card: string) =>
     .attrs({ src: thumbnailUrl(card), alt: "" });
 
 const Reasoning = (h: H, message: Message, streaming: boolean, media: MediaPolicy) => {
-  const reasoning = message.extra?.reasoning ?? "";
+  const reasoning = shownReasoning(message);
   if (reasoning === "") return undefined;
   const seconds = Math.round((message.extra?.reasoning_duration ?? 0) / 1000);
   return h.details
@@ -302,4 +303,5 @@ export const MessageList = (
       h.div
         .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))
         .children(...shown.map((message) => MessageView(h, message, options))),
+      AutoTranslate(h, shown, options.controls),
     );

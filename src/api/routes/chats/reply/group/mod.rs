@@ -31,11 +31,11 @@ use crate::api::routes::characters::groups::{GROUP, holding};
 use crate::api::routes::chats::answer::Rendered;
 use crate::api::routes::chats::{CHAT, now};
 use crate::api::state::Shared;
+use crate::extensions::script::quick_replies::triggers;
 use crate::format::chat::NewMessage;
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
 use crate::provider::openrouter::client::KEY_VAR;
-use crate::script::quick_replies::triggers;
 use crate::store::chats::Revision;
 use crate::store::settings::secrets::Service;
 

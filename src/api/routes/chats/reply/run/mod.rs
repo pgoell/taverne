@@ -21,6 +21,7 @@ use tracing::warn;
 use super::turn::Turn;
 use super::turn::cast::Home;
 use super::{CacheBreak, Done, Piece, Shared, Streamed, Used};
+use crate::extensions::script::quick_replies::triggers;
 use crate::prompt::build::chat_completion::request::prefix::broken;
 use crate::prompt::build::reasoning::split::{Piece as Part, Split};
 use crate::prompt::build::reasoning::stored::Kind;
@@ -29,7 +30,6 @@ use crate::provider::backend::{Backend, Event, Finish, ToolCall, Usage};
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
 use crate::provider::openrouter::client::Client;
-use crate::script::quick_replies::triggers;
 use crate::store::chats::Revision;
 use crate::store::data_dir::changes::Change;
 

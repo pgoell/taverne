@@ -1,5 +1,5 @@
 use crate::{named, parse, unnamed};
-use taverne::script::parse::Kind;
+use taverne::extensions::script::parse::Kind;
 
 #[test]
 fn a_pipe_separates_two_commands_and_passes_the_result_on() {
@@ -107,7 +107,7 @@ fn whitespace_alone_is_no_unnamed_argument() {
 #[test]
 fn macros_stay_in_the_text_and_are_marked_where_they_stand() {
     let script = parse("/echo {{reverse::Hey {{user}}}}").unwrap();
-    let taverne::script::parse::Value::Text { text, macros, span } =
+    let taverne::extensions::script::parse::Value::Text { text, macros, span } =
         &script.executors[0].unnamed[0]
     else {
         panic!("expected text")

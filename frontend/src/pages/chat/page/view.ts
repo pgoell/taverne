@@ -23,11 +23,20 @@ import { ChatMenu } from "./menu/ChatMenu.ts";
 import { castOf, type Member, MemberStrip } from "./panels/MembersPanel.ts";
 import { SidePanel } from "./panels/SidePanel.ts";
 
-const controlsOf = (model: ChatPageModel, page: Page | undefined, forks: boolean): Controls => ({
+const controlsOf = (
+  model: ChatPageModel,
+  page: Page | undefined,
+  card: string | undefined,
+  chat: string | undefined,
+): Controls => ({
   busy: replying(model.reply, page) || model.deleting !== null,
   last: (page?.total ?? 0) - 1,
   editing: model.editing,
-  forks,
+  forks: card !== undefined,
+  open:
+    card === undefined || chat === undefined || page === undefined
+      ? null
+      : { card, chat, revision: page.revision },
 });
 
 type ViewH = Parameters<Parameters<typeof ChatPageDef.fragment>[0]>[0];
@@ -166,7 +175,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
       }),
       Body(h, chat, shown, {
         portrait: who.portrait,
-        controls: controlsOf(model, page, card !== undefined),
+        controls: controlsOf(model, page, card, chat),
         persona,
         media,
         at: h.props.at,
