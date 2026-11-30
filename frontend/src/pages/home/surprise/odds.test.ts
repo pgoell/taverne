@@ -12,7 +12,7 @@ const candidate = (stem: string, last: number | null, fav = false): Candidate =>
 });
 
 describe("weightOf", () => {
-  it("favours a character never chatted over one chatted today", () => {
+  it("favours a character with no recent chat over one chatted today", () => {
     expect(weightOf(candidate("new", null), now)).toBe(1);
     expect(weightOf(candidate("today", now - 60_000), now)).toBeLessThan(0.1);
   });

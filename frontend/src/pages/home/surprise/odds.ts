@@ -3,7 +3,10 @@ export interface Candidate {
   readonly stem: string;
   readonly name: string;
   readonly fav: boolean;
-  /** When its last chat ended, in epoch milliseconds, or `null` if it has none. */
+  /**
+   * When its last chat ended, in epoch milliseconds, or `null` when none is
+   * among the recent chats the gallery lists.
+   */
   readonly last: number | null;
 }
 
@@ -12,7 +15,7 @@ const DAY = 24 * 3600 * 1000;
 /** How many days away a character takes to come halfway back into favour. */
 const HALF_LIFE = 5;
 
-/** The odds of a character chatted a minute ago, against 1 for one never chatted. */
+/** The odds of a character chatted a minute ago, against 1 for one with no recent chat. */
 const FLOOR = 0.08;
 
 const FAVOURITE = 1.5;
@@ -25,7 +28,7 @@ const FAVOURITE = 1.5;
 export const REMEMBERED = 6;
 
 /**
- * A character's odds: 1 for one never chatted, rising from `FLOOR` back
+ * A character's odds: 1 for one with no recent chat, rising from `FLOOR` back
  * towards 1 as its last chat ages, half of the way after `HALF_LIFE` days,
  * and half again for a favourite.
  */

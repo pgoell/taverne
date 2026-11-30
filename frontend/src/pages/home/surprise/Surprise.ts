@@ -45,6 +45,9 @@ type SurpriseModel = typeof SurpriseModel.Type;
 /** The pauses between the faces the shuffle flashes, slowing down as it settles. */
 const PAUSES = [55, 60, 70, 80, 95, 115, 140, 175, 220];
 
+/** The pause while `left` faces are still to come, so a shorter shuffle keeps the slow end. */
+const pauseBefore = (left: number) => PAUSES[Math.max(0, PAUSES.length - left)] ?? 0;
+
 class Roll extends Command.Service<Roll>()("home/Roll", {
   args: { round: Schema.Number },
   success: SurpriseMessage,
@@ -103,7 +106,7 @@ const button = cn(
 const reasonOf = (pick: Candidate) =>
   [
     pick.fav ? "A favourite" : "",
-    pick.last === null ? "Never chatted yet" : `Last chatted ${ago(pick.last)}`,
+    pick.last === null ? "No recent chats" : `Last chatted ${ago(pick.last)}`,
   ]
     .filter((part) => part !== "")
     .join(" · ");
@@ -235,8 +238,9 @@ export const Surprise = SurpriseDef.make({
     DismissedReveal: ($) => $.evolve({ open: false, frames: [] }),
     CompletedRoll: ($, { round, rolls, still, now }) => {
       const candidates = $.props.candidates;
+      if (round !== $.model.round || !$.model.open) return $.model;
       const pick = draw(candidates, $.model.drawn, rolls.at(-1) ?? 0, now);
-      if (round !== $.model.round || pick === undefined) return $.evolve({ open: false });
+      if (pick === undefined) return $.evolve({ open: false });
       const frames = still ? [] : shuffleOf(candidates, rolls.slice(0, -1), pick.stem);
       const step = $.evolve({
         pick,
@@ -245,7 +249,7 @@ export const Surprise = SurpriseDef.make({
       });
       return frames.length === 0
         ? step
-        : step.run(WaitForFrame.make({ round, pause: PAUSES[0] ?? 0 }));
+        : step.run(WaitForFrame.make({ round, pause: pauseBefore(frames.length) }));
     },
     CompletedWaitForFrame: ($, { round }) => {
       if (round !== $.model.round || !$.model.open) return $.model;
@@ -253,7 +257,7 @@ export const Surprise = SurpriseDef.make({
       const step = $.evolve({ frames });
       return frames.length === 0
         ? step
-        : step.run(WaitForFrame.make({ round, pause: PAUSES[PAUSES.length - frames.length] ?? 0 }));
+        : step.run(WaitForFrame.make({ round, pause: pauseBefore(frames.length) }));
     },
   },
   view: SurpriseDef.fragment((h, model: SurpriseModel) =>
