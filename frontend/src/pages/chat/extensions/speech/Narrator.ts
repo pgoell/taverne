@@ -9,7 +9,7 @@ import { cn } from "../../../../components/ui/cn.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import { ReadSpeech } from "../../../../queries/settings/ReadSpeech.ts";
 import { type Reply, spokenTurns } from "../../messages/Pending.ts";
-import { narrate, read, voiceFor } from "./narrate.ts";
+import { autoSpoken, narrate, read, voiceFor } from "./narrate.ts";
 import { ListVoices, reading, type Said, Speaker } from "./Speaker.ts";
 
 const NarratorMessage = UiSchema.TaggedEnum({
@@ -24,7 +24,14 @@ const NarratorMessage = UiSchema.TaggedEnum({
  * one reply from the next.
  */
 export const Arrived = Schema.Struct({
-  turns: Schema.Array(Schema.Struct({ text: Schema.String, name: Schema.String })),
+  turns: Schema.Array(
+    Schema.Struct({
+      text: Schema.String,
+      name: Schema.String,
+      /** The translation the turn carries, which `narrate_translated_only` reads. */
+      display: Schema.NullOr(Schema.String),
+    }),
+  ),
   token: Schema.String,
 });
 export type Arrived = typeof Arrived.Type;
@@ -60,7 +67,8 @@ interface State {
 /**
  * What the arriving reply is to be read as, each turn in its speaker's voice,
  * or nothing where nothing is to be read: speech switched off,
- * `auto_generation` off, a voice of `disabled`, a reply the user stopped, or
+ * `auto_generation` off, a voice of `disabled`, a reply the user stopped,
+ * `narrate_translated_only` on over a turn that carries no translation, or
  * no speech in this browser at all.
  */
 const voiceOver = ($: State): ReadonlyArray<Said> => {
@@ -71,7 +79,8 @@ const voiceOver = ($: State): ReadonlyArray<Said> => {
   if (!speech.enabled || !speech.autoGeneration) return [];
   return arrived.turns.flatMap((turn): ReadonlyArray<Said> => {
     const voice = voiceFor(speech.voiceMap, turn.name);
-    const text = narrate(turn.text, speech);
+    const said = autoSpoken(turn.text, turn.display, speech);
+    const text = said === null ? "" : narrate(said, speech);
     return voice.kind === "silent" || text === ""
       ? []
       : [
@@ -144,7 +153,11 @@ export const arrived = (reply: Reply | null): Arrived | null =>
   reply === null || reply.revision === null
     ? null
     : {
-        turns: spokenTurns(reply).map(({ mes, name }) => ({ text: mes, name })),
+        turns: spokenTurns(reply).map((turn) => ({
+          text: turn.mes,
+          name: turn.name,
+          display: turn.extra?.display_text ?? null,
+        })),
         token: reply.revision,
       };
 

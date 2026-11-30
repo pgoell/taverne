@@ -59,6 +59,44 @@ const SETTLE = "150 millis";
 const byLanguage = (one: Voice, other: Voice) =>
   one.lang.localeCompare(other.lang) || one.name.localeCompare(other.name);
 
+/**
+ * The part of `SpeechSynthesis` the voice list reads: the voices it holds now,
+ * and the event it fires once it has loaded them.
+ */
+export interface Voices {
+  readonly getVoices: () => ReadonlyArray<Voice>;
+  readonly addEventListener: (event: "voiceschanged", listener: () => void) => void;
+  readonly removeEventListener: (event: "voiceschanged", listener: () => void) => void;
+}
+
+/**
+ * The voices the browser offers, once it has had [`SETTLE`] to load them and
+ * again on each `voiceschanged`: Chrome and Safari fill the list after the
+ * page, and a voice pack the reader installs meanwhile fires it too
+ * (<https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis/voiceschanged_event>).
+ */
+export const voicesOf = (synthesis: Voices): Stream.Stream<ReadonlyArray<Voice>> => {
+  const sorted = () => [...synthesis.getVoices()].sort(byLanguage);
+  return Stream.concat(
+    Stream.fromEffect(Effect.map(Effect.sleep(SETTLE), sorted)),
+    Stream.callback<ReadonlyArray<Voice>>((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const listener = () => {
+            Queue.offerUnsafe(queue, sorted());
+          };
+          synthesis.addEventListener("voiceschanged", listener);
+          return listener;
+        }),
+        (listener) =>
+          Effect.sync(() => {
+            synthesis.removeEventListener("voiceschanged", listener);
+          }),
+      ),
+    ),
+  );
+};
+
 /** Reads one piece aloud, and ends when the browser has read it, failed over it, or was stopped. */
 const piece = (synthesis: SpeechSynthesis, said: Said, text: string) =>
   Effect.callback<void>((resume) => {
@@ -125,8 +163,11 @@ export class Speaker extends Context.Service<
     readonly speaks: boolean;
     /** Whether this browser can hear anything. */
     readonly listens: boolean;
-    /** The voices on offer, which is empty where the browser ships none. */
-    readonly voices: Effect.Effect<ReadonlyArray<Voice>>;
+    /**
+     * The voices on offer, afresh whenever the browser changes the list, and
+     * one empty list where the browser ships none.
+     */
+    readonly voices: Stream.Stream<ReadonlyArray<Voice>>;
     /** Reads `said` aloud in pieces, and ends once the last is read or it is interrupted. */
     readonly say: (said: Said) => Effect.Effect<void>;
     /** What the microphone hears, until the stream is interrupted or the browser stops. */
@@ -141,15 +182,13 @@ export class Speaker extends Context.Service<
       listens: Ears !== undefined,
       voices:
         synthesis === undefined
-          ? Effect.succeed([])
-          : Effect.sleep(SETTLE).pipe(
-              Effect.map(() =>
-                synthesis
-                  .getVoices()
-                  .map(({ name, lang }) => ({ name, lang }))
-                  .sort(byLanguage),
-              ),
-            ),
+          ? Stream.succeed<ReadonlyArray<Voice>>([])
+          : voicesOf({
+              getVoices: () => synthesis.getVoices().map(({ name, lang }) => ({ name, lang })),
+              addEventListener: (event, listener) => synthesis.addEventListener(event, listener),
+              removeEventListener: (event, listener) =>
+                synthesis.removeEventListener(event, listener),
+            }),
       say: (said: Said) =>
         synthesis === undefined || said.text === ""
           ? Effect.void
@@ -161,21 +200,25 @@ export class Speaker extends Context.Service<
   });
 }
 
-/** What this browser can do with speech, and the voices it offers. */
-export class ListVoices extends Query.Service<ListVoices>()("queries/ListVoices", {
+/**
+ * What this browser can do with speech, and the voices it offers. The list
+ * stays open, so a browser that loads its voices late or gains one replaces
+ * the answer rather than leaving a stale list behind.
+ */
+export class ListVoices extends Query.StreamService<ListVoices>()("queries/ListVoices", {
   success: Schema.Struct({
     speaks: Schema.Boolean,
     listens: Schema.Boolean,
     voices: Schema.Array(Voice),
   }),
   error: Schema.String,
-  staleTime: "5 minutes",
+  idleTimeToLive: "5 minutes",
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const speaker = yield* Speaker;
       return () =>
-        Effect.map(speaker.voices, (voices) => ({
+        Stream.map(speaker.voices, (voices) => ({
           speaks: speaker.speaks,
           listens: speaker.listens,
           voices,
