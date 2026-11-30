@@ -1,7 +1,9 @@
 //! Image generation over a stub OpenRouter: the request shape, the picture in
-//! the attachment store, the message in SillyTavern's shape, each mode's
-//! template, and a background becoming the chat's background.
+//! the attachment store, the message in SillyTavern's shape, and each mode's
+//! template.
 
+/// A drawn background, which is kept beside the chat and not in it.
+mod background;
 /// `/imagine`, which draws the same picture from a script.
 mod imagine;
 
@@ -34,11 +36,6 @@ const WRITER: &str = "openai/gpt-4o-mini";
 /// A one-pixel PNG, as the provider sends it back: a data URL of base64.
 const PNG: &[u8] = &[
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-];
-
-/// The first bytes of a JPEG, for a model that answers with one instead.
-const JPEG: &[u8] = &[
-    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
 ];
 
 fn drawn() -> String {
@@ -370,74 +367,6 @@ async fn draws_the_raw_last_message_without_asking_the_model() {
         "the message is weighed against the card's scenario and description, and \
          its `{{user}}` is resolved as SillyTavern's `substituteParams` resolves it",
     );
-}
-
-#[tokio::test]
-async fn a_background_picture_becomes_the_chats_background() {
-    let answers = quiet_then_picture("a hall of engines, night");
-    let scene = Scene::new("sd-background", answers).await;
-
-    let (status, body) = scene.draw(json!({"mode": "background"})).await;
-
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    assert_eq!(body["index"], Value::Null, "a background is no message");
-    assert_eq!(
-        scene.file().len(),
-        1,
-        "the chat keeps its greeting and gains nothing",
-    );
-    let name = body["background"].as_str().expect("a background name");
-    let path = scene
-        .fixture
-        .data()
-        .file(Kind::Backgrounds, &[name])
-        .expect("a background path");
-    assert_eq!(std::fs::read(path).expect("the file"), PNG);
-    let file = scene.file();
-    let metadata = file
-        .header()
-        .and_then(taverne::format::chat::Header::metadata)
-        .expect("the chat metadata");
-    assert_eq!(
-        metadata["custom_background"],
-        Value::from(format!("url(\"backgrounds/{name}\")")),
-        "the chat is shown on it, as SillyTavern locks a background",
-    );
-}
-
-#[tokio::test]
-async fn a_background_is_named_by_the_format_its_bytes_are() {
-    let answers = vec![
-        Answer::Body(200, drawn_of(JPEG)),
-        Answer::Stream {
-            pieces: reply(&["a hall of engines, night"], 0),
-            pause: std::time::Duration::from_millis(1),
-        },
-        Answer::Body(200, drawn_of(JPEG)),
-    ];
-    let scene = Scene::new("sd-background-jpeg", answers).await;
-
-    let (status, body) = scene
-        .draw(json!({"mode": "free", "text": "a hall of engines"}))
-        .await;
-
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    let message = body["url"].as_str().expect("the message's picture");
-    assert!(message.ends_with(".jpg"), "{message}");
-    let (status, body) = scene.draw(json!({"mode": "background"})).await;
-
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    let name = body["background"].as_str().expect("a background name");
-    assert!(
-        name.ends_with(".jpg"),
-        "a background is named by what its bytes are, as the message's picture is: {name}"
-    );
-    let path = scene
-        .fixture
-        .data()
-        .file(Kind::Backgrounds, &[name])
-        .expect("a background path");
-    assert_eq!(std::fs::read(path).expect("the file"), JPEG);
 }
 
 #[tokio::test]
