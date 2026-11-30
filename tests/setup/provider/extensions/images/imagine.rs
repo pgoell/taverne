@@ -40,3 +40,21 @@ async fn the_imagine_command_reads_anything_but_a_trigger_word_as_the_prompt() {
         "the whole text is the prompt, with no model asked to write one",
     );
 }
+
+#[tokio::test]
+async fn a_free_prompt_with_wide_letters_is_drawn() {
+    let scene = Scene::new("sd-imagine-wide", vec![Answer::Body(200, drawn())]).await;
+
+    let events = scene.script("/imagine 猫と犬").await;
+
+    assert!(
+        ended(&events)["pipe"]
+            .as_str()
+            .is_some_and(|url| url.starts_with("/user/images/")),
+        "{events:?}",
+    );
+    assert_eq!(
+        scene.fake.bodies()[0]["messages"][0]["content"],
+        "best quality, absurdres, aesthetic, 猫と犬",
+    );
+}

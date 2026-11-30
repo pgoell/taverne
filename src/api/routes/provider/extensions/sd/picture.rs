@@ -118,14 +118,14 @@ pub struct Drawn {
 ///
 /// Except for `free` and `raw_last`, the prompt is written by the model: a
 /// quiet generation with the mode's template from
-/// `extension_settings.sd.prompts`, which takes the chat's reply slot while it
-/// runs, so a reply and a picture never run over one chat at once. The
-/// settings' prefix, the character's own prefix and the negative prompt are
+/// `extension_settings.sd.prompts`, run aside: it leaves the chat's reply
+/// slot free and keeps nothing, so a reply can run while a picture is drawn.
+/// The settings' prefix, the character's own prefix and the negative prompt are
 /// then applied as SillyTavern applies them.
 ///
 /// The picture is saved under `user/images/<card>/` and added to the chat as a
-/// message from the character, carrying it in `extra.media` with the prompt as
-/// its `title`, in SillyTavern's own shape. A `background` picture goes into
+/// message from the character, carrying it in `extra.media[0]` with the prompt
+/// as its `title`, in SillyTavern's own shape. A `background` picture goes into
 /// the backgrounds folder and the chat is shown on it instead.
 ///
 /// Drawing is slow: the request answers once the picture is in the chat.
@@ -140,7 +140,6 @@ pub struct Drawn {
         (status = CREATED, description = "The picture, and the message it went into.", body = Drawn),
         (status = BAD_REQUEST, description = "No image model is chosen, a free prompt is empty, the chat has no message to draw, or the model wrote no prompt.", body = Failure),
         (status = NOT_FOUND, description = "No such card or chat.", body = Failure),
-        (status = CONFLICT, description = "A reply to this chat is under way.", body = Failure),
         (status = BAD_GATEWAY, description = "The provider failed.", body = Failure),
     ),
 )]

@@ -1518,7 +1518,7 @@
           "images"
         ],
         "summary": "Draws a picture for the chat and puts it in.",
-        "description": "Except for `free` and `raw_last`, the prompt is written by the model: a\nquiet generation with the mode's template from\n`extension_settings.sd.prompts`, which takes the chat's reply slot while it\nruns, so a reply and a picture never run over one chat at once. The\nsettings' prefix, the character's own prefix and the negative prompt are\nthen applied as SillyTavern applies them.\n\nThe picture is saved under `user/images/<card>/` and added to the chat as a\nmessage from the character, carrying it in `extra.media` with the prompt as\nits `title`, in SillyTavern's own shape. A `background` picture goes into\nthe backgrounds folder and the chat is shown on it instead.\n\nDrawing is slow: the request answers once the picture is in the chat.",
+        "description": "Except for `free` and `raw_last`, the prompt is written by the model: a\nquiet generation with the mode's template from\n`extension_settings.sd.prompts`, run aside: it leaves the chat's reply\nslot free and keeps nothing, so a reply can run while a picture is drawn.\nThe settings' prefix, the character's own prefix and the negative prompt are\nthen applied as SillyTavern applies them.\n\nThe picture is saved under `user/images/<card>/` and added to the chat as a\nmessage from the character, carrying it in `extra.media[0]` with the prompt\nas its `title`, in SillyTavern's own shape. A `background` picture goes into\nthe backgrounds folder and the chat is shown on it instead.\n\nDrawing is slow: the request answers once the picture is in the chat.",
         "operationId": "drawImage",
         "parameters": [
           {
@@ -1573,16 +1573,6 @@
           },
           "404": {
             "description": "No such card or chat.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "A reply to this chat is under way.",
             "content": {
               "application/json": {
                 "schema": {

@@ -137,9 +137,11 @@ picture prompt and generates:
   prompts` (SillyTavern's defaults), then `prompt_prefix`, the character's
   prefix and `negative_prompt` are applied as SillyTavern applies them.
 - The picture is saved under `user/images/<character>/` (the #53 attachment
-  store) and added to the chat as a message from the character with
-  `extra.media` and `extra.title` (the prompt), SillyTavern's shape; a
-  `background` picture becomes the chat background instead.
+  store) and added to the chat as a message from the character, in
+  SillyTavern's shape: `extra.media[0]` holds the picture with `title` (the
+  prompt), `generation_type`, `negative` and `source: "generated"`, beside
+  `media_display: "gallery"` and `inline_image: false`. A `background`
+  picture becomes the chat background instead.
 
 - `/imagine` (`/sd`, `/img`, `/image`) draws the same picture from a script,
   taking a trigger word or a free prompt and handing the picture's URL down

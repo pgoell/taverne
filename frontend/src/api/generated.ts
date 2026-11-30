@@ -921,10 +921,6 @@ export type DrawImage404 = Failure
 
 export const DrawImage404 = Failure
 
-export type DrawImage409 = Failure
-
-export const DrawImage409 = Failure
-
 export type DrawImage502 = Failure
 
 export const DrawImage502 = Failure
@@ -3150,7 +3146,6 @@ export const make = <E, R>(
       "2xx": decodeSuccess(DrawImage201),
       "400": decodeError("DrawImage400", DrawImage400),
       "404": decodeError("DrawImage404", DrawImage404),
-      "409": decodeError("DrawImage409", DrawImage409),
       "502": decodeError("DrawImage502", DrawImage502),
       orElse: unexpectedStatus
     }))
@@ -4821,21 +4816,21 @@ readonly "convertChatToGroup": {
 * 
 * Except for `free` and `raw_last`, the prompt is written by the model: a
 * quiet generation with the mode's template from
-* `extension_settings.sd.prompts`, which takes the chat's reply slot while it
-* runs, so a reply and a picture never run over one chat at once. The
-* settings' prefix, the character's own prefix and the negative prompt are
+* `extension_settings.sd.prompts`, run aside: it leaves the chat's reply
+* slot free and keeps nothing, so a reply can run while a picture is drawn.
+* The settings' prefix, the character's own prefix and the negative prompt are
 * then applied as SillyTavern applies them.
 * 
 * The picture is saved under `user/images/<card>/` and added to the chat as a
-* message from the character, carrying it in `extra.media` with the prompt as
-* its `title`, in SillyTavern's own shape. A `background` picture goes into
+* message from the character, carrying it in `extra.media[0]` with the prompt
+* as its `title`, in SillyTavern's own shape. A `background` picture goes into
 * the backgrounds folder and the chat is shown on it instead.
 * 
 * Drawing is slow: the request answers once the picture is in the chat.
 */
 readonly "drawImage": {
-    <Config extends OperationConfig | undefined = undefined>(card: (typeof DrawImagePathParams.Encoded)["card"], chat: (typeof DrawImagePathParams.Encoded)["chat"], options: { readonly payload: typeof DrawImageRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<DrawImage201, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DrawImage400", DrawImage400> | TaverneApiError<"DrawImage404", DrawImage404> | TaverneApiError<"DrawImage409", DrawImage409> | TaverneApiError<"DrawImage502", DrawImage502>, R>;
-    <Config extends OperationConfig | undefined = undefined>(card: (typeof DrawImagePathParams.Encoded)["card"], chat: (typeof DrawImagePathParams.Encoded)["chat"], options: { readonly payload: typeof DrawImageRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<DrawImage201, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DrawImage400", DrawImage400> | TaverneApiError<"DrawImage404", DrawImage404> | TaverneApiError<"DrawImage409", DrawImage409> | TaverneApiError<"DrawImage502", DrawImage502>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof DrawImagePathParams.Encoded)["card"], chat: (typeof DrawImagePathParams.Encoded)["chat"], options: { readonly payload: typeof DrawImageRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<DrawImage201, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DrawImage400", DrawImage400> | TaverneApiError<"DrawImage404", DrawImage404> | TaverneApiError<"DrawImage502", DrawImage502>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof DrawImagePathParams.Encoded)["card"], chat: (typeof DrawImagePathParams.Encoded)["chat"], options: { readonly payload: typeof DrawImageRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<DrawImage201, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DrawImage400", DrawImage400> | TaverneApiError<"DrawImage404", DrawImage404> | TaverneApiError<"DrawImage502", DrawImage502>, R>;
   }
   /**
 * Adds a message at the end of a chat.

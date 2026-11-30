@@ -82,7 +82,9 @@ fn free(shared: &Shared, asked: &str, card: &str) -> Result<Subject, Error> {
 /// whether it was asked for at all.
 fn expanded(typed: &str, character: &str) -> (String, bool) {
     let leading = ["char ", "char,"].into_iter().find(|start| {
-        typed.len() >= start.len() && typed[..start.len()].eq_ignore_ascii_case(start)
+        typed
+            .get(..start.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(start))
     });
     let (rest, at_start) = match leading {
         Some(start) => (typed[start.len() - 1..].to_owned(), true),
