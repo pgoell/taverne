@@ -4,7 +4,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::state::Shared;
-use crate::script::commands::{self, Arg, Command};
+use crate::extensions::script::commands::{self, Arg, Command};
 
 /// A `key=value` argument a command reads.
 #[derive(Debug, Serialize, ToSchema)]

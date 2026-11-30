@@ -137,6 +137,14 @@ export type Chats_Swiped = { readonly "revision": string, readonly "text": strin
 
 export const Chats_Swiped = Schema.StructWithRest(Schema.Struct({ "revision": Schema.String, "text": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The text of a new swipe.", "identifier": "chats.Swiped" })
 
+export type Translate_Wished = { readonly "auto"?: boolean, readonly "revision": string } & { readonly [x: string]: Schema.Json }
+
+export const Translate_Wished = Schema.StructWithRest(Schema.Struct({ "auto": Schema.optionalKey(Schema.Boolean.annotate({ "description": "Whether this is the translation a new message gets on its own, which\nhappens only when `auto_mode` asks for one and the message is a reply\nwith no translation yet. Such a request answers `translated: false`\nand changes nothing when the settings do not ask for it, so every\ndevice may send it after each reply." })), "revision": Schema.String.annotate({ "description": "The revision the chat was last read at." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "What a message's translation is made against.", "identifier": "translate.Wished" })
+
+export type Translate_Translated = { readonly "revision": string, readonly "translated": boolean } & { readonly [x: string]: Schema.Json }
+
+export const Translate_Translated = Schema.StructWithRest(Schema.Struct({ "revision": Schema.String.annotate({ "description": "The chat's revision, which the next change names: the one it already\nhad when nothing was written." }), "translated": Schema.Boolean.annotate({ "description": "Whether the message holds a translation now." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "What a message's translation left behind.", "identifier": "translate.Translated" })
+
 export type Chats_Renamed = { readonly "name": string, readonly "revision": string } & { readonly [x: string]: Schema.Json }
 
 export const Chats_Renamed = Schema.StructWithRest(Schema.Struct({ "name": Schema.String, "revision": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A new name for a chat.", "identifier": "chats.Renamed" })
@@ -144,6 +152,10 @@ export const Chats_Renamed = Schema.StructWithRest(Schema.Struct({ "name": Schem
 export type Chats_Noted = { readonly "depth": number, readonly "interval": number, readonly "position": number, readonly "prompt": string, readonly "role": number, readonly "revision": string } & { readonly [x: string]: Schema.Json }
 
 export const Chats_Noted = Schema.StructWithRest(Schema.Struct({ "depth": Schema.Number.annotate({ "description": "`note_depth`: how many messages from the end it goes in at, for\nposition 1.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "interval": Schema.Number.annotate({ "description": "`note_interval`: the note goes in every this many messages the persona\nsends. Zero or less turns it off, and one puts it in every turn.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "position": Schema.Number.annotate({ "description": "`note_position`: 0 after the main prompt, 1 in the chat `depth`\nmessages from the end, 2 before the main prompt, -1 nowhere.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "prompt": Schema.String.annotate({ "description": "`note_prompt`: the text, with its macros left unresolved." }), "role": Schema.Number.annotate({ "description": "`note_role`: whose turn it goes in as, for position 1: 0 system, 1\nuser, 2 assistant.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "revision": Schema.String.annotate({ "description": "The revision the chat was last read at." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A new author's note for a chat.", "identifier": "chats.Noted" })
+
+export type Script_Opened = { readonly "ran": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
+
+export const Script_Opened = Schema.StructWithRest(Schema.Struct({ "ran": Schema.Array(Schema.String).annotate({ "description": "The quick replies that ran, each as `Set.Label`." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "What opening a chat ran.", "identifier": "script.Opened" })
 
 export type Chats_Locked = { readonly "avatar"?: string | null } & { readonly [x: string]: Schema.Json }
 
@@ -452,6 +464,26 @@ export const Tags_Changed = Schema.StructWithRest(Schema.Struct({ "color": Schem
 export type Tags_Members = { readonly "characters"?: globalThis.ReadonlyArray<string>, readonly "groups"?: globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
 
 export const Tags_Members = Schema.StructWithRest(Schema.Struct({ "characters": Schema.optionalKey(Schema.Array(Schema.String).annotate({ "description": "Stems of characters.", "default": [] })), "groups": Schema.optionalKey(Schema.Array(Schema.String).annotate({ "description": "Ids of groups.", "default": [] })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The characters and groups a tag goes on or comes off, all at once.", "identifier": "tags.Members" })
+
+export type Translate_Wanted = { readonly "from"?: string | null, readonly "text": string, readonly "to"?: string | null } & { readonly [x: string]: Schema.Json }
+
+export const Translate_Wanted = Schema.StructWithRest(Schema.Struct({ "from": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The language the text is in, or nothing to leave it to the service." })), "text": Schema.String, "to": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The language to translate into, `target_language` when left out." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A text to translate.", "identifier": "translate.Wanted" })
+
+export type Translate_Text = { readonly "text": string } & { readonly [x: string]: Schema.Json }
+
+export const Translate_Text = Schema.StructWithRest(Schema.Struct({ "text": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A translation.", "identifier": "translate.Text" })
+
+export type Translate_Keys = { readonly "deepl"?: string | null, readonly "libre"?: string | null, readonly "libre_url"?: string | null } & { readonly [x: string]: Schema.Json }
+
+export const Translate_Keys = Schema.StructWithRest(Schema.Struct({ "deepl": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The DeepL key, masked, or nothing when there is none." })), "libre": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The LibreTranslate key, masked, or nothing when the server asks for\nnone." })), "libre_url": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The LibreTranslate server's URL, which is no secret and shows whole." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "What the backends are reached with, each key masked as SillyTavern shows\nit, never a key itself.", "identifier": "translate.Keys" })
+
+export type Translate_Given = { readonly "value": string } & { readonly [x: string]: Schema.Json }
+
+export const Translate_Given = Schema.StructWithRest(Schema.Struct({ "value": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A value to keep in `secrets.json` from now on.", "identifier": "translate.Given" })
+
+export type Translate_Settings = { readonly "auto_mode"?: string | null, readonly "deepl_endpoint"?: string | null, readonly "internal_language"?: string | null, readonly "provider"?: string | null, readonly "target_language"?: string | null }
+
+export const Translate_Settings = Schema.Struct({ "auto_mode": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "What is translated without being asked: `none`, `responses`, `inputs`\nor `both`." })), "deepl_endpoint": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Which DeepL API answers: `free` or `pro`." })), "internal_language": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "What the user's own text is translated into before the model sees it." })), "provider": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Who translates: `google`, `libre` or `deepl`. SillyTavern's other\nproviders are kept in the file and answer `bad_request` when a\ntranslation is asked for." })), "target_language": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "What a message is translated into." })) }).annotate({ "description": "The translation settings, under the names SillyTavern's\n`extension_settings.translate` gives them. An answer carries every one; a\nchange carries only the ones it changes.", "identifier": "translate.Settings" })
 
 export type Vectors_Settings = { readonly "alt_endpoint_url"?: string | null, readonly "chunk_count_db"?: number | null, readonly "chunk_size_db"?: number | null, readonly "depth"?: number | null, readonly "enabled_chats"?: boolean | null, readonly "enabled_files"?: boolean | null, readonly "enabled_for_all"?: boolean | null, readonly "enabled_world_info"?: boolean | null, readonly "file_depth_db"?: number | null, readonly "file_depth_role_db"?: number | null, readonly "file_position_db"?: number | null, readonly "file_template_db"?: string | null, readonly "force_chunk_delimiter"?: string | null, readonly "insert"?: number | null, readonly "keep_hidden"?: boolean | null, readonly "max_entries"?: number | null, readonly "message_chunk_size"?: number | null, readonly "only_custom_boundary"?: boolean | null, readonly "openai_model"?: string | null, readonly "openrouter_model"?: string | null, readonly "overlap_percent_db"?: number | null, readonly "position"?: number | null, readonly "protect"?: number | null, readonly "query"?: number | null, readonly "score_threshold"?: number | null, readonly "size_threshold_db"?: number | null, readonly "source"?: string | null, readonly "template"?: string | null, readonly "use_alt_endpoint"?: boolean | null, readonly "vllm_model"?: string | null }
 
@@ -945,6 +977,54 @@ export type AddSwipe409 = Failure
 
 export const AddSwipe409 = Failure
 
+export type TranslateMessagePathParams = { readonly "card": string, readonly "chat": string, readonly "index": number }
+
+export const TranslateMessagePathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String, "index": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) })
+
+export type TranslateMessageRequestJson = Translate_Wished
+
+export const TranslateMessageRequestJson = Translate_Wished
+
+export type TranslateMessage200 = Translate_Translated
+
+export const TranslateMessage200 = Translate_Translated
+
+export type TranslateMessage400 = Failure
+
+export const TranslateMessage400 = Failure
+
+export type TranslateMessage404 = Failure
+
+export const TranslateMessage404 = Failure
+
+export type TranslateMessage409 = Failure
+
+export const TranslateMessage409 = Failure
+
+export type TranslateMessage502 = Failure
+
+export const TranslateMessage502 = Failure
+
+export type ClearMessageTranslationParams = { readonly "revision": string }
+
+export const ClearMessageTranslationParams = Schema.Struct({ "revision": Schema.String })
+
+export type ClearMessageTranslationPathParams = { readonly "card": string, readonly "chat": string, readonly "index": number }
+
+export const ClearMessageTranslationPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String, "index": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) })
+
+export type ClearMessageTranslation200 = Translate_Translated
+
+export const ClearMessageTranslation200 = Translate_Translated
+
+export type ClearMessageTranslation404 = Failure
+
+export const ClearMessageTranslation404 = Failure
+
+export type ClearMessageTranslation409 = Failure
+
+export const ClearMessageTranslation409 = Failure
+
 export type RenameChatPathParams = { readonly "card": string, readonly "chat": string }
 
 export const RenameChatPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
@@ -988,6 +1068,18 @@ export const SetChatNote404 = Failure
 export type SetChatNote409 = Failure
 
 export const SetChatNote409 = Failure
+
+export type ChatOpenedPathParams = { readonly "card": string, readonly "chat": string }
+
+export const ChatOpenedPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
+
+export type ChatOpened200 = Script_Opened
+
+export const ChatOpened200 = Script_Opened
+
+export type ChatOpened404 = Failure
+
+export const ChatOpened404 = Failure
 
 export type LockChatPersonaPathParams = { readonly "card": string, readonly "chat": string }
 
@@ -2201,6 +2293,74 @@ export type UnassignTag404 = Failure
 
 export const UnassignTag404 = Failure
 
+export type TranslateTextRequestJson = Translate_Wanted
+
+export const TranslateTextRequestJson = Translate_Wanted
+
+export type TranslateText200 = Translate_Text
+
+export const TranslateText200 = Translate_Text
+
+export type TranslateText400 = Failure
+
+export const TranslateText400 = Failure
+
+export type TranslateText502 = Failure
+
+export const TranslateText502 = Failure
+
+export type ShowTranslateKeys200 = Translate_Keys
+
+export const ShowTranslateKeys200 = Translate_Keys
+
+export type SetTranslateKeyPathParams = { readonly "secret": string }
+
+export const SetTranslateKeyPathParams = Schema.Struct({ "secret": Schema.String })
+
+export type SetTranslateKeyRequestJson = Translate_Given
+
+export const SetTranslateKeyRequestJson = Translate_Given
+
+export type SetTranslateKey200 = Translate_Keys
+
+export const SetTranslateKey200 = Translate_Keys
+
+export type SetTranslateKey400 = Failure
+
+export const SetTranslateKey400 = Failure
+
+export type SetTranslateKey404 = Failure
+
+export const SetTranslateKey404 = Failure
+
+export type ClearTranslateKeyPathParams = { readonly "secret": string }
+
+export const ClearTranslateKeyPathParams = Schema.Struct({ "secret": Schema.String })
+
+export type ClearTranslateKey200 = Translate_Keys
+
+export const ClearTranslateKey200 = Translate_Keys
+
+export type ClearTranslateKey404 = Failure
+
+export const ClearTranslateKey404 = Failure
+
+export type ShowTranslateSettings200 = Translate_Settings
+
+export const ShowTranslateSettings200 = Translate_Settings
+
+export type ChangeTranslateSettingsRequestJson = Translate_Settings
+
+export const ChangeTranslateSettingsRequestJson = Translate_Settings
+
+export type ChangeTranslateSettings200 = Translate_Settings
+
+export const ChangeTranslateSettings200 = Translate_Settings
+
+export type ChangeTranslateSettings400 = Failure
+
+export const ChangeTranslateSettings400 = Failure
+
 export type AddFile201 = Attachments_FileEntry
 
 export const AddFile201 = Attachments_FileEntry
@@ -2810,6 +2970,30 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "translateMessage": (card, chat, index, options: Parameters<TaverneApi["translateMessage"]>[3]) => __makePathRequest(HttpClientRequest.post, [card, chat, index], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/messages/" + __encodePathParam("index", index, "simple", false) + "/translation").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(TranslateMessage200),
+      "400": decodeError("TranslateMessage400", TranslateMessage400),
+      "404": decodeError("TranslateMessage404", TranslateMessage404),
+      "409": decodeError("TranslateMessage409", TranslateMessage409),
+      "502": decodeError("TranslateMessage502", TranslateMessage502),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "clearMessageTranslation": (card, chat, index, options: Parameters<TaverneApi["clearMessageTranslation"]>[3]) => __makePathRequest(HttpClientRequest.delete, [card, chat, index], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/messages/" + __encodePathParam("index", index, "simple", false) + "/translation").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "revision": options.params["revision"] as any }),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ClearMessageTranslation200),
+      "404": decodeError("ClearMessageTranslation404", ClearMessageTranslation404),
+      "409": decodeError("ClearMessageTranslation409", ClearMessageTranslation409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "renameChat": (card, chat, options: Parameters<TaverneApi["renameChat"]>[2]) => __makePathRequest(HttpClientRequest.put, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/name").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
@@ -2829,6 +3013,15 @@ export const make = <E, R>(
       "2xx": decodeSuccess(SetChatNote200),
       "404": decodeError("SetChatNote404", SetChatNote404),
       "409": decodeError("SetChatNote409", SetChatNote409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "chatOpened": (card, chat, options: Parameters<TaverneApi["chatOpened"]>[2]) => __makePathRequest(HttpClientRequest.post, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/opened").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ChatOpened200),
+      "404": decodeError("ChatOpened404", ChatOpened404),
       orElse: unexpectedStatus
     }))
     ))
@@ -3800,6 +3993,55 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "translateText": (options: Parameters<TaverneApi["translateText"]>[0]) => HttpClientRequest.post("/api/translate").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(TranslateText200),
+      "400": decodeError("TranslateText400", TranslateText400),
+      "502": decodeError("TranslateText502", TranslateText502),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "showTranslateKeys": (options: Parameters<TaverneApi["showTranslateKeys"]>[0]) => HttpClientRequest.get("/api/translate/keys").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ShowTranslateKeys200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "setTranslateKey": (secret, options: Parameters<TaverneApi["setTranslateKey"]>[1]) => __makePathRequest(HttpClientRequest.put, [secret], () => "/api/translate/keys/" + __encodePathParam("secret", secret, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(SetTranslateKey200),
+      "400": decodeError("SetTranslateKey400", SetTranslateKey400),
+      "404": decodeError("SetTranslateKey404", SetTranslateKey404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "clearTranslateKey": (secret, options: Parameters<TaverneApi["clearTranslateKey"]>[1]) => __makePathRequest(HttpClientRequest.delete, [secret], () => "/api/translate/keys/" + __encodePathParam("secret", secret, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ClearTranslateKey200),
+      "404": decodeError("ClearTranslateKey404", ClearTranslateKey404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "showTranslateSettings": (options: Parameters<TaverneApi["showTranslateSettings"]>[0]) => HttpClientRequest.get("/api/translate/settings").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ShowTranslateSettings200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "changeTranslateSettings": (options: Parameters<TaverneApi["changeTranslateSettings"]>[0]) => HttpClientRequest.put("/api/translate/settings").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ChangeTranslateSettings200),
+      "400": decodeError("ChangeTranslateSettings400", ChangeTranslateSettings400),
+      orElse: unexpectedStatus
+    }))
+    ),
     "addFile": (options: Parameters<TaverneApi["addFile"]>[0]) => HttpClientRequest.post("/api/user/files").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(AddFile201),
@@ -4241,6 +4483,25 @@ readonly "addSwipe": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof AddSwipePathParams.Encoded)["card"], chat: (typeof AddSwipePathParams.Encoded)["chat"], index: (typeof AddSwipePathParams.Encoded)["index"], options: { readonly payload: typeof AddSwipeRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<AddSwipe201, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"AddSwipe400", AddSwipe400> | TaverneApiError<"AddSwipe404", AddSwipe404> | TaverneApiError<"AddSwipe409", AddSwipe409>, R>;
   }
   /**
+* Translates one message of a chat and writes the translation into it.
+* 
+* The translation goes to `extra.display_text`, and the translation of the
+* message's reasoning to `extra.reasoning_display_text`, which is where
+* SillyTavern keeps them and reads them from, so a chat translated here
+* reads the same in SillyTavern.
+*/
+readonly "translateMessage": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof TranslateMessagePathParams.Encoded)["card"], chat: (typeof TranslateMessagePathParams.Encoded)["chat"], index: (typeof TranslateMessagePathParams.Encoded)["index"], options: { readonly payload: typeof TranslateMessageRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<TranslateMessage200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"TranslateMessage400", TranslateMessage400> | TaverneApiError<"TranslateMessage404", TranslateMessage404> | TaverneApiError<"TranslateMessage409", TranslateMessage409> | TaverneApiError<"TranslateMessage502", TranslateMessage502>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof TranslateMessagePathParams.Encoded)["card"], chat: (typeof TranslateMessagePathParams.Encoded)["chat"], index: (typeof TranslateMessagePathParams.Encoded)["index"], options: { readonly payload: typeof TranslateMessageRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<TranslateMessage200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"TranslateMessage400", TranslateMessage400> | TaverneApiError<"TranslateMessage404", TranslateMessage404> | TaverneApiError<"TranslateMessage409", TranslateMessage409> | TaverneApiError<"TranslateMessage502", TranslateMessage502>, R>;
+  }
+  /**
+* Takes a message's translation out, so it shows its own text again.
+*/
+readonly "clearMessageTranslation": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ClearMessageTranslationPathParams.Encoded)["card"], chat: (typeof ClearMessageTranslationPathParams.Encoded)["chat"], index: (typeof ClearMessageTranslationPathParams.Encoded)["index"], options: { readonly params: typeof ClearMessageTranslationParams.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ClearMessageTranslation200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ClearMessageTranslation404", ClearMessageTranslation404> | TaverneApiError<"ClearMessageTranslation409", ClearMessageTranslation409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ClearMessageTranslationPathParams.Encoded)["card"], chat: (typeof ClearMessageTranslationPathParams.Encoded)["chat"], index: (typeof ClearMessageTranslationPathParams.Encoded)["index"], options: { readonly params: typeof ClearMessageTranslationParams.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ClearMessageTranslation200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ClearMessageTranslation404", ClearMessageTranslation404> | TaverneApiError<"ClearMessageTranslation409", ClearMessageTranslation409>, R>;
+  }
+  /**
 * Renames a chat.
 */
 readonly "renameChat": {
@@ -4258,6 +4519,24 @@ readonly "renameChat": {
 readonly "setChatNote": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof SetChatNotePathParams.Encoded)["card"], chat: (typeof SetChatNotePathParams.Encoded)["chat"], options: { readonly payload: typeof SetChatNoteRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SetChatNote200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetChatNote404", SetChatNote404> | TaverneApiError<"SetChatNote409", SetChatNote409>, R>;
     <Config extends OperationConfig | undefined = undefined>(card: (typeof SetChatNotePathParams.Encoded)["card"], chat: (typeof SetChatNotePathParams.Encoded)["chat"], options: { readonly payload: typeof SetChatNoteRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SetChatNote200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetChatNote404", SetChatNote404> | TaverneApiError<"SetChatNote409", SetChatNote409>, R>;
+  }
+  /**
+* Tells the server that a client opened this chat, and runs what that asks
+* for.
+* 
+* A client calls this each time it opens a chat. It runs the quick replies
+* of `executeOnChatChange`, which is what SillyTavern's `CHAT_CHANGED`
+* stands for, and before them, on the first chat any client opens, those of
+* `executeOnStartup`: a server has no chat of its own to run a startup
+* script in, and most of what one does needs a chat.
+* 
+* A run has no client, so its output is dropped and a command that would
+* ask the client for something reads empty rather than waiting. `ran` names
+* the quick replies that had a script to run.
+*/
+readonly "chatOpened": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ChatOpenedPathParams.Encoded)["card"], chat: (typeof ChatOpenedPathParams.Encoded)["chat"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ChatOpened200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChatOpened404", ChatOpened404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ChatOpenedPathParams.Encoded)["card"], chat: (typeof ChatOpenedPathParams.Encoded)["chat"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ChatOpened200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChatOpened404", ChatOpened404>, R>;
   }
   /**
 * Locks a persona to one chat.
@@ -5295,6 +5574,61 @@ readonly "assignTag": {
 readonly "unassignTag": {
     <Config extends OperationConfig | undefined = undefined>(id: (typeof UnassignTagPathParams.Encoded)["id"], options: { readonly payload: typeof UnassignTagRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<UnassignTag200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"UnassignTag404", UnassignTag404>, R>;
     <Config extends OperationConfig | undefined = undefined>(id: (typeof UnassignTagPathParams.Encoded)["id"], options: { readonly payload: typeof UnassignTagRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<UnassignTag200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"UnassignTag404", UnassignTag404>, R>;
+  }
+  /**
+* Translates a text with the backend the settings name.
+* 
+* The answer is the text SillyTavern would write to `extra.display_text`, so
+* the same translation can be stored on a message or shown in the composer.
+*/
+readonly "translateText": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof TranslateTextRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<TranslateText200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"TranslateText400", TranslateText400> | TaverneApiError<"TranslateText502", TranslateText502>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof TranslateTextRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<TranslateText200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"TranslateText400", TranslateText400> | TaverneApiError<"TranslateText502", TranslateText502>, R>;
+  }
+  /**
+* Whether the DeepL and LibreTranslate keys are set, and which
+* LibreTranslate server is used.
+*/
+readonly "showTranslateKeys": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowTranslateKeys200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowTranslateKeys200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Keeps a translation key, or the LibreTranslate URL, in `secrets.json`.
+* 
+* It goes in under SillyTavern's own secret name, as the active entry beside
+* the ones kept before, so SillyTavern reads it too, and no answer carries it
+* back.
+*/
+readonly "setTranslateKey": {
+    <Config extends OperationConfig | undefined = undefined>(secret: (typeof SetTranslateKeyPathParams.Encoded)["secret"], options: { readonly payload: typeof SetTranslateKeyRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SetTranslateKey200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetTranslateKey400", SetTranslateKey400> | TaverneApiError<"SetTranslateKey404", SetTranslateKey404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(secret: (typeof SetTranslateKeyPathParams.Encoded)["secret"], options: { readonly payload: typeof SetTranslateKeyRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SetTranslateKey200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetTranslateKey400", SetTranslateKey400> | TaverneApiError<"SetTranslateKey404", SetTranslateKey404>, R>;
+  }
+  /**
+* Takes a translation key, or the LibreTranslate URL, out of `secrets.json`.
+*/
+readonly "clearTranslateKey": {
+    <Config extends OperationConfig | undefined = undefined>(secret: (typeof ClearTranslateKeyPathParams.Encoded)["secret"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ClearTranslateKey200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ClearTranslateKey404", ClearTranslateKey404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(secret: (typeof ClearTranslateKeyPathParams.Encoded)["secret"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ClearTranslateKey200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ClearTranslateKey404", ClearTranslateKey404>, R>;
+  }
+  /**
+* The translation settings, each at SillyTavern's default where
+* `settings.json` holds none.
+*/
+readonly "showTranslateSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowTranslateSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowTranslateSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Changes the translation settings named, and leaves the rest.
+* 
+* They are kept in `settings.json` where SillyTavern keeps them, under
+* `extension_settings.translate`, so both read the same and a key taverne
+* does not know stays as it was.
+*/
+readonly "changeTranslateSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeTranslateSettingsRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChangeTranslateSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeTranslateSettings400", ChangeTranslateSettings400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeTranslateSettingsRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChangeTranslateSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeTranslateSettings400", ChangeTranslateSettings400>, R>;
   }
   /**
 * Keeps a text file, whose text goes into the prompt ahead of the message

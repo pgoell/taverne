@@ -8,10 +8,11 @@ import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import type { ChatMedia, MediaPolicy } from "../../../queries/settings/ReadExternalMedia.ts";
 import { ChatPageMessage } from "../actions.ts";
+import { AutoTranslate } from "../extensions/translate/AutoTranslate.ts";
 import { initialsOf, PersonaFace, userPicture } from "../persona/Persona.ts";
 import { actionable, type Controls, Editor, type Shown, Swipes, Toolbar } from "./Controls.ts";
 import { messageAttribute, ScrollToMessage } from "./jump.ts";
-import { authorOf, type Message, sentAt, shownText } from "./Message.ts";
+import { authorOf, type Message, sentAt, shownReasoning, shownText } from "./Message.ts";
 import { Prose, render } from "./prose/Prose.ts";
 
 type H = Html.H<ChatPageMessage>;
@@ -28,11 +29,15 @@ interface Drawn {
 }
 
 /**
- * What stands under a message whose media was held back: what happened, and
- * the one button that settles it for this character. A group settles nothing
- * of its own, so there it only says what happened.
+ * What stands under text whose media was held back: what happened, and the
+ * one button that settles it for this character. A group settles nothing of
+ * its own, so there it only says what happened.
  */
-const BlockedMedia = (h: H, card: string | undefined) =>
+export const BlockedMedia = (
+  h: H,
+  card: string | undefined,
+  what = "External media in this message was blocked.",
+) =>
   h.div
     .class(
       cn(
@@ -42,7 +47,7 @@ const BlockedMedia = (h: H, card: string | undefined) =>
     .attr("role", "status")
     .children(
       Icon(h, ImageOff, "size-4 shrink-0"),
-      h.span.class(cn("min-w-0 flex-1")).children("External media in this message was blocked."),
+      h.span.class(cn("min-w-0 flex-1")).children(what),
       card !== undefined &&
         h.button
           .class(
@@ -63,7 +68,7 @@ const Avatar = (h: H, card: string) =>
     .attrs({ src: thumbnailUrl(card), alt: "" });
 
 const Reasoning = (h: H, message: Message, streaming: boolean, media: MediaPolicy) => {
-  const reasoning = message.extra?.reasoning ?? "";
+  const reasoning = shownReasoning(message);
   if (reasoning === "") return undefined;
   const seconds = Math.round((message.extra?.reasoning_duration ?? 0) / 1000);
   return h.details
@@ -298,4 +303,5 @@ export const MessageList = (
       h.div
         .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))
         .children(...shown.map((message) => MessageView(h, message, options))),
+      AutoTranslate(h, shown, options.controls),
     );

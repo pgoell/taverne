@@ -4,6 +4,8 @@
 mod answers;
 /// The command registry a command input completes against.
 mod commands;
+/// The quick replies opening a chat runs.
+mod opened;
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -21,10 +23,10 @@ use utoipa_axum::routes;
 use super::{CARD, CHAT};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::{Replies, Shared};
+use crate::extensions::script::run::effect::{self, Abort, Sink};
+use crate::extensions::script::run::error::Error as RunError;
+use crate::extensions::script::session::Session;
 use crate::format::chat;
-use crate::script::run::effect::{self, Abort, Sink};
-use crate::script::run::error::Error as RunError;
-use crate::script::session::Session;
 use crate::store::characters::Characters;
 use crate::store::chats::Folder;
 
@@ -294,6 +296,7 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .routes(routes!(run))
         .merge(answers::routes())
         .merge(commands::routes())
+        .merge(opened::routes())
 }
 
 /// What a chat's one script run is held under, which both the run and the

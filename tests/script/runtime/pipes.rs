@@ -1,7 +1,7 @@
 use serde_json::json;
+use taverne::extensions::script::run::error::Error;
 use taverne::prompt::macros::context::Context;
 use taverne::prompt::macros::context::variables::Variables;
-use taverne::script::run::error::Error;
 
 use super::{chat_variable, failure, pipe, ran, with};
 

@@ -29,7 +29,7 @@ const RENAMED: [(&str, &str); 3] = [
 
 /// The `extensions` keys `convertCharacterBook` reads, each under the world
 /// file's name for the same field.
-const FROM_EXTENSIONS: [(&str, &str); 29] = [
+const FROM_EXTENSIONS: [(&str, &str); 30] = [
     ("position", "position"),
     ("depth", "depth"),
     ("role", "role"),
@@ -53,6 +53,7 @@ const FROM_EXTENSIONS: [(&str, &str); 29] = [
     ("ignore_budget", "ignoreBudget"),
     ("triggers", "triggers"),
     ("vectorized", "vectorized"),
+    ("automation_id", "automationId"),
     ("match_persona_description", "matchPersonaDescription"),
     ("match_character_description", "matchCharacterDescription"),
     ("match_character_personality", "matchCharacterPersonality"),
@@ -95,6 +96,7 @@ pub(super) fn entry(uid: i64, item: &Map<String, Value>) -> Entry {
         character_filter: character_filter(item.get("characterFilter")),
         triggers: list(item.get("triggers")),
         vectorized: flag(item.get("vectorized")).unwrap_or(base.vectorized),
+        automation_id: text(item.get("automationId")).unwrap_or_default(),
     }
 }
 

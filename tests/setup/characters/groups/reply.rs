@@ -26,7 +26,7 @@ pub(super) const CHAT: &str = "Tea time";
 pub(super) struct Party {
     pub(super) fixture: Fixture,
     pub(super) fake: Fake,
-    app: Router,
+    pub(super) app: Router,
     group: String,
 }
 
@@ -95,7 +95,7 @@ impl Party {
         )
     }
 
-    fn path(&self, rest: &str) -> String {
+    pub(super) fn path(&self, rest: &str) -> String {
         format!(
             "/api/groups/{}/chats/{}/reply{rest}",
             self.group,

@@ -37,6 +37,14 @@ export const story: ReadonlyArray<TextField> = [
   },
 ];
 
+/** What the card's creator tells the people who use it, in Markdown and HTML. */
+export const notes: TextField = {
+  key: "creator_notes",
+  label: "Creator notes",
+  hint: "Shown to people, never sent to the model.",
+  rows: 4,
+};
+
 /** The fields most cards leave empty: prompt overrides and credits. */
 export const advanced: ReadonlyArray<TextField> = [
   {
@@ -49,12 +57,6 @@ export const advanced: ReadonlyArray<TextField> = [
     key: "post_history_instructions",
     label: "Post-history instructions",
     hint: "Sent after the chat, closest to the reply.",
-    rows: 3,
-  },
-  {
-    key: "creator_notes",
-    label: "Creator notes",
-    hint: "Shown to people, never sent to the model.",
     rows: 3,
   },
   { key: "creator", label: "Creator", hint: "", rows: 1 },

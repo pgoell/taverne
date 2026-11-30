@@ -11,8 +11,24 @@ export const QuickReplyBarMessage = UiSchema.TaggedEnum({
   Finished: { pipe: Schema.String },
   Failed: { reason: Schema.String },
   DismissedRun: {},
+  /** The chat on screen is a new one, which the server is told about. */
+  OpenedChat: {},
 });
 export type QuickReplyBarMessage = typeof QuickReplyBarMessage.Type;
+
+/**
+ * The chat to tell the server about, and the key it is told once per: a
+ * character's chat, because the route that runs the quick replies of a chat
+ * change is a card's, and a group chat has none.
+ */
+export const openedChat = (props: {
+  readonly card?: string | undefined;
+  readonly chat?: string | undefined;
+}): { readonly card: string; readonly chat: string; readonly key: string } | undefined => {
+  const { card, chat } = props;
+  if (card === undefined || chat === undefined) return undefined;
+  return { card, chat, key: `${card}/${chat}` };
+};
 
 /** What a script run has said so far, shown in a line of its own above the buttons. */
 export const Run = Schema.Struct({

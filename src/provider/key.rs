@@ -77,6 +77,13 @@ impl Key {
         format!("Bearer {}", self.0)
     }
 
+    /// The key itself, for a service that wants it somewhere other than a
+    /// `Bearer` header, such as DeepL's own scheme or a field of a request
+    /// body. Crate-private, so no answer can carry it.
+    pub(crate) fn secret(&self) -> &str {
+        &self.0
+    }
+
     /// Replaces the secret in text that came from outside, which may quote the
     /// request it answers.
     pub(crate) fn redact(&self, text: &str) -> String {

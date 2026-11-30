@@ -1,5 +1,6 @@
 mod client;
 mod generate;
+mod quick_replies;
 
 use std::time::Duration;
 
