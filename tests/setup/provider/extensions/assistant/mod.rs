@@ -1,3 +1,5 @@
+mod areas;
+
 use axum::Router;
 use axum::http::StatusCode;
 use http_body_util::BodyExt;
@@ -11,7 +13,7 @@ use crate::chats::{BEA, bea};
 use crate::{Fixture, ask};
 
 /// A reply that calls the tools `calls`, each `(id, name, arguments)`.
-fn calling(calls: &[(&str, &str, Value)]) -> Answer {
+pub(super) fn calling(calls: &[(&str, &str, Value)]) -> Answer {
     let heads: Vec<Value> = calls
         .iter()
         .enumerate()
@@ -33,14 +35,14 @@ fn calling(calls: &[(&str, &str, Value)]) -> Answer {
     }
 }
 
-struct Scene {
-    fixture: Fixture,
-    fake: Fake,
+pub(super) struct Scene {
+    pub(super) fixture: Fixture,
+    pub(super) fake: Fake,
     app: Router,
 }
 
 impl Scene {
-    async fn new(label: &str, answers: Vec<Answer>) -> Self {
+    pub(super) async fn new(label: &str, answers: Vec<Answer>) -> Self {
         let fixture = Fixture::new(label);
         bea(&fixture);
         let fake = Fake::start(answers).await;
@@ -56,7 +58,7 @@ impl Scene {
         Self { fixture, fake, app }
     }
 
-    async fn ask(&self, asked: Value) -> Vec<(String, Value)> {
+    pub(super) async fn ask(&self, asked: Value) -> Vec<(String, Value)> {
         let answer = self
             .app
             .clone()
@@ -68,7 +70,7 @@ impl Scene {
         events(std::str::from_utf8(&bytes).unwrap())
     }
 
-    async fn apply(&self, chosen: Value) -> (StatusCode, Value) {
+    pub(super) async fn apply(&self, chosen: Value) -> (StatusCode, Value) {
         ask(
             self.app.clone(),
             "POST",
@@ -87,7 +89,7 @@ impl Scene {
     }
 }
 
-fn named<'a>(events: &'a [(String, Value)], name: &str) -> Vec<&'a Value> {
+pub(super) fn named<'a>(events: &'a [(String, Value)], name: &str) -> Vec<&'a Value> {
     events
         .iter()
         .filter(|(event, _)| event == name)
@@ -95,7 +97,7 @@ fn named<'a>(events: &'a [(String, Value)], name: &str) -> Vec<&'a Value> {
         .collect()
 }
 
-fn asking(text: &str) -> Value {
+pub(super) fn asking(text: &str) -> Value {
     json!({"messages": [{"role": "user", "text": text}], "card": BEA, "model": MODEL})
 }
 
@@ -183,7 +185,7 @@ async fn a_field_no_card_has_is_told_to_the_model() {
     let events = scene.ask(asking("Make her grim.")).await;
 
     let tools = named(&events, "tool");
-    assert_eq!(tools[0]["error"], "no card field is called \"mood\"");
+    assert_eq!(tools[0]["error"], "there is no field \"mood\"");
     assert!(named(&events, "proposal").is_empty());
     let result = scene.fake.bodies()[1]["messages"]
         .as_array()
@@ -191,7 +193,7 @@ async fn a_field_no_card_has_is_told_to_the_model() {
         .last()
         .unwrap()
         .clone();
-    assert_eq!(result["content"], "Error: no card field is called \"mood\"");
+    assert_eq!(result["content"], "Error: there is no field \"mood\"");
 }
 
 #[tokio::test]

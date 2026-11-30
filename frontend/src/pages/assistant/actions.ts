@@ -2,8 +2,8 @@ import { Command, UiSchema } from "@effect/ui";
 import { Effect, Predicate, Schema, Stream } from "effect";
 import type { Assistant_Said, Assistant_Streamed } from "../../api/generated.ts";
 import { explain, Taverne, withReason } from "../../api/Taverne.ts";
-import { CharactersTag } from "../../queries/tags.ts";
 import { type Choice, Proposal } from "./conversation.ts";
+import { tagsOf, targetOf } from "./targets.ts";
 
 export const AssistantMessage = UiSchema.TaggedEnum({
   UpdatedDraft: { text: Schema.String },
@@ -32,19 +32,20 @@ const toMessage = (data: Assistant_Streamed): AssistantMessage | undefined => {
       return AssistantMessage.ReceivedReasoning();
     case "tool":
       return AssistantMessage.ReceivedCall({ shown: data.shown, error: data.error ?? null });
-    case "proposal":
-      return AssistantMessage.ReceivedProposal({
-        proposal: {
-          id: data.id,
-          target:
-            data.target.card === undefined || data.target.card === null
-              ? { area: "character" }
-              : { area: "character", card: data.target.card },
-          title: data.title,
-          summary: data.summary,
-          fields: data.fields.map(({ key, before, after }) => ({ key, before, after })),
-        },
-      });
+    case "proposal": {
+      const target = targetOf(data.target);
+      return target === undefined
+        ? undefined
+        : AssistantMessage.ReceivedProposal({
+            proposal: {
+              id: data.id,
+              target,
+              title: data.title,
+              summary: data.summary,
+              fields: data.fields.map(({ key, before, after }) => ({ key, before, after })),
+            },
+          });
+    }
     case "done":
       return AssistantMessage.EndedAnswer();
     case "error":
@@ -95,7 +96,7 @@ export class AskAssistant extends Command.Service<AskAssistant>()("assistant/Ask
 export class ApplyChange extends Command.Service<ApplyChange>()("assistant/ApplyChange", {
   args: { id: Schema.String, proposal: Proposal, kept: Schema.Array(Schema.String) },
   success: AssistantMessage,
-  invalidates: () => [CharactersTag],
+  invalidates: ({ proposal }) => tagsOf(proposal.target),
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
@@ -104,10 +105,7 @@ export class ApplyChange extends Command.Service<ApplyChange>()("assistant/Apply
         withReason(
           taverne.applyAssistantChange({
             payload: {
-              target:
-                proposal.target.card === undefined
-                  ? { area: proposal.target.area }
-                  : { area: proposal.target.area, card: proposal.target.card },
+              target: proposal.target,
               fields: proposal.fields.filter((field) => kept.includes(field.key)),
             },
           }),

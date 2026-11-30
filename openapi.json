@@ -58,7 +58,7 @@
           "assistant"
         ],
         "summary": "Writes the fields of a proposal the user chose.",
-        "description": "Each field must still hold the `before` it carries; one that changed since\nrefuses the whole change with 409, so a proposal never undoes an edit made\nafter it. A proposal of a new character makes one.",
+        "description": "Each field must still hold the `before` it carries; one that changed since\nrefuses the whole change with 409, so a proposal never undoes an edit made\nafter it. A proposal of something new, such as a character or a lorebook entry, makes it.",
         "operationId": "applyAssistantChange",
         "requestBody": {
           "content": {
@@ -9586,6 +9586,142 @@
                   "string",
                   "null"
                 ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An entry of a lorebook, or a new entry when `uid` is left out.",
+            "required": [
+              "lorebook",
+              "area"
+            ],
+            "properties": {
+              "area": {
+                "type": "string",
+                "enum": [
+                  "lorebook_entry"
+                ]
+              },
+              "lorebook": {
+                "type": "string"
+              },
+              "uid": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A prompt of a chat completion preset, or a new prompt when\n`identifier` is left out.",
+            "required": [
+              "preset",
+              "area"
+            ],
+            "properties": {
+              "area": {
+                "type": "string",
+                "enum": [
+                  "prompt"
+                ]
+              },
+              "identifier": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "preset": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The samplers and lengths of a chat completion preset.",
+            "required": [
+              "preset",
+              "area"
+            ],
+            "properties": {
+              "area": {
+                "type": "string",
+                "enum": [
+                  "preset"
+                ]
+              },
+              "preset": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A global regex script, or a new one when `id` is left out.",
+            "required": [
+              "area"
+            ],
+            "properties": {
+              "area": {
+                "type": "string",
+                "enum": [
+                  "regex"
+                ]
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A reply of a quick reply set, or a new reply when `id` is left out.",
+            "required": [
+              "set",
+              "area"
+            ],
+            "properties": {
+              "area": {
+                "type": "string",
+                "enum": [
+                  "quick_reply"
+                ]
+              },
+              "id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "set": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One of the user's personas.",
+            "required": [
+              "avatar",
+              "area"
+            ],
+            "properties": {
+              "area": {
+                "type": "string",
+                "enum": [
+                  "persona"
+                ]
+              },
+              "avatar": {
+                "type": "string"
               }
             }
           }
