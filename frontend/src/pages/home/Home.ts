@@ -5,7 +5,7 @@ import { AsyncResult } from "effect/reactivity";
 import { FileUp, KeyRound, Link, Pencil, Plus, Star } from "lucide";
 import type { Characters_Entry, Chats_RecentChat } from "../../api/generated.ts";
 import { pictureUrl, Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
-import { ago } from "../../components/ago.ts";
+import { ago, timeOf } from "../../components/ago.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
@@ -18,6 +18,7 @@ import { CharactersTag } from "../../queries/tags.ts";
 import { AppRoute, chatUrl } from "../../routes.ts";
 import { GroupCard } from "../characters/GroupCard.ts";
 import { Snippet } from "./Snippet.ts";
+import { Surprise } from "./surprise/Surprise.ts";
 import { type Chip, chipStyle, chipsOf, dotStyle, tagsOn } from "./tagChips.ts";
 
 const Filter = Schema.Union([
@@ -243,9 +244,12 @@ const keep = (filter: Filter, chips: ReadonlyArray<Chip>) => {
     (filter._tag === "Favourites" ? character.fav : chip?.cards.has(character.stem) === true);
 };
 
-const lastChats = (chats: ReadonlyArray<Chats_RecentChat>): ReadonlyMap<string, string> => {
-  const last = new Map<string, string>();
-  for (const chat of chats) if (!last.has(chat.card)) last.set(chat.card, ago(chat.last_date));
+const lastChats = (chats: ReadonlyArray<Chats_RecentChat>): ReadonlyMap<string, number> => {
+  const last = new Map<string, number>();
+  for (const chat of chats) {
+    const time = timeOf(chat.last_date);
+    if (!last.has(chat.card) && !Number.isNaN(time)) last.set(chat.card, time);
+  }
   return last;
 };
 
@@ -343,6 +347,7 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
           h.p.class(cn("text-destructive")).attr("role", "alert").children(String(cause)),
         onSuccess: ({ value: characters }) => {
           const chips = chipsOf(characters, tags);
+          const shown = characters.filter(keep(model.filter, chips));
           return h.section.children(
             h.div.class(cn("mb-3 flex flex-wrap items-center gap-2")).children(
               h.h2.class(cn("text-base font-semibold")).children("Characters"),
@@ -368,6 +373,16 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
                 .class(smallButton)
                 .attr("href", AppRoute.print(AppRoute.NewCharacter()))
                 .children(Icon(h, Plus, "size-3.5"), "New"),
+              Surprise(h, {
+                props: {
+                  candidates: shown.map(({ stem, name, fav }) => ({
+                    stem,
+                    name,
+                    fav,
+                    last: last.get(stem) ?? null,
+                  })),
+                },
+              }),
               model.notice !== "" &&
                 h.span
                   .class(cn("text-sm text-destructive"))
@@ -404,20 +419,17 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
                 ),
             ),
             model.linking !== null && UrlForm(h, model.linking, model.importing),
-            h.div
-              .class(grid)
-              .children(
-                ...characters
-                  .filter(keep(model.filter, chips))
-                  .map((character) =>
-                    CharacterCard(
-                      h,
-                      character,
-                      last.get(character.stem) ?? "",
-                      tagsOn(character.stem, chips, tags),
-                    ),
-                  ),
-              ),
+            h.div.class(grid).children(
+              ...shown.map((character) => {
+                const time = last.get(character.stem);
+                return CharacterCard(
+                  h,
+                  character,
+                  time === undefined ? "" : ago(time),
+                  tagsOn(character.stem, chips, tags),
+                );
+              }),
+            ),
           );
         },
       }),

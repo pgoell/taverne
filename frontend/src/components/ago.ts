@@ -8,14 +8,17 @@ const units: ReadonlyArray<readonly [string, number]> = [
   ["m", 60],
 ];
 
+/** A chat date in epoch milliseconds, or `NaN` for one that does not parse. */
+export const timeOf = (date: Schema.Json): number =>
+  typeof date === "number" ? date : typeof date === "string" ? Date.parse(date) : Number.NaN;
+
 /**
  * How long ago a chat date was, as `just now`, `2m ago` or `3d ago`: an empty string for a date
  * that does not parse. SillyTavern files hold ISO times, older ones other
  * text or epoch milliseconds.
  */
 export const ago = (date: Schema.Json, now: number = Date.now()): string => {
-  const time =
-    typeof date === "number" ? date : typeof date === "string" ? Date.parse(date) : Number.NaN;
+  const time = timeOf(date);
   if (Number.isNaN(time)) return "";
   const seconds = Math.max(0, (now - time) / 1000);
   const unit = units.find(([, size]) => seconds >= size);

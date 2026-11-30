@@ -267,3 +267,25 @@
     box-shadow: 0 0 0 1px var(--primary);
   }
 }
+
+@keyframes surprise-landed {
+  from {
+    transform: scale(0.94);
+    box-shadow:
+      0 0 0 1px var(--primary),
+      0 0 48px color-mix(in oklab, var(--primary) 45%, transparent);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.surprise-landed {
+  animation: surprise-landed 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surprise-landed {
+    animation: none;
+  }
+}
