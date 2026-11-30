@@ -2,6 +2,9 @@
 pub mod commands;
 /// Reading STscript, SillyTavern's slash command language, into a syntax tree.
 pub mod parse;
+/// The quick replies of the data folder: the sets a chat has in play,
+/// running one, and the eight automatic runs.
+pub mod quick_replies;
 /// Running a script: the scope chain, the pipe, and what a run tells its
 /// reader.
 pub mod run;

@@ -29,11 +29,15 @@ interface Drawn {
 }
 
 /**
- * What stands under a message whose media was held back: what happened, and
- * the one button that settles it for this character. A group settles nothing
- * of its own, so there it only says what happened.
+ * What stands under text whose media was held back: what happened, and the
+ * one button that settles it for this character. A group settles nothing of
+ * its own, so there it only says what happened.
  */
-const BlockedMedia = (h: H, card: string | undefined) =>
+export const BlockedMedia = (
+  h: H,
+  card: string | undefined,
+  what = "External media in this message was blocked.",
+) =>
   h.div
     .class(
       cn(
@@ -43,7 +47,7 @@ const BlockedMedia = (h: H, card: string | undefined) =>
     .attr("role", "status")
     .children(
       Icon(h, ImageOff, "size-4 shrink-0"),
-      h.span.class(cn("min-w-0 flex-1")).children("External media in this message was blocked."),
+      h.span.class(cn("min-w-0 flex-1")).children(what),
       card !== undefined &&
         h.button
           .class(

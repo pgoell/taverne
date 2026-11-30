@@ -345,7 +345,9 @@ impl Shapes for Registry {
 
 /// The registry a run uses: every group the server has.
 ///
-/// A group added later is one `add` call, and one `pub mod` above.
+/// A group added later is one `add` call, and one `pub mod` above. The quick
+/// reply commands sit with the rest of that module instead, since they are
+/// what its sets and runs are for.
 #[must_use]
 pub fn registry() -> Registry {
     let mut registry = Registry::default();
@@ -355,5 +357,6 @@ pub fn registry() -> Registry {
     registry.add(generate::GROUPS);
     registry.add(settings::GROUPS);
     registry.add(stores::GROUPS);
+    registry.add(crate::extensions::script::quick_replies::commands::GROUPS);
     registry
 }

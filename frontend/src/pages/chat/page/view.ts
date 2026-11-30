@@ -146,6 +146,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
     card: (card) => card,
     group: () => undefined,
   });
+  const media = { policy: policyOf(orUndefined(h.queries.media), card), card };
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
     ...(card === undefined
       ? []
@@ -176,7 +177,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         portrait: who.portrait,
         controls: controlsOf(model, page, card, chat),
         persona,
-        media: { policy: policyOf(orUndefined(h.queries.media), card), card },
+        media,
         at: h.props.at,
         draft: model.draft,
       }),
@@ -217,6 +218,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
       about: model.about,
       ready: ready && !busy,
       prompt: h.queries.prompt,
+      media: media.policy,
     }),
   );
 });

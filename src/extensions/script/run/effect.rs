@@ -138,7 +138,8 @@ impl Answers {
 /// Where a run's events go, with the effects it waits on beside them.
 #[derive(Debug)]
 pub struct Sink {
-    out: mpsc::Sender<Event>,
+    /// Where the events go, `None` for a run nobody watches.
+    out: Option<mpsc::Sender<Event>>,
     answers: Arc<Answers>,
 }
 
@@ -147,7 +148,19 @@ impl Sink {
     #[must_use]
     pub fn new(out: mpsc::Sender<Event>) -> Self {
         Self {
-            out,
+            out: Some(out),
+            answers: Arc::default(),
+        }
+    }
+
+    /// A sink for a run nobody watches, which an automatic quick reply run
+    /// is: its events are dropped, and an effect only a client could answer
+    /// reads the empty string at once rather than waiting for an answer that
+    /// cannot come.
+    #[must_use]
+    pub fn detached() -> Self {
+        Self {
+            out: None,
             answers: Arc::default(),
         }
     }
@@ -161,7 +174,10 @@ impl Sink {
 
     /// Sends one event, failing once the reader has gone.
     pub async fn send(&self, event: Event) -> Result<(), Gone> {
-        self.out.send(event).await.map_err(|_| Gone)
+        let Some(out) = &self.out else {
+            return Ok(());
+        };
+        out.send(event).await.map_err(|_| Gone)
     }
 
     /// Sends text for the reader to show.
@@ -183,6 +199,9 @@ impl Sink {
     /// Asks the client to run `command` with `data` and waits for the value it
     /// sends back through [`Answers::answer`].
     pub async fn ask(&self, command: &str, data: Json) -> Result<String, Gone> {
+        if self.out.is_none() {
+            return Ok(String::new());
+        }
         let Some((ticket, answer)) = self.answers.take() else {
             return Err(Gone);
         };

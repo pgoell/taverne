@@ -153,6 +153,10 @@ export type Chats_Noted = { readonly "depth": number, readonly "interval": numbe
 
 export const Chats_Noted = Schema.StructWithRest(Schema.Struct({ "depth": Schema.Number.annotate({ "description": "`note_depth`: how many messages from the end it goes in at, for\nposition 1.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "interval": Schema.Number.annotate({ "description": "`note_interval`: the note goes in every this many messages the persona\nsends. Zero or less turns it off, and one puts it in every turn.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "position": Schema.Number.annotate({ "description": "`note_position`: 0 after the main prompt, 1 in the chat `depth`\nmessages from the end, 2 before the main prompt, -1 nowhere.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "prompt": Schema.String.annotate({ "description": "`note_prompt`: the text, with its macros left unresolved." }), "role": Schema.Number.annotate({ "description": "`note_role`: whose turn it goes in as, for position 1: 0 system, 1\nuser, 2 assistant.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "revision": Schema.String.annotate({ "description": "The revision the chat was last read at." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A new author's note for a chat.", "identifier": "chats.Noted" })
 
+export type Script_Opened = { readonly "ran": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
+
+export const Script_Opened = Schema.StructWithRest(Schema.Struct({ "ran": Schema.Array(Schema.String).annotate({ "description": "The quick replies that ran, each as `Set.Label`." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "What opening a chat ran.", "identifier": "script.Opened" })
+
 export type Chats_Locked = { readonly "avatar"?: string | null } & { readonly [x: string]: Schema.Json }
 
 export const Chats_Locked = Schema.StructWithRest(Schema.Struct({ "avatar": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The avatar of a persona, or nothing to leave the chat to the default\npersona." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Which persona a chat is written with.", "identifier": "chats.Locked" })
@@ -1064,6 +1068,18 @@ export const SetChatNote404 = Failure
 export type SetChatNote409 = Failure
 
 export const SetChatNote409 = Failure
+
+export type ChatOpenedPathParams = { readonly "card": string, readonly "chat": string }
+
+export const ChatOpenedPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
+
+export type ChatOpened200 = Script_Opened
+
+export const ChatOpened200 = Script_Opened
+
+export type ChatOpened404 = Failure
+
+export const ChatOpened404 = Failure
 
 export type LockChatPersonaPathParams = { readonly "card": string, readonly "chat": string }
 
@@ -3001,6 +3017,15 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "chatOpened": (card, chat, options: Parameters<TaverneApi["chatOpened"]>[2]) => __makePathRequest(HttpClientRequest.post, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/opened").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ChatOpened200),
+      "404": decodeError("ChatOpened404", ChatOpened404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "lockChatPersona": (card, chat, options: Parameters<TaverneApi["lockChatPersona"]>[2]) => __makePathRequest(HttpClientRequest.put, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/persona").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
@@ -4494,6 +4519,24 @@ readonly "renameChat": {
 readonly "setChatNote": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof SetChatNotePathParams.Encoded)["card"], chat: (typeof SetChatNotePathParams.Encoded)["chat"], options: { readonly payload: typeof SetChatNoteRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SetChatNote200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetChatNote404", SetChatNote404> | TaverneApiError<"SetChatNote409", SetChatNote409>, R>;
     <Config extends OperationConfig | undefined = undefined>(card: (typeof SetChatNotePathParams.Encoded)["card"], chat: (typeof SetChatNotePathParams.Encoded)["chat"], options: { readonly payload: typeof SetChatNoteRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SetChatNote200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetChatNote404", SetChatNote404> | TaverneApiError<"SetChatNote409", SetChatNote409>, R>;
+  }
+  /**
+* Tells the server that a client opened this chat, and runs what that asks
+* for.
+* 
+* A client calls this each time it opens a chat. It runs the quick replies
+* of `executeOnChatChange`, which is what SillyTavern's `CHAT_CHANGED`
+* stands for, and before them, on the first chat any client opens, those of
+* `executeOnStartup`: a server has no chat of its own to run a startup
+* script in, and most of what one does needs a chat.
+* 
+* A run has no client, so its output is dropped and a command that would
+* ask the client for something reads empty rather than waiting. `ran` names
+* the quick replies that had a script to run.
+*/
+readonly "chatOpened": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ChatOpenedPathParams.Encoded)["card"], chat: (typeof ChatOpenedPathParams.Encoded)["chat"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ChatOpened200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChatOpened404", ChatOpened404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ChatOpenedPathParams.Encoded)["card"], chat: (typeof ChatOpenedPathParams.Encoded)["chat"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ChatOpened200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChatOpened404", ChatOpened404>, R>;
   }
   /**
 * Locks a persona to one chat.

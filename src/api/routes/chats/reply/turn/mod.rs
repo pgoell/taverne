@@ -9,6 +9,8 @@ use serde_json::Value;
 
 mod caching;
 pub mod cast;
+/// The prompt a built turn would be sent, as the client sees it.
+pub(in crate::api::routes::chats::reply) mod shown;
 /// The tool calls of a reply: run, kept in the chat, and sent back.
 pub(super) mod tools;
 
@@ -133,6 +135,9 @@ pub(super) struct Turn {
     pub variables_before: Variables,
     /// The world info timers the scan left, when a lorebook was in play.
     pub timers: Option<Value>,
+    /// The automation ids of the world info entries that activated, which the
+    /// quick replies of an automation id run on.
+    pub automations: Vec<String>,
     /// The chat's greeting as the build resolved it, which the chat keeps.
     pub greeting: Option<Filled>,
     /// The user's new message, through the regex scripts, to save before the
@@ -380,6 +385,10 @@ pub(super) async fn prepare(
     let timers = scanned.as_ref().and_then(|_| lore::timers(&header));
     let activated =
         scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
+    let automations = activated
+        .as_ref()
+        .map(|found| lore::automations(&books, found))
+        .unwrap_or_default();
     let continuing = matches!(plan, Some(Plan::Continue(_)));
     let rewritten = scripts.prompt_chat(&prompted, continuing, &context, &mut variables);
     let mut left_out = Vec::new();
@@ -485,6 +494,7 @@ pub(super) async fn prepare(
         variables_before: before,
         variables: built.variables,
         timers,
+        automations,
         greeting,
         user,
         split,
