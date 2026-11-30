@@ -9400,7 +9400,7 @@
           },
           "id": {
             "type": "string",
-            "description": "The call that made it, unique within one answer."
+            "description": "Unique to this proposal, so that the page can tell every proposal of a\nconversation apart: providers repeat tool-call ids across answers."
           },
           "summary": {
             "type": "string",
