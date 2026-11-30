@@ -318,13 +318,9 @@ async fn a_reader_that_goes_away_mid_stream_leaves_the_whole_reply_in_the_chat()
     }
     assert_eq!(texts.len(), 3, "{texts:?}");
     assert_eq!(texts[1], "Talk.");
-    assert!(texts[2].starts_with("w0 "), "{texts:?}");
-    assert!(
-        texts[2].ends_with("w199"),
-        "the reply stopped early: {texts:?}"
-    );
+    assert!(texts[2].starts_with("w0 ") && texts[2].ends_with("w199"));
     let (status, _) = ask(scene.app.clone(), "DELETE", &scene.path("/reply"), None).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "the chat is free again");
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
