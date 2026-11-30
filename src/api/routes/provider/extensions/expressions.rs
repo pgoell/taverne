@@ -280,7 +280,7 @@ async fn change(
         _ => Map::new(),
     };
     File::change::<_, Error>(shared.data(), |settings| {
-        expressions::change(settings, changed);
+        settings.merge_at(&expressions::AT, changed);
         Ok(())
     })?;
     shown(&shared)

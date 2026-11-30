@@ -57,7 +57,7 @@ pub const DEFAULT_LABELS: [&str; 28] = [
 ];
 
 /// Where the settings sit in `settings.json`.
-const AT: [&str; 2] = ["extension_settings", "expressions"];
+pub const AT: [&str; 2] = ["extension_settings", "expressions"];
 
 /// Every key taverne reads, at the value SillyTavern's own default settings
 /// and its `migrateSettings` leave it at.
@@ -234,16 +234,4 @@ pub fn view(settings: &File) -> Map<String, Value> {
             (key.clone(), value.unwrap_or_else(|| default.clone()))
         })
         .collect()
-}
-
-/// Writes the keys `changed` names into `settings` and leaves the rest, so
-/// that a key taverne knows nothing about stays as SillyTavern wrote it.
-pub fn change(settings: &mut File, changed: Map<String, Value>) {
-    let mut held = settings
-        .at(&AT)
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    held.extend(changed);
-    settings.set(&AT, Value::Object(held));
 }
