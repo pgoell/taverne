@@ -2,9 +2,9 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { Arbitrary, Effect, Layer, Predicate, Schema, Stream } from "effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import { HttpClient, type HttpClientRequest, HttpClientResponse } from "effect/http";
 import * as Generated from "./generated.ts";
-import { Taverne } from "./Taverne.ts";
+import { connectionLost, Taverne } from "./Taverne.ts";
 
 interface Parameter {
   readonly name: string;
@@ -199,4 +199,52 @@ describe("Taverne", () => {
       "src/api/generated.ts is out of date with openapi.json. Run `mise run fe:client`.",
     );
   });
+});
+
+const answering = (respond: (request: HttpClientRequest.HttpClientRequest) => Response) =>
+  Taverne.layer("http://taverne.test").pipe(
+    Layer.provide(
+      Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.sync(() => HttpClientResponse.fromWeb(request, respond(request))),
+        ),
+      ),
+    ),
+  );
+
+const replyFailure = (respond: (request: HttpClientRequest.HttpClientRequest) => Response) =>
+  Effect.gen(function* () {
+    const taverne = yield* Taverne;
+    return yield* taverne
+      .replySse("Ada", "c", { payload: { revision: "r", kind: "send", text: "Hi." } })
+      .pipe(Stream.runDrain, Effect.flip);
+  }).pipe(Effect.provide(answering(respond)));
+
+describe("connectionLost", () => {
+  it.effect("tells a reply whose stream dropped from one the server refused", () =>
+    Effect.gen(function* () {
+      const dropped = yield* replyFailure(
+        () =>
+          new Response(
+            new ReadableStream({
+              start: (controller) => {
+                controller.enqueue(new TextEncoder().encode('event: text\ndata: {"type":"text"'));
+                controller.error(new TypeError("Load failed"));
+              },
+            }),
+            { status: 200, headers: { "content-type": "text/event-stream" } },
+          ),
+      );
+      assert.isTrue(connectionLost(dropped));
+      const refused = yield* replyFailure(
+        () =>
+          new Response('{"error":{"code":409,"message":"a reply to this chat is under way"}}', {
+            status: 409,
+            headers: { "content-type": "application/json" },
+          }),
+      );
+      assert.isFalse(connectionLost(refused));
+    }),
+  );
 });

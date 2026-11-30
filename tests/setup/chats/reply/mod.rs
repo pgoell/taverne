@@ -288,7 +288,7 @@ async fn a_stopped_reply_keeps_what_arrived() {
 }
 
 #[tokio::test]
-async fn a_reader_that_goes_away_mid_stream_leaves_the_partial_reply_in_the_chat() {
+async fn a_reader_that_goes_away_mid_stream_leaves_the_whole_reply_in_the_chat() {
     let (scene, revision) = Scene::new("reply-gone", vec![slow()]).await;
     let answer = scene
         .app
@@ -308,12 +308,8 @@ async fn a_reader_that_goes_away_mid_stream_leaves_the_partial_reply_in_the_chat
 
     drop(body);
 
-    assert!(
-        scene.fake.client_left().await,
-        "the request to the model was not stopped"
-    );
     let mut texts = scene.texts();
-    for _ in 0..200 {
+    for _ in 0..1000 {
         if texts.len() == 3 {
             break;
         }
@@ -322,8 +318,13 @@ async fn a_reader_that_goes_away_mid_stream_leaves_the_partial_reply_in_the_chat
     }
     assert_eq!(texts.len(), 3, "{texts:?}");
     assert_eq!(texts[1], "Talk.");
-    assert!(texts[2].starts_with("w0"), "{texts:?}");
-    assert!(!texts[2].contains("w199"), "{texts:?}");
+    assert!(texts[2].starts_with("w0 "), "{texts:?}");
+    assert!(
+        texts[2].ends_with("w199"),
+        "the reply stopped early: {texts:?}"
+    );
+    let (status, _) = ask(scene.app.clone(), "DELETE", &scene.path("/reply"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "the chat is free again");
 }
 
 #[tokio::test]

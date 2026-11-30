@@ -285,6 +285,8 @@ export const Composer = (
     readonly impersonating: boolean | null;
     /** The reply on screen: stopped while it streams, read aloud once it has arrived. */
     readonly reply: Reply | null;
+    /** Whether a reply this page did not stream, or no longer streams, is arriving; it can be stopped too. */
+    readonly elsewhere: boolean;
     readonly ready: boolean;
     /** The chat a picture would be drawn into: a group's chat draws none. */
     readonly owner: Owner;
@@ -379,7 +381,7 @@ export const Composer = (
                 .on("click", ChatPageMessage.ClickedImpersonate())
                 .children(Icon(h, PenLine, "size-[18px]")),
           ),
-        streaming(options.reply) || options.impersonating === true
+        streaming(options.reply) || options.impersonating === true || options.elsewhere
           ? h.button
               .class(
                 cn(

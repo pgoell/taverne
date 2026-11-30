@@ -149,6 +149,15 @@ export const explain = (failure: unknown): Effect.Effect<string> => {
   );
 };
 
+/**
+ * Whether a call failed because its connection went, not because the server
+ * refused it: a phone that leaves the browser for another app drops it. The
+ * server finishes a reply it took on whether or not anyone still reads it.
+ */
+export const connectionLost = (failure: unknown): boolean =>
+  failure instanceof HttpClientError.HttpClientError &&
+  (failure.reason._tag === "TransportError" || failure.reason._tag === "DecodeError");
+
 /** An API call whose failure is the reason a person can read. */
 export const withReason = <A, E, R>(call: Effect.Effect<A, E, R>): Effect.Effect<A, string, R> =>
   call.pipe(Effect.catch((failure) => Effect.flatMap(explain(failure), Effect.fail)));

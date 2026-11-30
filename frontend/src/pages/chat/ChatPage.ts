@@ -248,6 +248,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
         notice: (notice) => error ?? notice,
       }),
     FailedReply: ($, { reason }) => $.evolve({ reply: null, impersonating: false, notice: reason }),
+    LostReply: ($) => $.evolve({ reply: null, impersonating: false }),
     ClickedEdit: ($, { index, text }) =>
       replying($.model.reply, orUndefined($.queries.page)) || $.model.deleting !== null
         ? $.model

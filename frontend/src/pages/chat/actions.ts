@@ -1,7 +1,7 @@
 import { Command, UiSchema } from "@effect/ui";
 import { Duration, Effect, Predicate, Schema, Stream } from "effect";
 import { Attachments_Medium, type Reply_GroupStreamed } from "../../api/generated.ts";
-import { explain, Taverne, withReason } from "../../api/Taverne.ts";
+import { connectionLost, explain, Taverne, withReason } from "../../api/Taverne.ts";
 import { byOwner, Owner } from "../../queries/chats/Owner.ts";
 import { MediaChoice } from "../../queries/settings/media/ReadExternalMedia.ts";
 import { ChatsTag, SettingsTag } from "../../queries/tags.ts";
@@ -49,6 +49,8 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   FinishedTurn: { revision: Schema.String, error: Schema.NullOr(Schema.String) },
   EndedReply: { error: Schema.NullOr(Schema.String) },
   FailedReply: { reason: Schema.String },
+  /** The reply's stream dropped while the server still writes the reply into the chat. */
+  LostReply: {},
   ClickedMember: { member: Schema.String },
   ClickedAuto: {},
   ClickedEdit: { index: Schema.Number, text: Schema.String },
@@ -159,10 +161,15 @@ export class StreamReply extends Command.Service<StreamReply>()("chat/StreamRepl
           Stream.map(({ data }) => toMessage("group" in owner, auto)(data)),
           Stream.filter(Predicate.isNotUndefined),
           Stream.concat(Stream.make(ChatPageMessage.EndedReply({ error: null }))),
-          Stream.catch((failure) =>
-            Stream.fromEffect(
-              Effect.map(explain(failure), (reason) => ChatPageMessage.FailedReply({ reason })),
-            ),
+          Stream.catch(
+            (failure): Stream.Stream<ChatPageMessage> =>
+              connectionLost(failure)
+                ? Stream.make(ChatPageMessage.LostReply())
+                : Stream.fromEffect(
+                    Effect.map(explain(failure), (reason) =>
+                      ChatPageMessage.FailedReply({ reason }),
+                    ),
+                  ),
           ),
         );
       };

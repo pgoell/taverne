@@ -49,7 +49,8 @@ pub struct GroupAsked {
     #[serde(default)]
     pub member: Option<String>,
     /// Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,
-    /// until the reply is stopped or its reader goes away.
+    /// until the reply is stopped, or its reader goes away and the round
+    /// under way ends.
     #[serde(default)]
     pub auto: bool,
 }
@@ -100,7 +101,7 @@ struct Line {
     chat: String,
     stop: Arc<tokio::sync::Notify>,
     slot: String,
-    out: mpsc::Sender<Event>,
+    out: mpsc::UnboundedSender<Event>,
 }
 
 impl Line {
@@ -199,7 +200,7 @@ impl Rounds {
         if members.is_empty()
             && let Err(error) = self.save_pending(None).await
         {
-            let _gone = self.line.out.send(GroupEvent::Failed(error).event()).await;
+            let _gone = self.line.out.send(GroupEvent::Failed(error).event());
             return true;
         }
         let round_id = now().unix_millis();
@@ -220,7 +221,7 @@ impl Rounds {
             revision: self.revision.to_string(),
             members: answered,
         };
-        let _gone = self.line.out.send(GroupEvent::Round(round).event()).await;
+        let _gone = self.line.out.send(GroupEvent::Round(round).event());
         false
     }
 
@@ -262,12 +263,12 @@ impl Rounds {
             Ok((key, mut turn)) => match self.save_pending(turn.user.take()).await {
                 Ok(()) => (key, turn),
                 Err(error) => {
-                    let _gone = self.line.out.send(GroupEvent::Failed(error).event()).await;
+                    let _gone = self.line.out.send(GroupEvent::Failed(error).event());
                     return true;
                 }
             },
             Err(error) => {
-                let _gone = self.line.out.send(GroupEvent::Failed(error).event()).await;
+                let _gone = self.line.out.send(GroupEvent::Failed(error).event());
                 return true;
             }
         };
@@ -277,11 +278,7 @@ impl Rounds {
             member: member.to_owned(),
             name: turn.character.clone(),
         };
-        let _gone = self
-            .line
-            .out
-            .send(GroupEvent::Speaker(speaker).event())
-            .await;
+        let _gone = self.line.out.send(GroupEvent::Speaker(speaker).event());
         triggers::group_member_draft(&self.line.shared, &self.chat, &mut self.revision).await;
         triggers::world_info(
             &self.line.shared,
@@ -293,7 +290,7 @@ impl Rounds {
         .await;
         let done = self.line.answer(turn, key, &self.revision).await;
         self.revision = Revision::new(done.revision.clone());
-        matches!(done.finish, Ended::Stopped | Ended::Failed) || self.line.is_gone()
+        matches!(done.finish, Ended::Stopped | Ended::Failed)
     }
 
     /// The turn `stem` would answer with, over the chat as the file now holds it.
@@ -365,7 +362,8 @@ impl Rounds {
 /// A `round` event (`Round`) ends each round. With `auto`, the next round
 /// starts the group's `auto_mode_delay` seconds later, until the reply is
 /// stopped or its reader goes away. A stop ends the round, and auto mode,
-/// where it is; what arrived is saved.
+/// where it is; what arrived is saved. A reader that goes away ends no
+/// round: its members all answer, and only no new round starts.
 #[utoipa::path(
     post,
     path = "/groups/{group}/chats/{chat}/reply",
@@ -412,7 +410,7 @@ async fn reply(
     if let Some(turn) = &first.turn {
         turn.key(&shared)?;
     }
-    let (out, events) = mpsc::channel(64);
+    let (out, events) = mpsc::unbounded_channel();
     let mut kind = asked.asked.kind;
     if matches!(kind, Kind::Regenerate) {
         revision = drop_last_round(&shared, &chat, revision)?;

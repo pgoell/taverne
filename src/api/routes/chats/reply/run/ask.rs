@@ -32,9 +32,6 @@ const WAIT: Duration = Duration::from_secs(10);
 /// How often it looks again while it waits.
 const SLICE: Duration = Duration::from_millis(100);
 
-/// How many of the reply's own events are held while the caller drains them.
-const EVENTS: usize = 64;
-
 /// What a generation outside the reply route asks for.
 pub(crate) struct Asking {
     /// The card whose folder holds the chat.
@@ -245,7 +242,7 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         .stop
         .extend(asking.stop.iter().cloned());
     let variables = turn.variables.clone();
-    let (out, mut events) = mpsc::channel(EVENTS);
+    let (out, mut events) = mpsc::unbounded_channel();
     let revision = save_user(
         shared,
         &home,
