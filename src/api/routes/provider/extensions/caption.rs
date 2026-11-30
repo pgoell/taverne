@@ -31,8 +31,6 @@ use crate::store::settings::file::Settings as File;
 use crate::store::settings::personas;
 use crate::store::settings::secrets::Service;
 
-const AT: [&str; 2] = ["extension_settings", "caption"];
-
 /// What the caption of a picture is asked for.
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = caption::Asked)]
@@ -144,12 +142,12 @@ async fn change(
     };
     File::change::<_, Error>(shared.data(), |settings| {
         let mut held = settings
-            .at(&AT)
+            .at(&caption::AT)
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
         held.extend(changed);
-        settings.set(&AT, Value::Object(held));
+        settings.set(&caption::AT, Value::Object(held));
         Ok(())
     })?;
     shown(&shared)

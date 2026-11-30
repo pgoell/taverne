@@ -78,21 +78,23 @@ provider, languages, mode and DeepL endpoint, and stores the keys.
 
 Issue #143.
 
-**Server.** `POST /api/caption {url, prompt?}` takes an attachment the user
-uploaded (`/user/images/...`, from #53), sends it to
+**Server.** `POST /api/caption {url, prompt?, card?}` takes an attachment the
+user uploaded (`/user/images/...`, from #53), sends it to
 `extension_settings.caption.multimodal_model` on OpenRouter with the prompt
 (`extension_settings.caption.prompt`, default "What's in this image?"), and
-returns `{caption}`. The model must list `image` in its OpenRouter input
-modalities, else 400 with that reason. SillyTavern's `local` and `extras`
-sources run inside its own process or a separate server, so taverne offers
-`multimodal` only.
+returns `{caption, text}`: the caption, and the message `template` makes of it
+(default `[{{user}} sends {{char}} a picture that contains: {{caption}}]`), its
+macros filled against the persona and, when given, the `card`. The model must
+list `image` in its OpenRouter input modalities, else 400 with that reason.
+SillyTavern's `local` and `extras` sources run inside its own process or a
+separate server, so taverne offers `multimodal` only.
+`GET`/`PUT /api/caption/settings` read and change the settings.
 
-**Frontend.** An uploaded picture in the composer gets a "Caption" action;
-with `refine_mode` off and auto caption on, the caption is made on upload. The
-caption goes into the message as `template` makes it (default
-`[{{user}} sends {{char}} a picture that contains: {{caption}}]`, macros
-filled on the server when the message is sent). This lets a model that cannot
-see pictures still know what was sent.
+**Frontend.** The composer can attach a picture, which gets a "Caption" action;
+with `auto_mode` on, the caption is made on upload. The message goes into the
+draft, under anything already typed, so the composer is the review step that
+`refine_mode` asks for, and the picture is sent with it in `extra.media`. This
+lets a model that cannot see pictures still know what was sent.
 
 ## Expressions (`expressions`)
 

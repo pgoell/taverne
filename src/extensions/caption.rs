@@ -160,10 +160,13 @@ fn find(text: &str) -> Option<usize> {
         .position(|window| window.eq_ignore_ascii_case(CAPTION.as_bytes()))
 }
 
+/// Where `settings.json` keeps the captioning settings.
+pub const AT: [&str; 2] = ["extension_settings", "caption"];
+
 fn held(settings: &File) -> &Map<String, Value> {
     static EMPTY: LazyLock<Map<String, Value>> = LazyLock::new(Map::new);
     settings
-        .at(&["extension_settings", "caption"])
+        .at(&AT)
         .and_then(Value::as_object)
         .unwrap_or(&EMPTY)
 }
