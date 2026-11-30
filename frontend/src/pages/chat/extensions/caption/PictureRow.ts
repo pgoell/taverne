@@ -1,7 +1,7 @@
 import { Command } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
-import { ImagePlus, ScanText, X } from "lucide";
+import { ImagePlus, Paperclip, ScanText, X } from "lucide";
 import { Attachments_Medium } from "../../../../api/generated.ts";
 import { Taverne, uploadOf, withReason } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
@@ -87,46 +87,59 @@ const action = cn(
 );
 
 /**
+ * A button that opens the file picker for a picture. The row over the composer
+ * carries a labelled one; the phone composer's tray an icon-only one, drawn as
+ * a paperclip so that it is not mistaken for the drawing button beside it.
+ */
+export const AttachButton = (h: H, look: string, label: string | null) =>
+  h.label
+    .class(cn(look, "cursor-pointer"))
+    .attr("title", "Attach a picture")
+    .children(
+      label === null ? Icon(h, Paperclip, "size-[18px]") : Icon(h, ImagePlus, "size-4"),
+      label,
+      h.input
+        .class(cn("sr-only"))
+        .attrs({
+          type: "file",
+          accept: "image/png,image/jpeg,image/webp,image/gif",
+          "aria-label": "Attach a picture",
+        })
+        .value("")
+        .on("change", ({ files }) => ChatPageMessage.ChosePicture({ files })),
+    );
+
+/**
  * The row over the composer: a button that attaches a picture, and, once one
- * is attached, the picture itself with the actions over it. The labels hide
- * below `sm` so that the row stays one line at phone width.
+ * is attached, the picture itself with the actions over it. Below `sm` the row
+ * shows only an attached picture, since the composer's tray holds the button.
  */
 export const PictureRow = (h: H, picture: Picture | null, busy: boolean) =>
-  h.div.class(cn("mx-2 mb-2 flex items-center gap-2 sm:mx-5")).children(
-    picture === null
-      ? h.label
-          .class(cn(action, "cursor-pointer"))
-          .attr("title", "Attach a picture")
-          .children(
-            Icon(h, ImagePlus, "size-4"),
-            "Picture",
-            h.input
-              .class(cn("sr-only"))
-              .attrs({
-                type: "file",
-                accept: "image/png,image/jpeg,image/webp,image/gif",
-                "aria-label": "Attach a picture",
-              })
-              .value("")
-              .on("change", ({ files }) => ChatPageMessage.ChosePicture({ files })),
-          )
-      : h.div.class(cn("flex min-w-0 items-center gap-2")).children(
-          h.img
-            .class(cn("size-11 shrink-0 rounded-md object-cover ring-1 ring-border"))
-            .attrs({ src: attachmentUrl(picture.url), alt: "The attached picture" }),
-          h.button
-            .class(cn(action))
-            .attrs({ type: "button", title: "Say what the picture holds" })
-            .disabled(busy || picture.captioning)
-            .on("click", ChatPageMessage.ClickedCaption())
-            .children(Icon(h, ScanText, "size-4"), picture.captioning ? "Captioning…" : "Caption"),
-          h.button
-            .class(cn(action))
-            .attrs({ type: "button", "aria-label": "Remove the picture" })
-            .on("click", ChatPageMessage.ClickedDropPicture())
-            .children(
-              Icon(h, X, "size-4"),
-              h.span.class(cn("hidden sm:inline")).children("Remove"),
-            ),
-        ),
-  );
+  h.div
+    .class(cn("mx-2 mb-2 flex items-center gap-2 sm:mx-5", picture === null && "max-sm:hidden"))
+    .children(
+      picture === null
+        ? AttachButton(h, action, "Picture")
+        : h.div.class(cn("flex min-w-0 items-center gap-2")).children(
+            h.img
+              .class(cn("size-11 shrink-0 rounded-md object-cover ring-1 ring-border"))
+              .attrs({ src: attachmentUrl(picture.url), alt: "The attached picture" }),
+            h.button
+              .class(cn(action))
+              .attrs({ type: "button", title: "Say what the picture holds" })
+              .disabled(busy || picture.captioning)
+              .on("click", ChatPageMessage.ClickedCaption())
+              .children(
+                Icon(h, ScanText, "size-4"),
+                picture.captioning ? "Captioning…" : "Caption",
+              ),
+            h.button
+              .class(cn(action))
+              .attrs({ type: "button", "aria-label": "Remove the picture" })
+              .on("click", ChatPageMessage.ClickedDropPicture())
+              .children(
+                Icon(h, X, "size-4"),
+                h.span.class(cn("hidden sm:inline")).children("Remove"),
+              ),
+          ),
+    );

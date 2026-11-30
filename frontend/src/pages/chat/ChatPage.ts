@@ -151,6 +151,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     noting: false,
     impersonating: false,
     about: false,
+    tray: false,
     renaming: null,
     confirmingChatDelete: false,
     menu: false,
@@ -213,6 +214,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     RequestedCloseNote: ($) => $.evolve({ noting: false }),
     ClickedAbout: ($) =>
       $.evolve({ about: (on) => !on, inspecting: () => false, noting: () => false }),
+    ClickedTray: ($) => $.evolve({ tray: (open) => !open }),
     PickedChat: ($, { chat }) =>
       $.evolve({ confirmingChatDelete: false }).run(openChat($.props.owner, chat)),
     SavedMessage: ($) => $.model,

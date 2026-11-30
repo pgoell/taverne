@@ -213,6 +213,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         offer: offering(model, h.queries.commands),
         picked: model.picked,
         placed: model.placed,
+        tray: model.tray,
       }),
       Running(h, model, h.props.owner, chat),
       card !== undefined && ChatMenu(h, { card, chat, open: model.menu }),
