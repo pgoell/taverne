@@ -207,6 +207,7 @@ impl From<SpriteError> for Error {
                 Self::new(Code::NotFound, error.to_string())
             }
             SpriteError::TooLarge { .. }
+            | SpriteError::PackTooLarge { .. }
             | SpriteError::NotAPicture
             | SpriteError::NotAPack(_)
             | SpriteError::EmptyPack => Self::new(Code::BadRequest, error.to_string()),
