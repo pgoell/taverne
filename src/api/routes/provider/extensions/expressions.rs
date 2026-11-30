@@ -15,7 +15,7 @@ use utoipa_axum::routes;
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::routes::chats::reply::{Asking, Kind, generate};
 use crate::api::state::Shared;
-use crate::extensions::expressions::{self, LLM, Settings};
+use crate::extensions::expressions::{self, Expressions, LLM, Settings};
 use crate::store::characters::sprites::{LARGEST_UPLOAD, Sprite as Held, Sprites};
 use crate::store::settings::file::Settings as File;
 
@@ -67,46 +67,6 @@ pub struct Asked {
     /// ended there, so an older message is classified on its own story.
     /// Left out, the chat's last message is classified.
     pub index: Option<usize>,
-}
-
-/// The expression settings, under the names SillyTavern's
-/// `extension_settings.expressions` gives them. An answer carries every one;
-/// a change carries only the ones it changes.
-#[derive(Debug, Default, Deserialize, Serialize, ToSchema)]
-#[schema(as = expressions::Settings)]
-#[serde(deny_unknown_fields)]
-pub struct Expressions {
-    /// Which classifier runs: 2 for `llm`, a quiet generation of the chat, or
-    /// 99 for none. SillyTavern's `local`, `extras` and `webllm` classifiers
-    /// run a model inside its own processes or in the browser, so taverne
-    /// offers neither and turns a request to classify with one down.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub api: Option<i64>,
-    /// The instruction the classifier answers, with `{{labels}}` where the
-    /// labels it may answer with go.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "llmPrompt")]
-    pub llm_prompt: Option<String>,
-    /// The label an answer that names none falls back to, or empty for no
-    /// sprite at all.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fallback_expression: Option<String>,
-    /// Labels of the user's own, besides the 28 built-in ones.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub custom: Option<Vec<String>>,
-    /// Whether the classifier may answer only with labels the character has
-    /// a sprite for.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "filterAvailable")]
-    pub filter_available: Option<bool>,
-    /// Whether a label with several sprites shows one of them at random.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "allowMultiple")]
-    pub allow_multiple: Option<bool>,
-    /// Whether that draw never shows the sprite that is already up.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "rerollIfSame")]
-    pub reroll_if_same: Option<bool>,
 }
 
 fn sprites(shared: &Shared) -> Sprites {

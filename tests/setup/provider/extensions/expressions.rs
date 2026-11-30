@@ -316,6 +316,28 @@ async fn the_settings_are_kept_where_sillytavern_keeps_them() {
 }
 
 #[tokio::test]
+async fn the_answer_names_each_setting_the_schema_names() {
+    let fixture = Fixture::new("expressions-settings-schema");
+
+    let (_, settings) = get(fixture.app(), "/api/expressions/settings").await;
+    let (_, document) = get(fixture.app(), "/api/openapi.json").await;
+
+    let mut named: Vec<&String> =
+        document["components"]["schemas"]["expressions.Settings"]["properties"]
+            .as_object()
+            .expect("the schema's properties")
+            .keys()
+            .collect();
+    let mut answered: Vec<&String> = settings.as_object().expect("the settings").keys().collect();
+    named.sort();
+    answered.sort();
+    assert_eq!(
+        answered, named,
+        "the defaults and the schema are one list of keys"
+    );
+}
+
+#[tokio::test]
 async fn classifies_the_last_message_by_the_first_label_the_answer_names() {
     let scene = Scene::new("expressions-classify", vec!["Bea sounds like joy to me."]).await;
     scene.settings(json!({"api": 2})).await;
