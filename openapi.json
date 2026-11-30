@@ -6374,6 +6374,66 @@
         }
       }
     },
+    "/api/media/look": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "How replies drawn in HTML look: in taverne's theme, or as written.",
+        "operationId": "showMessageLook",
+        "responses": {
+          "200": {
+            "description": "The look replies take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/media.Look"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Sets how replies drawn in HTML look, for every device.",
+        "operationId": "changeMessageLook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/media.Look"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The look as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/media.Look"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such look.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/models": {
       "get": {
         "tags": [
@@ -10399,6 +10459,27 @@
             "description": "The cards whose chats load none whatever `forbid` says."
           }
         }
+      },
+      "media.Look": {
+        "type": "object",
+        "description": "How replies drawn in HTML look, on every device.",
+        "required": [
+          "look"
+        ],
+        "properties": {
+          "look": {
+            "$ref": "#/components/schemas/media.LookKind"
+          }
+        },
+        "additionalProperties": false
+      },
+      "media.LookKind": {
+        "type": "string",
+        "description": "How the HTML a reply draws, such as a phone or a call screen, looks.",
+        "enum": [
+          "theme",
+          "written"
+        ]
       },
       "media.Settling": {
         "type": "object",
