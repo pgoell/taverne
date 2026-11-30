@@ -275,7 +275,7 @@ async fn translate_message(
     Json(wished): Json<Wished>,
 ) -> Result<Rendered<Translated>, Error> {
     let held = held_message(&shared, &card, &chat, index)?;
-    let (translator, settings) = translator(&shared)?;
+    let settings = settings::Settings::read(&shared.settings()?);
     if wished.auto && (held.translated || held.is_user || !settings.auto_mode.translates_replies())
     {
         return Ok(Rendered(
@@ -286,6 +286,7 @@ async fn translate_message(
             },
         ));
     }
+    let (translator, settings) = translator(&shared)?;
     let shown = translator
         .translate(&held.text, &settings.target, None)
         .await

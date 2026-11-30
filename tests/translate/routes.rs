@@ -374,6 +374,27 @@ async fn nothing_is_translated_on_its_own_while_auto_mode_is_off() {
 }
 
 #[tokio::test]
+async fn auto_mode_off_answers_quietly_when_translation_is_not_set_up() {
+    let folder = Folder::new("autounset");
+    folder.settings(r#"{"provider":"deepl","target_language":"de","auto_mode":"none"}"#);
+    let revision = folder.chat(CARD, CHAT, STORED);
+
+    let (status, body) = ask(
+        folder.app(),
+        sending(
+            "POST",
+            &translation(CARD, CHAT, 0),
+            json!({ "revision": revision, "auto": true }),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["translated"], false);
+    assert_eq!(folder.read_chat(CARD, CHAT), STORED);
+}
+
+#[tokio::test]
 async fn what_the_user_sent_is_not_translated_by_the_reply_mode() {
     let fake = Fake::answering(HALLO).await;
     let folder = with_libre("autouser", &fake, "responses");
