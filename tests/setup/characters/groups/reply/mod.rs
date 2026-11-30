@@ -15,9 +15,12 @@ use tower::ServiceExt;
 
 use crate::chats::reply::fake::{Answer, Fake};
 use crate::chats::reply::vectors::{Embedder, MODEL as EMBED, SPACE};
-use crate::chats::reply::{MODEL, events, posted, quick, slow, streamed};
+use crate::chats::reply::{MODEL, events, posted, quick, slow};
 use crate::chats::{route, start};
 use crate::{Fixture, ask};
+
+mod rounds;
+mod tools;
 
 pub(super) const CHAT: &str = "Tea time";
 
@@ -154,11 +157,7 @@ impl Party {
 
     /// Asks for a reply, reads its stream until `enough` holds for what was
     /// read, stops it, and answers every event the stream carried.
-    pub(super) async fn stopped(
-        &self,
-        sent: Value,
-        enough: impl Fn(&str) -> bool,
-    ) -> Vec<(String, Value)> {
+    async fn stopped(&self, sent: Value, enough: impl Fn(&str) -> bool) -> Vec<(String, Value)> {
         let answer = self
             .app
             .clone()
@@ -381,27 +380,6 @@ async fn regenerating_takes_the_last_round_off_and_asks_again() {
     assert_eq!(named(&again, "speaker").len(), 3);
     let texts: Vec<String> = party.said().into_iter().map(|(_, text)| text).collect();
     assert_eq!(texts, ["Hello, all.", "Uno.", "Dos.", "Tres."]);
-}
-
-#[tokio::test]
-async fn auto_mode_keeps_the_rounds_going_until_stopped() {
-    let answers: Vec<Answer> = (0..30)
-        .map(|turn| quick(&[&format!("Line {turn}.")], 0))
-        .collect();
-    let (party, revision) = Party::new("group-auto", answers, 0).await;
-
-    let events = party
-        .stopped(
-            json!({"revision": revision, "text": "Go on.", "model": MODEL, "auto": true}),
-            |read| read.matches("event: round").count() >= 2,
-        )
-        .await;
-
-    assert!(named(&events, "round").len() >= 2, "{events:?}");
-    let said = party.said();
-    assert_eq!(said[0].1, "Go on.");
-    assert!(said.len() >= 7, "two rounds of three answered: {said:?}");
-    assert!(streamed(&events).starts_with("Line 0."));
 }
 
 #[tokio::test]

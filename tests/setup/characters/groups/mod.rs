@@ -3,8 +3,6 @@ mod messages;
 mod note;
 mod quick_replies;
 mod reply;
-mod rounds;
-mod tools;
 
 use axum::Router;
 use axum::http::StatusCode;
