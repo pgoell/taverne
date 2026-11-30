@@ -136,19 +136,21 @@ const CharacterMessage = (
         .class(cn("mb-2 flex flex-wrap items-center gap-2.5"))
         .children(
           card === undefined ? Initials(h, message.name, "bg-muted") : Avatar(h, card),
-          h.div.children(
-            h.div
-              .class(cn("flex items-center gap-2 font-semibold"))
-              .children(
-                message.name,
-                message.extra?.token_count !== undefined &&
-                  h.span.class(pill).children(`${message.extra.token_count}t`),
-                hidden && HiddenPill(h),
-              ),
-            h.div
-              .class(cn("text-xs text-muted-foreground"))
-              .children(`#${shown.index} · ${sentAt(message)}`),
-          ),
+          h.div
+            .class(cn("min-w-0 max-w-full"))
+            .children(
+              h.div
+                .class(cn("flex items-center gap-2 font-semibold"))
+                .children(
+                  h.span.class(cn("min-w-0 wrap-anywhere")).children(message.name),
+                  message.extra?.token_count !== undefined &&
+                    h.span.class(pill).children(`${message.extra.token_count}t`),
+                  hidden && HiddenPill(h),
+                ),
+              h.div
+                .class(cn("text-xs text-muted-foreground"))
+                .children(`#${shown.index} · ${sentAt(message)}`),
+            ),
           actionable(shown, controls) &&
             h.div.class(cn("ml-auto max-w-full")).children(Toolbar(h, shown, controls)),
         ),

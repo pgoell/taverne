@@ -1,31 +1,6 @@
-import { Component, Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
-import { Effect, Schema, Stream } from "effect";
 import { cn } from "../../../components/ui/cn.ts";
 import type { Offer } from "./Completion.ts";
-
-/**
- * Puts the caret where a completion left off, so that typing goes on from
- * there and the keyboard of a phone stays up. `step` counts the completions
- * taken, which is what tells two takes to the same place apart.
- */
-export const PlaceCaret = Mount.make(
-  "PlaceCaret",
-  { args: { at: Schema.Number, step: Schema.Number } },
-  (node: HTMLTextAreaElement, _args, changes) =>
-    changes.pipe(
-      Stream.changesWith((left, right) => left.step === right.step),
-      Stream.drop(1),
-      Stream.runForEach(({ at }) =>
-        Effect.sync(() => {
-          node.focus();
-          node.setSelectionRange(at, at);
-        }),
-      ),
-      Effect.andThen(Effect.never),
-      Effect.as(Component.noop),
-    ),
-);
 
 /**
  * What the command input offers, above the composer so that a phone's

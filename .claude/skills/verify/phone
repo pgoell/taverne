@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+// Checks the chat at a phone's width (an S22 Ultra, 384 CSS px) in the real
+// app: builds taverne and the frontend, starts it on a scratch data folder,
+// seeds a character whose name does not break and a chat of wide replies, and
+// fails when anything makes the page, the chat column or the header wider
+// than the screen, or when the empty message box can scroll.
+//
+//   .claude/skills/verify/phone
+//
+// Needs Playwright with Chromium (`require("playwright")`). Writes
+// verify-out/phone.txt and verify-out/phone.png.
+const { execFileSync, spawn } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "../../..");
+const out = path.join(root, "verify-out");
+const data = path.join(out, "phone-data");
+const log = path.join(out, "phone-server.log");
+const width = 384;
+const name = "Archmagistrate_Thelonius_Vanderbilt_the_Unyielding";
+
+const replies = [
+  "Look: https://example.com/a/very/long/path/that/never/breaks/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  '<div style="max-width: 360px; margin: 12px auto; background: #111; border-radius: 36px; padding: 14px;"><div style="display: flex; justify-content: space-between;"><span>2:14 AM</span><span>5G 23%</span></div><div style="align-self: flex-end; max-width: 75%;">it is 2am</div></div>',
+  "<style>.call { width: 390px; height: 200px; position: relative; }</style><div class=\"call\">Incoming call</div>",
+  '<div style="display:grid; grid-template-columns: 200px 200px">' +
+    "<div>left</div><div>right</div></div>\n\n" +
+    "| a | b | c | d |\n|---|---|---|---|\n| long cell content | long cell content | long cell content | x |\n\n" +
+    "```\na code block line that is very long and does not wrap because it is preformatted\n```",
+];
+
+const run = (command, args, cwd = root) =>
+  execFileSync(command, args, { cwd, stdio: ["ignore", "ignore", "inherit"] });
+
+const card = {
+  spec: "chara_card_v2",
+  spec_version: "2.0",
+  data: {
+    name,
+    description: "",
+    personality: "",
+    scenario: "",
+    first_mes: "Hello there, traveler.",
+    mes_example: "",
+    creator_notes: "",
+    system_prompt: "",
+    post_history_instructions: "",
+    alternate_greetings: [],
+    tags: [],
+    creator: "",
+    character_version: "",
+    extensions: {},
+  },
+};
+
+const listening = async (server) => {
+  for (let i = 0; i < 400; i++) {
+    const line = fs.readFileSync(log, "utf8").match(/is listening addr=(\S+)/);
+    if (line !== null) return line[1];
+    if (server.exitCode !== null) break;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  throw new Error(`the server never logged that it is listening; see ${log}`);
+};
+
+const seed = async (base) => {
+  const post = (url, body) =>
+    fetch(base + url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).then((answer) => {
+      if (!answer.ok) throw new Error(`POST ${url} answered ${answer.status}`);
+      return answer.json();
+    });
+  await post("/api/characters", card);
+  const chat = await post(`/api/characters/${name}/chats`, { name: "phone" });
+  const file = path.join(data, "default-user", "chats", name, `${chat.name}.jsonl`);
+  const lines = fs.readFileSync(file, "utf8").trim().split("\n");
+  const sent = replies.map((mes, i) =>
+    JSON.stringify({
+      name,
+      is_user: false,
+      is_system: false,
+      send_date: new Date(Date.UTC(2026, 0, 1, 12, i)).toISOString(),
+      mes,
+      extra: {},
+    }),
+  );
+  fs.writeFileSync(file, `${[...lines, ...sent].join("\n")}\n`);
+};
+
+const measure = (page) =>
+  page.evaluate(() => {
+    const wider = (label, el) =>
+      el !== null && el.scrollWidth > el.clientWidth + 1
+        ? [`${label} is ${el.scrollWidth}px wide in ${el.clientWidth}px`]
+        : [];
+    const box = document.querySelector("textarea[aria-label=Message]");
+    return [
+      ...wider("the page", document.documentElement),
+      ...wider("the chat", document.querySelector("main")),
+      ...wider("the header", document.querySelector("main header")),
+      ...wider("the message column", document.querySelector("main .overflow-y-auto")),
+      ...[...document.querySelectorAll("main article header")].flatMap((header, i) =>
+        wider(`the header of message ${i}`, header),
+      ),
+      ...(box !== null && box.scrollHeight > box.clientHeight + 1
+        ? [`the empty message box scrolls: ${box.scrollHeight}px in ${box.clientHeight}px`]
+        : []),
+    ];
+  });
+
+const main = async () => {
+  const { chromium } = require("playwright");
+  fs.mkdirSync(out, { recursive: true });
+  fs.rmSync(data, { recursive: true, force: true });
+  fs.mkdirSync(data, { recursive: true });
+  run("cargo", ["build", "--quiet"]);
+  run("bun", ["--bun", "run", "vite", "build"], path.join(root, "frontend"));
+  const server = spawn(path.join(root, "target/debug/taverne"), [], {
+    cwd: root,
+    env: {
+      ...process.env,
+      TAVERNE_DATA: data,
+      TAVERNE_ADDR: "127.0.0.1:0",
+      TAVERNE_WEB: "frontend/dist",
+    },
+    stdio: ["ignore", "ignore", fs.openSync(log, "w")],
+  });
+  const browser = await chromium.launch();
+  try {
+    const base = `http://${await listening(server)}`;
+    await seed(base);
+    const page = await browser.newPage({
+      viewport: { width, height: 824 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    await page.goto(`${base}/chat/${name}`);
+    await page.waitForSelector("main article");
+    await page.waitForTimeout(1000);
+    const closed = await measure(page);
+    await page.tap("button[aria-label=More]");
+    await page.waitForTimeout(300);
+    const open = (await measure(page)).map((fault) => `${fault}, with the tray open`);
+    await page.screenshot({ path: path.join(out, "phone.png") });
+    const faults = [...closed, ...open];
+    const report = [
+      `taverne phone check, ${width}px wide`,
+      ...(faults.length === 0
+        ? ["page, chat, header, message column and message headers fit; the empty box does not scroll", "ok"]
+        : faults),
+    ].join("\n");
+    fs.writeFileSync(path.join(out, "phone.txt"), `${report}\n`);
+    console.log(report);
+    if (faults.length > 0) process.exitCode = 1;
+  } finally {
+    await browser.close();
+    server.kill("SIGTERM");
+  }
+  fs.rmSync(data, { recursive: true, force: true });
+};
+
+main().catch((error) => {
+  console.error(`phone: ${error.message}`);
+  process.exit(1);
+});
