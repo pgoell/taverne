@@ -55,20 +55,17 @@ markdown.core.ruler.push("dialogue", (state) => {
  * says (https://spec.commonmark.org/0.31.2/#tag-name), so it would show
  * `<internal_states>` or `<orange:shout>` as text where SillyTavern's showdown
  * keeps it as HTML. A name must end at a space, `/` or `>`, so an autolink such
- * as `<https://…>` or `<mailto:…>` is not read as a tag, and a name with a
- * colon must be closed somewhere, so neither is `<skype:echo123>`.
+ * as `<https://…>` or `<mailto:…>` is not read as a tag. An opening tag is
+ * respelled before its closer arrives, so a streaming reply stays coloured.
  */
 const respellings = [
   ["_", "-u005f-"],
   [":", "-u003a-"],
 ] as const;
 const tagName = /<(\/?)([A-Za-z][\w-]*(?::[A-Za-z][\w-]*)?)(?=[\s/>])/g;
-const closed = (text: string, name: string) => !name.includes(":") || text.includes(`</${name}>`);
 const spellTags = (text: string) =>
-  text.replace(tagName, (tag, slash: string, name: string) =>
-    closed(text, name)
-      ? respellings.reduce((spelt, [from, to]) => spelt.replaceAll(from, to), `<${slash}${name}`)
-      : tag,
+  text.replace(tagName, (_tag, slash: string, name: string) =>
+    respellings.reduce((spelt, [from, to]) => spelt.replaceAll(from, to), `<${slash}${name}`),
   );
 const respellTags = (html: string) =>
   respellings.reduce((spelt, [from, to]) => spelt.replaceAll(to, from), html);
