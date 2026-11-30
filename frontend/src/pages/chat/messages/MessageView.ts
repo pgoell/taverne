@@ -1,6 +1,6 @@
 import { Component, Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
-import { Effect, Schema, Stream } from "effect";
+import { Effect, Equal, Schema, Stream } from "effect";
 import { EyeOff, ImageOff } from "lucide";
 import type { Personas_Shown } from "../../../api/generated.ts";
 import { pictureUrl, thumbnailUrl } from "../../../api/Taverne.ts";
@@ -252,23 +252,80 @@ const MessageView = (h: H, shown: Shown, options: Drawn) =>
       ? UserMessage(h, shown, options.controls, options.persona, options.media)
       : CharacterMessage(h, options.portrait, shown, options.controls, options.media);
 
+/** What a message not being edited sees while another one is: that one is, and nothing of its text. */
+const elsewhere = { index: -1, text: "" };
+
+/**
+ * The edit one message sees: its own, or that some other message is being
+ * edited, so typing into one message's editor draws no other message again.
+ */
+const editingOf = (editing: Controls["editing"], index: number): Controls["editing"] =>
+  editing === null || editing.index === index ? editing : elsewhere;
+
+/**
+ * `h.lazy` builds a message again only when an argument is a new reference,
+ * and the page builds its options anew each render. This hands back the last
+ * options while the new ones are equal, so a key typed in the composer draws
+ * no message again.
+ */
+const steady = <A>() => {
+  let last: A | undefined;
+  return (next: A): A => {
+    if (last === undefined || !Equal.equals(last, next)) last = next;
+    return last;
+  };
+};
+
+const steadyDrawn = steady<Drawn>();
+
+const MessageRow = (
+  h: H,
+  key: string,
+  message: Message,
+  index: number,
+  streaming: boolean,
+  stored: boolean,
+  editing: Controls["editing"],
+  drawn: Drawn,
+) =>
+  MessageView(
+    h,
+    { key, index, message, streaming, stored },
+    { ...drawn, controls: { ...drawn.controls, editing } },
+  );
+
 /**
  * Holds the list at its end: on mount, as messages grow, and as the box itself
  * shrinks under something that takes room below it, such as the quick reply
- * bar once its sets have been read.
+ * bar once its sets have been read. The messages' text is set by mounts that
+ * run after this one, so the column grows after the first scroll; until the
+ * reader scrolls up, away from the end, every growth is followed. A scroll
+ * event can land after the column grew again, so only one that went up lets go.
  */
 const ScrollToEnd = Mount.make(
   "ScrollToEnd",
   { args: { size: Schema.Number } },
   (node: HTMLElement, _args, changes) => {
+    let pinned = true;
+    let top = 0;
     const pin = () => {
-      if (node.scrollHeight - node.scrollTop - node.clientHeight < 240) {
-        node.scrollTop = node.scrollHeight;
-      }
+      if (pinned) node.scrollTop = node.scrollHeight;
+      top = node.scrollTop;
     };
     return Effect.sync(() => {
-      node.scrollTop = node.scrollHeight;
-      new ResizeObserver(pin).observe(node);
+      pin();
+      node.addEventListener(
+        "scroll",
+        () => {
+          const near = node.scrollHeight - node.scrollTop - node.clientHeight < 240;
+          pinned = near || (pinned && node.scrollTop >= top);
+          top = node.scrollTop;
+        },
+        { passive: true },
+      );
+      const observer = new ResizeObserver(pin);
+      observer.observe(node);
+      for (const child of node.children) observer.observe(child);
     }).pipe(
       Effect.andThen(Stream.runForEach(changes, () => Effect.sync(pin))),
       Effect.andThen(Effect.never),
@@ -287,6 +344,28 @@ const sizeOf = (shown: ReadonlyArray<Shown>) =>
 const scrollerFor = (at: number | undefined, size: number) =>
   at === undefined ? ScrollToEnd({ size }) : ScrollToMessage({ at, size });
 
+const Rows = (h: H, shown: ReadonlyArray<Shown>, options: Drawn) => {
+  const { editing } = options.controls;
+  const drawn = steadyDrawn({
+    portrait: options.portrait,
+    controls: { ...options.controls, editing: null },
+    persona: options.persona,
+    media: options.media,
+  });
+  return shown.map((row) =>
+    h.lazy(
+      MessageRow,
+      row.key,
+      row.message,
+      row.index,
+      row.streaming,
+      row.stored,
+      editingOf(editing, row.index),
+      drawn,
+    ),
+  );
+};
+
 /** The chat's messages in a column that follows the newest while the reader is near the end. */
 export const MessageList = (
   h: H,
@@ -304,6 +383,6 @@ export const MessageList = (
     .children(
       h.div
         .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))
-        .children(...shown.map((message) => MessageView(h, message, options))),
+        .children(...Rows(h, shown, options)),
       AutoTranslate(h, shown, options.controls),
     );

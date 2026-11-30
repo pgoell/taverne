@@ -47,6 +47,15 @@ Hana snorted, the sound flat and theatrical.
 `;
 
 describe("render", () => {
+  it("hands back the same result for text it rendered before", () => {
+    const text = '*She smiles.* "Again?" <img src="https://example.com/a.png">';
+    expect(allowed(text)).toBe(allowed(text));
+    expect(blocked(text)).toBe(blocked(text));
+    expect(blocked(text)).not.toBe(allowed(text));
+    expect(blocked(text).blocked).toBe(true);
+    expect(allowed(text).blocked).toBe(false);
+  });
+
   it("wraps speech in q and actions in em", () => {
     expect(allowed('*She smiles.* "Hello there."').html).toBe(
       '<p><em>She smiles.</em> <q>"Hello there."</q></p>\n',

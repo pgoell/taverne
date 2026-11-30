@@ -206,6 +206,33 @@ export interface Rendered {
  * `policy` blocks them, each with a note left where it was.
  */
 export const render = (text: string, policy: MediaPolicy): Rendered => {
+  const key = `${policy}:${text}`;
+  const known = rendered.get(key);
+  if (known !== undefined) {
+    rendered.delete(key);
+    rendered.set(key, known);
+    return known;
+  }
+  const fresh = renderAnew(text, policy);
+  rendered.set(key, fresh);
+  if (rendered.size > KEPT) rendered.delete(rendered.keys().next().value ?? key);
+  return fresh;
+};
+
+/**
+ * How many rendered messages [`render`] keeps: a full page of the chat with
+ * room for each message's reasoning, its swipes and a reply streaming in.
+ */
+const KEPT = 1000;
+
+/**
+ * Every view of the chat draws each message again, a key typed in the composer
+ * among them, and Markdown with DOMPurify is the bulk of that cost. Map keeps
+ * insertion order, so the first key is the one used longest ago.
+ */
+const rendered = new Map<string, Rendered>();
+
+const renderAnew = (text: string, policy: MediaPolicy): Rendered => {
   const fragment = purify.sanitize(respellTags(markdown.render(spellTags(keepBlocksWhole(text)))), {
     ALLOWED_TAGS: tags,
     ALLOWED_ATTR: attributes,
