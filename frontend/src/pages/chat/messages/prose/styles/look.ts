@@ -163,8 +163,8 @@ const palette: Readonly<Record<Role, Readonly<Record<Kind, string>>>> = {
 /** The surfaces on which text takes the dark ink the theme puts on its buttons. */
 const bold = new Set<Kind>(["blue", "red", "warm"]);
 
-/** The kinds the theme paints solid, which keep the author's see-through. */
-const solid = new Set<Kind>(["blue", "red", "warm", "mid"]);
+/** Whether the theme paints `kind` solid in `role`, so that it can keep the author's see-through. */
+const solid = (role: Role, kind: Kind) => bold.has(kind) || (role === "surface" && kind === "mid");
 
 /**
  * How solid a colour must be to take the theme's solid colour, and so the
@@ -179,7 +179,7 @@ const opaque = 0.5;
 const paint = (role: Role, colour: string) => {
   const kind = kindOf(colour);
   const alpha = rgba(colour)[3];
-  if (alpha >= opaque || !solid.has(kind)) return palette[role][kind];
+  if (alpha >= opaque || !solid(role, kind)) return palette[role][kind];
   return `color-mix(in oklab, ${palette[role][kind]} ${Math.round(alpha * 100)}%, transparent)`;
 };
 
