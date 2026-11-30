@@ -156,7 +156,7 @@ async fn a_continued_message_takes_the_presets_postfix_before_the_new_text() {
     assert_eq!(scene.texts(), ["Hello, Ada Lovelace.\nmore.Last."]);
 }
 
-/// The events of `GET /api/events` up to the first whose `kind` is `last`.
+/// The events of `GET /api/events` read so far, once `done` holds of them.
 async fn changes_until(
     body: &mut axum::body::BodyDataStream,
     done: impl Fn(&[Value]) -> bool,
