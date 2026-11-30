@@ -8,6 +8,7 @@ import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import type { ChatMedia, MediaPolicy } from "../../../queries/settings/ReadExternalMedia.ts";
 import { ChatPageMessage } from "../actions.ts";
+import { Pictures } from "../extensions/images/pictures.ts";
 import { AutoTranslate } from "../extensions/translate/AutoTranslate.ts";
 import { initialsOf, PersonaFace, userPicture } from "../persona/Persona.ts";
 import { actionable, type Controls, Editor, type Shown, Swipes, Toolbar } from "./Controls.ts";
@@ -180,6 +181,7 @@ const CharacterMessage = (
               prose.blocked && edited === undefined && BlockedMedia(h, media.card),
               streaming && text === "" && Caret(h),
               edited !== undefined && Editor(h, edited),
+              Pictures(h, message),
             ),
         ),
       Swipes(h, shown, controls),
@@ -224,6 +226,7 @@ const UserMessage = (
           Prose(h, prose, cn("text-[15.5px]", edited !== undefined && "hidden")),
           prose.blocked && edited === undefined && BlockedMedia(h, media.card),
           edited !== undefined && Editor(h, edited),
+          Pictures(h, shown.message),
         ),
       actionable(shown, controls) &&
         h.div

@@ -2,6 +2,7 @@ import type { Html } from "@effect/ui/html";
 import {
   type IconNode,
   ImageOff,
+  ImagePlus,
   KeyRound,
   Languages,
   ListOrdered,
@@ -19,6 +20,7 @@ import { Icon } from "../../components/ui/Icon.ts";
 import { AppRoute, type SettingsSection } from "../../routes.ts";
 import { Caption } from "./extensions/caption/Caption.ts";
 import { Expressions } from "./extensions/Expressions.ts";
+import { Images } from "./extensions/Images.ts";
 import { Speech } from "./extensions/Speech.ts";
 import { Translate } from "./extensions/translate/Translate.ts";
 import { Generation } from "./Generation.ts";
@@ -42,6 +44,7 @@ const sections: ReadonlyArray<{
   { section: "speech", label: "Speech", icon: Volume2 },
   { section: "translate", label: "Translation", icon: Languages },
   { section: "expressions", label: "Expressions", icon: Smile },
+  { section: "images", label: "Images", icon: ImagePlus },
   { section: "quick-replies", label: "Quick Replies", icon: Zap },
   { section: "media", label: "Media", icon: ImageOff },
   { section: "caption", label: "Captioning", icon: ScanText },
@@ -63,6 +66,8 @@ const Pane = <M>(h: Html.H<M>, current: SettingsSection) => {
       return Translate(h, { key: "translate" });
     case "expressions":
       return Expressions(h, { key: "expressions" });
+    case "images":
+      return Images(h, { key: "images" });
     case "personas":
       return Personas(h, { key: "personas" });
     case "quick-replies":

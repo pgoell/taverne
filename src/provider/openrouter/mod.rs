@@ -4,5 +4,7 @@ pub mod cache;
 pub mod client;
 /// Embeddings, from OpenRouter or any OpenAI-style server.
 pub mod embeddings;
+/// Pictures from a model whose output modalities include `image`.
+pub mod images;
 /// The model list OpenRouter offers.
 pub mod models;

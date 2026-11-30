@@ -101,6 +101,18 @@ export type Groups_Group = { readonly [x: string]: Schema.Json }
 
 export const Groups_Group = Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })).annotate({ "description": "A group as its file holds it: every key of `groups/<id>.json`, which\nSillyTavern's own keys and another tool's alike reach the client\nunchanged. A list adds the `date_added`, `create_date`, `date_last_chat`\nand `chat_size` that `/api/groups/all` works out from the files\n(<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/groups.js>).", "identifier": "groups.Group" })
 
+export type Sd_Mode = "free" | "you" | "face" | "me" | "scene" | "last" | "raw_last" | "background"
+
+export const Sd_Mode = Schema.Literals(["free", "you", "face", "me", "scene", "last", "raw_last", "background"]).annotate({ "description": "What a picture is of, by the trigger word SillyTavern's `/sd` takes.", "identifier": "sd.Mode" })
+
+export type Sd_Asked = { readonly "mode": Sd_Mode, readonly "text"?: string } & { readonly [x: string]: Schema.Json }
+
+export const Sd_Asked = Schema.StructWithRest(Schema.Struct({ "mode": Sd_Mode, "text": Schema.optionalKey(Schema.String.annotate({ "description": "The prompt, for `free`; the message to draw, for `raw_last`. Every\nother mode has the model write the prompt and ignores it." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A picture to draw.", "identifier": "sd.Asked" })
+
+export type Sd_Drawn = { readonly "background"?: string | null, readonly "index"?: number | null, readonly "message"?: { readonly [x: string]: Schema.Json } | null, readonly "negative": string, readonly "prompt": string, readonly "revision": string, readonly "sent": string, readonly "url": string } & { readonly [x: string]: Schema.Json }
+
+export const Sd_Drawn = Schema.StructWithRest(Schema.Struct({ "background": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The background file the chat now shows, for `background`." })), "index": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The index of the message it went into, nothing for a background." })), "message": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })), Schema.Null]).annotate({ "description": "The message as the chat file now holds it, nothing for a background." })), "negative": Schema.String.annotate({ "description": "What was asked to be kept out. OpenRouter's image generation takes no\nnegative prompt, so it is kept beside the picture rather than sent." }), "prompt": Schema.String.annotate({ "description": "The prompt the picture is of, which the message carries as its\n`title`, as SillyTavern's own does." }), "revision": Schema.String.annotate({ "description": "The chat's revision now." }), "sent": Schema.String.annotate({ "description": "That prompt with the prefixes round it, which is what was sent." }), "url": Schema.String.annotate({ "description": "Where the picture is served: `/api` and this is the file." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The picture that was drawn.", "identifier": "sd.Drawn" })
+
 export type Attachments_FileEntry = { readonly "created": number, readonly "name": string, readonly "size": number, readonly "url": string } & { readonly [x: string]: Schema.Json }
 
 export const Attachments_FileEntry = Schema.StructWithRest(Schema.Struct({ "created": Schema.Number.annotate({ "description": "When it was uploaded, in milliseconds since the Unix epoch.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "name": Schema.String.annotate({ "description": "The name it was uploaded under." }), "size": Schema.Number.annotate({ "description": "Its size in bytes.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "url": Schema.String.annotate({ "description": "Where it is served, under `/api`." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A file as a message's `extra.files` holds it.", "identifier": "attachments.FileEntry" })
@@ -332,6 +344,18 @@ export const Status = Schema.Literal("ok").annotate({ "description": "How the se
 export type Health = { readonly "status": Status } & { readonly [x: string]: Schema.Json }
 
 export const Health = Schema.StructWithRest(Schema.Struct({ "status": Status }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The answer to a health check.", "identifier": "Health" })
+
+export type Sd_Drawing = { readonly "id": string, readonly "name": string } & { readonly [x: string]: Schema.Json }
+
+export const Sd_Drawing = Schema.StructWithRest(Schema.Struct({ "id": Schema.String.annotate({ "description": "The id a request names the model by." }), "name": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One model that answers with pictures.", "identifier": "sd.Drawing" })
+
+export type Sd_DrawingModels = { readonly "models": globalThis.ReadonlyArray<Sd_Drawing> } & { readonly [x: string]: Schema.Json }
+
+export const Sd_DrawingModels = Schema.StructWithRest(Schema.Struct({ "models": Schema.Array(Sd_Drawing) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The models that draw pictures.", "identifier": "sd.DrawingModels" })
+
+export type Sd_Settings = { readonly "character_negative_prompts"?: { readonly [x: string]: Schema.Json } | null, readonly "character_prompts"?: { readonly [x: string]: Schema.Json } | null, readonly "command_visible"?: boolean | null, readonly "height"?: number | null, readonly "interactive_mode"?: boolean | null, readonly "minimal_prompt_processing"?: boolean | null, readonly "model"?: string | null, readonly "negative_prompt"?: string | null, readonly "prompt_prefix"?: string | null, readonly "prompts"?: { readonly [x: string]: Schema.Json } | null, readonly "snap"?: boolean | null, readonly "wand_visible"?: boolean | null, readonly "width"?: number | null }
+
+export const Sd_Settings = Schema.Struct({ "character_negative_prompts": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })), Schema.Null]).annotate({ "description": "What to keep out of one character's pictures, by card file name." })), "character_prompts": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })), Schema.Null]).annotate({ "description": "What goes before the prompt for one character, by card file name." })), "command_visible": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "The same for one drawn with `/sd`." })), "height": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "format": "int32" })), "interactive_mode": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a message that asks for a picture draws one by itself. taverne\ndoes not read messages for that, so it is kept for SillyTavern's sake." })), "minimal_prompt_processing": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether the model's prompt is left as it wrote it, bar the whitespace,\nrather than cut down to a comma-separated list." })), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The OpenRouter model that draws, one of `GET /api/images/models`." })), "negative_prompt": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "What to keep out of every picture. OpenRouter's image generation takes\nno negative prompt, so it is kept beside the picture rather than sent." })), "prompt_prefix": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "What goes before every prompt. `{prompt}` in it is where the prompt\ngoes instead of after it." })), "prompts": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })), Schema.Null]).annotate({ "description": "The instruction each mode asks the model with, by the number\nSillyTavern's `generationMode` gives the mode, and `-1` for the text of\nthe message a picture goes into." })), "snap": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether the size is snapped to one the model knows. Kept for\nSillyTavern's sake; OpenRouter is sent a ratio, so it changes nothing." })), "wand_visible": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a picture drawn from the composer menu is shown in the chat\nrather than hidden from the prompt." })), "width": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The width the aspect ratio is worked out from. OpenRouter takes a\nratio rather than a size, so the pixels themselves are the model's to\nchoose.", "format": "int32" })) }).annotate({ "description": "The image generation settings, under the names SillyTavern's\n`extension_settings.sd` gives them. An answer carries every one taverne\nreads; a change carries only the ones it changes, and every other key of\nthe file, the backends out of scope among them, is left where it is.", "identifier": "sd.Settings" })
 
 export type Keys_Listed = { readonly "active": boolean, readonly "hint": string, readonly "id": string, readonly "label": string } & { readonly [x: string]: Schema.Json }
 
@@ -876,6 +900,30 @@ export const ConvertChatToGroup201 = Groups_Group
 export type ConvertChatToGroup404 = Failure
 
 export const ConvertChatToGroup404 = Failure
+
+export type DrawImagePathParams = { readonly "card": string, readonly "chat": string }
+
+export const DrawImagePathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
+
+export type DrawImageRequestJson = Sd_Asked
+
+export const DrawImageRequestJson = Sd_Asked
+
+export type DrawImage201 = Sd_Drawn
+
+export const DrawImage201 = Sd_Drawn
+
+export type DrawImage400 = Failure
+
+export const DrawImage400 = Failure
+
+export type DrawImage404 = Failure
+
+export const DrawImage404 = Failure
+
+export type DrawImage502 = Failure
+
+export const DrawImage502 = Failure
 
 export type AppendMessagePathParams = { readonly "card": string, readonly "chat": string }
 
@@ -1952,6 +2000,30 @@ export const GroupReplyPrompt409 = Failure
 export type Health200 = Health
 
 export const Health200 = Health
+
+export type ListImageModels200 = Sd_DrawingModels
+
+export const ListImageModels200 = Sd_DrawingModels
+
+export type ListImageModels502 = Failure
+
+export const ListImageModels502 = Failure
+
+export type ShowImageSettings200 = Sd_Settings
+
+export const ShowImageSettings200 = Sd_Settings
+
+export type ChangeImageSettingsRequestJson = Sd_Settings
+
+export const ChangeImageSettingsRequestJson = Sd_Settings
+
+export type ChangeImageSettings200 = Sd_Settings
+
+export const ChangeImageSettings200 = Sd_Settings
+
+export type ChangeImageSettings400 = Failure
+
+export const ChangeImageSettings400 = Failure
 
 export type ListKeys200 = globalThis.ReadonlyArray<Keys_Provider>
 
@@ -3067,6 +3139,18 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "drawImage": (card, chat, options: Parameters<TaverneApi["drawImage"]>[2]) => __makePathRequest(HttpClientRequest.post, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/image").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(DrawImage201),
+      "400": decodeError("DrawImage400", DrawImage400),
+      "404": decodeError("DrawImage404", DrawImage404),
+      "502": decodeError("DrawImage502", DrawImage502),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "appendMessage": (card, chat, options: Parameters<TaverneApi["appendMessage"]>[2]) => __makePathRequest(HttpClientRequest.post, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/messages").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
@@ -3811,6 +3895,27 @@ export const make = <E, R>(
     "health": (options: Parameters<TaverneApi["health"]>[0]) => HttpClientRequest.get("/api/health").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(Health200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "listImageModels": (options: Parameters<TaverneApi["listImageModels"]>[0]) => HttpClientRequest.get("/api/images/models").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ListImageModels200),
+      "502": decodeError("ListImageModels502", ListImageModels502),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "showImageSettings": (options: Parameters<TaverneApi["showImageSettings"]>[0]) => HttpClientRequest.get("/api/images/settings").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ShowImageSettings200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "changeImageSettings": (options: Parameters<TaverneApi["changeImageSettings"]>[0]) => HttpClientRequest.put("/api/images/settings").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ChangeImageSettings200),
+      "400": decodeError("ChangeImageSettings400", ChangeImageSettings400),
       orElse: unexpectedStatus
     }))
     ),
@@ -4707,6 +4812,27 @@ readonly "convertChatToGroup": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ConvertChatToGroupPathParams.Encoded)["card"], chat: (typeof ConvertChatToGroupPathParams.Encoded)["chat"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ConvertChatToGroup201, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ConvertChatToGroup404", ConvertChatToGroup404>, R>;
   }
   /**
+* Draws a picture for the chat and puts it in.
+* 
+* Except for `free` and `raw_last`, the prompt is written by the model: a
+* quiet generation with the mode's template from
+* `extension_settings.sd.prompts`, run aside: it leaves the chat's reply
+* slot free and keeps nothing, so a reply can run while a picture is drawn.
+* The settings' prefix, the character's own prefix and the negative prompt are
+* then applied as SillyTavern applies them.
+* 
+* The picture is saved under `user/images/<card>/` and added to the chat as a
+* message from the character, carrying it in `extra.media[0]` with the prompt
+* as its `title`, in SillyTavern's own shape. A `background` picture goes into
+* the backgrounds folder and the chat is shown on it instead.
+* 
+* Drawing is slow: the request answers once the picture is in the chat.
+*/
+readonly "drawImage": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof DrawImagePathParams.Encoded)["card"], chat: (typeof DrawImagePathParams.Encoded)["chat"], options: { readonly payload: typeof DrawImageRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<DrawImage201, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DrawImage400", DrawImage400> | TaverneApiError<"DrawImage404", DrawImage404> | TaverneApiError<"DrawImage502", DrawImage502>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof DrawImagePathParams.Encoded)["card"], chat: (typeof DrawImagePathParams.Encoded)["chat"], options: { readonly payload: typeof DrawImageRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<DrawImage201, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DrawImage400", DrawImage400> | TaverneApiError<"DrawImage404", DrawImage404> | TaverneApiError<"DrawImage502", DrawImage502>, R>;
+  }
+  /**
 * Adds a message at the end of a chat.
 * 
 * A message the user sends has its macros resolved, as SillyTavern resolves
@@ -5470,6 +5596,35 @@ readonly "groupReplyPrompt": {
 readonly "health": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<Health200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Health200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* The OpenRouter models that answer with pictures, by id.
+* 
+* The list comes from the provider on every request, because it changes
+* without taverne being told. A server with no API key answers
+* [`crate::api::error::Code::Internal`] saying where to set one.
+*/
+readonly "listImageModels": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListImageModels200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ListImageModels502", ListImageModels502>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListImageModels200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ListImageModels502", ListImageModels502>, R>;
+  }
+  /**
+* The image generation settings, each at SillyTavern's default where
+* `settings.json` holds none.
+*/
+readonly "showImageSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowImageSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowImageSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Changes the image generation settings named, and leaves the rest.
+* 
+* They are kept in `settings.json` where SillyTavern keeps them, so both
+* read the same.
+*/
+readonly "changeImageSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeImageSettingsRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChangeImageSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeImageSettings400", ChangeImageSettings400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeImageSettingsRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChangeImageSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeImageSettings400", ChangeImageSettings400>, R>;
   }
   /**
 * Every provider taverne keeps keys for, with the keys of each, masked.

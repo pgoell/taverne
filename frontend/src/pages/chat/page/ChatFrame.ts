@@ -16,7 +16,9 @@ import type { Chats_Summary } from "../../../api/generated.ts";
 import { thumbnailUrl } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
+import { byOwner, type Owner } from "../../../queries/chats/Owner.ts";
 import { ChatPageMessage } from "../actions.ts";
+import { DrawPicture } from "../extensions/images/Drawing.ts";
 import { Microphone } from "../extensions/speech/Dictation.ts";
 import { AutoNarration, arrived } from "../extensions/speech/Narrator.ts";
 import { FocusAtEnd } from "../messages/Controls.ts";
@@ -279,6 +281,9 @@ export const Composer = (
     /** The reply on screen: stopped while it streams, read aloud once it has arrived. */
     readonly reply: Reply | null;
     readonly ready: boolean;
+    /** The chat a picture would be drawn into: a group's chat draws none. */
+    readonly owner: Owner;
+    readonly chat: string | undefined;
     /** What the command input offers, or null when it offers nothing. */
     readonly offer: Offer | null;
     readonly picked: number;
@@ -324,6 +329,13 @@ export const Composer = (
             )
             .on("keydown", (key) => typed(options, key), { preventDefault: true }),
           AutoNarration(h, arrived(options.reply)),
+          DrawPicture(h, {
+            card: byOwner<string | null>(options.owner, {
+              card: (card) => card,
+              group: () => null,
+            }),
+            chat: options.chat ?? null,
+          }),
           Microphone(h, options.draft, (draft) =>
             ChatPageMessage.UpdatedDraft({ text: draft, caret: draft.length }),
           ),
