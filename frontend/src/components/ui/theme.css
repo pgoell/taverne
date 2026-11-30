@@ -218,12 +218,14 @@
   }
   & details {
     margin-block: 0.4em;
+  }
+  & details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details) {
     border: 1px solid var(--border);
     border-radius: 0.6em;
     background: oklch(0 0 0 / 18%);
     padding: 0.35em 0.8em;
   }
-  & details details {
+  & details details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details) {
     background: oklch(1 0 0 / 3%);
   }
   & summary {
