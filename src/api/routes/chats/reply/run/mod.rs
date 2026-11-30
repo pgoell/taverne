@@ -1,5 +1,6 @@
 //! A reply under way: the provider's events passed on as they arrive, and the
-//! chat saved once the reply ends, is stopped, fails, or loses its reader.
+//! chat saved once the reply ends, is stopped or fails. A reader that goes
+//! away stops nothing: the reply runs on and lands in the chat all the same.
 //!
 //! [`ask`] drives all of that from the library rather than from a route, so a
 //! script's generation commands ask for a reply the way the route does.
@@ -53,7 +54,7 @@ pub(super) struct Reply {
     /// message, no variable and no world info timer, so the chat file and its
     /// revision stay as they were.
     pub aside: bool,
-    pub out: mpsc::Sender<axum::response::sse::Event>,
+    pub out: mpsc::UnboundedSender<axum::response::sse::Event>,
 }
 
 /// What arrived before the reply ended.
@@ -130,7 +131,7 @@ impl Reply {
             done.revision = revision.to_string();
         }
         let sent = Streamed::Done(Box::new(done));
-        let _gone = self.out.send(sent.event()).await;
+        let _gone = self.out.send(sent.event());
         let Streamed::Done(done) = sent else {
             unreachable!("sent is the Done built above")
         };
@@ -176,10 +177,6 @@ impl Reply {
                 arrived.stopped = true;
                 return arrived;
             }
-            () = self.out.closed() => {
-                arrived.stopped = true;
-                return arrived;
-            }
         };
         let mut events = match asked {
             Ok(events) => {
@@ -195,10 +192,6 @@ impl Reply {
             let next = tokio::select! {
                 next = events.next() => next,
                 () = self.stop.notified() => {
-                    arrived.stopped = true;
-                    break;
-                }
-                () = self.out.closed() => {
                     arrived.stopped = true;
                     break;
                 }
@@ -292,6 +285,6 @@ impl Reply {
     }
 
     async fn pass(&self, piece: Streamed) {
-        let _gone = self.out.send(piece.event()).await;
+        let _gone = self.out.send(piece.event());
     }
 }

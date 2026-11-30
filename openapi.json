@@ -2939,7 +2939,7 @@
           "chats"
         ],
         "summary": "Asks for the character's reply and streams it.",
-        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, a `tools` event (`Called`) each\ntime the model's tool calls have run and gone into the chat, then one\n`done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped, fails, or loses its reader, so\nwhat arrived is kept whichever way it ends.",
+        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, a `tools` event (`Called`) each\ntime the model's tool calls have run and gone into the chat, then one\n`done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped or fails, so what arrived is kept\nwhichever way it ends. A reader that goes away stops nothing: the reply\nruns on, goes into the chat, and the change feed tells every device.",
         "operationId": "reply",
         "parameters": [
           {
@@ -5790,7 +5790,7 @@
           "groups"
         ],
         "summary": "Asks the group's members for their replies and streams them.",
-        "description": "The stream is `text/event-stream`. A `saved` event comes first when the\nuser's message went into the chat. Then, for each member the group's\nstrategy picks, a `speaker` event (`Speaker`) names the member, and\n`text`, `reasoning` and `done` events follow as for a character's reply.\nA `round` event (`Round`) ends each round. With `auto`, the next round\nstarts the group's `auto_mode_delay` seconds later, until the reply is\nstopped or its reader goes away. A stop ends the round, and auto mode,\nwhere it is; what arrived is saved.",
+        "description": "The stream is `text/event-stream`. A `saved` event comes first when the\nuser's message went into the chat. Then, for each member the group's\nstrategy picks, a `speaker` event (`Speaker`) names the member, and\n`text`, `reasoning` and `done` events follow as for a character's reply.\nA `round` event (`Round`) ends each round. With `auto`, the next round\nstarts the group's `auto_mode_delay` seconds later, until the reply is\nstopped or its reader goes away. A stop ends the round, and auto mode,\nwhere it is; what arrived is saved. A reader that goes away ends no\nround: its members all answer, and only no new round starts.",
         "operationId": "groupReply",
         "parameters": [
           {
@@ -11995,7 +11995,7 @@
             "properties": {
               "auto": {
                 "type": "boolean",
-                "description": "Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,\nuntil the reply is stopped or its reader goes away."
+                "description": "Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,\nuntil the reply is stopped, or its reader goes away and the round\nunder way ends."
               },
               "member": {
                 "type": [

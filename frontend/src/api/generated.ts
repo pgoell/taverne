@@ -355,7 +355,7 @@ export const Groups_NewName = Schema.StructWithRest(Schema.Struct({ "name": Sche
 
 export type Reply_GroupAsked = { readonly "attachments"?: Attachments_Attached, readonly "kind"?: Reply_Kind, readonly "model"?: string | null, readonly "revision": string, readonly "text"?: string, readonly "auto"?: boolean, readonly "member"?: string | null } & { readonly [x: string]: Schema.Json }
 
-export const Reply_GroupAsked = Schema.StructWithRest(Schema.Struct({ "attachments": Schema.optionalKey(Schema.suspend((): Schema.Codec<Attachments_Attached> => Attachments_Attached).annotate({ "description": "What the user's new message carries besides its text, for `send`." })), "kind": Schema.optionalKey(Reply_Kind), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The model to ask, over the one the selected preset names." })), "revision": Schema.String.annotate({ "description": "The revision the chat was last read at." }), "text": Schema.optionalKey(Schema.String.annotate({ "description": "The user's new message, for `send`, where empty sends none; the\ninstruction, for `quiet`." })), "auto": Schema.optionalKey(Schema.Boolean.annotate({ "description": "Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,\nuntil the reply is stopped or its reader goes away." })), "member": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The member who answers, by card file, over the group's own choice." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A round of replies to ask a group for.", "identifier": "reply.GroupAsked" })
+export const Reply_GroupAsked = Schema.StructWithRest(Schema.Struct({ "attachments": Schema.optionalKey(Schema.suspend((): Schema.Codec<Attachments_Attached> => Attachments_Attached).annotate({ "description": "What the user's new message carries besides its text, for `send`." })), "kind": Schema.optionalKey(Reply_Kind), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The model to ask, over the one the selected preset names." })), "revision": Schema.String.annotate({ "description": "The revision the chat was last read at." }), "text": Schema.optionalKey(Schema.String.annotate({ "description": "The user's new message, for `send`, where empty sends none; the\ninstruction, for `quiet`." })), "auto": Schema.optionalKey(Schema.Boolean.annotate({ "description": "Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,\nuntil the reply is stopped, or its reader goes away and the round\nunder way ends." })), "member": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The member who answers, by card file, over the group's own choice." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A round of replies to ask a group for.", "identifier": "reply.GroupAsked" })
 
 export type Reply_GroupEvent = { readonly "member": string, readonly "name": string, readonly "type": "speaker" } & { readonly [x: string]: Schema.Json } | { readonly "members": globalThis.ReadonlyArray<string>, readonly "revision": string, readonly "type": "round" } & { readonly [x: string]: Schema.Json } | { readonly "code": Code, readonly "message": string, readonly "type": "failed" } & { readonly [x: string]: Schema.Json }
 
@@ -5194,8 +5194,9 @@ readonly "pickChatQuickReplies": {
 * events (`Piece`) as the reply arrives, a `tools` event (`Called`) each
 * time the model's tool calls have run and gone into the chat, then one
 * `done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is
-* asked; the reply when it ends, is stopped, fails, or loses its reader, so
-* what arrived is kept whichever way it ends.
+* asked; the reply when it ends, is stopped or fails, so what arrived is kept
+* whichever way it ends. A reader that goes away stops nothing: the reply
+* runs on, goes into the chat, and the change feed tells every device.
 */
 readonly "reply": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReplyPathParams.Encoded)["card"], chat: (typeof ReplyPathParams.Encoded)["chat"], options: { readonly payload: typeof ReplyRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"Reply400", Reply400> | TaverneApiError<"Reply404", Reply404> | TaverneApiError<"Reply409", Reply409>, R>;
@@ -5209,8 +5210,9 @@ readonly "reply": {
 * events (`Piece`) as the reply arrives, a `tools` event (`Called`) each
 * time the model's tool calls have run and gone into the chat, then one
 * `done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is
-* asked; the reply when it ends, is stopped, fails, or loses its reader, so
-* what arrived is kept whichever way it ends.
+* asked; the reply when it ends, is stopped or fails, so what arrived is kept
+* whichever way it ends. A reader that goes away stops nothing: the reply
+* runs on, goes into the chat, and the change feed tells every device.
 */
 readonly "replySse": (card: (typeof ReplyPathParams.Encoded)["card"], chat: (typeof ReplyPathParams.Encoded)["chat"], options: { readonly payload: typeof ReplyRequestJson.Encoded }) => Stream.Stream<{ readonly event: string; readonly id: string | undefined; readonly data: Reply200Sse }, E | HttpClientError.HttpClientError | SchemaError | Sse.Retry | Sse.SseError, R | typeof Reply200Sse.DecodingServices>
   /**
@@ -5748,7 +5750,8 @@ readonly "setGroupChatNote": {
 * A `round` event (`Round`) ends each round. With `auto`, the next round
 * starts the group's `auto_mode_delay` seconds later, until the reply is
 * stopped or its reader goes away. A stop ends the round, and auto mode,
-* where it is; what arrived is saved.
+* where it is; what arrived is saved. A reader that goes away ends no
+* round: its members all answer, and only no new round starts.
 */
 readonly "groupReply": {
     <Config extends OperationConfig | undefined = undefined>(group: (typeof GroupReplyPathParams.Encoded)["group"], chat: (typeof GroupReplyPathParams.Encoded)["chat"], options: { readonly payload: typeof GroupReplyRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"GroupReply400", GroupReply400> | TaverneApiError<"GroupReply404", GroupReply404> | TaverneApiError<"GroupReply409", GroupReply409>, R>;
@@ -5764,7 +5767,8 @@ readonly "groupReply": {
 * A `round` event (`Round`) ends each round. With `auto`, the next round
 * starts the group's `auto_mode_delay` seconds later, until the reply is
 * stopped or its reader goes away. A stop ends the round, and auto mode,
-* where it is; what arrived is saved.
+* where it is; what arrived is saved. A reader that goes away ends no
+* round: its members all answer, and only no new round starts.
 */
 readonly "groupReplySse": (group: (typeof GroupReplyPathParams.Encoded)["group"], chat: (typeof GroupReplyPathParams.Encoded)["chat"], options: { readonly payload: typeof GroupReplyRequestJson.Encoded }) => Stream.Stream<{ readonly event: string; readonly id: string | undefined; readonly data: GroupReply200Sse }, E | HttpClientError.HttpClientError | SchemaError | Sse.Retry | Sse.SseError, R | typeof GroupReply200Sse.DecodingServices>
   /**

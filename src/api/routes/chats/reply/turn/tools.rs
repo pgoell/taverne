@@ -108,7 +108,7 @@ impl Reply {
             message,
             failed,
         };
-        let _gone = self.out.send(Streamed::Tools(called).event()).await;
+        let _gone = self.out.send(Streamed::Tools(called).event());
         self.send_back(&arrived.text, &invocations);
         if round >= ROUNDS {
             self.turn.request.may_call = false;

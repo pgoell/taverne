@@ -127,7 +127,7 @@ pub enum Ended {
     Length,
     /// The provider refused the content.
     Refused,
-    /// The reply was stopped, or its reader went away.
+    /// The reply was stopped.
     Stopped,
     /// The provider failed; `error` says how.
     Failed,
@@ -317,8 +317,9 @@ fn opened(
 /// events (`Piece`) as the reply arrives, a `tools` event (`Called`) each
 /// time the model's tool calls have run and gone into the chat, then one
 /// `done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is
-/// asked; the reply when it ends, is stopped, fails, or loses its reader, so
-/// what arrived is kept whichever way it ends.
+/// asked; the reply when it ends, is stopped or fails, so what arrived is kept
+/// whichever way it ends. A reader that goes away stops nothing: the reply
+/// runs on, goes into the chat, and the change feed tells every device.
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/reply",
@@ -366,7 +367,7 @@ async fn reply(
     }
     let key = turn.key(&shared)?;
     turn.ready(&shared).await;
-    let (out, events) = mpsc::channel(64);
+    let (out, events) = mpsc::unbounded_channel();
     let mut revision = save_user(&shared, &home, &chat, turn.user.take(), revision, &out).await?;
     triggers::world_info(
         &shared,
@@ -477,7 +478,7 @@ async fn save_user(
     chat: &str,
     message: Option<NewMessage>,
     revision: Revision,
-    out: &mpsc::Sender<Event>,
+    out: &mpsc::UnboundedSender<Event>,
 ) -> Result<Revision, Error> {
     let Some(message) = message else {
         return Ok(revision);
@@ -493,7 +494,7 @@ async fn save_user(
         index,
     })
     .event();
-    let _fresh = out.try_send(event);
+    let _fresh = out.send(event);
     triggers::user_message(shared, home.card(), chat, &mut saved).await;
     Ok(saved)
 }

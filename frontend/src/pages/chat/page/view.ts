@@ -149,10 +149,11 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const who = whoOf(h);
   const total = page?.total ?? 0;
   const busy = replying(model.reply, page);
+  const remote = busy ? null : (orUndefined(h.queries.remote) ?? null);
   const shown = withRemote(
     shownMessages(page, model.reply, model.deleting?.index ?? null),
     page,
-    busy ? null : (orUndefined(h.queries.remote) ?? null),
+    remote,
   );
   const ready = page !== undefined && model.deleting === null;
   const locked = lockedPersona(page?.header);
@@ -216,6 +217,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         name: who.name,
         draft: model.draft,
         reply: model.reply,
+        elsewhere: remote !== null,
         ready,
         owner: h.props.owner,
         chat,

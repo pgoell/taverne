@@ -8,16 +8,35 @@ const resync: Change = { kind: "resync" };
 const RECONNECT = "4 seconds";
 
 /**
+ * Resolves the next time the page comes back into view. A phone that leaves
+ * the browser for another app keeps the feed's connection on paper only, so
+ * the page reads it again on its return.
+ */
+export const shownAgain: Effect.Effect<void> = Effect.callback<void>((resume) => {
+  const check = () => {
+    if (document.visibilityState === "visible") resume(Effect.void);
+  };
+  document.addEventListener("visibilitychange", check);
+  return Effect.sync(() => document.removeEventListener("visibilitychange", check));
+});
+
+/**
  * Every change the server reports, for as long as the stream runs. A feed
  * that drops waits, then connects again with the last change it was sent,
  * so the server sends what it missed, or `resync` when it no longer can.
  * A feed that was sent no numbered change yet has nothing to name, so it
  * sends `resync` itself before it connects again; while the server cannot
- * be reached, that comes once per attempt, as a slow poll.
+ * be reached, that comes once per attempt, as a slow poll. Each time
+ * `shown` resolves, the feed connects again at once, without the wait.
  */
-export const follow = (events: TaverneApi["eventsSse"]): Stream.Stream<Change> =>
+export const follow = (
+  events: TaverneApi["eventsSse"],
+  shown: Effect.Effect<void>,
+): Stream.Stream<Change> =>
   Stream.unwrap(
-    Effect.map(Ref.make<string | undefined>(undefined), (last) => {
+    Effect.gen(function* () {
+      const last = yield* Ref.make<string | undefined>(undefined);
+      const woke = yield* Ref.make(false);
       const connect = Stream.unwrap(
         Effect.map(Ref.get(last), (id) =>
           events(id === undefined ? undefined : { params: { "Last-Event-ID": id } }).pipe(
@@ -26,14 +45,19 @@ export const follow = (events: TaverneApi["eventsSse"]): Stream.Stream<Change> =
           ),
         ),
       );
+      const live = connect.pipe(
+        Stream.catchCause(() => Stream.empty),
+        Stream.interruptWhen(Effect.andThen(shown, Ref.set(woke, true))),
+      );
+      const pause = Effect.flatMap(Ref.getAndSet(woke, false), (early) =>
+        early ? Effect.void : Effect.raceFirst(Effect.sleep(RECONNECT), shown),
+      );
       const dropped = Stream.unwrap(
-        Effect.andThen(Effect.sleep(RECONNECT), Ref.get(last)).pipe(
+        Effect.andThen(pause, Ref.get(last)).pipe(
           Effect.map((id) => (id === undefined ? Stream.make(resync) : Stream.empty)),
         ),
       );
-      return Stream.concat(connect.pipe(Stream.catchCause(() => Stream.empty)), dropped).pipe(
-        Stream.forever,
-      );
+      return Stream.concat(live, dropped).pipe(Stream.forever);
     }),
   );
 
@@ -50,7 +74,7 @@ export class Changes extends Context.Service<Changes, { readonly stream: Stream.
     Effect.gen(function* () {
       const taverne = yield* Taverne;
       const hub = yield* PubSub.sliding<Change>(256);
-      yield* follow(taverne.eventsSse).pipe(
+      yield* follow(taverne.eventsSse, shownAgain).pipe(
         Stream.runForEach((change) => PubSub.publish(hub, change)),
         Effect.forkScoped,
       );
