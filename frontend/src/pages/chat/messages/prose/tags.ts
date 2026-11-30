@@ -28,7 +28,13 @@ const namedColours = new Set(
 const unknown = (node: Node): node is HTMLUnknownElement =>
   Object.prototype.toString.call(node) === "[object HTMLUnknownElement]";
 
-const ownClass = (name: string) => name.startsWith("language-");
+/**
+ * The class an author's class `name` becomes, as SillyTavern renames it, so a
+ * message cannot pick up the app's own classes. markdown-it's `language-*`
+ * stays, for the code it marks.
+ */
+export const customClass = (name: string) =>
+  name.startsWith("language-") ? name : `custom-${name}`;
 
 const trimEdges = (element: Element) => {
   const first = element.firstChild;
@@ -102,7 +108,7 @@ export const keepMadeUpTags = (purify: DOMPurify) => {
       data.attrValue = data.attrValue
         .split(/[\t\n\f\r ]+/)
         .filter((name) => name !== "")
-        .map((name) => (ownClass(name) ? name : `custom-${name}`))
+        .map(customClass)
         .join(" ");
     }
   });
