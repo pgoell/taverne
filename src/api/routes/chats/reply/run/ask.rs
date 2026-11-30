@@ -202,7 +202,7 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
     let opened = shared.chats().open(home.folder(), &asking.chat)?;
     let mut read = opened.chat;
     if let Some(upto) = asking.upto {
-        while read.len() > upto + 1 {
+        while read.len() > upto.saturating_add(1) {
             let _dropped = read.delete(read.len() - 1);
         }
     }

@@ -139,10 +139,12 @@ impl Reply {
 
     /// Where this prompt stops starting with the one the chat sent last,
     /// when that is before the deepest cache breakpoint, which is the prefix
-    /// the provider could have read back. A turn the chat keeps nothing of is
-    /// no part of that chain, so it neither reads the prefix nor writes it.
+    /// the provider could have read back. A turn run aside is no part of that
+    /// chain, so it neither reads the prefix nor writes it.
     fn cache_break(&self) -> Option<CacheBreak> {
-        self.turn.plan.as_ref()?;
+        if self.aside {
+            return None;
+        }
         let key = self.slot.clone();
         let previous = self.shared.replies().last_sent(&key)?;
         let deepest = self.turn.deepest_breakpoint()?;
@@ -152,10 +154,10 @@ impl Reply {
     }
 
     /// Keeps this prompt as the one the chat sent last, which the next turn
-    /// is compared against. A turn the chat keeps nothing of is no part of
-    /// that chain and leaves it as it is.
+    /// is compared against. A turn run aside is no part of that chain and
+    /// leaves it as it is.
     fn keep_sent(&self) {
-        if self.turn.plan.is_some() {
+        if !self.aside {
             self.shared
                 .replies()
                 .keep_sent(&self.slot, self.turn.prompt.clone());
