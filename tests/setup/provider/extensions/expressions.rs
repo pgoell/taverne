@@ -1,4 +1,5 @@
 use std::io::{Cursor, Write};
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::http::StatusCode;
@@ -6,10 +7,12 @@ use image::{ImageFormat, Rgb, RgbImage};
 use serde_json::{Value, json};
 use taverne::format::chat::Chat;
 use taverne::store::data_dir::Kind;
+use tower::ServiceExt;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
 use crate::chats::reply::fake::{Answer, Fake, reply};
+use crate::chats::reply::posted;
 use crate::chats::{BEA, bea, route, said, start};
 use crate::{Fixture, ask, delete, fetch, get, put, send};
 
@@ -24,19 +27,14 @@ struct Scene {
 
 impl Scene {
     async fn new(label: &str, answers: Vec<&str>) -> Self {
+        Self::answering(label, answers.into_iter().map(quick).collect()).await
+    }
+
+    async fn answering(label: &str, answers: Vec<Answer>) -> Self {
         let fixture = Fixture::new(label);
         bea(&fixture);
         let (chat, _) = start(&fixture, BEA, json!({})).await;
-        let fake = Fake::start(
-            answers
-                .into_iter()
-                .map(|answer| Answer::Stream {
-                    pieces: reply(&[answer], 0),
-                    pause: std::time::Duration::from_millis(1),
-                })
-                .collect(),
-        )
-        .await;
+        let fake = Fake::start(answers).await;
         let app = fixture.app_asking(&fake.base);
         let (status, _) = ask(
             app.clone(),
@@ -110,6 +108,13 @@ impl Scene {
 
 /// Names the model the preset asks replies of, which the shipped preset
 /// leaves at the website's own.
+fn quick(answer: &str) -> Answer {
+    Answer::Stream {
+        pieces: reply(&[answer], 0),
+        pause: Duration::from_millis(1),
+    }
+}
+
 fn model(fixture: &Fixture, name: &str) {
     let path = fixture
         .data()
@@ -427,4 +432,42 @@ async fn an_older_message_is_classified_on_the_story_up_to_it() {
         2,
         "the chat is as it was"
     );
+}
+
+#[tokio::test]
+async fn a_classification_leaves_a_reply_under_way_alone() {
+    let texts: Vec<String> = (0..400).map(|index| format!("w{index} ")).collect();
+    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let long = Answer::Stream {
+        pieces: reply(&texts, 0),
+        pause: Duration::from_millis(20),
+    };
+    let scene = Scene::answering("expressions-aside", vec![long, quick("joy")]).await;
+    scene.settings(json!({"api": 2})).await;
+    let revision = scene.revision().await;
+    let replying = scene
+        .app
+        .clone()
+        .oneshot(posted(
+            &route(BEA, &scene.chat, "/reply"),
+            &json!({"revision": revision, "text": "Hello.", "model": "openai/gpt-4o-mini"}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(replying.status(), StatusCode::OK);
+    while scene.fake.bodies().is_empty() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let began = Instant::now();
+    let (status, classified) = scene.classify(json!({})).await;
+
+    assert_eq!(status, StatusCode::OK, "{classified}");
+    assert_eq!(classified["label"], "joy");
+    assert!(
+        began.elapsed() < Duration::from_secs(4),
+        "the classification waited for the reply's slot: {:?}",
+        began.elapsed()
+    );
+    drop(replying);
 }

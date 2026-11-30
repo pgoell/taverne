@@ -304,7 +304,6 @@ async fn change(
         (status = OK, description = "The label the message classifies as.", body = Classified),
         (status = BAD_REQUEST, description = "No classifier taverne runs is switched on, or no model or preset is chosen.", body = Failure),
         (status = NOT_FOUND, description = "No such card, chat or preset.", body = Failure),
-        (status = CONFLICT, description = "A reply to that chat is under way.", body = Failure),
     ),
 )]
 async fn classify(
@@ -328,6 +327,7 @@ async fn classify(
     let mut asking = Asking::new(&card, &chat, Kind::Quiet);
     asking.instruction = settings.instruction(&offered);
     asking.upto = asked.index;
+    asking.aside = true;
     let answered = generate(&shared, asking).await?;
     if let Some(failed) = answered.error {
         return Err(failed);

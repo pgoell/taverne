@@ -865,10 +865,6 @@ export type ClassifyExpression404 = Failure
 
 export const ClassifyExpression404 = Failure
 
-export type ClassifyExpression409 = Failure
-
-export const ClassifyExpression409 = Failure
-
 export type ConvertChatToGroupPathParams = { readonly "card": string, readonly "chat": string }
 
 export const ConvertChatToGroupPathParams = Schema.Struct({ "card": Schema.String, "chat": Schema.String })
@@ -3058,7 +3054,6 @@ export const make = <E, R>(
       "2xx": decodeSuccess(ClassifyExpression200),
       "400": decodeError("ClassifyExpression400", ClassifyExpression400),
       "404": decodeError("ClassifyExpression404", ClassifyExpression404),
-      "409": decodeError("ClassifyExpression409", ClassifyExpression409),
       orElse: unexpectedStatus
     }))
     ))
@@ -4697,8 +4692,8 @@ readonly "exportChatStream": (card: (typeof ExportChatPathParams.Encoded)["card"
 * keeps neither the question nor the answer.
 */
 readonly "classifyExpression": {
-    <Config extends OperationConfig | undefined = undefined>(card: (typeof ClassifyExpressionPathParams.Encoded)["card"], chat: (typeof ClassifyExpressionPathParams.Encoded)["chat"], options: { readonly payload: typeof ClassifyExpressionRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ClassifyExpression200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ClassifyExpression400", ClassifyExpression400> | TaverneApiError<"ClassifyExpression404", ClassifyExpression404> | TaverneApiError<"ClassifyExpression409", ClassifyExpression409>, R>;
-    <Config extends OperationConfig | undefined = undefined>(card: (typeof ClassifyExpressionPathParams.Encoded)["card"], chat: (typeof ClassifyExpressionPathParams.Encoded)["chat"], options: { readonly payload: typeof ClassifyExpressionRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ClassifyExpression200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ClassifyExpression400", ClassifyExpression400> | TaverneApiError<"ClassifyExpression404", ClassifyExpression404> | TaverneApiError<"ClassifyExpression409", ClassifyExpression409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ClassifyExpressionPathParams.Encoded)["card"], chat: (typeof ClassifyExpressionPathParams.Encoded)["chat"], options: { readonly payload: typeof ClassifyExpressionRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ClassifyExpression200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ClassifyExpression400", ClassifyExpression400> | TaverneApiError<"ClassifyExpression404", ClassifyExpression404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ClassifyExpressionPathParams.Encoded)["card"], chat: (typeof ClassifyExpressionPathParams.Encoded)["chat"], options: { readonly payload: typeof ClassifyExpressionRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ClassifyExpression200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ClassifyExpression400", ClassifyExpression400> | TaverneApiError<"ClassifyExpression404", ClassifyExpression404>, R>;
   }
   /**
 * Turns a character's chat into a group chat.

@@ -54,6 +54,11 @@ pub(crate) struct Asking {
     /// earlier message than the chat's last. The chat file itself is left
     /// alone, so only this one prompt is shorter.
     pub upto: Option<usize>,
+    /// Leaves the chat's reply slot free, so a reply the user asks for
+    /// meanwhile is not turned down. Only a generation that sends nothing and
+    /// that the chat keeps nothing of may run beside a reply; `/stop` does not
+    /// reach it.
+    pub aside: bool,
     /// The tokens the reply may run to, over the preset's.
     pub length: Option<u32>,
     /// The stop strings this one request carries, besides the preset's.
@@ -74,6 +79,7 @@ impl Asking {
             speaker: None,
             send: None,
             upto: None,
+            aside: false,
             length: None,
             stop: Vec::new(),
             variables: None,
@@ -114,14 +120,23 @@ impl Answered {
 /// that generation, and the key the slot gives back when it is dropped.
 struct Held {
     stop: Arc<Notify>,
-    slot: Slot,
+    key: String,
+    _slot: Option<Slot>,
 }
 
 impl Held {
     /// The chat's key among the replies under way, which the reply reads the
     /// prompt it last sent under.
     fn key(&self) -> &str {
-        self.slot.key()
+        &self.key
+    }
+
+    fn aside(card: &str, chat: &str) -> Self {
+        Self {
+            stop: Arc::new(Notify::new()),
+            key: key_of(card, chat),
+            _slot: None,
+        }
     }
 }
 
@@ -131,7 +146,11 @@ impl Held {
 /// already under way to the same chat is waited out for [`WAIT`], as
 /// SillyTavern waits, and refused after that.
 pub(crate) async fn generate(shared: &Shared, asking: Asking) -> Result<Answered, Error> {
-    let held = claim(shared, &asking.card, &asking.chat).await?;
+    let held = if asking.aside && asking.send.is_none() && asking.kind == Kind::Quiet {
+        Held::aside(&asking.card, &asking.chat)
+    } else {
+        claim(shared, &asking.card, &asking.chat).await?
+    };
     let (done, variables) = asked(shared, &asking, &held).await?;
     Ok(Answered::of(done, variables))
 }
@@ -149,10 +168,11 @@ async fn claim(shared: &Shared, card: &str, chat: &str) -> Result<Held, Error> {
         if let Some(stop) = shared.replies().start(&key) {
             return Ok(Held {
                 stop,
-                slot: Slot {
+                key: key.clone(),
+                _slot: Some(Slot {
                     replies: Arc::clone(shared.replies()),
                     key,
-                },
+                }),
             });
         }
         if began.elapsed() >= WAIT {

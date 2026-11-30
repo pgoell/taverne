@@ -1456,16 +1456,6 @@
                 }
               }
             }
-          },
-          "409": {
-            "description": "A reply to that chat is under way.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            }
           }
         }
       }
