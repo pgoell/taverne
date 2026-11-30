@@ -264,7 +264,12 @@ fn decode(text: &str) -> Option<String> {
 /// What the first bytes of a file say it is, and the extension it is kept
 /// under. The signatures are the ones the WHATWG MIME Sniffing standard
 /// matches (<https://mimesniff.spec.whatwg.org/#matching-an-image-type-pattern>).
-fn sniff(bytes: &[u8]) -> Option<(MediaKind, &'static str)> {
+///
+/// Every file taverne writes for bytes it was handed is named by this, so
+/// that a reader going by the extension is told what the bytes really are.
+/// [`Attachments::add_media`] is one caller; a drawn background, which goes
+/// to the backgrounds album rather than here, is another.
+pub(crate) fn sniff(bytes: &[u8]) -> Option<(MediaKind, &'static str)> {
     let at =
         |offset: usize, signature: &[u8]| bytes.get(offset..)?.starts_with(signature).then_some(());
     let found = [

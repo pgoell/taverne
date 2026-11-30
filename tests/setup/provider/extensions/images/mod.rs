@@ -36,9 +36,19 @@ const PNG: &[u8] = &[
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
 ];
 
+/// The first bytes of a JPEG, for a model that answers with one instead.
+const JPEG: &[u8] = &[
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
+];
+
 fn drawn() -> String {
+    drawn_of(PNG)
+}
+
+/// The answer a model sends a picture back in: a base64 data URL.
+fn drawn_of(picture: &[u8]) -> String {
     use base64::Engine;
-    let data = base64::engine::general_purpose::STANDARD.encode(PNG);
+    let data = base64::engine::general_purpose::STANDARD.encode(picture);
     json!({
         "choices": [{"message": {"images": [{"image_url": {"url": format!("data:image/png;base64,{data}")}}]}}],
     })
@@ -393,6 +403,41 @@ async fn a_background_picture_becomes_the_chats_background() {
         Value::from(format!("url(\"backgrounds/{name}\")")),
         "the chat is shown on it, as SillyTavern locks a background",
     );
+}
+
+#[tokio::test]
+async fn a_background_is_named_by_the_format_its_bytes_are() {
+    let answers = vec![
+        Answer::Body(200, drawn_of(JPEG)),
+        Answer::Stream {
+            pieces: reply(&["a hall of engines, night"], 0),
+            pause: std::time::Duration::from_millis(1),
+        },
+        Answer::Body(200, drawn_of(JPEG)),
+    ];
+    let scene = Scene::new("sd-background-jpeg", answers).await;
+
+    let (status, body) = scene
+        .draw(json!({"mode": "free", "text": "a hall of engines"}))
+        .await;
+
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let message = body["url"].as_str().expect("the message's picture");
+    assert!(message.ends_with(".jpg"), "{message}");
+    let (status, body) = scene.draw(json!({"mode": "background"})).await;
+
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let name = body["background"].as_str().expect("a background name");
+    assert!(
+        name.ends_with(".jpg"),
+        "a background is named by what its bytes are, as the message's picture is: {name}"
+    );
+    let path = scene
+        .fixture
+        .data()
+        .file(Kind::Backgrounds, &[name])
+        .expect("a background path");
+    assert_eq!(std::fs::read(path).expect("the file"), JPEG);
 }
 
 #[tokio::test]
