@@ -63,7 +63,7 @@ const AssistantDef = Html.component({
       onChange: () => AssistantMessage.ChangedStoredConversation(),
     },
   },
-  restore: (model) => ({ ...model, asking: false, thinking: false }),
+  restore: (model) => ({ ...model, asking: false, thinking: false, read: false }),
 });
 
 type H = Html.H<AssistantMessage>;
