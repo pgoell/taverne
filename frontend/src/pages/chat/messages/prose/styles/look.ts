@@ -167,18 +167,21 @@ const bold = new Set<Kind>(["blue", "red", "warm"]);
 const solid = new Set<Kind>(["blue", "red", "warm", "mid"]);
 
 /**
+ * How solid a colour must be to take the theme's solid colour, and so the
+ * theme's ink on it; a fainter one stays as faint, with the author's text.
+ */
+const opaque = 0.5;
+
+/**
  * The theme's colour for `colour` in `role`, as see-through as the author
  * made it, so a faint blue tint stays a tint and does not become a button.
  */
 const paint = (role: Role, colour: string) => {
   const kind = kindOf(colour);
   const alpha = rgba(colour)[3];
-  if (alpha >= 1 || !solid.has(kind)) return palette[role][kind];
+  if (alpha >= opaque || !solid.has(kind)) return palette[role][kind];
   return `color-mix(in oklab, ${palette[role][kind]} ${Math.round(alpha * 100)}%, transparent)`;
 };
-
-/** How solid a surface must be before its text takes the theme's ink. */
-const opaque = 0.5;
 
 /**
  * Both values at once, picked by the switch `theme.css` sets on the page: the

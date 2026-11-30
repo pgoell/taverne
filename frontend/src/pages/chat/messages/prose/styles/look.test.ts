@@ -48,6 +48,23 @@ describe("the theme look of a reply", () => {
     );
   });
 
+  it("keeps a faint blue tint faint, with the author's text", () => {
+    const style = styleOf(
+      '<div style="background: rgba(74, 144, 226, 0.2); color: #8ec5ff">x</div>',
+      "x",
+    );
+    expect(declaration(style, "background-color")).toContain(
+      "var(--look-theme, color-mix(in oklab, var(--primary) 20%, transparent))",
+    );
+    expect(declaration(style, "color")).not.toContain("--primary-foreground");
+  });
+
+  it("paints a mostly solid blue solid, so its ink stays readable", () => {
+    const style = styleOf('<div style="background: rgba(74, 144, 226, 0.6)">x</div>', "x");
+    expect(declaration(style, "background-color")).toContain("var(--look-theme, var(--primary))");
+    expect(declaration(style, "color")).toContain("var(--look-theme, var(--primary-foreground))");
+  });
+
   it("reads a deep purple backdrop as a dark surface, not a coloured one", () => {
     const style = styleOf('<div style="background: #3b2a5a; color: #fff">x</div>', "x");
     expect(declaration(style, "background-color")).toContain("oklch(0 0 0 / 30%)");
