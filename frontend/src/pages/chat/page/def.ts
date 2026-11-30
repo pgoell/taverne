@@ -39,6 +39,8 @@ export const ChatPageModel = Schema.Struct({
   /** Whether a reply is streaming into the draft instead of into the chat. `reply` stays null. */
   impersonating: Schema.Boolean,
   about: Schema.Boolean,
+  /** Whether the composer's tray of tools is open on a phone. */
+  tray: Schema.Boolean,
   renaming: Schema.NullOr(Schema.String),
   confirmingChatDelete: Schema.Boolean,
   menu: Schema.Boolean,
