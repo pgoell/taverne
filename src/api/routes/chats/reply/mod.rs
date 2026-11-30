@@ -385,6 +385,7 @@ async fn reply(
         key,
         stop,
         slot: slot.key().to_owned(),
+        aside: false,
         out,
     };
     tokio::spawn(async move {

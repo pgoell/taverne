@@ -54,10 +54,11 @@ pub(crate) struct Asking {
     /// earlier message than the chat's last. The chat file itself is left
     /// alone, so only this one prompt is shorter.
     pub upto: Option<usize>,
-    /// Leaves the chat's reply slot free, so a reply the user asks for
-    /// meanwhile is not turned down. Only a generation that sends nothing and
-    /// that the chat keeps nothing of may run beside a reply; `/stop` does not
-    /// reach it.
+    /// Runs beside the chat's replies: the reply slot stays free, so a reply
+    /// the user asks for meanwhile is not turned down, and nothing is kept,
+    /// not even the variables or world info timers the prompt changed. Only a
+    /// quiet generation that sends nothing runs aside; `/stop` does not reach
+    /// it.
     pub aside: bool,
     /// The tokens the reply may run to, over the preset's.
     pub length: Option<u32>,
@@ -121,7 +122,7 @@ impl Answered {
 struct Held {
     stop: Arc<Notify>,
     key: String,
-    _slot: Option<Slot>,
+    slot: Option<Slot>,
 }
 
 impl Held {
@@ -135,7 +136,7 @@ impl Held {
         Self {
             stop: Arc::new(Notify::new()),
             key: key_of(card, chat),
-            _slot: None,
+            slot: None,
         }
     }
 }
@@ -169,7 +170,7 @@ async fn claim(shared: &Shared, card: &str, chat: &str) -> Result<Held, Error> {
             return Ok(Held {
                 stop,
                 key: key.clone(),
-                _slot: Some(Slot {
+                slot: Some(Slot {
                     replies: Arc::clone(shared.replies()),
                     key,
                 }),
@@ -258,6 +259,7 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         key,
         stop: Arc::clone(&held.stop),
         slot: held.key().to_owned(),
+        aside: held.slot.is_none(),
         out,
     };
     let running = tokio::spawn(reply.run());

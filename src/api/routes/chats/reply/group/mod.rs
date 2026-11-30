@@ -122,6 +122,7 @@ impl Line {
             key,
             stop: Arc::clone(&self.stop),
             slot,
+            aside: false,
             out: self.out.clone(),
         }
         .run()

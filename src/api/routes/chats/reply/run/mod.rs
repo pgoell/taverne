@@ -49,6 +49,10 @@ pub(super) struct Reply {
     pub stop: Arc<Notify>,
     /// The chat's key among the replies under way.
     pub slot: String,
+    /// A generation beside the chat's own replies, which keeps nothing: no
+    /// message, no variable and no world info timer, so the chat file and its
+    /// revision stay as they were.
+    pub aside: bool,
     pub out: mpsc::Sender<axum::response::sse::Event>,
 }
 
