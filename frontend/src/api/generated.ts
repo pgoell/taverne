@@ -513,6 +513,18 @@ export type Quick_replies_Setup = { readonly "sets": globalThis.ReadonlyArray<Qu
 
 export const Quick_replies_Setup = Schema.StructWithRest(Schema.Struct({ "sets": Schema.Array(Quick_replies_Shown).annotate({ "description": "The sets every chat shows, on top of the character's and the chat's own." }), "switches": Quick_replies_Switched }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The quick reply settings every chat starts from.", "identifier": "quick_replies.Setup" })
 
+export type Display_Substitution = "none" | "raw" | "escaped"
+
+export const Display_Substitution = Schema.Literals(["none", "raw", "escaped"]).annotate({ "description": "How a script's find pattern takes the macros in it.", "identifier": "display.Substitution" })
+
+export type Display_Script = { readonly "find": string, readonly "max_depth"?: number | null, readonly "min_depth"?: number | null, readonly "placement": globalThis.ReadonlyArray<number>, readonly "replace": string, readonly "substitute": Display_Substitution, readonly "trim": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
+
+export const Display_Script = Schema.StructWithRest(Schema.Struct({ "find": Schema.String.annotate({ "description": "The pattern, as `/body/flags` or a bare body, in JavaScript syntax." }), "max_depth": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "The deepest message it runs on.", "format": "double" })), "min_depth": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "The shallowest message it runs on, counted from the newest, which is 0.", "format": "double" })), "placement": Schema.Array(Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))).annotate({ "description": "The places it runs at: 1 for what the user writes, 2 for what the\nmodel answers, 6 for reasoning." }), "replace": Schema.String.annotate({ "description": "What a match becomes: `$1`, `$<name>` and `{{match}}` stand for what\nwas matched." }), "substitute": Display_Substitution, "trim": Schema.Array(Schema.String).annotate({ "description": "Strings taken out of each group before it goes into the replacement." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A regex script that only changes how a message is shown, which the\nfrontend runs over a message before it renders it, as SillyTavern's\n`messageFormatting` runs `getRegexedString` with `isMarkdown`.", "identifier": "display.Script" })
+
+export type Display_Scripts = { readonly "scripts": globalThis.ReadonlyArray<Display_Script> } & { readonly [x: string]: Schema.Json }
+
+export const Display_Scripts = Schema.StructWithRest(Schema.Struct({ "scripts": Schema.Array(Display_Script) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The display scripts a chat runs, in the order they run.", "identifier": "display.Scripts" })
+
 export type Script_Named = { readonly "kind": string, readonly "name": string, readonly "required": boolean, readonly "values": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
 
 export const Script_Named = Schema.StructWithRest(Schema.Struct({ "kind": Schema.String.annotate({ "description": "What it takes: `text`, `number`, `bool`, `list`, `dictionary`,\n`var_name` or `closure`." }), "name": Schema.String.annotate({ "description": "The argument's name, which a command input completes with its `=`." }), "required": Schema.Boolean.annotate({ "description": "Whether a call has to write it." }), "values": Schema.Array(Schema.String).annotate({ "description": "The values it takes, for an argument that takes a fixed set, and empty\nfor one that takes any value." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A `key=value` argument a command reads.", "identifier": "script.Named" })
@@ -2497,6 +2509,14 @@ export type SetQuickReplySwitchesRequestJson = Quick_replies_Switched
 
 export const SetQuickReplySwitchesRequestJson = Quick_replies_Switched
 
+export type ListDisplayScriptsParams = { readonly "card"?: string }
+
+export const ListDisplayScriptsParams = Schema.Struct({ "card": Schema.optionalKey(Schema.String) })
+
+export type ListDisplayScripts200 = Display_Scripts
+
+export const ListDisplayScripts200 = Display_Scripts
+
 export type ListScriptCommands200 = globalThis.ReadonlyArray<Script_Listed>
 
 export const ListScriptCommands200 = Schema.Array(Script_Listed)
@@ -4389,6 +4409,13 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "listDisplayScripts": (options: Parameters<TaverneApi["listDisplayScripts"]>[0]) => HttpClientRequest.get("/api/regex/display").pipe(
+      HttpClientRequest.setUrlParams({ "card": options?.params?.["card"] as any }),
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ListDisplayScripts200),
+      orElse: unexpectedStatus
+    }))
+    ),
     "listScriptCommands": (options: Parameters<TaverneApi["listScriptCommands"]>[0]) => HttpClientRequest.get("/api/script/commands").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListScriptCommands200),
@@ -6181,6 +6208,15 @@ readonly "pickQuickReplySets": {
 readonly "setQuickReplySwitches": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SetQuickReplySwitchesRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SetQuickReplySwitchesRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* The regex scripts that change how a chat's messages are shown: the
+* settings' own, the selected chat completion preset's and the card's, each
+* once the settings allow it, less the disabled ones.
+*/
+readonly "listDisplayScripts": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly params?: typeof ListDisplayScriptsParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDisplayScripts200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly params?: typeof ListDisplayScriptsParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDisplayScripts200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
 * Every name a script can call, sorted, each with the arguments its command

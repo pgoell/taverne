@@ -7764,6 +7764,38 @@
         }
       }
     },
+    "/api/regex/display": {
+      "get": {
+        "tags": [
+          "regex"
+        ],
+        "summary": "The regex scripts that change how a chat's messages are shown: the\nsettings' own, the selected chat completion preset's and the card's, each\nonce the settings allow it, less the disabled ones.",
+        "operationId": "listDisplayScripts",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "query",
+            "description": "The card's file name without `.png`. Left out, only the settings' and\nthe preset's scripts are listed, as for a group chat.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The display scripts, in the order they run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/display.Scripts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/script/commands": {
       "get": {
         "tags": [
@@ -10634,6 +10666,85 @@
             "type": "string"
           }
         }
+      },
+      "display.Script": {
+        "type": "object",
+        "description": "A regex script that only changes how a message is shown, which the\nfrontend runs over a message before it renders it, as SillyTavern's\n`messageFormatting` runs `getRegexedString` with `isMarkdown`.",
+        "required": [
+          "find",
+          "replace",
+          "trim",
+          "placement",
+          "substitute"
+        ],
+        "properties": {
+          "find": {
+            "type": "string",
+            "description": "The pattern, as `/body/flags` or a bare body, in JavaScript syntax."
+          },
+          "max_depth": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The deepest message it runs on."
+          },
+          "min_depth": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The shallowest message it runs on, counted from the newest, which is 0."
+          },
+          "placement": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The places it runs at: 1 for what the user writes, 2 for what the\nmodel answers, 6 for reasoning."
+          },
+          "replace": {
+            "type": "string",
+            "description": "What a match becomes: `$1`, `$<name>` and `{{match}}` stand for what\nwas matched."
+          },
+          "substitute": {
+            "$ref": "#/components/schemas/display.Substitution"
+          },
+          "trim": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Strings taken out of each group before it goes into the replacement."
+          }
+        }
+      },
+      "display.Scripts": {
+        "type": "object",
+        "description": "The display scripts a chat runs, in the order they run.",
+        "required": [
+          "scripts"
+        ],
+        "properties": {
+          "scripts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/display.Script"
+            }
+          }
+        }
+      },
+      "display.Substitution": {
+        "type": "string",
+        "description": "How a script's find pattern takes the macros in it.",
+        "enum": [
+          "none",
+          "raw",
+          "escaped"
+        ]
       },
       "expressions.Asked": {
         "type": "object",

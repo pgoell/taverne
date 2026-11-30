@@ -9,7 +9,7 @@ import type { MediaPolicy } from "../../../../queries/settings/media/ReadExterna
 import { keepBlocksWhole } from "./blocks.ts";
 import { hold } from "./media.ts";
 import { tidyStyles } from "./styles/tidy.ts";
-import { colourMadeUpTags, keepMadeUpTags } from "./tags.ts";
+import { colourMadeUpTags, keepMadeUpTags } from "./tags/tags.ts";
 
 const quotes = /("|“|”)/;
 
@@ -55,7 +55,8 @@ markdown.core.ruler.push("dialogue", (state) => {
  * says (https://spec.commonmark.org/0.31.2/#tag-name), so it would show
  * `<internal_states>` or `<orange:shout>` as text where SillyTavern's showdown
  * keeps it as HTML. A name must end at a space, `/` or `>`, so an autolink such
- * as `<https://…>` or `<mailto:…>` is not read as a tag.
+ * as `<https://…>` or `<mailto:…>` is not read as a tag. An opening tag is
+ * respelled before its closer arrives, so a streaming reply stays coloured.
  */
 const respellings = [
   ["_", "-u005f-"],

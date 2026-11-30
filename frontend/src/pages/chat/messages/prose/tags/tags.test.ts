@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
-import { render } from "./Prose.ts";
+import { render } from "../Prose.ts";
 
 /** A reply from a preset that colours each speaker and marks how they speak. */
 const frankie = `[ 🕰 2:00 AM | 🗓 Day 2 - Sunday, July 13, 2025 AD | 📍 I-75 Southbound - Tour Bus Rear Lounge | 🌙 Clear, 24°C ]
@@ -71,5 +71,11 @@ describe("a colour tag with a variant", () => {
       "https://example.com/a",
       "mailto:a@example.com",
     ]);
+  });
+
+  it("keeps an unclosed colour tag a tag while the reply streams", () => {
+    const root = tree('She says <orange:shout>"Get out');
+    expect(root.querySelector("a")).toBeNull();
+    expect(spoken(root, "orange:shout")).toHaveLength(1);
   });
 });

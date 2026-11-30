@@ -1,6 +1,6 @@
 import type { MediaPolicy } from "../../../../../queries/settings/media/ReadExternalMedia.ts";
 import { judge, type Verdict } from "../media.ts";
-import { customClass } from "../tags.ts";
+import { customClass } from "../tags/tags.ts";
 import { theme } from "./look.ts";
 
 const urls = /url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^)\s]*))\s*\)/gi;
