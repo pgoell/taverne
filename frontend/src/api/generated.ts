@@ -25,6 +25,18 @@ export type Backgrounds_Named = { readonly "name": string } & { readonly [x: str
 
 export const Backgrounds_Named = Schema.StructWithRest(Schema.Struct({ "name": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The file name a background is stored under.", "identifier": "backgrounds.Named" })
 
+export type Caption_Asked = { readonly "card"?: string | null, readonly "prompt"?: string | null, readonly "url": string }
+
+export const Caption_Asked = Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The character the picture is sent to, whose card `{{char}}` and its\nsiblings in the template read. Left out, they resolve to nothing." })), "prompt": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "What to ask the model about the picture, instead of the settings'\n`prompt`. Its macros are resolved." })), "url": Schema.String.annotate({ "description": "The picture, at the URL its upload answered with, under\n`/user/images/`. A URL this server keeps no attachment at names\nnothing." }) }).annotate({ "description": "What the caption of a picture is asked for.", "identifier": "caption.Asked" })
+
+export type Caption_Captioned = { readonly "caption": string, readonly "text": string } & { readonly [x: string]: Schema.Json }
+
+export const Caption_Captioned = Schema.StructWithRest(Schema.Struct({ "caption": Schema.String.annotate({ "description": "What the model said the picture holds." }), "text": Schema.String.annotate({ "description": "The message to send with the picture: the settings' `template` with the\ncaption in it and its macros resolved." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A caption, and the message it goes into.", "identifier": "caption.Captioned" })
+
+export type Caption_Settings = { readonly "auto_mode"?: boolean | null, readonly "multimodal_api"?: string | null, readonly "multimodal_model"?: string | null, readonly "prompt"?: string | null, readonly "prompt_ask"?: boolean | null, readonly "refine_mode"?: boolean | null, readonly "show_in_chat"?: boolean | null, readonly "source"?: string | null, readonly "template"?: string | null }
+
+export const Caption_Settings = Schema.Struct({ "auto_mode": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a picture is captioned as soon as it is attached." })), "multimodal_api": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Which service the multimodal model is on, `openrouter` for taverne." })), "multimodal_model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The OpenRouter model that looks at the picture. It must take `image`\ninput, which `GET /api/models` says of each." })), "prompt": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "What the model is asked about a picture." })), "prompt_ask": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether the prompt is asked for each time." })), "refine_mode": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether the message is put up for editing before it is sent." })), "show_in_chat": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether the picture is shown in the chat beside its caption." })), "source": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Where the caption comes from. SillyTavern's `local`, `extras` and\n`horde` run a model in its own server, so taverne offers `multimodal`\nalone and reads this only to leave a SillyTavern setup as it was." })), "template": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The message the caption goes into, at `{{caption}}`." })) }).annotate({ "description": "The captioning settings, under the names SillyTavern's\n`extension_settings.caption` gives them. An answer carries every one; a\nchange carries only the ones it changes.", "identifier": "caption.Settings" })
+
 export type Characters_Entry = { readonly "create_date"?: Schema.Json, readonly "fav": boolean, readonly "modified": number, readonly "name": string, readonly "size": number, readonly "stem": string, readonly "tag_ids": globalThis.ReadonlyArray<string>, readonly "tags": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
 
 export const Characters_Entry = Schema.StructWithRest(Schema.Struct({ "create_date": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value", "description": "The card's `create_date`, in whichever form the card holds it: an ISO\ntime from a recent SillyTavern, other text or a number from older ones." })), "fav": Schema.Boolean.annotate({ "description": "Whether the card is a favourite." }), "modified": Schema.Number.annotate({ "description": "The PNG's last change, in milliseconds since the Unix epoch.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "name": Schema.String, "size": Schema.Number.annotate({ "description": "The PNG's length in bytes.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "stem": Schema.String.annotate({ "description": "The card's file name without `.png`, which names the character in\nevery other route." }), "tag_ids": Schema.Array(Schema.String).annotate({ "description": "The ids of the tags the settings give the character, which the tags\nroutes name." }), "tags": Schema.Array(Schema.String) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A character as the list shows it, read from the index rather than the PNG.", "identifier": "characters.Entry" })
@@ -560,6 +572,38 @@ export const ReadBackgroundThumbnailPathParams = Schema.Struct({ "name": Schema.
 export type ReadBackgroundThumbnail404 = Failure
 
 export const ReadBackgroundThumbnail404 = Failure
+
+export type CaptionPictureRequestJson = Caption_Asked
+
+export const CaptionPictureRequestJson = Caption_Asked
+
+export type CaptionPicture200 = Caption_Captioned
+
+export const CaptionPicture200 = Caption_Captioned
+
+export type CaptionPicture400 = Failure
+
+export const CaptionPicture400 = Failure
+
+export type CaptionPicture502 = Failure
+
+export const CaptionPicture502 = Failure
+
+export type ShowCaptionSettings200 = Caption_Settings
+
+export const ShowCaptionSettings200 = Caption_Settings
+
+export type ChangeCaptionSettingsRequestJson = Caption_Settings
+
+export const ChangeCaptionSettingsRequestJson = Caption_Settings
+
+export type ChangeCaptionSettings200 = Caption_Settings
+
+export const ChangeCaptionSettings200 = Caption_Settings
+
+export type ChangeCaptionSettings400 = Failure
+
+export const ChangeCaptionSettings400 = Failure
 
 export type ListCharactersParams = { readonly "search"?: string, readonly "tag"?: string, readonly "tag_id"?: string, readonly "favourite"?: boolean, readonly "sort"?: "name" | "created" | "modified" | "favourite", readonly "direction"?: "asc" | "desc", readonly "offset"?: number, readonly "limit"?: number }
 
@@ -2703,6 +2747,29 @@ export const make = <E, R>(
       binaryRequest
     ))
   )),
+    "captionPicture": (options: Parameters<TaverneApi["captionPicture"]>[0]) => HttpClientRequest.post("/api/caption").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(CaptionPicture200),
+      "400": decodeError("CaptionPicture400", CaptionPicture400),
+      "502": decodeError("CaptionPicture502", CaptionPicture502),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "showCaptionSettings": (options: Parameters<TaverneApi["showCaptionSettings"]>[0]) => HttpClientRequest.get("/api/caption/settings").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ShowCaptionSettings200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "changeCaptionSettings": (options: Parameters<TaverneApi["changeCaptionSettings"]>[0]) => HttpClientRequest.put("/api/caption/settings").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ChangeCaptionSettings200),
+      "400": decodeError("ChangeCaptionSettings400", ChangeCaptionSettings400),
+      orElse: unexpectedStatus
+    }))
+    ),
     "listCharacters": (options: Parameters<TaverneApi["listCharacters"]>[0]) => HttpClientRequest.get("/api/characters").pipe(
       HttpClientRequest.setUrlParams({ "search": options?.params?.["search"] as any, "tag": options?.params?.["tag"] as any, "tag_id": options?.params?.["tag_id"] as any, "favourite": options?.params?.["favourite"] as any, "sort": options?.params?.["sort"] as any, "direction": options?.params?.["direction"] as any, "offset": options?.params?.["offset"] as any, "limit": options?.params?.["limit"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -4225,6 +4292,37 @@ readonly "readBackgroundThumbnail": {
 * comes back whole.
 */
 readonly "readBackgroundThumbnailStream": (name: (typeof ReadBackgroundThumbnailPathParams.Encoded)["name"]) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
+  /**
+* Asks a model what an uploaded picture holds.
+* 
+* The picture goes to `multimodal_model` on OpenRouter as one user message
+* of the prompt and the picture itself, which is how SillyTavern's
+* `caption-image` endpoint sends it. The answer carries the caption and the
+* message the caption makes, so the caller sends that message with the
+* picture attached.
+*/
+readonly "captionPicture": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof CaptionPictureRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CaptionPicture200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"CaptionPicture400", CaptionPicture400> | TaverneApiError<"CaptionPicture502", CaptionPicture502>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof CaptionPictureRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CaptionPicture200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"CaptionPicture400", CaptionPicture400> | TaverneApiError<"CaptionPicture502", CaptionPicture502>, R>;
+  }
+  /**
+* The captioning settings, each at SillyTavern's default where
+* `settings.json` holds none.
+*/
+readonly "showCaptionSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowCaptionSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowCaptionSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Changes the captioning settings named, and leaves the rest.
+* 
+* They are kept in `settings.json` where SillyTavern keeps them, so both
+* read the same.
+*/
+readonly "changeCaptionSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeCaptionSettingsRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChangeCaptionSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeCaptionSettings400", ChangeCaptionSettings400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeCaptionSettingsRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChangeCaptionSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeCaptionSettings400", ChangeCaptionSettings400>, R>;
+  }
   /**
 * The characters, from the index, without opening a PNG.
 * 

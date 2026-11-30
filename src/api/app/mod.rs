@@ -155,6 +155,8 @@ fn event(note: &Note) -> Event {
             text is shaped first. The browser speaks and listens, so only the settings are here."),
         (name = "translate", description = "Translation: its settings and keys, a text, and a \
             message's translation in `extra.display_text`."),
+        (name = "caption", description = "Captioning: what an uploaded picture holds, said by a model \
+            that can see it, so that the model answering the chat knows."),
     ),
 )]
 struct Description;

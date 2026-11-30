@@ -7,6 +7,7 @@ import { byOwner, type Owner } from "../../../queries/chats/Owner.ts";
 import { policyOf } from "../../../queries/settings/ReadExternalMedia.ts";
 import { AppRoute } from "../../../routes.ts";
 import { ChatPageMessage } from "../actions.ts";
+import { PictureRow } from "../extensions/caption/PictureRow.ts";
 import { QuickReplyBar } from "../extensions/quickReplies/QuickReplyBar.ts";
 import type { Controls, Shown } from "../messages/Controls.ts";
 import type { ChatPage as Page } from "../messages/Message.ts";
@@ -191,6 +192,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
           .children(model.notice),
       who.group !== undefined && MemberStrip(h, who.cast, ready && !busy),
       QuickReplies(h, who, chat, model.draft),
+      PictureRow(h, model.picture, busy),
       Composer(h, {
         ...writtenIn(h.props.owner, chat, locked, model.impersonating),
         name: who.name,

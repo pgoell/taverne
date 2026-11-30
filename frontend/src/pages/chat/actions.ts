@@ -1,6 +1,6 @@
 import { Command, UiSchema } from "@effect/ui";
 import { Duration, Effect, Predicate, Schema, Stream } from "effect";
-import type { Reply_GroupStreamed } from "../../api/generated.ts";
+import { Attachments_Medium, type Reply_GroupStreamed } from "../../api/generated.ts";
 import { explain, Taverne, withReason } from "../../api/Taverne.ts";
 import { byOwner, Owner } from "../../queries/chats/Owner.ts";
 import { MediaChoice } from "../../queries/settings/ReadExternalMedia.ts";
@@ -72,6 +72,12 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ChangedChat: {},
   OpenedChat: { chat: Schema.String },
   FailedChange: { reason: Schema.String },
+  ChosePicture: { files: Schema.Array(Schema.instanceOf(File)) },
+  AttachedPicture: { url: Schema.String, kind: Attachments_Medium },
+  ClickedCaption: {},
+  ClickedDropPicture: {},
+  ReceivedCaption: { url: Schema.String, text: Schema.String },
+  FailedCaption: { url: Schema.NullOr(Schema.String), reason: Schema.String },
 });
 export type ChatPageMessage = typeof ChatPageMessage.Type;
 
@@ -131,6 +137,7 @@ export class StreamReply extends Command.Service<StreamReply>()("chat/StreamRepl
     text: Schema.String,
     member: Schema.NullOr(Schema.String),
     auto: Schema.Boolean,
+    media: Schema.Array(Schema.Struct({ url: Schema.String, type: Attachments_Medium })),
   },
   success: ChatPageMessage,
   stream: true,
@@ -139,12 +146,13 @@ export class StreamReply extends Command.Service<StreamReply>()("chat/StreamRepl
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ owner, chat, revision, kind, text, member, auto }) =>
-        byOwner<Stream.Stream<{ readonly data: Reply_GroupStreamed }, unknown>>(owner, {
-          card: (card) => taverne.replySse(card, chat, { payload: { revision, kind, text } }),
+      return ({ owner, chat, revision, kind, text, member, auto, media }) => {
+        const sent = { revision, kind, text, attachments: { media } };
+        return byOwner<Stream.Stream<{ readonly data: Reply_GroupStreamed }, unknown>>(owner, {
+          card: (card) => taverne.replySse(card, chat, { payload: sent }),
           group: (group) =>
             taverne.groupReplySse(group, chat, {
-              payload: { revision, kind, text, auto, ...(member === null ? {} : { member }) },
+              payload: { ...sent, auto, ...(member === null ? {} : { member }) },
             }),
         }).pipe(
           Stream.map(({ data }) => toMessage("group" in owner, auto)(data)),
@@ -156,6 +164,7 @@ export class StreamReply extends Command.Service<StreamReply>()("chat/StreamRepl
             ),
           ),
         );
+      };
     }),
   );
 }

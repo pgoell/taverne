@@ -291,6 +291,119 @@
         }
       }
     },
+    "/api/caption": {
+      "post": {
+        "tags": [
+          "caption"
+        ],
+        "summary": "Asks a model what an uploaded picture holds.",
+        "description": "The picture goes to `multimodal_model` on OpenRouter as one user message\nof the prompt and the picture itself, which is how SillyTavern's\n`caption-image` endpoint sends it. The answer carries the caption and the\nmessage the caption makes, so the caller sends that message with the\npicture attached.",
+        "operationId": "captionPicture",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/caption.Asked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the picture holds, and the message for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/caption.Captioned"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No model set, a URL this server keeps no picture at, or a model that takes no picture.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider turned the request down or answered nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/caption/settings": {
+      "get": {
+        "tags": [
+          "caption"
+        ],
+        "summary": "The captioning settings, each at SillyTavern's default where\n`settings.json` holds none.",
+        "operationId": "showCaptionSettings",
+        "responses": {
+          "200": {
+            "description": "Every setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/caption.Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "caption"
+        ],
+        "summary": "Changes the captioning settings named, and leaves the rest.",
+        "description": "They are kept in `settings.json` where SillyTavern keeps them, so both\nread the same.",
+        "operationId": "changeCaptionSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/caption.Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every setting, as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/caption.Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting taverne does not know, or of the wrong type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters": {
       "get": {
         "tags": [
@@ -8478,6 +8591,122 @@
           }
         }
       },
+      "caption.Asked": {
+        "type": "object",
+        "description": "What the caption of a picture is asked for.",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "card": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The character the picture is sent to, whose card `{{char}}` and its\nsiblings in the template read. Left out, they resolve to nothing."
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to ask the model about the picture, instead of the settings'\n`prompt`. Its macros are resolved."
+          },
+          "url": {
+            "type": "string",
+            "description": "The picture, at the URL its upload answered with, under\n`/user/images/`. A URL this server keeps no attachment at names\nnothing."
+          }
+        },
+        "additionalProperties": false
+      },
+      "caption.Captioned": {
+        "type": "object",
+        "description": "A caption, and the message it goes into.",
+        "required": [
+          "caption",
+          "text"
+        ],
+        "properties": {
+          "caption": {
+            "type": "string",
+            "description": "What the model said the picture holds."
+          },
+          "text": {
+            "type": "string",
+            "description": "The message to send with the picture: the settings' `template` with the\ncaption in it and its macros resolved."
+          }
+        }
+      },
+      "caption.Settings": {
+        "type": "object",
+        "description": "The captioning settings, under the names SillyTavern's\n`extension_settings.caption` gives them. An answer carries every one; a\nchange carries only the ones it changes.",
+        "properties": {
+          "auto_mode": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a picture is captioned as soon as it is attached."
+          },
+          "multimodal_api": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which service the multimodal model is on, `openrouter` for taverne."
+          },
+          "multimodal_model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The OpenRouter model that looks at the picture. It must take `image`\ninput, which `GET /api/models` says of each."
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the model is asked about a picture."
+          },
+          "prompt_ask": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the prompt is asked for each time."
+          },
+          "refine_mode": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the message is put up for editing before it is sent."
+          },
+          "show_in_chat": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the picture is shown in the chat beside its caption."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the caption comes from. SillyTavern's `local`, `extras` and\n`horde` run a model in its own server, so taverne offers `multimodal`\nalone and reads this only to leave a SillyTavern setup as it was."
+          },
+          "template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The message the caption goes into, at `{{caption}}`."
+          }
+        },
+        "additionalProperties": false
+      },
       "characters.Doomed": {
         "type": "object",
         "description": "Characters to delete together.",
@@ -12134,6 +12363,10 @@
     {
       "name": "translate",
       "description": "Translation: its settings and keys, a text, and a message's translation in `extra.display_text`."
+    },
+    {
+      "name": "caption",
+      "description": "Captioning: what an uploaded picture holds, said by a model that can see it, so that the model answering the chat knows."
     }
   ]
 }

@@ -13,6 +13,7 @@ export const SettingsSection = Schema.Literals([
   "translate",
   "quick-replies",
   "media",
+  "caption",
 ]);
 export type SettingsSection = typeof SettingsSection.Type;
 

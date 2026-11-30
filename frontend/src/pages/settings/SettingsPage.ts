@@ -6,6 +6,7 @@ import {
   Languages,
   ListOrdered,
   PlugZap,
+  ScanText,
   SlidersHorizontal,
   UserRound,
   Volume2,
@@ -15,6 +16,7 @@ import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { AppRoute, type SettingsSection } from "../../routes.ts";
+import { Caption } from "./extensions/caption/Caption.ts";
 import { Speech } from "./extensions/Speech.ts";
 import { Translate } from "./extensions/translate/Translate.ts";
 import { Generation } from "./Generation.ts";
@@ -39,6 +41,7 @@ const sections: ReadonlyArray<{
   { section: "translate", label: "Translation", icon: Languages },
   { section: "quick-replies", label: "Quick Replies", icon: Zap },
   { section: "media", label: "Media", icon: ImageOff },
+  { section: "caption", label: "Captioning", icon: ScanText },
 ];
 
 const Pane = <M>(h: Html.H<M>, current: SettingsSection) => {
@@ -61,6 +64,8 @@ const Pane = <M>(h: Html.H<M>, current: SettingsSection) => {
       return QuickReplies(h, { key: "quick-replies" });
     case "media":
       return Media(h, { key: "media" });
+    case "caption":
+      return Caption(h, { key: "caption" });
   }
 };
 
