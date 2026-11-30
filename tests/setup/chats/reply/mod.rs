@@ -81,6 +81,21 @@ impl Scene {
             .collect()
     }
 
+    /// Runs `script` in the chat and reads its stream to the end, on the
+    /// same server the replies go to, so that what the run keeps in memory
+    /// the next reply sees.
+    async fn script(&self, script: &str) -> Vec<(String, Value)> {
+        let answer = self
+            .app
+            .clone()
+            .oneshot(posted(&self.path("/script"), &json!({"script": script})))
+            .await
+            .unwrap();
+        assert_eq!(answer.status(), StatusCode::OK);
+        let bytes = answer.into_body().collect().await.unwrap().to_bytes();
+        events(std::str::from_utf8(&bytes).unwrap())
+    }
+
     /// Asks for a reply and reads its stream to the end.
     async fn reply(&self, sent: Value) -> Vec<(String, Value)> {
         let answer = self

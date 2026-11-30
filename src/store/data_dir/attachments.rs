@@ -119,6 +119,26 @@ impl Attachments {
         self.locate(url).is_ok_and(|path| path.is_file())
     }
 
+    /// The pictures of the gallery folder `name`, as the URLs
+    /// `/user/images/<name>/<file>`, sorted by file name. A folder nothing
+    /// was ever put in holds none.
+    pub fn gallery(&self, name: &str) -> Result<Vec<String>, AttachmentError> {
+        let folder = strict(name).ok_or_else(|| AttachmentError::Url(name.to_owned()))?;
+        let path = self.data.file(Kind::User, &[IMAGES, folder])?;
+        let Ok(held) = fs::read_dir(&path) else {
+            return Ok(Vec::new());
+        };
+        let mut found: Vec<String> = held
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().is_file())
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|file| strict(file).is_some())
+            .map(|file| format!("/user/{IMAGES}/{folder}/{file}"))
+            .collect();
+        found.sort();
+        Ok(found)
+    }
+
     /// Deletes the attachment at `url`.
     pub fn delete(&self, url: &str) -> Result<(), AttachmentError> {
         let path = self.locate(url)?;

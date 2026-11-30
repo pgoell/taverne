@@ -1,0 +1,222 @@
+import { AsyncResult } from "effect/reactivity";
+import { cn } from "../../../components/ui/cn.ts";
+import { glass } from "../../../components/ui/glass.ts";
+import type { Group } from "../../../queries/characters/ListGroups.ts";
+import type { Character } from "../../../queries/characters/ReadCharacter.ts";
+import { byOwner, type Owner } from "../../../queries/chats/Owner.ts";
+import { policyOf } from "../../../queries/settings/ReadExternalMedia.ts";
+import { AppRoute } from "../../../routes.ts";
+import { ChatPageMessage } from "../actions.ts";
+import { QuickReplyBar } from "../extensions/quickReplies/QuickReplyBar.ts";
+import type { Controls, Shown } from "../messages/Controls.ts";
+import type { ChatPage as Page } from "../messages/Message.ts";
+import { MessageList } from "../messages/MessageView.ts";
+import { replying, shownMessages, streaming, withRemote } from "../messages/Pending.ts";
+import { UndoBar } from "../messages/UndoBar.ts";
+import { lockedPersona, personaFor } from "../persona/Persona.ts";
+import { offering, Running } from "../script/composing.ts";
+import { Composer, Header, NoChats } from "./ChatFrame.ts";
+import { ChatPageDef, type ChatPageModel, chatName, orUndefined } from "./def.ts";
+import { ChatBackground } from "./menu/BackgroundPicker.ts";
+import { lockedBackground } from "./menu/background.ts";
+import { ChatMenu } from "./menu/ChatMenu.ts";
+import { castOf, type Member, MemberStrip } from "./panels/MembersPanel.ts";
+import { SidePanel } from "./panels/SidePanel.ts";
+
+const controlsOf = (
+  model: ChatPageModel,
+  page: Page | undefined,
+  card: string | undefined,
+  chat: string | undefined,
+): Controls => ({
+  busy: replying(model.reply, page) || model.deleting !== null,
+  last: (page?.total ?? 0) - 1,
+  editing: model.editing,
+  forks: card !== undefined,
+  open:
+    card === undefined || chat === undefined || page === undefined
+      ? null
+      : { card, chat, revision: page.revision },
+});
+
+type ViewH = Parameters<Parameters<typeof ChatPageDef.fragment>[0]>[0];
+
+/** Who the chat is with: its name, the portrait its messages fall back on, and a group's cast. */
+interface Who {
+  readonly name: string;
+  readonly portrait: string | undefined;
+  readonly pictures: ReadonlyArray<string>;
+  readonly character: Character | undefined;
+  readonly group: Group | undefined;
+  readonly cast: ReadonlyArray<Member>;
+}
+
+const whoOf = (h: ViewH): Who => {
+  const owner = h.props.owner;
+  const character = orUndefined(h.queries.character);
+  const group = orUndefined(h.queries.group);
+  const cast = castOf(
+    group,
+    AsyncResult.getOrElse(h.queries.characters, () => []),
+  );
+  return byOwner<Who>(owner, {
+    card: (card) => ({
+      name: character?.name ?? card,
+      portrait: card,
+      pictures: [card],
+      character,
+      group: undefined,
+      cast,
+    }),
+    group: (id) => ({
+      name: group?.name ?? id,
+      portrait: undefined,
+      pictures: cast.map((member) => member.card),
+      character: undefined,
+      group,
+      cast,
+    }),
+  });
+};
+
+/** The chat's quick replies, which fill the draft or send one straight away. */
+const QuickReplies = (h: ViewH, who: Who, chat: string | undefined, draft: string) =>
+  chat !== undefined &&
+  QuickReplyBar(h, {
+    props: { card: who.portrait, chat, draft },
+    onEmit: {
+      Pressed: ({ text }) => ChatPageMessage.UpdatedDraft({ text, caret: text.length }),
+      RequestedSend: () => ChatPageMessage.SubmittedDraft(),
+    },
+  });
+
+const Body = (
+  h: ViewH,
+  chat: string | undefined,
+  shown: ReadonlyArray<Shown>,
+  drawn: Parameters<typeof MessageList>[2],
+) => {
+  if (AsyncResult.isFailure(h.queries.page) || AsyncResult.isFailure(h.queries.chats))
+    return h.p
+      .class(cn("m-auto text-destructive"))
+      .attr("role", "alert")
+      .children("This chat could not be read.");
+  if (AsyncResult.isSuccess(h.queries.chats) && chat === undefined) return NoChats(h);
+  return MessageList(h, shown, drawn);
+};
+
+type Writing = Pick<Parameters<typeof Composer>[1], "persona" | "impersonating">;
+
+/**
+ * What the composer offers besides the box: the chat to lock a persona to, and
+ * whether a turn can be written into the draft. A group's chat offers neither,
+ * since no route locks its persona and the server impersonates in no group.
+ */
+const writtenIn = (
+  owner: Owner,
+  chat: string | undefined,
+  locked: string | null,
+  impersonating: boolean,
+): Writing =>
+  byOwner<Writing>(owner, {
+    card: (card) => ({
+      persona: chat === undefined ? undefined : { card, chat, locked },
+      impersonating,
+    }),
+    group: () => ({ persona: undefined, impersonating: null }),
+  });
+
+export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
+  const chats = AsyncResult.getOrElse(h.queries.chats, () => []);
+  const chat = chatName(h.props.chat, chats);
+  const page = orUndefined(h.queries.page);
+  const who = whoOf(h);
+  const total = page?.total ?? 0;
+  const busy = replying(model.reply, page);
+  const shown = withRemote(
+    shownMessages(page, model.reply, model.deleting?.index ?? null),
+    page,
+    busy ? null : (orUndefined(h.queries.remote) ?? null),
+  );
+  const ready = page !== undefined && model.deleting === null;
+  const locked = lockedPersona(page?.header);
+  const persona = personaFor(orUndefined(h.queries.personas), locked);
+  const background = lockedBackground(page?.header);
+  const card = byOwner<string | undefined>(h.props.owner, {
+    card: (card) => card,
+    group: () => undefined,
+  });
+  return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
+    ...(card === undefined
+      ? []
+      : ChatBackground(h, { card, chat, locked: background, picking: model.picking })),
+    h.main.class(cn(glass, "relative flex min-w-0 flex-1 flex-col overflow-hidden")).children(
+      Header(h, {
+        pictures: who.pictures,
+        name: who.name,
+        edit: AppRoute.print(
+          byOwner<AppRoute>(h.props.owner, {
+            card: (card) => AppRoute.Character({ params: { card } }),
+            group: (group) => AppRoute.Group({ params: { group } }),
+          }),
+        ),
+        chat,
+        chats,
+        total,
+        inspecting: model.inspecting,
+        noting: model.noting,
+        about: model.about,
+        renaming: model.renaming,
+        confirmingDelete: model.confirmingChatDelete,
+        menu: card === undefined ? null : model.menu,
+        auto:
+          who.portrait === undefined ? streaming(model.reply) && model.reply?.auto === true : null,
+      }),
+      Body(h, chat, shown, {
+        portrait: who.portrait,
+        controls: controlsOf(model, page, card, chat),
+        persona,
+        media: { policy: policyOf(orUndefined(h.queries.media), card), card },
+        at: h.props.at,
+        draft: model.draft,
+      }),
+      model.deleting !== null && UndoBar(h),
+      model.notice !== "" &&
+        h.p
+          .class(
+            cn("mx-2 mb-2 rounded-md bg-destructive/15 px-3 py-2 text-sm text-destructive sm:mx-5"),
+          )
+          .attr("role", "alert")
+          .children(model.notice),
+      who.group !== undefined && MemberStrip(h, who.cast, ready && !busy),
+      QuickReplies(h, who, chat, model.draft),
+      Composer(h, {
+        ...writtenIn(h.props.owner, chat, locked, model.impersonating),
+        name: who.name,
+        draft: model.draft,
+        reply: model.reply,
+        ready,
+        offer: offering(model, h.queries.commands),
+        picked: model.picked,
+        placed: model.placed,
+      }),
+      Running(h, model, h.props.owner, chat),
+      card !== undefined && ChatMenu(h, { card, chat, open: model.menu }),
+    ),
+    SidePanel(h, {
+      card: who.portrait,
+      owner: h.props.owner,
+      chat,
+      page,
+      character: who.character,
+      group: who.group,
+      cast: who.cast,
+      messages: total,
+      inspecting: model.inspecting,
+      noting: model.noting,
+      about: model.about,
+      ready: ready && !busy,
+      prompt: h.queries.prompt,
+    }),
+  );
+});

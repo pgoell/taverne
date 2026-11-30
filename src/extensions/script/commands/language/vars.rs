@@ -11,26 +11,31 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["let"],
         shape: Shape::split_count(1),
+        named: &[],
         act: Act::Now(declare),
     },
     Command {
         names: &["var"],
         shape: Shape::split_count(1),
+        named: &[],
         act: Act::Now(variable),
     },
     Command {
         names: &["qr-arg"],
         shape: Shape::split_count(2),
+        named: &[],
         act: Act::Now(argument),
     },
     Command {
         names: &["closure-serialize"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(serialize),
     },
     Command {
         names: &["closure-deserialize"],
         shape: Shape::WHOLE,
+        named: &[],
         act: Act::Now(deserialize),
     },
 ];

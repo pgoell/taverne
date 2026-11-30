@@ -13,6 +13,9 @@ export const CharactersTag = Query.Tag("characters");
 /** Every query that reads lorebooks: a change to one refetches them. */
 export const WorldsTag = Query.Tag("worlds");
 
+/** Every query that reads the backgrounds: an upload, rename or delete refetches them. */
+export const BackgroundsTag = Query.Tag("backgrounds");
+
 /** Every query that reads quick reply sets: a change to one refetches them. */
 export const QuickRepliesTag = Query.Tag("quick-replies");
 
@@ -33,8 +36,9 @@ export const tagsOf = (change: Change): ReadonlyArray<Query.Tag> => {
     case "settings":
       return [SettingsTag];
     case "resync":
-      return [ChatsTag, CharactersTag, WorldsTag, SettingsTag, QuickRepliesTag];
+      return [ChatsTag, CharactersTag, WorldsTag, SettingsTag, BackgroundsTag, QuickRepliesTag];
     case "background":
+      return [BackgroundsTag];
     case "replying":
     case "replied":
       return [];

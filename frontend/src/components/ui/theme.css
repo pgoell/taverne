@@ -150,17 +150,112 @@
     color: var(--primary);
     text-decoration: underline;
   }
+  & img,
+  & video {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: 0.6em;
+    border: 1px solid var(--border);
+    margin-block: 0.4em;
+  }
+  & audio {
+    display: block;
+    width: 100%;
+    max-width: 22rem;
+    margin-block: 0.4em;
+  }
+  & .media-blocked {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    max-width: 100%;
+    border: 1px dashed var(--border);
+    border-radius: 0.6em;
+    background: var(--glass);
+    backdrop-filter: blur(6px);
+    padding: 0.35em 0.7em;
+    margin-block: 0.4em;
+    font-size: 0.82em;
+    color: var(--muted-foreground);
+  }
+  & .media-blocked::before {
+    content: "";
+    flex: none;
+    width: 0.55em;
+    height: 0.55em;
+    border-radius: 50%;
+    background: var(--primary);
+    opacity: 0.7;
+  }
   & table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
     border-collapse: collapse;
     margin-bottom: 0.6em;
   }
   & th,
   & td {
+    overflow-wrap: normal;
     border: 1px solid var(--border);
     padding: 0.3em 0.6em;
+  }
+  & :is(img, video, iframe) {
+    max-width: 100%;
+    height: auto;
+  }
+  & :is([style], font[color]) q {
+    color: inherit;
+  }
+  & details {
+    margin-block: 0.4em;
+    border: 1px solid var(--border);
+    border-radius: 0.6em;
+    background: oklch(0 0 0 / 18%);
+    padding: 0.35em 0.8em;
+  }
+  & details details {
+    background: oklch(1 0 0 / 3%);
+  }
+  & summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--primary);
+    list-style-position: inside;
+  }
+  & summary + br {
+    display: none;
+  }
+  & details[open] > summary {
+    margin-bottom: 0.3em;
   }
 }
 
 @utility mask-fade-left {
   mask-image: linear-gradient(to right, transparent, #000 55%);
+}
+
+@keyframes message-found {
+  from {
+    background-color: color-mix(in oklab, var(--primary) 22%, transparent);
+    box-shadow: 0 0 0 1px var(--primary);
+  }
+  to {
+    background-color: transparent;
+    box-shadow: 0 0 0 1px transparent;
+  }
+}
+
+.message-found {
+  border-radius: var(--radius);
+  animation: message-found 2.4s ease-out 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-found {
+    animation: none;
+    background-color: color-mix(in oklab, var(--primary) 22%, transparent);
+    box-shadow: 0 0 0 1px var(--primary);
+  }
 }

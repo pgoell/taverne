@@ -1,26 +1,24 @@
 import { Command, Component, Head, Router } from "@effect/ui";
-import { Html, HtmlSubscription } from "@effect/ui/html";
-import { Layer, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import { HtmlSubscription } from "@effect/ui/html";
+import { Layer } from "effect";
 import { Changes } from "../../api/Changes.ts";
-import type { Chats_Summary } from "../../api/generated.ts";
 import { Taverne } from "../../api/Taverne.ts";
-import { cn } from "../../components/ui/cn.ts";
-import { glass } from "../../components/ui/glass.ts";
 import { ListCharacters } from "../../queries/characters/ListCharacters.ts";
-import { type Character, ReadCharacter } from "../../queries/characters/ReadCharacter.ts";
+import { ReadCharacter } from "../../queries/characters/ReadCharacter.ts";
+import { ReadGroup } from "../../queries/characters/ReadGroup.ts";
 import { ListChats } from "../../queries/chats/ListChats.ts";
-import { byOwner, Owner } from "../../queries/chats/Owner.ts";
+import { byOwner, type Owner } from "../../queries/chats/Owner.ts";
 import { ReadChat } from "../../queries/chats/ReadChat.ts";
 import { ReadPrompt } from "../../queries/chats/ReadPrompt.ts";
 import { RemoteReply } from "../../queries/chats/RemoteReply.ts";
-import type { Group } from "../../queries/groups/ListGroups.ts";
-import { ReadGroup } from "../../queries/groups/ReadGroup.ts";
+import { ListPersonas } from "../../queries/settings/ListPersonas.ts";
+import { ReadExternalMedia } from "../../queries/settings/ReadExternalMedia.ts";
 import { AppRoute, chatRoute } from "../../routes.ts";
 import {
   type AskedKind,
   BranchChat,
   ChatPageMessage,
+  CheckpointChat,
   CopyText,
   CreateChat,
   DeleteChat,
@@ -29,135 +27,35 @@ import {
   HideMessage,
   PickSwipe,
   RenameChat,
+  SettleExternalMedia,
   StopReply,
   StreamReply,
   WaitForUndo,
 } from "./actions.ts";
-import { Composer, Header, NoChats } from "./ChatFrame.ts";
-import { type Controls, controlsOf, nextSwipe, type Shown } from "./messages/Controls.ts";
-import type { Message, ChatPage as Page } from "./messages/Message.ts";
-import { MessageList } from "./messages/MessageView.ts";
+import { nextSwipe } from "./messages/Controls.ts";
+import type { Message } from "./messages/Message.ts";
 import {
   ended,
-  Reply,
+  type Reply,
   replying,
-  shownMessages,
   spokenBy,
   started,
   streaming,
   turnEnded,
-  withRemote,
 } from "./messages/Pending.ts";
-import { UndoBar } from "./messages/UndoBar.ts";
-import { CharacterPanel } from "./panels/CharacterPanel.ts";
-import { castOf, type Member, MemberStrip, MembersPanel } from "./panels/MembersPanel.ts";
-import { PromptPanel } from "./panels/PromptPanel.ts";
-
-const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
-  AsyncResult.getOrElse(result, () => undefined);
-
-const ChatPageModel = Schema.Struct({
-  draft: Schema.String,
-  reply: Schema.NullOr(Reply),
-  notice: Schema.String,
-  editing: Schema.NullOr(Schema.Struct({ index: Schema.Number, text: Schema.String })),
-  deleting: Schema.NullOr(Schema.Struct({ index: Schema.Number, token: Schema.Number })),
-  inspecting: Schema.Boolean,
-  about: Schema.Boolean,
-  renaming: Schema.NullOr(Schema.String),
-  confirmingChatDelete: Schema.Boolean,
-});
-type ChatPageModel = typeof ChatPageModel.Type;
-
-const chatName = (chat: string | undefined, chats: ReadonlyArray<Chats_Summary>) =>
-  chat ?? chats[0]?.name;
-
-type Props = { readonly owner: Owner; readonly chat?: string | undefined };
-
-const openArgs = ({
-  props,
-  queries,
-}: {
-  readonly props: Props;
-  readonly queries: {
-    readonly chats: AsyncResult.AsyncResult<ReadonlyArray<Chats_Summary>, unknown>;
-  };
-}) => {
-  const chat = chatName(
-    props.chat,
-    AsyncResult.getOrElse(queries.chats, () => []),
-  );
-  return chat === undefined ? undefined : { owner: props.owner, chat };
-};
-
-const ChatPageDef = Html.component({
-  name: "ChatPage",
-  props: Schema.Struct({ owner: Owner, chat: Schema.optional(Schema.String) }),
-  model: ChatPageModel,
-  message: ChatPageMessage,
-  queries: {
-    chats: { query: ListChats, args: ({ props }) => ({ owner: props.owner }) },
-    character: {
-      query: ReadCharacter,
-      args: ({ props }) => ("card" in props.owner ? { card: props.owner.card } : undefined),
-    },
-    group: {
-      query: ReadGroup,
-      args: ({ props }) => ("group" in props.owner ? { group: props.owner.group } : undefined),
-    },
-    characters: {
-      query: ListCharacters,
-      args: ({ props }) => ("group" in props.owner ? {} : undefined),
-    },
-    page: { query: ReadChat, args: openArgs },
-    remote: { query: RemoteReply, args: openArgs },
-    prompt: {
-      query: ReadPrompt,
-      debounce: "400 millis",
-      args: ({ props, queries, model }) => {
-        const open = openArgs({ props, queries });
-        const page = AsyncResult.getOrElse(queries.page, () => undefined);
-        return !model.inspecting ||
-          replying(model.reply, page) ||
-          open === undefined ||
-          page === undefined
-          ? undefined
-          : { ...open, revision: page.revision, text: model.draft };
-      },
-    },
-  },
-  restore: (model) => ({
-    ...model,
-    reply: null,
-    editing: null,
-    deleting: null,
-    renaming: null,
-    confirmingChatDelete: false,
-  }),
-});
-
-type State = {
-  readonly props: Props;
-  readonly model: ChatPageModel;
-  readonly queries: {
-    readonly chats: AsyncResult.AsyncResult<ReadonlyArray<Chats_Summary>, unknown>;
-    readonly page: AsyncResult.AsyncResult<Page, unknown>;
-    readonly character: AsyncResult.AsyncResult<{ readonly name: string }, unknown>;
-  };
-};
-
-/** The open chat and the page of it on screen, once both are known. */
-const target = ($: State) => {
-  const open = openArgs($);
-  const page = orUndefined($.queries.page);
-  return open === undefined || page === undefined
-    ? undefined
-    : { ...open, page, revision: page.revision };
-};
-
-/** Whether the page takes no new reply now: one is on screen, or a message is being changed. */
-const occupied = ($: State, page: Page) =>
-  replying($.model.reply, page) || $.model.editing !== null || $.model.deleting !== null;
+import {
+  ChatPageDef,
+  lastOf,
+  occupied,
+  orUndefined,
+  type State,
+  target,
+  writerOf,
+} from "./page/def.ts";
+import { view } from "./page/view.ts";
+import { personaNameOf } from "./persona/Persona.ts";
+import { isScript, ScriptCommands } from "./script/Completion.ts";
+import { composing, moving, NEEDS_A_CARD, starting, taking, typing } from "./script/composing.ts";
 
 /** The reply an ask starts and the stream that brings it, or undefined when none can start now. */
 const asked = (
@@ -175,7 +73,7 @@ const asked = (
       card: (card) => orUndefined($.queries.character)?.name ?? card,
       group: () => null,
     }),
-    user: "You",
+    user: personaNameOf(writerOf($)),
     auto: options.auto,
   });
   if (reply === undefined) return undefined;
@@ -191,151 +89,31 @@ const asked = (
   return { reply, stream };
 };
 
-const lastOf = (page: Page) => page.messages[page.messages.length - 1];
+/**
+ * Asks the model to write the user's next turn. The chat keeps none of it, so
+ * the text streams into the draft for the user to change and send. A group
+ * writes none, which is why only a character's chat offers it.
+ */
+const clickedImpersonate = ChatPageDef.update("ClickedImpersonate", ($) => {
+  const open = target($);
+  if (open === undefined || !("card" in open.owner) || occupied($, open.page)) return $.model;
+  return $.evolve({ draft: "", notice: "", impersonating: true }).run(
+    StreamReply.make({
+      owner: open.owner,
+      chat: open.chat,
+      revision: open.revision,
+      kind: "impersonate",
+      text: "",
+      member: null,
+      auto: false,
+    }),
+  );
+});
 
 const growStreamed =
   (grow: (message: Message) => Message) =>
   (reply: Reply | null): Reply | null =>
     reply === null ? null : { ...reply, streamed: grow(reply.streamed) };
-
-type ViewH = Parameters<Parameters<typeof ChatPageDef.fragment>[0]>[0];
-
-/** Who the chat is with: its name, the portrait its messages fall back on, and a group's cast. */
-interface Who {
-  readonly name: string;
-  readonly portrait: string | undefined;
-  readonly pictures: ReadonlyArray<string>;
-  readonly character: Character | undefined;
-  readonly group: Group | undefined;
-  readonly cast: ReadonlyArray<Member>;
-}
-
-const whoOf = (h: ViewH): Who => {
-  const owner = h.props.owner;
-  const character = orUndefined(h.queries.character);
-  const group = orUndefined(h.queries.group);
-  const cast = castOf(
-    group,
-    AsyncResult.getOrElse(h.queries.characters, () => []),
-  );
-  return byOwner<Who>(owner, {
-    card: (card) => ({
-      name: character?.name ?? card,
-      portrait: card,
-      pictures: [card],
-      character,
-      group: undefined,
-      cast,
-    }),
-    group: (id) => ({
-      name: group?.name ?? id,
-      portrait: undefined,
-      pictures: cast.map((member) => member.card),
-      character: undefined,
-      group,
-      cast,
-    }),
-  });
-};
-
-const Body = (
-  h: ViewH,
-  chat: string | undefined,
-  shown: ReadonlyArray<Shown>,
-  portrait: string | undefined,
-  controls: Controls,
-) => {
-  if (AsyncResult.isFailure(h.queries.page) || AsyncResult.isFailure(h.queries.chats))
-    return h.p
-      .class(cn("m-auto text-destructive"))
-      .attr("role", "alert")
-      .children("This chat could not be read.");
-  if (AsyncResult.isSuccess(h.queries.chats) && chat === undefined) return NoChats(h);
-  return MessageList(h, shown, portrait, controls);
-};
-
-const Side = (h: ViewH, model: ChatPageModel, who: Who, total: number, ready: boolean) => {
-  if (model.inspecting) return PromptPanel(h, h.queries.prompt, total);
-  if (who.portrait !== undefined)
-    return CharacterPanel(h, {
-      card: who.portrait,
-      character: who.character,
-      messages: total,
-      open: model.about,
-    });
-  return (
-    who.group !== undefined &&
-    MembersPanel(h, {
-      group: who.group,
-      cast: who.cast,
-      messages: total,
-      ready,
-      open: model.about,
-    })
-  );
-};
-
-const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
-  const chats = AsyncResult.getOrElse(h.queries.chats, () => []);
-  const chat = chatName(h.props.chat, chats);
-  const page = orUndefined(h.queries.page);
-  const who = whoOf(h);
-  const total = page?.total ?? 0;
-  const busy = replying(model.reply, page);
-  const shown = withRemote(
-    shownMessages(page, model.reply, model.deleting?.index ?? null),
-    page,
-    busy ? null : (orUndefined(h.queries.remote) ?? null),
-  );
-  const ready = page !== undefined && model.deleting === null;
-  return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
-    h.main.class(cn(glass, "relative flex min-w-0 flex-1 flex-col overflow-hidden")).children(
-      Header(h, {
-        pictures: who.pictures,
-        name: who.name,
-        edit: AppRoute.print(
-          byOwner<AppRoute>(h.props.owner, {
-            card: (card) => AppRoute.Character({ params: { card } }),
-            group: (group) => AppRoute.Group({ params: { group } }),
-          }),
-        ),
-        chat,
-        chats,
-        total,
-        inspecting: model.inspecting,
-        about: model.about,
-        renaming: model.renaming,
-        confirmingDelete: model.confirmingChatDelete,
-        auto:
-          who.portrait === undefined ? streaming(model.reply) && model.reply?.auto === true : null,
-      }),
-      Body(
-        h,
-        chat,
-        shown,
-        who.portrait,
-        controlsOf({
-          busy: busy || model.deleting !== null,
-          editing: model.editing,
-          card: who.portrait,
-          chat,
-          page,
-        }),
-      ),
-      model.deleting !== null && UndoBar(h),
-      model.notice !== "" &&
-        h.p
-          .class(
-            cn("mx-2 mb-2 rounded-md bg-destructive/15 px-3 py-2 text-sm text-destructive sm:mx-5"),
-          )
-          .attr("role", "alert")
-          .children(model.notice),
-      who.group !== undefined && MemberStrip(h, who.cast, ready && !busy),
-      Composer(h, { name: who.name, draft: model.draft, reply: model.reply, ready }),
-    ),
-    Side(h, model, who, total, ready && !busy),
-  );
-});
 
 const openChat = (owner: Owner, chat: string) =>
   Router.push(AppRoute, chatRoute(owner, chat)).pipe(Command.asNoop);
@@ -348,18 +126,38 @@ const openChat = (owner: Owner, chat: string) =>
 export const ChatPageNoDeps = ChatPageDef.make({
   init: () => ({
     draft: "",
+    ...composing,
     reply: null,
     notice: "",
     editing: null,
     deleting: null,
     inspecting: false,
+    noting: false,
+    impersonating: false,
     about: false,
     renaming: null,
     confirmingChatDelete: false,
+    menu: false,
+    picking: false,
   }),
   update: {
-    UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
+    UpdatedDraft: ($, { text, caret }) => $.evolve(typing(text, caret)),
+    MovedCaret: ($, { at }) => $.evolve({ caret: at }),
+    MovedCompletion: ($, { by }) => $.evolve(moving($.model, $.queries.commands, by)),
+    TookCompletion: ($, { index }) => $.evolve(taking($.model, $.queries.commands, index)),
+    ClosedCompletion: ($) => $.evolve({ completing: false }),
+    EndedScript: ($) => $.evolve({ script: null }),
+    FailedScript: ($, { reason }) => $.evolve({ script: null, notice: reason }),
+    ComposedDraft: ($, { text }) =>
+      $.evolve({ draft: text, caret: text.length, completing: false }),
+    ClickedImpersonate: clickedImpersonate,
     SubmittedDraft: ($) => {
+      if (isScript($.model.draft)) {
+        const open = target($);
+        if (open === undefined || !("card" in open.owner))
+          return $.evolve({ notice: NEEDS_A_CARD });
+        return $.evolve(starting($.model.draft));
+      }
       const next = asked($, "send", { text: $.model.draft, member: null, auto: false });
       return next === undefined
         ? $.model
@@ -391,13 +189,20 @@ export const ChatPageNoDeps = ChatPageDef.make({
       return open === undefined ? $.model : $.run(StopReply.make(open));
     },
     ClickedNewChat: ($) => $.run(CreateChat.make({ owner: $.props.owner })),
-    ClickedInspect: ($) => $.evolve({ inspecting: (on) => !on, about: () => false }),
-    ClickedAbout: ($) => $.evolve({ about: (on) => !on, inspecting: () => false }),
+    ClickedInspect: ($) =>
+      $.evolve({ inspecting: (on) => !on, noting: () => false, about: () => false }),
+    ClickedNote: ($) =>
+      $.evolve({ noting: (on) => !on, inspecting: () => false, about: () => false }),
+    RequestedCloseNote: ($) => $.evolve({ noting: false }),
+    ClickedAbout: ($) =>
+      $.evolve({ about: (on) => !on, inspecting: () => false, noting: () => false }),
     PickedChat: ($, { chat }) =>
       $.evolve({ confirmingChatDelete: false }).run(openChat($.props.owner, chat)),
     SavedMessage: ($) => $.model,
     ReceivedText: ($, { text }) =>
-      $.evolve({ reply: growStreamed((message) => ({ ...message, mes: message.mes + text })) }),
+      $.model.impersonating
+        ? $.evolve({ draft: (draft) => draft + text })
+        : $.evolve({ reply: growStreamed((message) => ({ ...message, mes: message.mes + text })) }),
     ReceivedReasoning: ($, { text }) =>
       $.evolve({
         reply: growStreamed((message) => ({
@@ -412,14 +217,17 @@ export const ChatPageNoDeps = ChatPageDef.make({
         reply: (reply) => (reply === null ? null : turnEnded(reply, revision)),
         notice: error ?? "",
       }),
-    FinishedReply: ($, { revision, error }) =>
-      $.evolve({ reply: (reply) => ended(reply, revision), notice: error ?? "" }),
+    FinishedReply: ($, { revision, error, text }) =>
+      $.model.impersonating
+        ? $.evolve({ impersonating: false, draft: (draft) => text ?? draft, notice: error ?? "" })
+        : $.evolve({ reply: (reply) => ended(reply, revision), notice: error ?? "" }),
     EndedReply: ($, { error }) =>
       $.evolve({
         reply: (reply) => ended(reply, null),
+        impersonating: false,
         notice: (notice) => error ?? notice,
       }),
-    FailedReply: ($, { reason }) => $.evolve({ reply: null, notice: reason }),
+    FailedReply: ($, { reason }) => $.evolve({ reply: null, impersonating: false, notice: reason }),
     ClickedEdit: ($, { index, text }) =>
       replying($.model.reply, orUndefined($.queries.page)) || $.model.deleting !== null
         ? $.model
@@ -442,6 +250,22 @@ export const ChatPageNoDeps = ChatPageDef.make({
         return $.model;
       return $.run(BranchChat.make({ ...open, owner: open.owner, index }));
     },
+    ClickedCheckpoint: ($, { index }) => {
+      const open = target($);
+      if (open === undefined || $.model.deleting !== null || !("card" in open.owner))
+        return $.model;
+      return $.run(CheckpointChat.make({ ...open, owner: open.owner, index }));
+    },
+    ClickedAllowMedia: ($) => {
+      const owner = $.props.owner;
+      if (!("card" in owner)) return $.model;
+      return $.run(SettleExternalMedia.make({ card: owner.card, choice: "allowed" }));
+    },
+    ClickedMenu: ($) => $.evolve({ menu: (open) => !open }),
+    ClosedMenu: ($) => $.evolve({ menu: false }),
+    ClickedExport: ($) => $.evolve({ menu: false }),
+    ClickedBackgrounds: ($) => $.evolve({ menu: false, picking: true }),
+    ClosedBackgrounds: ($) => $.evolve({ picking: false }),
     ClickedHide: ($, { index, hidden }) => {
       const open = target($);
       return open === undefined || $.model.deleting !== null
@@ -516,6 +340,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
         !replying($.model.reply, open.page) &&
         $.model.editing === null &&
         $.model.deleting === null &&
+        !$.model.picking &&
         HtmlSubscription.onDocument(
           "keydown",
           ({ key, editable, ctrl, meta, alt, defaultPrevented }) => {
@@ -540,15 +365,19 @@ export const ChatPage = ChatPageNoDeps.pipe(
   Component.provide(
     Layer.mergeAll(
       ListChats.layer,
+      ListPersonas.layer,
+      ReadExternalMedia.layer,
       ReadCharacter.layer,
       ReadGroup.layer,
       ListCharacters.layer,
       ReadChat.layer,
       ReadPrompt.layer,
+      ScriptCommands.layer,
       StreamReply.layer,
       StopReply.layer,
       CreateChat.layer,
       BranchChat.layer,
+      CheckpointChat.layer,
       EditMessage.layer,
       HideMessage.layer,
       DeleteMessage.layer,
@@ -558,6 +387,7 @@ export const ChatPage = ChatPageNoDeps.pipe(
       WaitForUndo.layer,
       CopyText.layer,
       RemoteReply.layer,
+      SettleExternalMedia.layer,
     ).pipe(Layer.provide(Layer.merge(Taverne.layer(), Changes.layer))),
   ),
 );

@@ -1,6 +1,7 @@
 import type { Html } from "@effect/ui/html";
 import {
   type IconNode,
+  ImageOff,
   KeyRound,
   Languages,
   ListOrdered,
@@ -8,6 +9,7 @@ import {
   SlidersHorizontal,
   UserRound,
   Volume2,
+  Zap,
 } from "lucide";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
@@ -16,10 +18,12 @@ import { AppRoute, type SettingsSection } from "../../routes.ts";
 import { Speech } from "./extensions/Speech.ts";
 import { Translate } from "./extensions/translate/Translate.ts";
 import { Generation } from "./Generation.ts";
+import { Media } from "./Media.ts";
 import { Personas } from "./Personas.ts";
 import { Connection } from "./profiles/Connection.ts";
 import { Profiles } from "./profiles/Profiles.ts";
 import { Prompts } from "./prompts/Prompts.ts";
+import { QuickReplies } from "./quickReplies/QuickReplies.ts";
 
 const sections: ReadonlyArray<{
   readonly section: SettingsSection;
@@ -33,10 +37,11 @@ const sections: ReadonlyArray<{
   { section: "personas", label: "Personas", icon: UserRound },
   { section: "speech", label: "Speech", icon: Volume2 },
   { section: "translate", label: "Translation", icon: Languages },
+  { section: "quick-replies", label: "Quick Replies", icon: Zap },
+  { section: "media", label: "Media", icon: ImageOff },
 ];
 
-/** The section on screen, each its own component. */
-const Section = <M>(h: Html.H<M>, current: SettingsSection) => {
+const Pane = <M>(h: Html.H<M>, current: SettingsSection) => {
   switch (current) {
     case "connection":
       return Connection(h, { key: "connection" });
@@ -52,6 +57,10 @@ const Section = <M>(h: Html.H<M>, current: SettingsSection) => {
       return Translate(h, { key: "translate" });
     case "personas":
       return Personas(h, { key: "personas" });
+    case "quick-replies":
+      return QuickReplies(h, { key: "quick-replies" });
+    case "media":
+      return Media(h, { key: "media" });
   }
 };
 
@@ -83,5 +92,5 @@ export const SettingsPage = <M>(h: Html.H<M>, current: SettingsSection) =>
       ),
     h.div
       .class(cn("flex-1 overflow-y-auto"))
-      .children(h.div.class(cn("mx-auto max-w-3xl p-3 sm:p-6")).children(Section(h, current))),
+      .children(h.div.class(cn("mx-auto max-w-3xl p-3 sm:p-6")).children(Pane(h, current))),
   );

@@ -7,17 +7,11 @@ use crate::api::state::Shared;
 use crate::format::chat::{Chat, Header};
 use crate::prompt::injection::vectors::bank;
 use crate::prompt::injection::vectors::recall::{Asked, Memory, Recalled, chat_collection};
-use crate::prompt::injection::vectors::settings::{self as vectors, Source};
+use crate::prompt::injection::vectors::settings::{self as vectors};
 use crate::prompt::world_info::book::Book;
-use crate::provider::openrouter::embeddings::Embeddings;
 use crate::store::data_dir::attachments::Attachments;
 use crate::store::index::vectors::Vectors;
 use crate::store::settings::file::Settings;
-use crate::store::settings::secrets::Service;
-
-/// OpenAI's API root, where the `openai` source embeds unless the settings
-/// name another endpoint.
-const OPENAI: &str = "https://api.openai.com/v1";
 
 /// What the turn over `chat`, which lies at `home`, recalls. Retrieval adds to a
 /// prompt that is whole without it, so when it fails, for want of a key or
@@ -35,7 +29,7 @@ pub(in crate::api::routes::chats::reply) async fn recall(
     if !read.enabled() {
         return Recalled::default();
     }
-    let embeddings = match embeddings(shared, &read.source) {
+    let embeddings = match shared.embeddings(&read.source) {
         Ok(embeddings) => embeddings,
         Err(reason) => {
             tracing::warn!(%reason, "the turn goes without vector storage");
@@ -66,37 +60,4 @@ pub(in crate::api::routes::chats::reply) async fn recall(
         tracing::warn!(%error, "the turn goes without vector storage");
         Recalled::default()
     })
-}
-
-/// The client of the source the settings name, with its key.
-fn embeddings(shared: &Shared, source: &Source) -> Result<Embeddings, String> {
-    let key = |service| shared.key(service).map_err(|error| error.to_string());
-    match source {
-        Source::OpenRouter { model } => {
-            let (key, _) = key(Service::OpenRouter)?.ok_or("no OpenRouter key is set")?;
-            Ok(Embeddings::new(shared.models(), Some(key), model).on_openrouter())
-        }
-        Source::OpenAi { model, url } => {
-            let (key, _) = key(Service::OpenAi)?.ok_or("no OpenAI key is set")?;
-            let base = url.as_deref().map_or_else(|| OPENAI.to_owned(), versioned);
-            Ok(Embeddings::new(base, Some(key), model))
-        }
-        Source::Vllm { model, url } if !url.is_empty() => {
-            let key = key(Service::Vllm)?.map(|(key, _)| key);
-            Ok(Embeddings::new(versioned(url), key, model))
-        }
-        Source::Vllm { .. } => Err("the vLLM source names no endpoint".to_owned()),
-        Source::Other(name) => Err(format!("taverne cannot embed with the {name:?} source")),
-    }
-}
-
-/// An endpoint's root as the settings hold it, `http://host:port`, with the
-/// `/v1` OpenAI's API sits under.
-fn versioned(url: &str) -> String {
-    let trimmed = url.trim_end_matches('/');
-    if trimmed.ends_with("/v1") {
-        trimmed.to_owned()
-    } else {
-        format!("{trimmed}/v1")
-    }
 }

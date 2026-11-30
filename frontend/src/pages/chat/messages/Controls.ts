@@ -2,6 +2,7 @@ import { Component, Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 import { Effect } from "effect";
 import {
+  BookmarkPlus,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -19,7 +20,7 @@ import { Icon } from "../../../components/ui/Icon.ts";
 import { ChatPageMessage } from "../actions.ts";
 import { SpeakAction } from "../extensions/speech/Speak.ts";
 import { TranslateAction } from "../extensions/translate/TranslateAction.ts";
-import { type Message, type ChatPage as Page, shownText } from "./Message.ts";
+import { type Message, shownText } from "./Message.ts";
 
 /** A message as the chat draws it, live while it streams. */
 export interface Shown {
@@ -36,8 +37,11 @@ export interface Controls {
   readonly busy: boolean;
   readonly last: number;
   readonly editing: { readonly index: number; readonly text: string } | null;
-  /** Whether a message can start a new chat from it, which only a character's chat can. */
-  readonly branches: boolean;
+  /**
+   * Whether a message can be forked from, as a branch or a checkpoint. Only a
+   * character's chat can: the server's fork routes take a card, not a group.
+   */
+  readonly forks: boolean;
   /**
    * The chat an action that changes a message names, with the revision it
    * changes it at. A group's chat is none: its messages are changed through
@@ -45,25 +49,6 @@ export interface Controls {
    */
   readonly open: { readonly card: string; readonly chat: string; readonly revision: string } | null;
 }
-
-/** What a chat on screen lets a person do to its messages, from what it holds. */
-export const controlsOf = (chat: {
-  readonly busy: boolean;
-  readonly editing: Controls["editing"];
-  /** The character whose chat this is; a group's chat has none. */
-  readonly card: string | undefined;
-  readonly chat: string | undefined;
-  readonly page: Page | undefined;
-}): Controls => ({
-  busy: chat.busy,
-  last: (chat.page?.total ?? 0) - 1,
-  editing: chat.editing,
-  branches: chat.card !== undefined,
-  open:
-    chat.card === undefined || chat.chat === undefined || chat.page === undefined
-      ? null
-      : { card: chat.card, chat: chat.chat, revision: chat.page.revision },
-});
 
 type H = Html.H<ChatPageMessage>;
 
@@ -97,7 +82,7 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls) => {
   return h.div
     .class(
       cn(
-        "flex items-center gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
+        "flex flex-wrap items-center justify-end gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
       ),
     )
     .children(
@@ -118,8 +103,15 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls) => {
           },
           onEmit: { Failed: ({ reason }) => ChatPageMessage.FailedChange({ reason }) },
         }),
-      controls.branches &&
+      controls.forks &&
         IconButton(h, GitBranch, "Branch from here", ChatPageMessage.ClickedBranch({ index })),
+      controls.forks &&
+        IconButton(
+          h,
+          BookmarkPlus,
+          "Checkpoint here",
+          ChatPageMessage.ClickedCheckpoint({ index }),
+        ),
       IconButton(
         h,
         hidden ? Eye : EyeOff,

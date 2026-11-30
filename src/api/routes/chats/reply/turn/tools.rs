@@ -52,6 +52,11 @@ pub struct Failed {
 impl Reply {
     /// Runs the calls that arrived in round `round`, saves what arrived and
     /// the calls into the chat, and makes the request ready to ask again.
+    ///
+    /// A tool a script registered runs a closure, which may write this very
+    /// chat, so the revision the round is saved against is read again once
+    /// the calls are through. The reply holds the chat's one reply slot, so
+    /// nothing else writes it in between.
     pub(in crate::api::routes::chats::reply) async fn call_tools(
         &mut self,
         arrived: &Arrived,
@@ -69,6 +74,11 @@ impl Reply {
             }
             invocations.push(ran.invocation);
         }
+        self.revision = self
+            .shared
+            .chats()
+            .open(self.home.folder(), &self.chat)?
+            .revision;
         let extra = self.extra(arrived);
         let plan = self.turn.plan.clone().unwrap_or(Plan::Append);
         let ((index, message), revision) = self.shared.chats().change(

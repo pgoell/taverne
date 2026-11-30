@@ -1,6 +1,8 @@
 mod greeting;
 mod messages;
+mod note;
 mod reply;
+mod tools;
 
 use axum::Router;
 use axum::http::StatusCode;

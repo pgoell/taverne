@@ -3,7 +3,7 @@
 //! info activation, the injection pass and the chat completion builder, in the
 //! order SillyTavern's `Generate` in `public/script.js` runs them.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use serde_json::Value;
 
@@ -24,6 +24,7 @@ use crate::api::routes::chats::messages::filling::{
     Filled, Filling, Place, clock, fill_greeting, header_of, persona_of, user_name,
 };
 use crate::api::state::Shared;
+use crate::extensions::script::tools::Actions;
 use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::Message;
 use crate::prompt::build::chat_completion::request::processing::{Processed, PromptNames, process};
@@ -38,7 +39,7 @@ use crate::prompt::build::reasoning::split::Split;
 use crate::prompt::build::reasoning::stored::Reasoning;
 use crate::prompt::build::reasoning::template::Settings as Thinking;
 use crate::prompt::build::text_completion::reply::{GroupTrimming, clean_group_turn};
-use crate::prompt::build::tools::set::Tools;
+use crate::prompt::build::tools::set::{Action, Tools};
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
 use crate::prompt::macros::context::Context;
@@ -126,6 +127,10 @@ pub(super) struct Turn {
     pub request: Request,
     /// The variables as the build left them.
     pub variables: Variables,
+    /// The two stores as the files held them when the turn was prepared.
+    /// What the turn wrote is held against this when the round is saved, so
+    /// that a name a tool's closure wrote in between is kept.
+    pub variables_before: Variables,
     /// The world info timers the scan left, when a lorebook was in play.
     pub timers: Option<Value>,
     /// The chat's greeting as the build resolved it, which the chat keeps.
@@ -231,6 +236,10 @@ pub(super) struct Wanted<'a> {
     pub instruction: &'a str,
     /// The model to ask, over the one the preset names.
     pub model: Option<String>,
+    /// The variables the prompt's macros read and write, over the ones the
+    /// chat file and the settings hold. A script run that generates hands its
+    /// own in, so a `/setvar` it made is in the prompt it then builds.
+    pub variables: Option<Variables>,
 }
 
 impl<'a> Wanted<'a> {
@@ -239,6 +248,7 @@ impl<'a> Wanted<'a> {
             kind: asked.kind,
             instruction: &asked.text,
             model: asked.model.clone(),
+            variables: None,
         }
     }
 }
@@ -317,10 +327,11 @@ pub(super) async fn prepare(
             None => context,
         }
     };
-    let mut variables = Variables::new(
+    let before = Variables::new(
         chat.header().and_then(Header::variables),
         settings.variables(),
     );
+    let mut variables = wanted.variables.unwrap_or_else(|| before.clone());
     let user = user.map(|mut message| {
         let context = context_of(&chat, &mut variables);
         let regexed = stored(
@@ -436,7 +447,11 @@ pub(super) async fn prepare(
     let prompt = built.messages;
     let pending = media::pending(&prompt, &prompted);
     let tools = if builder.function_calling {
-        Tools::read(&settings)
+        let scripted = cast
+            .ensemble
+            .is_none()
+            .then(|| Arc::new(Actions::new(shared, card, chat_id)) as Arc<dyn Action>);
+        Tools::read(&settings, scripted)
     } else {
         Tools::default()
     };
@@ -467,6 +482,7 @@ pub(super) async fn prepare(
         prompt,
         exceeded: built.exceeded,
         request,
+        variables_before: before,
         variables: built.variables,
         timers,
         greeting,

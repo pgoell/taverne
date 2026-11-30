@@ -4,11 +4,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::Notify;
 
 use crate::api::error::Error;
+use crate::extensions::script::run::effect::Answers;
+use crate::extensions::script::tools::Registered;
 use crate::prompt::build::chat_completion::message::Message;
+use crate::prompt::injection::vectors::settings::Source;
 use crate::provider::backend::{Backend, Inputs, Model};
 use crate::provider::error::ProviderError;
-use crate::provider::key::{Key, Source};
+use crate::provider::key::{Key, Source as KeySource};
 use crate::provider::openrouter::client::{Client, KEY_VAR};
+use crate::provider::openrouter::embeddings::Embeddings;
 use crate::store::characters::sites::Sites;
 use crate::store::chats::Chats;
 use crate::store::data_dir::DataDir;
@@ -16,6 +20,10 @@ use crate::store::data_dir::changes::Changes;
 use crate::store::index::Index;
 use crate::store::settings::file::Settings;
 use crate::store::settings::secrets::{Secrets, Service};
+
+/// OpenAI's API root, where the `openai` source embeds unless the settings
+/// name another endpoint.
+const OPENAI: &str = "https://api.openai.com/v1";
 
 /// What every route works on: the data folder it reads and writes, and the API
 /// root the model list comes from, which a test points at a server of its own.
@@ -26,6 +34,7 @@ pub struct Shared {
     index: Arc<Mutex<Option<Arc<Index>>>>,
     models: String,
     replies: Arc<Replies>,
+    tools: Arc<Registered>,
     sites: Arc<Sites>,
     inputs: Arc<Mutex<HashMap<String, Inputs>>>,
     changes: Changes,
@@ -44,6 +53,7 @@ impl Shared {
             models: models.into(),
             sites: Arc::default(),
             inputs: Arc::default(),
+            tools: Arc::default(),
         }
     }
 
@@ -131,6 +141,11 @@ impl Shared {
         &self.replies
     }
 
+    /// The tools scripts registered, which last as long as the server runs.
+    pub fn tools(&self) -> &Registered {
+        &self.tools
+    }
+
     /// The settings as the file holds them, or none set when the data folder
     /// has no `settings.json` yet, as a folder SillyTavern never ran on has not.
     pub(crate) fn settings(&self) -> Result<Settings, Error> {
@@ -142,33 +157,72 @@ impl Shared {
         Ok(Secrets::read(&self.data)?)
     }
 
+    /// The client that embeds for `source`, with the key that source sends.
+    ///
+    /// OpenAI's own API root stands in for the `openai` source unless the
+    /// settings name another endpoint, which is where SillyTavern's
+    /// `getEmbeddingsEndpoint` sends it.
+    pub(crate) fn embeddings(&self, source: &Source) -> Result<Embeddings, String> {
+        let key = |service| self.key(service).map_err(|error| error.to_string());
+        match source {
+            Source::OpenRouter { model } => {
+                let (key, _) = key(Service::OpenRouter)?.ok_or("no OpenRouter key is set")?;
+                Ok(Embeddings::new(self.models(), Some(key), model).on_openrouter())
+            }
+            Source::OpenAi { model, url } => {
+                let (key, _) = key(Service::OpenAi)?.ok_or("no OpenAI key is set")?;
+                let base = url.as_deref().map_or_else(|| OPENAI.to_owned(), versioned);
+                Ok(Embeddings::new(base, Some(key), model))
+            }
+            Source::Vllm { model, url } if !url.is_empty() => {
+                let key = key(Service::Vllm)?.map(|(key, _)| key);
+                Ok(Embeddings::new(versioned(url), key, model))
+            }
+            Source::Vllm { .. } => Err("the vLLM source names no endpoint".to_owned()),
+            Source::Other(name) => Err(format!("taverne cannot embed with the {name:?} source")),
+        }
+    }
+
     /// The key in use for `service` and where it came from: its environment
     /// variable when it has one that holds a key, else the active key of
     /// `secrets.json`.
-    pub(crate) fn key(&self, service: Service) -> Result<Option<(Key, Source)>, Error> {
+    pub(crate) fn key(&self, service: Service) -> Result<Option<(Key, KeySource)>, Error> {
         let secrets = self.secrets()?;
         Ok(picked(service, secrets.active(&service.name())))
     }
 }
 
 /// The key of `service`'s environment variable, else `stored`.
-pub(crate) fn picked(service: Service, stored: Option<&str>) -> Option<(Key, Source)> {
+pub(crate) fn picked(service: Service, stored: Option<&str>) -> Option<(Key, KeySource)> {
     match service.var() {
         Some(var) => Key::pick(var, stored),
         None => {
             let stored = stored?.trim();
-            (!stored.is_empty()).then(|| (Key::new(stored), Source::Stored))
+            (!stored.is_empty()).then(|| (Key::new(stored), KeySource::Stored))
         }
     }
 }
 
+/// An endpoint's root as the settings hold it, `http://host:port`, with the
+/// `/v1` OpenAI's API sits under.
+fn versioned(url: &str) -> String {
+    let trimmed = url.trim_end_matches('/');
+    if trimmed.ends_with("/v1") {
+        trimmed.to_owned()
+    } else {
+        format!("{trimmed}/v1")
+    }
+}
+
 /// The replies under way, at most one per chat, each with the signal that
-/// stops it; and the prompt each chat sent last, which the next turn's prompt
-/// is held against to find where the provider's cached prefix broke.
+/// stops it; the prompt each chat sent last, which the next turn's prompt is
+/// held against to find where the provider's cached prefix broke; and where a
+/// running script's suspended effects take their answers from.
 #[derive(Debug, Default)]
 pub(crate) struct Replies {
     running: Mutex<HashMap<String, Arc<Notify>>>,
     sent: Mutex<HashMap<String, Vec<Message>>>,
+    asking: Mutex<HashMap<String, Arc<Answers>>>,
 }
 
 impl Replies {
@@ -191,10 +245,32 @@ impl Replies {
         running.get(key).map(|stop| stop.notify_one()).is_some()
     }
 
-    /// Frees the chat `key` for the next reply.
+    /// Frees the chat `key` for the next reply, and drops where a script
+    /// that ran in it read its answers.
     pub(crate) fn finish(&self, key: &str) {
         let mut running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
         running.remove(key);
+        let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
+        asking.remove(key);
+    }
+
+    /// Takes `answers` as where the script running in chat `key` reads the
+    /// answers to its effects, until [`Self::finish`] frees the chat.
+    pub(crate) fn asking(&self, key: &str, answers: Arc<Answers>) {
+        let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
+        asking.insert(key.to_owned(), answers);
+    }
+
+    /// Hands `value` to the effect that carries `ticket` in the script
+    /// running in chat `key`, and answers whether one was waiting for it.
+    ///
+    /// An answer to an effect the run has moved past, or to a chat running no
+    /// script, is dropped rather than given to the wrong step.
+    pub(crate) fn answer(&self, key: &str, ticket: u64, value: String) -> bool {
+        let asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
+        asking
+            .get(key)
+            .is_some_and(|answers| answers.answer(ticket, value))
     }
 
     /// The prompt chat `key` last sent to a provider that answered it.

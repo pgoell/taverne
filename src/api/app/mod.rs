@@ -136,10 +136,16 @@ fn event(note: &Note) -> Event {
             at the URL a message's `extra` names each by."),
         (name = "personas", description = "The personas the user writes as."),
         (name = "backgrounds", description = "The pictures a chat is shown on."),
+        (name = "media", description = "What messages may show: whether they load pictures, \
+            sound and video from another origin, and which cards settle that for themselves."),
         (name = "presets", description = "The chat completion presets."),
         (name = "quick-replies", description = "The quick reply sets, and which of them each chat shows. \
             A set list is read and written whole, in the order its buttons are \
             drawn in, for every chat, one character or one chat."),
+        (name = "scripts", description = "STscript: running one in a chat, the effects a run \
+            asks its client for, and the commands a command input completes against. \
+            A run streams what it does, and suspends on an effect that returns a value \
+            until the client answers it."),
         (name = "worlds", description = "The lorebooks, and what each is linked to."),
         (name = "models", description = "The models a chat can be sent to."),
         (name = "keys", description = "The provider API key, set and never read back."),
@@ -169,7 +175,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::characters::tags::routes())
         .merge(routes::characters::stats::routes())
         .merge(routes::characters::groups::routes())
-        .merge(routes::personas::routes())
+        .merge(routes::settings::routes())
         .merge(routes::presets::routes())
         .merge(routes::presets::quick_replies::routes())
         .merge(routes::worlds::routes())

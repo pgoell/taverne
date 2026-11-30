@@ -7,13 +7,10 @@ import { type Translate_Keys, Translate_Settings } from "../../../../api/generat
 import { Taverne, withReason } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
-import {
-  ReadTranslateKeys,
-  ReadTranslateSettings,
-} from "../../../../queries/extensions/translate.ts";
+import { input, Note, Panel, quietButton, saveButton } from "../../../../components/ui/Panel.ts";
 import { SettingsTag } from "../../../../queries/tags.ts";
-import { input, Note, Panel, quietButton, saveButton } from "../../Panel.ts";
 import { languages } from "./languages.ts";
+import { ReadTranslateKeys, ReadTranslateSettings } from "./queries.ts";
 
 /** The settings this panel sets, by the names SillyTavern gives them. */
 const Setting = Schema.Literals([

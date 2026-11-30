@@ -3,19 +3,30 @@ import { Duration, Effect, Predicate, Schema, Stream } from "effect";
 import type { Reply_GroupStreamed } from "../../api/generated.ts";
 import { explain, Taverne, withReason } from "../../api/Taverne.ts";
 import { byOwner, Owner } from "../../queries/chats/Owner.ts";
-import { ChatsTag } from "../../queries/tags.ts";
+import { MediaChoice } from "../../queries/settings/ReadExternalMedia.ts";
+import { ChatsTag, SettingsTag } from "../../queries/tags.ts";
 
 /** The replies a person asks for after the chat's last message, besides sending one. */
 export const AskedKind = Schema.Literals(["regenerate", "swipe", "continue"]);
 export type AskedKind = typeof AskedKind.Type;
 
 export const ChatPageMessage = UiSchema.TaggedEnum({
-  UpdatedDraft: { text: Schema.String },
+  UpdatedDraft: { text: Schema.String, caret: Schema.Number },
   SubmittedDraft: {},
+  MovedCaret: { at: Schema.Number },
+  MovedCompletion: { by: Schema.Number },
+  TookCompletion: { index: Schema.Number },
+  ClosedCompletion: {},
+  EndedScript: {},
+  FailedScript: { reason: Schema.String },
+  ComposedDraft: { text: Schema.String },
   AskedReply: { kind: AskedKind },
+  ClickedImpersonate: {},
   ClickedStop: {},
   ClickedNewChat: {},
   ClickedInspect: {},
+  ClickedNote: {},
+  RequestedCloseNote: {},
   ClickedAbout: {},
   ClickedRenameChat: {},
   UpdatedChatName: { text: Schema.String },
@@ -27,7 +38,12 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   SavedMessage: { revision: Schema.String },
   ReceivedText: { text: Schema.String },
   ReceivedReasoning: { text: Schema.String },
-  FinishedReply: { revision: Schema.String, error: Schema.NullOr(Schema.String) },
+  FinishedReply: {
+    revision: Schema.String,
+    error: Schema.NullOr(Schema.String),
+    /** The text of an impersonated turn, which the chat does not keep. */
+    text: Schema.NullOr(Schema.String),
+  },
   ReceivedSpeaker: { member: Schema.String, name: Schema.String },
   FinishedTurn: { revision: Schema.String, error: Schema.NullOr(Schema.String) },
   EndedReply: { error: Schema.NullOr(Schema.String) },
@@ -40,8 +56,15 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   CancelledEdit: {},
   ClickedCopy: { text: Schema.String },
   ClickedBranch: { index: Schema.Number },
+  ClickedCheckpoint: { index: Schema.Number },
+  ClickedMenu: {},
+  ClosedMenu: {},
+  ClickedExport: {},
+  ClickedBackgrounds: {},
+  ClosedBackgrounds: {},
   ClickedHide: { index: Schema.Number, hidden: Schema.Boolean },
   ClickedDelete: { index: Schema.Number },
+  ClickedAllowMedia: {},
   ClickedUndo: {},
   ClickedDeleteNow: {},
   CompletedWaitForUndo: { index: Schema.Number, token: Schema.Number },
@@ -64,14 +87,16 @@ const toMessage =
         return ChatPageMessage.ReceivedReasoning({ text: data.text });
       case "done": {
         const ended = { revision: data.revision, error: data.error?.message ?? null };
-        return group ? ChatPageMessage.FinishedTurn(ended) : ChatPageMessage.FinishedReply(ended);
+        return group
+          ? ChatPageMessage.FinishedTurn(ended)
+          : ChatPageMessage.FinishedReply({ ...ended, text: data.text ?? null });
       }
       case "speaker":
         return ChatPageMessage.ReceivedSpeaker({ member: data.member, name: data.name });
       case "round":
         return auto
           ? undefined
-          : ChatPageMessage.FinishedReply({ revision: data.revision, error: null });
+          : ChatPageMessage.FinishedReply({ revision: data.revision, error: null, text: null });
       case "failed":
         return ChatPageMessage.EndedReply({ error: data.message });
       default:
@@ -102,7 +127,7 @@ export class StreamReply extends Command.Service<StreamReply>()("chat/StreamRepl
   args: {
     ...Chat,
     revision: Schema.String,
-    kind: Schema.Literals(["send", "regenerate", "swipe", "continue"]),
+    kind: Schema.Literals(["send", "regenerate", "swipe", "continue", "impersonate"]),
     text: Schema.String,
     member: Schema.NullOr(Schema.String),
     auto: Schema.Boolean,
@@ -177,6 +202,21 @@ export class BranchChat extends Command.Service<BranchChat>()("chat/BranchChat",
       const taverne = yield* Taverne;
       return ({ owner, chat, revision, index }) =>
         opened(taverne.branchChat(owner.card, chat, index, { payload: { revision } }));
+    }),
+  );
+}
+
+/** Only a character's chat: the server checkpoints no group chat. */
+export class CheckpointChat extends Command.Service<CheckpointChat>()("chat/CheckpointChat", {
+  args: { ...Change, owner: Schema.Struct({ card: Schema.String }) },
+  success: ChatPageMessage,
+  invalidates: () => [ChatsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ owner, chat, revision, index }) =>
+        opened(taverne.checkpointChat(owner.card, chat, index, { payload: { revision } }));
     }),
   );
 }
@@ -321,6 +361,28 @@ export class WaitForUndo extends Command.Service<WaitForUndo>()("chat/WaitForUnd
         Effect.as(ChatPageMessage.CompletedWaitForUndo({ index, token })),
       ),
     ),
+  );
+}
+
+export class SettleExternalMedia extends Command.Service<SettleExternalMedia>()(
+  "chat/SettleExternalMedia",
+  {
+    args: { card: Schema.String, choice: MediaChoice },
+    success: ChatPageMessage,
+    invalidates: () => [SettingsTag],
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ card, choice }) =>
+        withReason(taverne.settleExternalMedia(card, { payload: { choice } })).pipe(
+          Effect.match({
+            onSuccess: () => ChatPageMessage.ChangedChat(),
+            onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
+          }),
+        );
+    }),
   );
 }
 
