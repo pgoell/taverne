@@ -9,6 +9,30 @@ import * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 
+export type Assistant_Speaker = "user" | "assistant"
+
+export const Assistant_Speaker = Schema.Literals(["user", "assistant"]).annotate({ "description": "Who wrote a message of the conversation.", "identifier": "assistant.Speaker" })
+
+export type Assistant_Said = { readonly "role": Assistant_Speaker, readonly "text": string }
+
+export const Assistant_Said = Schema.Struct({ "role": Assistant_Speaker, "text": Schema.String }).annotate({ "description": "One message of the conversation so far.", "identifier": "assistant.Said" })
+
+export type Assistant_Asked = { readonly "card"?: string | null, readonly "messages": globalThis.ReadonlyArray<Assistant_Said>, readonly "model"?: string | null }
+
+export const Assistant_Asked = Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card id of the character the user has open, which \"this\ncharacter\" means." })), "messages": Schema.Array(Assistant_Said).annotate({ "description": "The conversation, oldest first, ending in the user's message." }), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The model to ask, over the one the chat replies with." })) }).annotate({ "description": "What the assistant is asked.", "identifier": "assistant.Asked" })
+
+export type Assistant_Field = { readonly "after": Schema.Json, readonly "before": Schema.Json, readonly "key": string } & { readonly [x: string]: Schema.Json }
+
+export const Assistant_Field = Schema.StructWithRest(Schema.Struct({ "after": Schema.Json.annotate({ "expected": "JSON value" }), "before": Schema.Json.annotate({ "expected": "JSON value" }), "key": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One field a proposal changes: what it held when the assistant proposed the\nchange, and what it would hold.", "identifier": "assistant.Field" })
+
+export type Assistant_Target = { readonly "area": "character", readonly "card"?: string | null } & { readonly [x: string]: Schema.Json }
+
+export const Assistant_Target = Schema.Union([Schema.StructWithRest(Schema.Struct({ "area": Schema.Literal("character"), "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A character's card, or a new character when `card` is left out." })], { mode: "oneOf" }).annotate({ "description": "What a proposal changes. Each area of the app the assistant writes is one\nvariant.", "identifier": "assistant.Target" })
+
+export type Assistant_Streamed = { readonly "text": string, readonly "type": "text" } & { readonly [x: string]: Schema.Json } | { readonly "text": string, readonly "type": "reasoning" } & { readonly [x: string]: Schema.Json } | { readonly "error"?: string | null, readonly "name": string, readonly "shown": string, readonly "type": "tool" } & { readonly [x: string]: Schema.Json } | { readonly "fields": globalThis.ReadonlyArray<Assistant_Field>, readonly "id": string, readonly "summary": string, readonly "target": Assistant_Target, readonly "title": string, readonly "type": "proposal" } & { readonly [x: string]: Schema.Json } | { readonly "type": "done" } & { readonly [x: string]: Schema.Json } | { readonly "message": string, readonly "type": "error" } & { readonly [x: string]: Schema.Json }
+
+export const Assistant_Streamed = Schema.Union([Schema.StructWithRest(Schema.Struct({ "text": Schema.String, "type": Schema.Literal("text") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A `text` event: the next piece of the assistant's answer." }), Schema.StructWithRest(Schema.Struct({ "text": Schema.String, "type": Schema.Literal("reasoning") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The model's reasoning, apart from its answer." }), Schema.StructWithRest(Schema.Struct({ "error": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Why it failed, when it did. The model was told and may try again." })), "name": Schema.String, "shown": Schema.String.annotate({ "description": "What it did, for the user, such as \"Read Bea\"." }), "type": Schema.Literal("tool") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A `tool` event: a call the assistant made." }), Schema.StructWithRest(Schema.Struct({ "fields": Schema.Array(Assistant_Field), "id": Schema.String.annotate({ "description": "The call that made it, unique within one answer." }), "summary": Schema.String.annotate({ "description": "What the change does, in the assistant's words." }), "target": Assistant_Target, "title": Schema.String.annotate({ "description": "What the change is made to, such as the character's name." }), "type": Schema.Literal("proposal") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A `proposal` event: a change the assistant asks the user to look at.\nNothing is written until the user applies it." }), Schema.StructWithRest(Schema.Struct({ "type": Schema.Literal("done") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]), Schema.StructWithRest(Schema.Struct({ "message": Schema.String, "type": Schema.Literal("error") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The `error` event, which ends the stream." })], { mode: "oneOf" }).annotate({ "description": "One event of an answer. The stream ends with one `done` or one `error`.\nIts `type` is the event's name, so a client that reads only the data can\ntell one from another.", "identifier": "assistant.Streamed" })
+
 export type Code = "bad_request" | "not_found" | "forbidden" | "conflict" | "internal" | "upstream"
 
 export const Code = Schema.Literals(["bad_request", "not_found", "forbidden", "conflict", "internal", "upstream"]).annotate({ "description": "What kind of failure an answer reports. A client branches on the code, and\nthe status of the answer follows from it.", "identifier": "Code" })
@@ -20,6 +44,14 @@ export const Error = Schema.StructWithRest(Schema.Struct({ "code": Code, "messag
 export type Failure = { readonly "error": Error } & { readonly [x: string]: Schema.Json }
 
 export const Failure = Schema.StructWithRest(Schema.Struct({ "error": Error }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The body of every failed answer, whatever the route and whatever went\nwrong: `{\"error\":{\"code\":\"not_found\",\"message\":\"...\"}}`.", "identifier": "Failure" })
+
+export type Assistant_Chosen = { readonly "fields": globalThis.ReadonlyArray<Assistant_Field>, readonly "target": Assistant_Target }
+
+export const Assistant_Chosen = Schema.Struct({ "fields": Schema.Array(Assistant_Field).annotate({ "description": "The fields to write, each with the `before` the proposal carried." }), "target": Assistant_Target }).annotate({ "description": "The part of a proposal the user keeps.", "identifier": "assistant.Chosen" })
+
+export type Assistant_Applied = { readonly "target": string } & { readonly [x: string]: Schema.Json }
+
+export const Assistant_Applied = Schema.StructWithRest(Schema.Struct({ "target": Schema.String.annotate({ "description": "What was written, such as the card id of the character, new or not." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "What applying wrote.", "identifier": "assistant.Applied" })
 
 export type Backgrounds_Named = { readonly "name": string } & { readonly [x: string]: Schema.Json }
 
@@ -556,6 +588,38 @@ export const Worlds_Listed = Schema.StructWithRest(Schema.Struct({ "global": Sch
 export type Worlds_Global = { readonly "names": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
 
 export const Worlds_Global = Schema.StructWithRest(Schema.Struct({ "names": Schema.Array(Schema.String) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Which lorebooks every chat draws on.", "identifier": "worlds.Global" })
+
+export type AskAssistantRequestJson = Assistant_Asked
+
+export const AskAssistantRequestJson = Assistant_Asked
+
+export type AskAssistant200Sse = Assistant_Streamed
+
+export const AskAssistant200Sse = Assistant_Streamed
+
+export type AskAssistant400 = Failure
+
+export const AskAssistant400 = Failure
+
+export type ApplyAssistantChangeRequestJson = Assistant_Chosen
+
+export const ApplyAssistantChangeRequestJson = Assistant_Chosen
+
+export type ApplyAssistantChange200 = Assistant_Applied
+
+export const ApplyAssistantChange200 = Assistant_Applied
+
+export type ApplyAssistantChange400 = Failure
+
+export const ApplyAssistantChange400 = Failure
+
+export type ApplyAssistantChange404 = Failure
+
+export const ApplyAssistantChange404 = Failure
+
+export type ApplyAssistantChange409 = Failure
+
+export const ApplyAssistantChange409 = Failure
 
 export type ListBackgrounds200 = globalThis.ReadonlyArray<string>
 
@@ -2891,6 +2955,27 @@ export const make = <E, R>(
       )
   return {
     httpClient,
+    "askAssistant": (options: Parameters<TaverneApi["askAssistant"]>[0]) => HttpClientRequest.post("/api/assistant").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "400": decodeError("AskAssistant400", AskAssistant400),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "askAssistantSse": (options) => HttpClientRequest.post("/api/assistant").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      sseRequest(AskAssistant200Sse)
+    ),
+    "applyAssistantChange": (options: Parameters<TaverneApi["applyAssistantChange"]>[0]) => HttpClientRequest.post("/api/assistant/apply").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ApplyAssistantChange200),
+      "400": decodeError("ApplyAssistantChange400", ApplyAssistantChange400),
+      "404": decodeError("ApplyAssistantChange404", ApplyAssistantChange404),
+      "409": decodeError("ApplyAssistantChange409", ApplyAssistantChange409),
+      orElse: unexpectedStatus
+    }))
+    ),
     "listBackgrounds": (options: Parameters<TaverneApi["listBackgrounds"]>[0]) => HttpClientRequest.get("/api/backgrounds").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListBackgrounds200),
@@ -4558,6 +4643,42 @@ export const make = <E, R>(
 
 export interface TaverneApi<E = HttpClientError.HttpClientError, R = never> {
   readonly httpClient: HttpClient.HttpClient.With<E, R>
+  /**
+* Asks the assistant, which answers with the model and connection a chat
+* replies through.
+* 
+* The stream is `text/event-stream`. `text` events carry the answer as it
+* arrives, `tool` events the calls it makes to read the app, and a
+* `proposal` event a change it proposes, which nothing writes until the user
+* applies it through `POST /api/assistant/apply`. The stream ends with one
+* `done` event, or one `error` event. Closing the stream stops the answer.
+*/
+readonly "askAssistant": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof AskAssistantRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"AskAssistant400", AskAssistant400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof AskAssistantRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"AskAssistant400", AskAssistant400>, R>;
+  }
+  /**
+* Asks the assistant, which answers with the model and connection a chat
+* replies through.
+* 
+* The stream is `text/event-stream`. `text` events carry the answer as it
+* arrives, `tool` events the calls it makes to read the app, and a
+* `proposal` event a change it proposes, which nothing writes until the user
+* applies it through `POST /api/assistant/apply`. The stream ends with one
+* `done` event, or one `error` event. Closing the stream stops the answer.
+*/
+readonly "askAssistantSse": (options: { readonly payload: typeof AskAssistantRequestJson.Encoded }) => Stream.Stream<{ readonly event: string; readonly id: string | undefined; readonly data: AskAssistant200Sse }, E | HttpClientError.HttpClientError | SchemaError | Sse.Retry | Sse.SseError, R | typeof AskAssistant200Sse.DecodingServices>
+  /**
+* Writes the fields of a proposal the user chose.
+* 
+* Each field must still hold the `before` it carries; one that changed since
+* refuses the whole change with 409, so a proposal never undoes an edit made
+* after it. A proposal of a new character makes one.
+*/
+readonly "applyAssistantChange": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ApplyAssistantChangeRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ApplyAssistantChange200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ApplyAssistantChange400", ApplyAssistantChange400> | TaverneApiError<"ApplyAssistantChange404", ApplyAssistantChange404> | TaverneApiError<"ApplyAssistantChange409", ApplyAssistantChange409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ApplyAssistantChangeRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ApplyAssistantChange200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ApplyAssistantChange400", ApplyAssistantChange400> | TaverneApiError<"ApplyAssistantChange404", ApplyAssistantChange404> | TaverneApiError<"ApplyAssistantChange409", ApplyAssistantChange409>, R>;
+  }
   /**
 * The file names of every background, sorted.
 */

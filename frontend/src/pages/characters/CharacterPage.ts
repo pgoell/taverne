@@ -2,7 +2,7 @@ import { Command, Component, Head, Router } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Copy, Download, ImageUp, MessageCircle, Star, Trash2 } from "lucide";
+import { Copy, Download, ImageUp, MessageCircle, Star, Trash2, WandSparkles } from "lucide";
 import { pictureUrl, Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
@@ -16,7 +16,7 @@ import {
   ReadExternalMedia,
 } from "../../queries/settings/media/ReadExternalMedia.ts";
 import { ListWorlds } from "../../queries/worlds/ListWorlds.ts";
-import { AppRoute, chatUrl } from "../../routes.ts";
+import { AppRoute, assistantUrl, chatUrl } from "../../routes.ts";
 import { Sprites } from "../chat/extensions/expressions/SpritesPanel.ts";
 import { Prose, render } from "../chat/messages/prose/Prose.ts";
 import {
@@ -136,6 +136,10 @@ const Side = (h: H, card: string | null, data: CardData, model: CharacterModel) 
           .class(sideButton)
           .attr("href", chatUrl(card))
           .children(Icon(h, MessageCircle, "size-4"), "Chat"),
+        h.a
+          .class(sideButton)
+          .attr("href", assistantUrl(card))
+          .children(Icon(h, WandSparkles, "size-4"), "Edit with the assistant"),
         h.a
           .class(sideButton)
           .attrs({

@@ -10,6 +10,110 @@
     "version": "0.9.0"
   },
   "paths": {
+    "/api/assistant": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Asks the assistant, which answers with the model and connection a chat\nreplies through.",
+        "description": "The stream is `text/event-stream`. `text` events carry the answer as it\narrives, `tool` events the calls it makes to read the app, and a\n`proposal` event a change it proposes, which nothing writes until the user\napplies it through `POST /api/assistant/apply`. The stream ends with one\n`done` event, or one `error` event. Closing the stream stops the answer.",
+        "operationId": "askAssistant",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/assistant.Asked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, as server-sent events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/assistant.Streamed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No key, no model or no preset to answer with.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/apply": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Writes the fields of a proposal the user chose.",
+        "description": "Each field must still hold the `before` it carries; one that changed since\nrefuses the whole change with 409, so a proposal never undoes an edit made\nafter it. A proposal of a new character makes one.",
+        "operationId": "applyAssistantChange",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/assistant.Chosen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What was written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/assistant.Applied"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field the area does not have.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "What the change is made to is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A field changed since the proposal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/backgrounds": {
       "get": {
         "tags": [
@@ -9159,6 +9263,346 @@
         "enum": [
           "ok"
         ]
+      },
+      "assistant.Applied": {
+        "type": "object",
+        "description": "What applying wrote.",
+        "required": [
+          "target"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "What was written, such as the card id of the character, new or not."
+          }
+        }
+      },
+      "assistant.Asked": {
+        "type": "object",
+        "description": "What the assistant is asked.",
+        "required": [
+          "messages"
+        ],
+        "properties": {
+          "card": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The card id of the character the user has open, which \"this\ncharacter\" means."
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/assistant.Said"
+            },
+            "description": "The conversation, oldest first, ending in the user's message."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model to ask, over the one the chat replies with."
+          }
+        },
+        "additionalProperties": false
+      },
+      "assistant.Called": {
+        "type": "object",
+        "description": "A `tool` event: a call the assistant made.",
+        "required": [
+          "name",
+          "shown"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed, when it did. The model was told and may try again."
+          },
+          "name": {
+            "type": "string"
+          },
+          "shown": {
+            "type": "string",
+            "description": "What it did, for the user, such as \"Read Bea\"."
+          }
+        }
+      },
+      "assistant.Chosen": {
+        "type": "object",
+        "description": "The part of a proposal the user keeps.",
+        "required": [
+          "target",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/assistant.Field"
+            },
+            "description": "The fields to write, each with the `before` the proposal carried."
+          },
+          "target": {
+            "$ref": "#/components/schemas/assistant.Target"
+          }
+        },
+        "additionalProperties": false
+      },
+      "assistant.Failed": {
+        "type": "object",
+        "description": "The `error` event, which ends the stream.",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "assistant.Field": {
+        "type": "object",
+        "description": "One field a proposal changes: what it held when the assistant proposed the\nchange, and what it would hold.",
+        "required": [
+          "key",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "after": {},
+          "before": {},
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "assistant.Proposal": {
+        "type": "object",
+        "description": "A `proposal` event: a change the assistant asks the user to look at.\nNothing is written until the user applies it.",
+        "required": [
+          "id",
+          "target",
+          "title",
+          "summary",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/assistant.Field"
+            }
+          },
+          "id": {
+            "type": "string",
+            "description": "The call that made it, unique within one answer."
+          },
+          "summary": {
+            "type": "string",
+            "description": "What the change does, in the assistant's words."
+          },
+          "target": {
+            "$ref": "#/components/schemas/assistant.Target"
+          },
+          "title": {
+            "type": "string",
+            "description": "What the change is made to, such as the character's name."
+          }
+        }
+      },
+      "assistant.Said": {
+        "type": "object",
+        "description": "One message of the conversation so far.",
+        "required": [
+          "role",
+          "text"
+        ],
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/assistant.Speaker"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "assistant.Speaker": {
+        "type": "string",
+        "description": "Who wrote a message of the conversation.",
+        "enum": [
+          "user",
+          "assistant"
+        ]
+      },
+      "assistant.Streamed": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/assistant.Text"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "text"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/assistant.Text",
+                "description": "The model's reasoning, apart from its answer."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "reasoning"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The model's reasoning, apart from its answer."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/assistant.Called"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "tool"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/assistant.Proposal"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "proposal"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "done"
+                ]
+              }
+            }
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/assistant.Failed"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "error"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "One event of an answer. The stream ends with one `done` or one `error`.\nIts `type` is the event's name, so a client that reads only the data can\ntell one from another."
+      },
+      "assistant.Target": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A character's card, or a new character when `card` is left out.",
+            "required": [
+              "area"
+            ],
+            "properties": {
+              "area": {
+                "type": "string",
+                "enum": [
+                  "character"
+                ]
+              },
+              "card": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a proposal changes. Each area of the app the assistant writes is one\nvariant."
+      },
+      "assistant.Text": {
+        "type": "object",
+        "description": "A `text` event: the next piece of the assistant's answer.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
       },
       "attachments.Attached": {
         "type": "object",
