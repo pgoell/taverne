@@ -129,6 +129,21 @@ const Initials = (h: H, name: string, className: string) =>
     .attr("aria-hidden", "true")
     .children(initialsOf(name));
 
+/** Under a character's card: its actions from the left, its swipes on the right. */
+const Footer = (h: H, shown: Shown, controls: Controls) => {
+  const actions = actionable(shown, controls);
+  const swipes = Swipes(h, shown, controls);
+  if (!actions && swipes === undefined) return undefined;
+  return h.footer
+    .class(cn("mt-1.5 flex items-start gap-2"))
+    .children(
+      h.div
+        .class(cn("min-w-0 flex-1"))
+        .children(actions && Toolbar(h, shown, controls, "justify-start")),
+      swipes,
+    );
+};
+
 const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const { controls, media } = options;
   const { message, streaming } = shown;
@@ -160,8 +175,6 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
                 .class(cn("text-xs text-muted-foreground"))
                 .children(`#${shown.index} · ${sentAt(message)}`),
             ),
-          actionable(shown, controls) &&
-            h.div.class(cn("ml-auto max-w-full")).children(Toolbar(h, shown, controls)),
         ),
       h.div
         .class(
@@ -194,7 +207,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
               Pictures(h, message),
             ),
         ),
-      Swipes(h, shown, controls),
+      Footer(h, shown, controls),
     );
 };
 
