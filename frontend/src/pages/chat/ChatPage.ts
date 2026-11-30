@@ -33,7 +33,12 @@ import {
   StreamReply,
   WaitForUndo,
 } from "./actions.ts";
-import { AttachPicture, CaptionPicture, drafted } from "./extensions/caption/PictureRow.ts";
+import {
+  AttachPicture,
+  CaptionPicture,
+  drafted,
+  stillAttached,
+} from "./extensions/caption/PictureRow.ts";
 import { nextSwipe } from "./messages/Controls.ts";
 import type { Message } from "./messages/Message.ts";
 import {
@@ -295,19 +300,19 @@ export const ChatPageNoDeps = ChatPageDef.make({
     },
     ClickedDropPicture: ($) => $.evolve({ picture: null }),
     ReceivedCaption: ($, { url, text }) =>
-      $.model.picture?.url !== url
-        ? $.model
-        : $.evolve({
+      stillAttached($.model.picture?.url, url)
+        ? $.evolve({
             draft: (draft) => drafted(draft, text),
             picture: (picture) => (picture === null ? null : { ...picture, captioning: false }),
-          }),
+          })
+        : $.model,
     FailedCaption: ($, { url, reason }) =>
-      url !== null && $.model.picture?.url !== url
-        ? $.model
-        : $.evolve({
+      stillAttached($.model.picture?.url, url)
+        ? $.evolve({
             notice: reason,
             picture: (picture) => (picture === null ? null : { ...picture, captioning: false }),
-          }),
+          })
+        : $.model,
     ClickedAllowMedia: ($) => {
       const owner = $.props.owner;
       if (!("card" in owner)) return $.model;

@@ -3,12 +3,14 @@
 //! asked with the mode's template, as SillyTavern's `getPrompt` picks between
 //! them.
 
+use super::macros;
 use crate::api::error::{Code, Error};
 use crate::api::routes::chats::reply::{Asking, Kind, generate};
 use crate::api::state::Shared;
 use crate::extensions::sd::mode::Mode;
 use crate::extensions::sd::prompt::{self, Prefixes};
 use crate::extensions::sd::settings::{self as held, Drawing};
+use crate::format::card::Card;
 use crate::format::chat::Chat;
 
 /// The macro a free prompt holds where the character's own prefix goes.
@@ -25,19 +27,23 @@ pub struct Subject {
     pub negative: String,
 }
 
-/// The subject `mode` draws, `asked` being the request's own `text`.
+/// The subject `mode` draws, `asked` being the request's own `text` and
+/// `card` the card's file name.
+///
+/// `at` carries the card and the chat the draw already read, so that one draw
+/// reads each once however its mode works them out.
 pub(super) async fn of(
     shared: &Shared,
     mode: Mode,
     asked: &str,
     card: &str,
-    chat: &str,
+    at: &macros::Where<'_>,
     drawing: &Drawing,
 ) -> Result<Subject, Error> {
     match mode {
         Mode::Free => free(shared, asked, card),
-        Mode::RawLast => raw_last(shared, asked, card, chat, drawing),
-        mode => written(shared, mode, card, chat, drawing).await,
+        Mode::RawLast => raw_last(asked, at.card, at.chat, drawing),
+        mode => written(shared, mode, card, at.chat_id, drawing).await,
     }
 }
 
@@ -102,28 +108,20 @@ fn expanded(typed: &str, character: &str) -> (String, bool) {
 /// The last message as the prompt: the one the request carries, or the chat's
 /// last message that is not hidden, weighted against the card's scenario and
 /// description as SillyTavern's `getRawLastMessage` weights them.
-fn raw_last(
-    shared: &Shared,
-    asked: &str,
-    card: &str,
-    chat: &str,
-    drawing: &Drawing,
-) -> Result<Subject, Error> {
+fn raw_last(asked: &str, held: &Card, chat: &Chat, drawing: &Drawing) -> Result<Subject, Error> {
     if !asked.trim().is_empty() {
         return Ok(Subject {
             text: asked.to_owned(),
             negative: String::new(),
         });
     }
-    let held = shared.chats().open(card, chat)?.chat;
-    let last = last_shown(&held).ok_or_else(|| {
+    let last = last_shown(chat).ok_or_else(|| {
         Error::new(
             Code::BadRequest,
             "the chat has no message to draw: every one of them is hidden",
         )
     })?;
-    let read = crate::store::characters::Characters::new(shared.data().clone()).read(card)?;
-    let fields = (read.card.scenario.as_str(), read.card.description.as_str());
+    let fields = (held.scenario.as_str(), held.description.as_str());
     Ok(Subject {
         text: prompt::raw_last(&last, Some(fields), drawing.minimal),
         negative: String::new(),

@@ -83,6 +83,17 @@ impl Error {
     }
 }
 
+/// What a panic says, for the log line that stands in for its answer: the
+/// text it carried, or `no message` for a payload of another type. Like every
+/// reason of the server's own, it goes to the log and not to the client.
+pub(crate) fn panic_reason(panic: &(dyn std::any::Any + Send)) -> &str {
+    panic
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| panic.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("no message")
+}
+
 /// The answer to a failure of the server's own: the reason goes to the log,
 /// and the client is told only that the server could not do its job.
 fn failed(reason: &dyn std::error::Error) -> Error {
@@ -207,6 +218,7 @@ impl From<SpriteError> for Error {
                 Self::new(Code::NotFound, error.to_string())
             }
             SpriteError::TooLarge { .. }
+            | SpriteError::PackTooLarge { .. }
             | SpriteError::NotAPicture
             | SpriteError::NotAPack(_)
             | SpriteError::EmptyPack => Self::new(Code::BadRequest, error.to_string()),

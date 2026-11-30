@@ -70,6 +70,16 @@ export class CaptionPicture extends Command.Service<CaptionPicture>()("chat/Capt
 export const drafted = (draft: string, text: string) =>
   draft.trim() === "" ? text : `${draft.trimEnd()}\n${text}`;
 
+/**
+ * Whether a caption that came back for `url` still belongs to the picture the
+ * composer holds, which is `attached`: a caption for a picture that was since
+ * dropped or replaced says nothing about this one and is ignored. A failure
+ * that names no picture, which is what a failed upload answers, is always
+ * meant for the composer as it stands.
+ */
+export const stillAttached = (attached: string | undefined, url: string | null): boolean =>
+  url === null || attached === url;
+
 type H = Html.H<ChatPageMessage>;
 
 const action = cn(

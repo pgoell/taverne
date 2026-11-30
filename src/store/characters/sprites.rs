@@ -45,6 +45,8 @@ const SHOWN: [(&str, &str); 6] = [
 pub enum SpriteError {
     #[error("the upload is {size} bytes, past the {limit} a sprite may be")]
     TooLarge { size: usize, limit: usize },
+    #[error("the pack's pictures unpack to more than the {limit} bytes a sprite pack may hold")]
+    PackTooLarge { limit: u64 },
     #[error("a sprite is a PNG, JPEG, GIF, WebP, AVIF or BMP picture, and this is none of those")]
     NotAPicture,
     #[error("the characters folder holds no {0:?}")]
@@ -119,9 +121,11 @@ impl Sprites {
     }
 
     /// Keeps `bytes` as the sprite `name` of `card`, under the extension the
-    /// picture itself calls for. As SillyTavern's upload does, every file of
-    /// that name goes first, so one label never ends up with two files of the
-    /// same name and different extensions.
+    /// picture itself calls for. As SillyTavern's upload does, every other
+    /// file of that name goes, so one label never ends up with two files of
+    /// the same name and different extensions. The new file is written first
+    /// and the others go after it, so a write that fails leaves the label the
+    /// sprite it had.
     pub fn write(&self, card: &str, name: &str, bytes: &[u8]) -> Result<Sprite, SpriteError> {
         let folder = self.folder(card)?;
         if bytes.len() > LARGEST_SPRITE {
@@ -135,10 +139,12 @@ impl Sprites {
             .data
             .file(Kind::Characters, &[card, &format!("{name}.{extension}")])?;
         let file = named(&path, name)?;
-        for old in self.files(card, name)? {
-            remove(&old)?;
-        }
         self.data.write(&path, &mut Cursor::new(bytes))?;
+        for old in self.files(card, name)? {
+            if old.file_name() != path.file_name() {
+                remove(&old)?;
+            }
+        }
         sprite_of(&file, &folder.join(&file)).ok_or(SpriteError::NotAPicture)
     }
 
@@ -147,6 +153,10 @@ impl Sprites {
     /// macOS resource fork is skipped and a sprite of that name is replaced.
     /// A picture in a folder inside the zip is written beside the others,
     /// where SillyTavern writes it under a name with the folder glued on.
+    ///
+    /// An entry whose bytes are no picture is skipped, whatever its name
+    /// says, so one file of another kind does not cost the pack the sprites
+    /// that follow it.
     pub fn unpack(&self, card: &str, pack: &[u8]) -> Result<Vec<Sprite>, SpriteError> {
         let mut zip = ZipArchive::new(Cursor::new(pack))
             .map_err(|refused| SpriteError::NotAPack(refused.to_string()))?;
@@ -167,11 +177,13 @@ impl Sprites {
             file.take(LARGEST_SPRITE as u64 + 1)
                 .read_to_end(&mut bytes)
                 .map_err(|refused| SpriteError::NotAPack(refused.to_string()))?;
+            if shown(&bytes).is_none() {
+                continue;
+            }
             unpacked = unpacked.saturating_add(bytes.len() as u64);
             if unpacked > LARGEST_PACK {
-                return Err(SpriteError::TooLarge {
-                    size: bytes.len(),
-                    limit: LARGEST_SPRITE,
+                return Err(SpriteError::PackTooLarge {
+                    limit: LARGEST_PACK,
                 });
             }
             written.push(self.write(card, &name, &bytes)?);

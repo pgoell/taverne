@@ -193,6 +193,20 @@ export const spokenText = (mes: string, display: string | null, speech: Speech):
   speech.translatedOnly ? (display ?? mes) : mes;
 
 /**
+ * Which of a message's texts auto narration reads, or nothing where it reads
+ * none. With `narrate_translated_only` on, a message that carries no
+ * translation is passed over rather than read in its own words, which is what
+ * SillyTavern's `moduleWorker` does before it queues one
+ * (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/extensions/tts/index.js>).
+ * A reading the person asks for by hand falls back to the message itself, so
+ * it goes through [`spokenText`] instead.
+ */
+export const autoSpoken = (mes: string, display: string | null, speech: Speech): string | null => {
+  if (!speech.translatedOnly) return mes;
+  return display === null || display === "" ? null : display;
+};
+
+/**
  * The draft with what the microphone just heard at its end, one space between.
  * An empty draft takes the words alone, and empty words leave the draft as it
  * was, so a false start types nothing.

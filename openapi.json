@@ -1682,7 +1682,7 @@
           "chats"
         ],
         "summary": "Replaces a message's text, and the text of the swipe it shows.",
-        "description": "The new text has its macros resolved, as SillyTavern's edit resolves them.",
+        "description": "The new text has its macros resolved, as SillyTavern's edit resolves them.\nA translation the message carried in `extra.display_text` goes, because it\ntranslates text the message no longer holds, and the chat would show it\ninstead of the edit; SillyTavern's own `translateMessageEdit` drops it the\nsame way.",
         "operationId": "editMessage",
         "parameters": [
           {
@@ -2291,7 +2291,7 @@
           "translate"
         ],
         "summary": "Translates one message of a chat and writes the translation into it.",
-        "description": "The translation goes to `extra.display_text`, and the translation of the\nmessage's reasoning to `extra.reasoning_display_text`, which is where\nSillyTavern keeps them and reads them from, so a chat translated here\nreads the same in SillyTavern.",
+        "description": "The translation goes to `extra.display_text`, and the translation of the\nmessage's reasoning to `extra.reasoning_display_text`, which is where\nSillyTavern keeps them and reads them from, so a chat translated here\nreads the same in SillyTavern. A message with no reasoning left loses the\ntranslation of the reasoning it once had, rather than showing one that\nbelongs to text that is gone.",
         "operationId": "translateMessage",
         "parameters": [
           {
@@ -5119,6 +5119,7 @@
           "groups"
         ],
         "summary": "Replaces the text of a message in a group's chat, and the text of the\nswipe it shows.",
+        "description": "A translation the message carried in `extra.display_text` goes with the\ntext it translated, as it does for a character's chat.",
         "operationId": "editGroupMessage",
         "parameters": [
           {
@@ -5963,7 +5964,7 @@
           "images"
         ],
         "summary": "Changes the image generation settings named, and leaves the rest.",
-        "description": "They are kept in `settings.json` where SillyTavern keeps them, so both\nread the same.",
+        "description": "They are kept in `settings.json` where SillyTavern keeps them, so both\nread the same. The maps in it (`prompts`, `character_prompts`,\n`character_negative_prompts`) merge entry by entry: an entry left out is\nkept, and one set to `\"\"` is emptied.",
         "operationId": "changeImageSettings",
         "requestBody": {
           "content": {

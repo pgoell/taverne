@@ -106,8 +106,8 @@ impl Scene {
     }
 }
 
-/// Names the model the preset asks replies of, which the shipped preset
-/// leaves at the website's own.
+/// One answer the fake streams in a piece, which is what a classification
+/// reads.
 fn quick(answer: &str) -> Answer {
     Answer::Stream {
         pieces: reply(&[answer], 0),
@@ -115,6 +115,8 @@ fn quick(answer: &str) -> Answer {
     }
 }
 
+/// Names the model the preset asks replies of, which the shipped preset
+/// leaves at the website's own.
 fn model(fixture: &Fixture, name: &str) {
     let path = fixture
         .data()
@@ -313,6 +315,28 @@ async fn the_settings_are_kept_where_sillytavern_keeps_them() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn the_answer_names_each_setting_the_schema_names() {
+    let fixture = Fixture::new("expressions-settings-schema");
+
+    let (_, settings) = get(fixture.app(), "/api/expressions/settings").await;
+    let (_, document) = get(fixture.app(), "/api/openapi.json").await;
+
+    let mut named: Vec<&String> =
+        document["components"]["schemas"]["expressions.Settings"]["properties"]
+            .as_object()
+            .expect("the schema's properties")
+            .keys()
+            .collect();
+    let mut answered: Vec<&String> = settings.as_object().expect("the settings").keys().collect();
+    named.sort();
+    answered.sort();
+    assert_eq!(
+        answered, named,
+        "the defaults and the schema are one list of keys"
+    );
 }
 
 #[tokio::test]

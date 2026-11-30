@@ -7,7 +7,9 @@
 
 use std::sync::LazyLock;
 
-use serde_json::{Map, Value, json};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use utoipa::ToSchema;
 
 use crate::store::settings::file::Settings as File;
 
@@ -57,25 +59,71 @@ pub const DEFAULT_LABELS: [&str; 28] = [
 ];
 
 /// Where the settings sit in `settings.json`.
-const AT: [&str; 2] = ["extension_settings", "expressions"];
+pub const AT: [&str; 2] = ["extension_settings", "expressions"];
 
-/// Every key taverne reads, at the value SillyTavern's own default settings
-/// and its `migrateSettings` leave it at.
-static DEFAULTS: LazyLock<Map<String, Value>> = LazyLock::new(|| {
-    let defaults = json!({
-        "api": NONE,
-        "llmPrompt": DEFAULT_PROMPT,
-        "fallback_expression": "",
-        "custom": [],
-        "filterAvailable": false,
-        "allowMultiple": true,
-        "rerollIfSame": false,
-    });
-    match defaults {
-        Value::Object(map) => map,
-        _ => Map::new(),
+/// The expression settings, under the names SillyTavern's
+/// `extension_settings.expressions` gives them. An answer carries every one;
+/// a change carries only the ones it changes.
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[schema(as = expressions::Settings)]
+#[serde(deny_unknown_fields)]
+pub struct Expressions {
+    /// Which classifier runs: 2 for `llm`, a quiet generation of the chat, or
+    /// 99 for none. SillyTavern's `local`, `extras` and `webllm` classifiers
+    /// run a model inside its own processes or in the browser, so taverne
+    /// offers neither and turns a request to classify with one down.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub api: Option<i64>,
+    /// The instruction the classifier answers, with `{{labels}}` where the
+    /// labels it may answer with go.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "llmPrompt")]
+    pub llm_prompt: Option<String>,
+    /// The label an answer that names none falls back to, or empty for no
+    /// sprite at all.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fallback_expression: Option<String>,
+    /// Labels of the user's own, besides the 28 built-in ones.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom: Option<Vec<String>>,
+    /// Whether the classifier may answer only with labels the character has
+    /// a sprite for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "filterAvailable")]
+    pub filter_available: Option<bool>,
+    /// Whether a label with several sprites shows one of them at random.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "allowMultiple")]
+    pub allow_multiple: Option<bool>,
+    /// Whether that draw never shows the sprite that is already up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "rerollIfSame")]
+    pub reroll_if_same: Option<bool>,
+}
+
+impl Default for Expressions {
+    /// Every key taverne reads, at the value SillyTavern's own default
+    /// settings and its `migrateSettings` leave it at. This is the one list
+    /// of the keys: [`view`] answers these names, at these types, with what
+    /// the file holds over them.
+    fn default() -> Self {
+        Self {
+            api: Some(NONE),
+            llm_prompt: Some(DEFAULT_PROMPT.to_owned()),
+            fallback_expression: Some(String::new()),
+            custom: Some(Vec::new()),
+            filter_available: Some(false),
+            allow_multiple: Some(true),
+            reroll_if_same: Some(false),
+        }
     }
-});
+}
+
+static DEFAULTS: LazyLock<Map<String, Value>> =
+    LazyLock::new(|| match serde_json::to_value(Expressions::default()) {
+        Ok(Value::Object(keys)) => keys,
+        _ => Map::new(),
+    });
 
 /// What `settings.json` holds under `extension_settings.expressions`, each
 /// key it leaves out at SillyTavern's default.
@@ -234,16 +282,4 @@ pub fn view(settings: &File) -> Map<String, Value> {
             (key.clone(), value.unwrap_or_else(|| default.clone()))
         })
         .collect()
-}
-
-/// Writes the keys `changed` names into `settings` and leaves the rest, so
-/// that a key taverne knows nothing about stays as SillyTavern wrote it.
-pub fn change(settings: &mut File, changed: Map<String, Value>) {
-    let mut held = settings
-        .at(&AT)
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    held.extend(changed);
-    settings.set(&AT, Value::Object(held));
 }

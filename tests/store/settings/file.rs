@@ -1,6 +1,6 @@
 use std::fs;
 
-use serde_json::{Map, json};
+use serde_json::{Map, Value, json};
 use taverne::prompt::macros::context::Rules;
 use taverne::store::settings::file::{Settings, SettingsError};
 
@@ -178,4 +178,51 @@ fn a_change_that_changes_nothing_writes_nothing() {
     Settings::change(&data, |_| Ok::<_, SettingsError>(())).expect("the change runs");
 
     assert_eq!(fs::read_to_string(data.settings()).unwrap(), unformatted);
+}
+
+#[test]
+fn a_merge_keeps_the_keys_it_does_not_name_and_goes_one_key_deeper() {
+    let mut settings = Settings::parse(
+        r#"{"extension_settings": {"tts": {
+            "enabled": false,
+            "narrate_user": true,
+            "ElevenLabs": {"voiceMap": {"Ada": "Rachel"}},
+            "System": {"rate": 1.0, "pitch": 1.0, "voiceMap": {"Ada": "Alice"}}
+        }}}"#,
+    )
+    .expect("the settings parse");
+    let Value::Object(changed) = json!({
+        "enabled": true,
+        "System": {"rate": 1.4, "voiceMap": {"Bob": "Daniel"}},
+    }) else {
+        unreachable!("the change is an object")
+    };
+
+    settings.merge_at(&["extension_settings", "tts"], changed);
+
+    assert_eq!(
+        settings.at(&["extension_settings", "tts"]),
+        Some(&json!({
+            "enabled": true,
+            "narrate_user": true,
+            "ElevenLabs": {"voiceMap": {"Ada": "Rachel"}},
+            "System": {"rate": 1.4, "pitch": 1.0, "voiceMap": {"Bob": "Daniel"}},
+        })),
+        "a key the change leaves out stays, an object one key down is merged, and what is under that is replaced whole"
+    );
+}
+
+#[test]
+fn a_merge_into_a_path_that_names_nothing_writes_the_fields_it_was_given() {
+    let mut settings = Settings::parse("{}").expect("the settings parse");
+    let Value::Object(changed) = json!({"api": 2}) else {
+        unreachable!("the change is an object")
+    };
+
+    settings.merge_at(&["extension_settings", "expressions"], changed);
+
+    assert_eq!(
+        settings.at(&["extension_settings", "expressions"]),
+        Some(&json!({"api": 2}))
+    );
 }

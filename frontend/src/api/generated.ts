@@ -4846,6 +4846,10 @@ readonly "appendMessage": {
 * Replaces a message's text, and the text of the swipe it shows.
 * 
 * The new text has its macros resolved, as SillyTavern's edit resolves them.
+* A translation the message carried in `extra.display_text` goes, because it
+* translates text the message no longer holds, and the chat would show it
+* instead of the edit; SillyTavern's own `translateMessageEdit` drops it the
+* same way.
 */
 readonly "editMessage": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof EditMessagePathParams.Encoded)["card"], chat: (typeof EditMessagePathParams.Encoded)["chat"], index: (typeof EditMessagePathParams.Encoded)["index"], options: { readonly payload: typeof EditMessageRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<EditMessage200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"EditMessage404", EditMessage404> | TaverneApiError<"EditMessage409", EditMessage409>, R>;
@@ -4914,7 +4918,9 @@ readonly "addSwipe": {
 * The translation goes to `extra.display_text`, and the translation of the
 * message's reasoning to `extra.reasoning_display_text`, which is where
 * SillyTavern keeps them and reads them from, so a chat translated here
-* reads the same in SillyTavern.
+* reads the same in SillyTavern. A message with no reasoning left loses the
+* translation of the reasoning it once had, rather than showing one that
+* belongs to text that is gone.
 */
 readonly "translateMessage": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof TranslateMessagePathParams.Encoded)["card"], chat: (typeof TranslateMessagePathParams.Encoded)["chat"], index: (typeof TranslateMessagePathParams.Encoded)["index"], options: { readonly payload: typeof TranslateMessageRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<TranslateMessage200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"TranslateMessage400", TranslateMessage400> | TaverneApiError<"TranslateMessage404", TranslateMessage404> | TaverneApiError<"TranslateMessage409", TranslateMessage409> | TaverneApiError<"TranslateMessage502", TranslateMessage502>, R>;
@@ -5488,6 +5494,9 @@ readonly "appendGroupMessage": {
   /**
 * Replaces the text of a message in a group's chat, and the text of the
 * swipe it shows.
+* 
+* A translation the message carried in `extra.display_text` goes with the
+* text it translated, as it does for a character's chat.
 */
 readonly "editGroupMessage": {
     <Config extends OperationConfig | undefined = undefined>(group: (typeof EditGroupMessagePathParams.Encoded)["group"], chat: (typeof EditGroupMessagePathParams.Encoded)["chat"], index: (typeof EditGroupMessagePathParams.Encoded)["index"], options: { readonly payload: typeof EditGroupMessageRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<EditGroupMessage200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"EditGroupMessage404", EditGroupMessage404> | TaverneApiError<"EditGroupMessage409", EditGroupMessage409>, R>;
@@ -5620,7 +5629,9 @@ readonly "showImageSettings": {
 * Changes the image generation settings named, and leaves the rest.
 * 
 * They are kept in `settings.json` where SillyTavern keeps them, so both
-* read the same.
+* read the same. The maps in it (`prompts`, `character_prompts`,
+* `character_negative_prompts`) merge entry by entry: an entry left out is
+* kept, and one set to `""` is emptied.
 */
 readonly "changeImageSettings": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeImageSettingsRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChangeImageSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeImageSettings400", ChangeImageSettings400>, R>;

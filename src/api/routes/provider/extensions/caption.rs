@@ -141,13 +141,7 @@ async fn change(
         _ => Map::new(),
     };
     File::change::<_, Error>(shared.data(), |settings| {
-        let mut held = settings
-            .at(&caption::AT)
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        held.extend(changed);
-        settings.set(&caption::AT, Value::Object(held));
+        settings.merge_at(&caption::AT, changed);
         Ok(())
     })?;
     shown(&shared)

@@ -1,7 +1,9 @@
 //! Image generation over a stub OpenRouter: the request shape, the picture in
-//! the attachment store, the message in SillyTavern's shape, each mode's
-//! template, and a background becoming the chat's background.
+//! the attachment store, the message in SillyTavern's shape, and each mode's
+//! template.
 
+/// A drawn background, which is kept beside the chat and not in it.
+mod background;
 /// `/imagine`, which draws the same picture from a script.
 mod imagine;
 
@@ -37,8 +39,13 @@ const PNG: &[u8] = &[
 ];
 
 fn drawn() -> String {
+    drawn_of(PNG)
+}
+
+/// The answer a model sends a picture back in: a base64 data URL.
+fn drawn_of(picture: &[u8]) -> String {
     use base64::Engine;
-    let data = base64::engine::general_purpose::STANDARD.encode(PNG);
+    let data = base64::engine::general_purpose::STANDARD.encode(picture);
     json!({
         "choices": [{"message": {"images": [{"image_url": {"url": format!("data:image/png;base64,{data}")}}]}}],
     })
@@ -359,39 +366,6 @@ async fn draws_the_raw_last_message_without_asking_the_model() {
         "((Hello, Ada Lovelace.)), (A hall of engines.:0.7), (Tall, in a red coat.:0.5)",
         "the message is weighed against the card's scenario and description, and \
          its `{{user}}` is resolved as SillyTavern's `substituteParams` resolves it",
-    );
-}
-
-#[tokio::test]
-async fn a_background_picture_becomes_the_chats_background() {
-    let answers = quiet_then_picture("a hall of engines, night");
-    let scene = Scene::new("sd-background", answers).await;
-
-    let (status, body) = scene.draw(json!({"mode": "background"})).await;
-
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    assert_eq!(body["index"], Value::Null, "a background is no message");
-    assert_eq!(
-        scene.file().len(),
-        1,
-        "the chat keeps its greeting and gains nothing",
-    );
-    let name = body["background"].as_str().expect("a background name");
-    let path = scene
-        .fixture
-        .data()
-        .file(Kind::Backgrounds, &[name])
-        .expect("a background path");
-    assert_eq!(std::fs::read(path).expect("the file"), PNG);
-    let file = scene.file();
-    let metadata = file
-        .header()
-        .and_then(taverne::format::chat::Header::metadata)
-        .expect("the chat metadata");
-    assert_eq!(
-        metadata["custom_background"],
-        Value::from(format!("url(\"backgrounds/{name}\")")),
-        "the chat is shown on it, as SillyTavern locks a background",
     );
 }
 

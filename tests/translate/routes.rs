@@ -290,6 +290,75 @@ async fn a_message_with_no_reasoning_gets_no_reasoning_translation() {
 }
 
 #[tokio::test]
+async fn a_message_whose_reasoning_is_gone_loses_the_translation_of_it() {
+    let fake = Fake::answering(HALLO).await;
+    let folder = with_libre("stale-reasoning", &fake, "none");
+    let stored = concat!(
+        r#"{"user_name":"Bo","character_name":"Ada","chat_metadata":{}}"#,
+        "\n",
+        r#"{"name":"Ada","is_user":false,"send_date":1795902600000,"mes":"Hello there","extra":{"reasoning":"","reasoning_display_text":"Ich grusse sie"}}"#,
+    );
+    let revision = folder.chat(CARD, CHAT, stored);
+
+    let (status, _) = ask(
+        folder.app(),
+        sending(
+            "POST",
+            &translation(CARD, CHAT, 0),
+            json!({ "revision": revision }),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    let message = folder.message(CARD, CHAT, 0);
+    assert_eq!(message["extra"]["display_text"], "Hallo dort");
+    assert!(
+        message["extra"]["reasoning_display_text"].is_null(),
+        "a translation of reasoning the message no longer holds goes: {message}"
+    );
+}
+
+#[tokio::test]
+async fn editing_a_translated_message_drops_the_translation_that_no_longer_fits() {
+    let fake = Fake::answering(HALLO).await;
+    let folder = with_libre("edited", &fake, "none");
+    let revision = folder.chat(CARD, CHAT, STORED);
+    let (_, body) = ask(
+        folder.app(),
+        sending(
+            "POST",
+            &translation(CARD, CHAT, 0),
+            json!({ "revision": revision }),
+        ),
+    )
+    .await;
+    let revision = body["revision"].as_str().expect("a revision").to_owned();
+
+    let (status, body) = ask(
+        folder.app(),
+        sending(
+            "PUT",
+            &format!("/api/characters/{CARD}/chats/{CHAT}/messages/0"),
+            json!({ "revision": revision, "text": "Good evening" }),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let message = folder.message(CARD, CHAT, 0);
+    assert_eq!(message["mes"], "Good evening");
+    assert!(
+        message["extra"]["display_text"].is_null(),
+        "the stale translation goes with the text it translated: {message}"
+    );
+    assert_eq!(
+        message["extra"]["api"], "openrouter",
+        "the other extra keys stay"
+    );
+}
+
+#[tokio::test]
 async fn a_translation_that_is_cleared_leaves_the_message_as_it_was() {
     let fake = Fake::answering(HALLO).await;
     let folder = with_libre("clear", &fake, "none");

@@ -161,6 +161,24 @@ fn a_body_that_is_no_picture_is_turned_down() {
 }
 
 #[test]
+fn a_write_that_fails_leaves_the_label_the_sprite_it_had() {
+    let scratch = Scratch::new("sprites-write-fails");
+    let data = scratch.open();
+    let sprites = card(data.clone());
+    fill(&data, &[("joy.jpg", &picture(ImageFormat::Jpeg))]);
+    let folder = data.file(Kind::Characters, &[CARD]).expect("the folder");
+    std::fs::create_dir(folder.join("joy.png")).expect("a folder in the way of the new file");
+
+    let refused = sprites.write(CARD, "joy", &picture(ImageFormat::Png));
+
+    assert!(refused.is_err(), "a file cannot be written over a folder");
+    assert!(
+        folder.join("joy.jpg").is_file(),
+        "the sprite the label had is still there"
+    );
+}
+
+#[test]
 fn unpacks_every_picture_of_a_pack_and_skips_the_rest() {
     let scratch = Scratch::new("sprites-pack");
     let data = scratch.open();
@@ -196,6 +214,31 @@ fn unpacks_every_picture_of_a_pack_and_skips_the_rest() {
             ("joy".to_owned(), "joy".to_owned()),
         ]
     );
+}
+
+#[test]
+fn an_entry_named_like_a_picture_whose_bytes_are_none_is_skipped() {
+    let scratch = Scratch::new("sprites-pack-liar");
+    let data = scratch.open();
+    let sprites = card(data.clone());
+    let png = picture(ImageFormat::Png);
+    let zip = pack(&[
+        ("anger.png", b"PNG in name only"),
+        ("joy.png", png.as_slice()),
+    ]);
+
+    let written = sprites.unpack(CARD, &zip).expect("the pack is unpacked");
+
+    assert_eq!(
+        written
+            .iter()
+            .map(|sprite| sprite.name.as_str())
+            .collect::<Vec<_>>(),
+        ["joy"],
+        "the entry that is no picture is skipped and the rest is kept"
+    );
+    let folder = data.file(Kind::Characters, &[CARD]).expect("the folder");
+    assert_eq!(names(&folder), ["joy.png"]);
 }
 
 #[test]

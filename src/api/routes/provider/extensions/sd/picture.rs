@@ -25,7 +25,7 @@ use crate::provider::error::ProviderError;
 use crate::provider::openrouter::client::KEY_VAR;
 use crate::provider::openrouter::images::{Images, aspect_ratio};
 use crate::store::characters::Characters;
-use crate::store::data_dir::attachments::Attachments;
+use crate::store::data_dir::attachments::{self, Attachments};
 use crate::store::pictures::{Album, Pictures};
 use crate::store::settings::secrets::Service;
 
@@ -172,22 +172,21 @@ pub(crate) async fn drawn(
         ));
     }
     let character = Characters::new(shared.data().clone()).read(card)?;
+    let opened = shared.chats().open(card, chat)?.chat;
+    let at = macros::Where {
+        card: &character.card,
+        chat: &opened,
+        chat_id: chat,
+        model: &drawing.model,
+    };
     let Subject {
         text: subject,
         negative,
-    } = subject::of(shared, mode, text, card, chat, &drawing).await?;
+    } = subject::of(shared, mode, text, card, &at, &drawing).await?;
     let prefixes = held::prefixes(&settings, mode, card);
     let built = Prompts::build(&subject, &prefixes, &negative);
-    let [subject, positive, negative] = {
-        let opened = shared.chats().open(card, chat)?.chat;
-        let at = macros::Where {
-            card: &character.card,
-            chat: &opened,
-            chat_id: chat,
-            model: &drawing.model,
-        };
-        macros::resolved(shared, &at, [&subject, &built.positive, &built.negative])?
-    };
+    let [subject, positive, negative] =
+        macros::resolved(shared, &at, [&subject, &built.positive, &built.negative])?;
     let prompts = Prompts { positive, negative };
     let (key, _) = shared
         .key(Service::OpenRouter)?
@@ -246,8 +245,21 @@ struct Where {
 }
 
 /// Keeps the picture as the chat's background and shows the chat on it.
+///
+/// The file is named by what its bytes are, as [`Attachments::add_media`]
+/// names the one a message carries: a background served under `.png` that
+/// holds a JPEG is a picture no reader can place by its name.
 fn behind(shared: &Shared, card: &str, chat: &str, drew: &Drew<'_>) -> Result<Drawn, Error> {
-    let name = format!("{}.png", now().unix_millis());
+    let extension = match attachments::sniff(drew.bytes) {
+        Some((MediaKind::Image, extension)) => extension,
+        _ => {
+            return Err(Error::new(
+                Code::Upstream,
+                "the model answered with something that is no picture",
+            ));
+        }
+    };
+    let name = format!("{}.{extension}", now().unix_millis());
     let stored =
         Pictures::new(shared.data().clone()).write(Album::Backgrounds, &name, drew.bytes)?;
     metadata::show_on(shared, card, chat, Some(&stored))?;

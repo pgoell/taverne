@@ -12,7 +12,7 @@ use crate::api::routes::chats::files::Seen;
 use crate::api::routes::chats::now;
 use crate::api::state::Shared;
 use crate::extensions::translate::backend::{Backend, TranslateError, Translator};
-use crate::extensions::translate::settings;
+use crate::extensions::translate::{DISPLAY_TEXT, REASONING_DISPLAY_TEXT, settings};
 use crate::format::chat::Chat;
 use crate::store::chats::{ChatError, Folder, Revision};
 use crate::store::settings::file::Settings;
@@ -20,12 +20,6 @@ use crate::store::settings::file::Settings;
 /// What the backends are reached with, kept in `secrets.json` under
 /// SillyTavern's own secret names.
 pub mod keys;
-
-/// Where SillyTavern's translation extension keeps a message's translation.
-const DISPLAY_TEXT: &str = "display_text";
-
-/// Where it keeps the translation of a message's reasoning.
-const REASONING_DISPLAY_TEXT: &str = "reasoning_display_text";
 
 /// Where SillyTavern keeps a message's reasoning.
 const REASONING: &str = "reasoning";
@@ -236,13 +230,7 @@ async fn change(
         _ => Map::new(),
     };
     Settings::change::<_, Error>(shared.data(), |settings| {
-        let mut held = settings
-            .at(&settings::AT)
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        held.extend(changed);
-        settings.set(&settings::AT, Value::Object(held));
+        settings.merge_at(&settings::AT, changed);
         Ok(())
     })?;
     shown(&shared)
@@ -253,7 +241,9 @@ async fn change(
 /// The translation goes to `extra.display_text`, and the translation of the
 /// message's reasoning to `extra.reasoning_display_text`, which is where
 /// SillyTavern keeps them and reads them from, so a chat translated here
-/// reads the same in SillyTavern.
+/// reads the same in SillyTavern. A message with no reasoning left loses the
+/// translation of the reasoning it once had, rather than showing one that
+/// belongs to text that is gone.
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/messages/{index}/translation",
@@ -305,9 +295,7 @@ async fn translate_message(
         if !held.set_extra_key(index, DISPLAY_TEXT, Some(Value::from(shown))) {
             return Err(ChatError::NoMessage(index));
         }
-        if let Some(thought) = thought {
-            let _ = held.set_extra_key(index, REASONING_DISPLAY_TEXT, Some(Value::from(thought)));
-        }
+        let _ = held.set_extra_key(index, REASONING_DISPLAY_TEXT, thought.map(Value::from));
         Ok(())
     })?;
     Ok(Rendered(

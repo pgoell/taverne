@@ -264,7 +264,7 @@ fn decode(text: &str) -> Option<String> {
 /// What the first bytes of a file say it is, and the extension it is kept
 /// under. The signatures are the ones the WHATWG MIME Sniffing standard
 /// matches (<https://mimesniff.spec.whatwg.org/#matching-an-image-type-pattern>).
-fn sniff(bytes: &[u8]) -> Option<(MediaKind, &'static str)> {
+pub(crate) fn sniff(bytes: &[u8]) -> Option<(MediaKind, &'static str)> {
     let at =
         |offset: usize, signature: &[u8]| bytes.get(offset..)?.starts_with(signature).then_some(());
     let found = [
