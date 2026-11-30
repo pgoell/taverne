@@ -8997,7 +8997,7 @@
           },
           {
             "type": "object",
-            "description": "The reply to a chat ended. A `chat` change follows when it went into\nthe chat.",
+            "description": "The reply to a chat ended. When it went into the chat, a `chat`\nchange comes too, before this one or after it.",
             "required": [
               "chat",
               "kind"
