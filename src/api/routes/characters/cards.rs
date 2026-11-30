@@ -447,7 +447,7 @@ async fn delete_many(
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub(super) fn cards(shared: &Shared) -> Characters {
+pub(crate) fn cards(shared: &Shared) -> Characters {
     Characters::new(shared.data().clone())
 }
 
@@ -461,7 +461,7 @@ fn object(body: Value, refusal: &str) -> Result<Map<String, Value>, Error> {
 /// `card` with `fields` put into its V2 `data`, `extensions` merged one level
 /// deep. Read back through [`Card::from_value`], a field in `data` wins over
 /// its V1 copy, so the copies at the top need no change.
-fn changed(card: &Card, fields: Map<String, Value>) -> Card {
+pub(crate) fn changed(card: &Card, fields: Map<String, Value>) -> Card {
     let mut raw = card.to_value();
     if let Some(data) = raw.get_mut("data").and_then(Value::as_object_mut) {
         for (key, value) in fields {

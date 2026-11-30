@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { excerpt } from "./Search.ts";
+import { excerpt } from "./SearchPage.ts";
 
 describe("excerpt", () => {
   it("splits around the first match, ignoring case", () => {

@@ -9,11 +9,12 @@ import { cn } from "./components/ui/cn.ts";
 import { glass } from "./components/ui/glass.ts";
 import { Scene } from "./components/ui/Scene.ts";
 import { ToastProvider, ToastStack, toastLayer } from "./components/ui/Toasts.ts";
+import { AssistantPage } from "./pages/assistant/AssistantPage.ts";
 import { CharacterPage } from "./pages/characters/CharacterPage.ts";
 import { GroupPage } from "./pages/characters/GroupPage.ts";
 import { ChatPage } from "./pages/chat/ChatPage.ts";
 import { Home } from "./pages/home/Home.ts";
-import { SearchPage } from "./pages/Search.ts";
+import { SearchPage } from "./pages/search/SearchPage.ts";
 import { SettingsPage } from "./pages/settings/SettingsPage.ts";
 import { WorldsPage } from "./pages/worlds/WorldsPage.ts";
 import { RecentChats } from "./queries/chats/RecentChats.ts";
@@ -134,6 +135,11 @@ export const AppNoDeps = Html.component({
                 GroupPage(h, {
                   key: `group/${route.params.group}`,
                   props: { group: route.params.group },
+                }),
+              Assistant: (route) =>
+                AssistantPage(h, {
+                  key: `assistant?${route.search.card ?? ""}`,
+                  props: { card: route.search.card ?? null },
                 }),
               Worlds: (route) =>
                 WorldsPage(h, {

@@ -2,6 +2,9 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::api::state::Shared;
 
+/// The assistant: a conversation with the chat's model that reads the app and
+/// proposes changes.
+pub mod assistant;
 /// Captioning: what an uploaded picture holds, for a model that cannot see it.
 pub mod caption;
 /// Character expressions: the sprites, the settings, and classifying a
@@ -20,6 +23,7 @@ pub mod translate;
 /// Every route of SillyTavern's built-in extensions.
 pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
+        .merge(assistant::routes())
         .merge(caption::routes())
         .merge(expressions::routes())
         .merge(sd::routes())
