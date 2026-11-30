@@ -74,7 +74,6 @@ const Reasoning = (h: H, message: Message, streaming: boolean, media: MediaPolic
   const seconds = Math.round((message.extra?.reasoning_duration ?? 0) / 1000);
   return h.details
     .class(cn("group mb-3 rounded-md border border-border bg-black/25 text-sm"))
-    .attr("open", streaming && shownText(message) === "" ? "" : undefined)
     .children(
       h.summary
         .class(cn("cursor-pointer list-none px-3 py-2 text-muted-foreground select-none"))
