@@ -50,6 +50,16 @@ pub(crate) struct Asking {
     /// A message to put in the chat as the user's before the reply is asked
     /// for.
     pub send: Option<String>,
+    /// The last message the prompt is built from, for an answer about an
+    /// earlier message than the chat's last. The chat file itself is left
+    /// alone, so only this one prompt is shorter.
+    pub upto: Option<usize>,
+    /// Runs beside the chat's replies: the reply slot stays free, so a reply
+    /// the user asks for meanwhile is not turned down, and nothing is kept,
+    /// not even the variables or world info timers the prompt changed. Only a
+    /// quiet generation that sends nothing runs aside; `/stop` does not reach
+    /// it.
+    pub aside: bool,
     /// The tokens the reply may run to, over the preset's.
     pub length: Option<u32>,
     /// The stop strings this one request carries, besides the preset's.
@@ -69,6 +79,8 @@ impl Asking {
             instruction: String::new(),
             speaker: None,
             send: None,
+            upto: None,
+            aside: false,
             length: None,
             stop: Vec::new(),
             variables: None,
@@ -109,14 +121,23 @@ impl Answered {
 /// that generation, and the key the slot gives back when it is dropped.
 struct Held {
     stop: Arc<Notify>,
-    slot: Slot,
+    key: String,
+    slot: Option<Slot>,
 }
 
 impl Held {
     /// The chat's key among the replies under way, which the reply reads the
     /// prompt it last sent under.
     fn key(&self) -> &str {
-        self.slot.key()
+        &self.key
+    }
+
+    fn aside(card: &str, chat: &str) -> Self {
+        Self {
+            stop: Arc::new(Notify::new()),
+            key: key_of(card, chat),
+            slot: None,
+        }
     }
 }
 
@@ -126,7 +147,11 @@ impl Held {
 /// already under way to the same chat is waited out for [`WAIT`], as
 /// SillyTavern waits, and refused after that.
 pub(crate) async fn generate(shared: &Shared, asking: Asking) -> Result<Answered, Error> {
-    let held = claim(shared, &asking.card, &asking.chat).await?;
+    let held = if asking.aside && asking.send.is_none() && asking.kind == Kind::Quiet {
+        Held::aside(&asking.card, &asking.chat)
+    } else {
+        claim(shared, &asking.card, &asking.chat).await?
+    };
     let (done, variables) = asked(shared, &asking, &held).await?;
     Ok(Answered::of(done, variables))
 }
@@ -144,10 +169,11 @@ async fn claim(shared: &Shared, card: &str, chat: &str) -> Result<Held, Error> {
         if let Some(stop) = shared.replies().start(&key) {
             return Ok(Held {
                 stop,
-                slot: Slot {
+                key: key.clone(),
+                slot: Some(Slot {
                     replies: Arc::clone(shared.replies()),
                     key,
-                },
+                }),
             });
         }
         if began.elapsed() >= WAIT {
@@ -174,9 +200,15 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         home: Some(home.clone()),
     };
     let opened = shared.chats().open(home.folder(), &asking.chat)?;
+    let mut read = opened.chat;
+    if let Some(upto) = asking.upto {
+        while read.len() > upto.saturating_add(1) {
+            let _dropped = read.delete(read.len() - 1);
+        }
+    }
     let sent = match asking.send.as_deref() {
         Some(text) if !text.trim().is_empty() => {
-            let name = filling::user_name(&shared.settings()?, &opened.chat);
+            let name = filling::user_name(&shared.settings()?, &read);
             Some(NewMessage::new(Speaker::User(name), text.to_owned(), now()))
         }
         _ => None,
@@ -185,7 +217,7 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         shared,
         &cast,
         &asking.chat,
-        opened.chat,
+        read,
         sent,
         Wanted {
             kind: asking.kind,
@@ -227,6 +259,7 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         key,
         stop: Arc::clone(&held.stop),
         slot: held.key().to_owned(),
+        aside: held.slot.is_none(),
         out,
     };
     let running = tokio::spawn(reply.run());

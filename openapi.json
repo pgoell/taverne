@@ -1388,6 +1388,78 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/expression": {
+      "post": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "What the chat's last message, or the message `index` names, classifies as.",
+        "description": "The `llm` classifier runs: a quiet generation of the chat, as the reply\nroute's `kind: quiet` builds one, asked with\n`extension_settings.expressions.llmPrompt` and the labels the character\nhas sprites for, or all 28 default labels and the user's own. The chat\nkeeps neither the question nor the answer.",
+        "operationId": "classifyExpression",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/expressions.Asked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The label the message classifies as.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/expressions.Classified"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No classifier taverne runs is switched on, or no model or preset is chosen.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card, chat or preset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/group": {
       "post": {
         "tags": [
@@ -3698,6 +3770,293 @@
         }
       }
     },
+    "/api/characters/{card}/sprites": {
+      "get": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "Every expression sprite of a character, sorted by file name.",
+        "description": "They are the picture files of the character's own folder,\n`characters/<card>/`, where SillyTavern's `expressions` extension keeps\nthem. A character that was given none has none.",
+        "operationId": "listSprites",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sprites.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/expressions.Sprite"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "Keeps every picture of a zip as a sprite, as SillyTavern's sprite pack\nupload does: each is named after the file it came from, a sprite of that\nname is replaced, and anything in the zip that is no picture is skipped.",
+        "operationId": "uploadSpritePack",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/zip": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sprites the zip held.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/expressions.Sprite"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is no zip, or holds no picture.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/sprites/{sprite}": {
+      "get": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "One sprite's picture, as its own media type.",
+        "operationId": "readSprite",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sprite",
+            "in": "path",
+            "description": "The sprite's file name without its extension, such as `joy` or `joy-1`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card or sprite.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "Puts a picture in the character's folder as the sprite `sprite`.",
+        "description": "The extension comes from the picture itself, and a sprite of that name\nalready there is replaced, whatever its extension was. A picture that is\nno PNG, JPEG, GIF, WebP, AVIF or BMP is turned down, because a browser\nwould not show it or could run what it carries.",
+        "operationId": "uploadSprite",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sprite",
+            "in": "path",
+            "description": "The sprite's file name without its extension, such as `joy` or `joy-1`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sprite as the folder now holds it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/expressions.Sprite"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is no picture taverne shows, or is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "Removes a sprite from the character's folder, whatever its extension.",
+        "operationId": "deleteSprite",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sprite",
+            "in": "path",
+            "description": "The sprite's file name without its extension, such as `joy` or `joy-1`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The sprite is gone."
+          },
+          "404": {
+            "description": "No such card or sprite.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/thumbnail": {
       "get": {
         "tags": [
@@ -4078,6 +4437,67 @@
               "text/event-stream": {
                 "schema": {
                   "$ref": "#/components/schemas/Change"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/expressions/settings": {
+      "get": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "The expression settings, each at SillyTavern's default where\n`settings.json` holds none.",
+        "operationId": "showExpressionSettings",
+        "responses": {
+          "200": {
+            "description": "Every setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/expressions.Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "Changes the expression settings named, and leaves the rest.",
+        "description": "They are kept in `settings.json` where SillyTavern keeps them, so both\nread the same.",
+        "operationId": "changeExpressionSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/expressions.Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every setting, as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/expressions.Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting taverne does not know, or of the wrong type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -9399,6 +9819,120 @@
           }
         }
       },
+      "expressions.Asked": {
+        "type": "object",
+        "description": "Which message to classify.",
+        "properties": {
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The message the expression is wanted for. The chat is read as if it\nended there, so an older message is classified on its own story.\nLeft out, the chat's last message is classified.",
+            "default": null,
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "expressions.Classified": {
+        "type": "object",
+        "description": "What a chat's message was classified as.",
+        "properties": {
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The label the classifier named, or `fallback_expression` where it\nnamed none; nothing at all when no fallback is set."
+          }
+        }
+      },
+      "expressions.Settings": {
+        "type": "object",
+        "description": "The expression settings, under the names SillyTavern's\n`extension_settings.expressions` gives them. An answer carries every one;\na change carries only the ones it changes.",
+        "properties": {
+          "allowMultiple": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a label with several sprites shows one of them at random."
+          },
+          "api": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Which classifier runs: 2 for `llm`, a quiet generation of the chat, or\n99 for none. SillyTavern's `local`, `extras` and `webllm` classifiers\nrun a model inside its own processes or in the browser, so taverne\noffers neither and turns a request to classify with one down."
+          },
+          "custom": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of the user's own, besides the 28 built-in ones."
+          },
+          "fallback_expression": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The label an answer that names none falls back to, or empty for no\nsprite at all."
+          },
+          "filterAvailable": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the classifier may answer only with labels the character has\na sprite for."
+          },
+          "llmPrompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The instruction the classifier answers, with `{{labels}}` where the\nlabels it may answer with go."
+          },
+          "rerollIfSame": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether that draw never shows the sprite that is already up."
+          }
+        },
+        "additionalProperties": false
+      },
+      "expressions.Sprite": {
+        "type": "object",
+        "description": "One sprite file of a character.",
+        "required": [
+          "label",
+          "name",
+          "version"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "The expression it is shown for: the file name, lower case, cut at the\nfirst `-` or `.`, so that `joy`, `joy-1` and `joy.expressive` all\nanswer for `joy`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The file's name without its extension, which names it in a route."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the file was last written, in milliseconds since the Unix epoch.\nA reader that asks for the sprite under this number is never shown a\nreplaced sprite from its cache.",
+            "minimum": 0
+          }
+        }
+      },
       "groups.Chat": {
         "type": "object",
         "description": "One chat of a group.",
@@ -12382,6 +12916,10 @@
     {
       "name": "caption",
       "description": "Captioning: what an uploaded picture holds, said by a model that can see it, so that the model answering the chat knows."
+    },
+    {
+      "name": "expressions",
+      "description": "Character expressions: the sprites of each character, the settings, and what a message classifies as."
     }
   ]
 }

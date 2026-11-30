@@ -10,6 +10,7 @@ use crate::format::picture::PictureError;
 use crate::provider::error::ProviderError;
 use crate::store::characters::CharacterError;
 use crate::store::characters::sites::SiteError;
+use crate::store::characters::sprites::SpriteError;
 use crate::store::characters::stats::StatsError;
 use crate::store::chats::{ChatError, GroupError};
 use crate::store::data_dir::DataDirError;
@@ -195,6 +196,22 @@ impl From<CharacterError> for Error {
             CharacterError::Pictures(inside) => inside.into(),
             CharacterError::World(inside) => inside.into(),
             _ => failed(&error),
+        }
+    }
+}
+
+impl From<SpriteError> for Error {
+    fn from(error: SpriteError) -> Self {
+        match error {
+            SpriteError::NoCard(_) | SpriteError::Missing { .. } => {
+                Self::new(Code::NotFound, error.to_string())
+            }
+            SpriteError::TooLarge { .. }
+            | SpriteError::NotAPicture
+            | SpriteError::NotAPack(_)
+            | SpriteError::EmptyPack => Self::new(Code::BadRequest, error.to_string()),
+            SpriteError::Data(inside) => inside.into(),
+            SpriteError::Io { .. } => failed(&error),
         }
     }
 }

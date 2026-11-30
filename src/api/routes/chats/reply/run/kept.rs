@@ -50,7 +50,9 @@ impl Reply {
         }
         let Some(plan) = self.turn.plan.clone() else {
             done.text = Some(arrived.text.trim().to_owned());
-            self.keep_aside(&mut done);
+            if !self.aside {
+                self.keep_aside(&mut done);
+            }
             return done;
         };
         let extra = self.extra(&arrived);

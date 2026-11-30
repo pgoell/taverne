@@ -49,6 +49,10 @@ pub(super) struct Reply {
     pub stop: Arc<Notify>,
     /// The chat's key among the replies under way.
     pub slot: String,
+    /// A generation beside the chat's own replies, which keeps nothing: no
+    /// message, no variable and no world info timer, so the chat file and its
+    /// revision stay as they were.
+    pub aside: bool,
     pub out: mpsc::Sender<axum::response::sse::Event>,
 }
 
@@ -135,14 +139,29 @@ impl Reply {
 
     /// Where this prompt stops starting with the one the chat sent last,
     /// when that is before the deepest cache breakpoint, which is the prefix
-    /// the provider could have read back.
+    /// the provider could have read back. A turn run aside is no part of that
+    /// chain, so it neither reads the prefix nor writes it.
     fn cache_break(&self) -> Option<CacheBreak> {
+        if self.aside {
+            return None;
+        }
         let key = self.slot.clone();
         let previous = self.shared.replies().last_sent(&key)?;
         let deepest = self.turn.deepest_breakpoint()?;
         let found = broken(&previous, &self.turn.prompt).filter(|found| found.at <= deepest)?;
         warn!(chat = %key, at = found.at, was = ?found.was, now = ?found.now, "the cached prefix broke");
         Some(CacheBreak::of(found))
+    }
+
+    /// Keeps this prompt as the one the chat sent last, which the next turn
+    /// is compared against. A turn run aside is no part of that chain and
+    /// leaves it as it is.
+    fn keep_sent(&self) {
+        if !self.aside {
+            self.shared
+                .replies()
+                .keep_sent(&self.slot, self.turn.prompt.clone());
+        }
     }
 
     /// The reply's events, its text through `split` when there is one. A
@@ -164,9 +183,7 @@ impl Reply {
         };
         let mut events = match asked {
             Ok(events) => {
-                self.shared
-                    .replies()
-                    .keep_sent(&self.slot, self.turn.prompt.clone());
+                self.keep_sent();
                 events
             }
             Err(failure) => {

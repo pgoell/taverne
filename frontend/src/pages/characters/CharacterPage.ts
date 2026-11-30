@@ -17,6 +17,7 @@ import {
 } from "../../queries/settings/ReadExternalMedia.ts";
 import { ListWorlds } from "../../queries/worlds/ListWorlds.ts";
 import { AppRoute, chatUrl } from "../../routes.ts";
+import { Sprites } from "../chat/extensions/expressions/SpritesPanel.ts";
 import { Prose, render } from "../chat/messages/prose/Prose.ts";
 import {
   CharacterMessage,
@@ -240,6 +241,7 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
                 value("first_mes"),
                 textsOf(fieldOf(data, model.draft, "alternate_greetings")),
               ),
+              card !== null && Sprites(h, { key: "sprites", props: { card } }),
               h.details
                 .class(cn("group rounded-xl border border-border bg-glass-strong"))
                 .children(

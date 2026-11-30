@@ -56,6 +56,17 @@ export interface Uploads {
     name: string,
     upload: Upload,
   ) => ReturnType<TaverneApi["uploadBackground"]>;
+  /** A picture to show beside the chat as the character's `sprite` expression. */
+  readonly uploadSprite: (
+    card: string,
+    sprite: string,
+    upload: Upload,
+  ) => ReturnType<TaverneApi["uploadSprite"]>;
+  /** A zip of pictures, each named after the expression it is shown for. */
+  readonly uploadSpritePack: (
+    card: string,
+    upload: Upload,
+  ) => ReturnType<TaverneApi["uploadSpritePack"]>;
   /** A text file for a message, kept under `name` to show. */
   readonly addFile: (name: string, upload: Upload) => ReturnType<TaverneApi["addFile"]>;
   /** A picture, video or sound for the messages of the character `folder` names. */
@@ -83,6 +94,8 @@ const uploads = (http: HttpClient.HttpClient): Uploads => {
     replacePersonaPicture: (avatar, upload, crop) =>
       sending(upload).replacePersonaPicture(avatar, { params: crop }),
     uploadBackground: (name, upload) => sending(upload).uploadBackground(name, undefined),
+    uploadSprite: (card, sprite, upload) => sending(upload).uploadSprite(card, sprite, undefined),
+    uploadSpritePack: (card, upload) => sending(upload).uploadSpritePack(card, undefined),
     addFile: (name, upload) =>
       sending(upload, HttpClientRequest.setUrlParam("name", name)).addFile(undefined),
     addMedia: (folder, upload) => sending(upload).addMedia(folder, undefined),
