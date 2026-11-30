@@ -357,6 +357,7 @@ async fn reply(
     let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
     let mut turn =
         turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
+    turn.key(&shared)?;
     let checked = revision.clone();
     triggers::before_generation(&shared, home.card(), &chat, &mut revision).await;
     if revision != checked {

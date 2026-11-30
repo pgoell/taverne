@@ -302,6 +302,29 @@ async fn a_reply_the_route_refuses_runs_no_before_generation_reply() {
     assert_eq!(scene.text(), unchanged);
 }
 
+#[tokio::test]
+async fn a_reply_with_no_key_runs_no_before_generation_reply() {
+    let mut writing = reply(1, "before", json!({"executeBeforeGeneration": true}));
+    writing["message"] = json!("/send hello");
+    let scene = Scene::replying("qr-no-key", json!([writing])).await;
+    let (status, _) = ask(scene.app.clone(), "DELETE", "/api/keys/openrouter", None).await;
+    assert_eq!(status, StatusCode::OK);
+    // SAFETY: nextest runs each test in a process of its own, so no thread reads it.
+    unsafe { std::env::remove_var("OPENROUTER_API_KEY") };
+    let unchanged = scene.text();
+
+    let sent = json!({"revision": scene.revision, "text": "Hi.", "model": "openai/gpt-4o-mini"});
+    let answer = scene
+        .app
+        .clone()
+        .oneshot(posted(&route(BEA, &scene.chat, "/reply"), &sent))
+        .await
+        .expect("an answer");
+
+    assert_eq!(answer.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(scene.text(), unchanged);
+}
+
 /// The reply ended without an error, its text is in the chat, and the
 /// revision `done` hands back is the file's, so the next edit is not refused.
 fn saved_after_them(scene: &Scene, streamed: &[(String, Value)]) {

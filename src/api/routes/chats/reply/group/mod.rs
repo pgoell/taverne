@@ -254,16 +254,7 @@ impl Rounds {
     ) -> bool {
         let prepared = match ready {
             Some(turn) => Ok(turn),
-            None => {
-                triggers::before_generation(
-                    &self.line.shared,
-                    None,
-                    &self.chat,
-                    &mut self.revision,
-                )
-                .await;
-                self.prepare(stem, kind).await
-            }
+            None => self.prepare_triggered(stem, kind).await,
         };
         let prepared = prepared.and_then(|turn| Ok((turn.key(&self.line.shared)?, turn)));
         let (key, mut turn) = match prepared {
@@ -305,6 +296,20 @@ impl Rounds {
     }
 
     /// The turn `stem` would answer with, over the chat as the file now holds it.
+    /// `stem`'s turn after the before-generation quick replies, which run
+    /// only once the turn is known to be one the settings can ask for.
+    async fn prepare_triggered(&mut self, stem: &str, kind: Kind) -> Result<turn::Turn, Error> {
+        let turn = self.prepare(stem, kind).await?;
+        turn.key(&self.line.shared)?;
+        let checked = self.revision.clone();
+        let shared = self.line.shared.clone();
+        triggers::before_generation(&shared, None, &self.chat, &mut self.revision).await;
+        if self.revision == checked {
+            return Ok(turn);
+        }
+        self.prepare(stem, kind).await
+    }
+
     async fn prepare(&self, stem: &str, kind: Kind) -> Result<turn::Turn, Error> {
         let opened = self
             .line
@@ -392,6 +397,9 @@ async fn reply(
     let mut revision = Revision::new(asked.asked.revision.clone());
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked, &revision)?;
     let mut first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
+    if let Some(turn) = &first.turn {
+        turn.key(&shared)?;
+    }
     let checked = revision.clone();
     if first.turn.is_some() {
         triggers::before_generation(&shared, None, &chat, &mut revision).await;
