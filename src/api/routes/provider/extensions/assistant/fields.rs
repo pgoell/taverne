@@ -102,6 +102,15 @@ pub(super) fn view(spec: Spec, held: &Map<String, Value>) -> Map<String, Value> 
         .collect()
 }
 
+/// Whether two values are the same, a number by its value: JavaScript writes
+/// `1.0` as `1`, so a file and the model can spell one number two ways.
+fn same(one: &Value, other: &Value) -> bool {
+    match (one.as_f64(), other.as_f64()) {
+        (Some(one), Some(other)) => one == other,
+        _ => one == other,
+    }
+}
+
 /// The fields of `given` that change `held`, each with what it held. A new
 /// thing, `held` of `None`, starts from empty fields.
 pub(super) fn proposed(
@@ -117,7 +126,7 @@ pub(super) fn proposed(
             return Err(Refusal(format!("{key} is {}", kind.named())));
         }
         let before = kind.normal(held.and_then(|held| held.get(key)));
-        if *after != before {
+        if !same(after, &before) {
             fields.push(Field {
                 key: key.clone(),
                 before,
@@ -156,7 +165,7 @@ pub(super) fn chosen(
             ));
         }
         if let Some(held) = held
-            && kind.normal(held.get(&field.key)) != field.before
+            && !same(&kind.normal(held.get(&field.key)), &field.before)
         {
             return Err(Error::new(
                 Code::Conflict,

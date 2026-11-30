@@ -230,9 +230,11 @@ pub(in super::super) fn apply(
     let afters = fields::chosen(SPEC, held.as_ref(), fields)?;
     let mut entry = held.unwrap_or_else(|| template(uid));
     entry.extend(afters);
-    if let Some(entries) = stored.get_mut("entries").and_then(Value::as_object_mut) {
-        entries.insert(uid.to_string(), Value::Object(entry));
-    }
+    let entries = stored
+        .get_mut("entries")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| Error::new(Code::Internal, format!("{book} holds no entries object")))?;
+    entries.insert(uid.to_string(), Value::Object(entry));
     worlds.save(book, &stored)?;
     Ok(Applied {
         target: book.to_owned(),

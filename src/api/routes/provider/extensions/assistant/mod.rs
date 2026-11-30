@@ -1,12 +1,13 @@
 //! The assistant: a conversation with the model a chat replies through, which
 //! reads the app with tools and proposes changes the user applies or not.
 
-/// The characters, read and proposed.
+/// The areas of the app the assistant reads and proposes changes to.
 mod areas;
 /// What the assistant proposes, and writing what the user keeps of it.
 pub mod change;
+/// The conversation, kept for every device.
 mod conversation;
-/// The prompts of the selected preset, read.
+/// The fields of a proposal: their kinds, the diff and the check at apply time.
 mod fields;
 /// The tools of every area, and running one.
 mod tools;
