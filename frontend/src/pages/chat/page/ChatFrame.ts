@@ -25,8 +25,9 @@ import { AutoNarration, arrived } from "../extensions/speech/Narrator.ts";
 import { FocusAtEnd } from "../messages/Controls.ts";
 import { type Reply, streaming } from "../messages/Pending.ts";
 import { PersonaPicker } from "../persona/Persona.ts";
-import { CommandBar, PlaceCaret } from "../script/CommandBar.ts";
+import { CommandBar } from "../script/CommandBar.ts";
 import type { Offer } from "../script/Completion.ts";
+import { ComposerBox } from "./ComposerBox.ts";
 import { ChatMenuButton } from "./menu/ChatMenu.ts";
 
 /** The look of the one main button on a page. */
@@ -243,13 +244,8 @@ export const Header = (
       options.menu !== null && ChatMenuButton(h, options.menu),
     );
 
-/**
- * How tall the box is for a draft, counting the lines a long one wraps onto so
- * that an impersonated turn, which arrives as one long line, is readable
- * without scrolling inside the box. The CSS caps the height.
- */
-const composerRows = (draft: string) =>
-  Math.min(8, Math.max(1, draft.split("\n").length + Math.floor(draft.length / 60)));
+/** What the empty box says: a name too long for one line at phone width is left out. */
+const placeholderFor = (name: string) => (name.length > 18 ? "Message…" : `Message ${name}…`);
 
 /** What a key in the composer does: an open completion list takes it first. */
 const typed = (
@@ -328,16 +324,16 @@ export const Composer = (
         h.textarea
           .class(
             cn(
-              "max-h-40 min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none field-sizing-content placeholder:text-muted-foreground sm:max-h-56",
+              "max-h-40 min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none [scrollbar-width:none] field-sizing-content placeholder:text-muted-foreground sm:max-h-56 [&::-webkit-scrollbar]:hidden",
             ),
           )
           .attrs({
             "aria-label": "Message",
-            placeholder: `Message ${options.name}…`,
-            rows: String(composerRows(options.draft)),
+            placeholder: placeholderFor(options.name),
+            rows: "1",
           })
           .value(options.draft)
-          .onMount(PlaceCaret(options.placed))
+          .onMount(ComposerBox({ ...options.placed, draft: options.draft }))
           .on("input", ({ value, selectionStart }) =>
             ChatPageMessage.UpdatedDraft({ text: value, caret: selectionStart ?? value.length }),
           )
