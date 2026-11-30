@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
-use super::characters;
+use super::areas::{characters, personas, prompts, quick_replies, regex, worlds};
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
 
@@ -20,6 +20,34 @@ pub enum Target {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         card: Option<String>,
     },
+    /// An entry of a lorebook, or a new entry when `uid` is left out.
+    LorebookEntry {
+        lorebook: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        uid: Option<i64>,
+    },
+    /// A prompt of a chat completion preset, or a new prompt when
+    /// `identifier` is left out.
+    Prompt {
+        preset: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        identifier: Option<String>,
+    },
+    /// The samplers and lengths of a chat completion preset.
+    Preset { preset: String },
+    /// A global regex script, or a new one when `id` is left out.
+    Regex {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+    },
+    /// A reply of a quick reply set, or a new reply when `id` is left out.
+    QuickReply {
+        set: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<i64>,
+    },
+    /// One of the user's personas.
+    Persona { avatar: String },
 }
 
 /// One field a proposal changes: what it held when the assistant proposed the
@@ -39,7 +67,8 @@ pub struct Field {
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[schema(as = assistant::Proposal)]
 pub struct Proposal {
-    /// The call that made it, unique within one answer.
+    /// Unique to this proposal, so that the page can tell every proposal of a
+    /// conversation apart: providers repeat tool-call ids across answers.
     pub id: String,
     pub target: Target,
     /// What the change is made to, such as the character's name.
@@ -71,7 +100,7 @@ pub struct Applied {
 ///
 /// Each field must still hold the `before` it carries; one that changed since
 /// refuses the whole change with 409, so a proposal never undoes an edit made
-/// after it. A proposal of a new character makes one.
+/// after it. A proposal of something new, such as a character or a lorebook entry, makes it.
 #[utoipa::path(
     post,
     path = "/assistant/apply",
@@ -91,6 +120,16 @@ pub(super) async fn apply(
 ) -> Result<axum::Json<Applied>, Error> {
     let applied = match &chosen.target {
         Target::Character { card } => characters::apply(&shared, card.as_deref(), &chosen.fields)?,
+        Target::LorebookEntry { lorebook, uid } => {
+            worlds::apply(&shared, lorebook, *uid, &chosen.fields)?
+        }
+        Target::Prompt { preset, identifier } => {
+            prompts::apply_prompt(&shared, preset, identifier.as_deref(), &chosen.fields)?
+        }
+        Target::Preset { preset } => prompts::apply_samplers(&shared, preset, &chosen.fields)?,
+        Target::Regex { id } => regex::apply(&shared, id.as_deref(), &chosen.fields)?,
+        Target::QuickReply { set, id } => quick_replies::apply(&shared, set, *id, &chosen.fields)?,
+        Target::Persona { avatar } => personas::apply(&shared, avatar, &chosen.fields)?,
     };
     Ok(axum::Json(applied))
 }

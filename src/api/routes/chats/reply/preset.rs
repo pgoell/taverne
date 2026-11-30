@@ -41,7 +41,7 @@ impl Inlining {
 }
 
 /// The fields of the preset the settings select.
-pub(crate) fn preset_fields(
+pub(super) fn preset_fields(
     shared: &Shared,
     settings: &Settings,
 ) -> Result<Map<String, Value>, Error> {

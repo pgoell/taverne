@@ -3,14 +3,21 @@ import { Check, ExternalLink } from "lucide";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { quietButton, saveButton } from "../../components/ui/Panel.ts";
-import { AppRoute } from "../../routes.ts";
 import { AssistantMessage } from "./actions.ts";
-import { type Choice, labelOf, type ProposedField, shownValue } from "./conversation.ts";
+import {
+  type Choice,
+  isLong,
+  labelOf,
+  type ProposedField,
+  shownField,
+  shownValue,
+} from "./conversation.ts";
+import { headingOf, isNew, neededOf, nounOf, placeOf } from "./targets.ts";
 
 type H = Html.H<AssistantMessage>;
 
-const Value = (h: H, field: ProposedField, value: ProposedField["after"], className: string) =>
-  Array.isArray(value) && field.key !== "tags"
+const Value = (h: H, key: string, value: ProposedField["after"], className: string) =>
+  isLong(value)
     ? h.ol
         .class(cn("flex flex-col gap-2", className))
         .children(
@@ -25,9 +32,7 @@ const Value = (h: H, field: ProposedField, value: ProposedField["after"], classN
               ),
           ),
         )
-    : h.p
-        .class(cn(className))
-        .children(Array.isArray(value) ? value.join(", ") : shownValue(value));
+    : h.p.class(cn(className)).children(shownField(key, value));
 
 const empty = (value: ProposedField["before"]) =>
   value === "" || value === null || (Array.isArray(value) && value.length === 0);
@@ -49,37 +54,37 @@ const FieldRow = (h: H, choice: Choice, field: ProposedField) => {
           .class(cn("size-4 accent-primary"))
           .attrs({ type: "checkbox" })
           .checked(kept)
-          .disabled(!open)
+          .disabled(!open || neededOf(choice.proposal.target) === field.key)
           .on("change", ({ checked }) =>
             AssistantMessage.ToggledField({ id, key: field.key, kept: checked }),
           ),
         labelOf(field.key),
       ),
-      Value(h, field, field.after, "text-sm leading-6 break-words whitespace-pre-wrap"),
+      Value(h, field.key, field.after, "text-sm leading-6 break-words whitespace-pre-wrap"),
       !empty(field.before) &&
         h.details
           .class(cn("text-sm text-muted-foreground"))
           .children(
             h.summary.class(cn("cursor-pointer select-none text-xs")).children("Before"),
-            Value(h, field, field.before, "mt-1 leading-6 break-words whitespace-pre-wrap"),
+            Value(h, field.key, field.before, "mt-1 leading-6 break-words whitespace-pre-wrap"),
           ),
     );
 };
 
 const Outcome = (h: H, choice: Choice) => {
+  const target = choice.proposal.target;
+  const place =
+    choice.written === null ? undefined : placeOf(target, choice.proposal.title, choice.written);
   switch (choice.standing) {
     case "applied":
       return h.p.class(cn("flex flex-wrap items-center gap-2 text-sm text-primary")).children(
         Icon(h, Check, "size-4"),
         `Applied ${choice.kept.length} ${choice.kept.length === 1 ? "field" : "fields"}.`,
-        choice.written !== null &&
+        place !== undefined &&
           h.a
             .class(cn("inline-flex items-center gap-1 underline underline-offset-2"))
-            .attr("href", AppRoute.print(AppRoute.Character({ params: { card: choice.written } })))
-            .children(
-              `Open ${choice.proposal.title || choice.written}`,
-              Icon(h, ExternalLink, "size-3.5"),
-            ),
+            .attr("href", place.href)
+            .children(place.label, Icon(h, ExternalLink, "size-3.5")),
       );
     case "dismissed":
       return h.p.class(cn("text-sm text-muted-foreground")).children("Dismissed.");
@@ -99,8 +104,8 @@ const Outcome = (h: H, choice: Choice) => {
           .children(
             choice.standing === "applying"
               ? "Applying…"
-              : choice.proposal.target.card === undefined
-                ? "Create character"
+              : isNew(target)
+                ? `Create ${nounOf(target)}`
                 : `Apply ${choice.kept.length} of ${choice.proposal.fields.length}`,
           ),
       );
@@ -110,10 +115,7 @@ const Outcome = (h: H, choice: Choice) => {
 /** A proposal: each field it changes, to keep or not, and applying the ones kept. */
 export const ProposalCard = (h: H, choice: Choice) => {
   const proposal = choice.proposal;
-  const heading =
-    proposal.target.card === undefined
-      ? `New character${proposal.title === "" ? "" : `: ${proposal.title}`}`
-      : `Changes to ${proposal.title || proposal.target.card}`;
+  const heading = headingOf(proposal.target, proposal.title);
   return h.section
     .class(cn("flex flex-col gap-3 rounded-xl border border-primary/30 bg-glass-strong p-3 sm:p-4"))
     .attr("aria-label", heading)

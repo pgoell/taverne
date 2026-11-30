@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import type { Assistant_Said } from "../../api/generated.ts";
+import { Target } from "./targets.ts";
 
 /** One field a proposal changes, as the server sent it. */
 export const ProposedField = Schema.Struct({
@@ -8,13 +9,6 @@ export const ProposedField = Schema.Struct({
   after: Schema.Json,
 });
 export type ProposedField = typeof ProposedField.Type;
-
-/** What a proposal changes: a character's card, or a new character without `card`. */
-export const Target = Schema.Struct({
-  area: Schema.Literal("character"),
-  card: Schema.optional(Schema.String),
-});
-export type Target = typeof Target.Type;
 
 /** A change the assistant proposed. */
 export const Proposal = Schema.Struct({
@@ -36,7 +30,7 @@ export const Choice = Schema.Struct({
   kept: Schema.Array(Schema.String),
   standing: Standing,
   error: Schema.String,
-  /** The card id applying wrote, which links to the character. */
+  /** What applying wrote, such as the card id of a character, new or not. */
   written: Schema.NullOr(Schema.String),
 });
 export type Choice = typeof Choice.Type;
@@ -94,7 +88,7 @@ export const findChoice = (turns: ReadonlyArray<Turn>, id: string): Choice | und
   turns.flatMap((turn) => turn.choices).find((choice) => choice.proposal.id === id);
 
 const outcome = (choice: Choice): string => {
-  const what = `${choice.proposal.title || "a character"}: ${choice.proposal.summary}`;
+  const what = `${choice.proposal.title}: ${choice.proposal.summary}`;
   switch (choice.standing) {
     case "applied":
       return `[The user applied your proposal for ${what} Fields written: ${choice.kept.join(", ")}.]`;
@@ -117,13 +111,41 @@ export const linesOf = (turns: ReadonlyArray<Turn>): ReadonlyArray<Assistant_Sai
     }))
     .filter((line) => line.text !== "");
 
-/** A field's value as text to read: a list one item per paragraph. */
+/** A field's value as text to read: a list one item per paragraph, a flag on or off. */
 export const shownValue = (value: Schema.Json): string =>
   Array.isArray(value)
-    ? value.map((item) => (typeof item === "string" ? item : JSON.stringify(item))).join("\n\n")
+    ? value.map(shownValue).join("\n\n")
     : typeof value === "string"
       ? value
-      : JSON.stringify(value);
+      : typeof value === "boolean"
+        ? value
+          ? "On"
+          : "Off"
+        : JSON.stringify(value);
+
+const named: Readonly<Record<string, Readonly<Record<number, string>>>> = {
+  placement: {
+    1: "Your messages",
+    2: "Replies",
+    3: "Slash commands",
+    5: "World info",
+    6: "Reasoning",
+  },
+  substituteRegex: { 0: "None", 1: "Raw", 2: "Escaped" },
+};
+
+/** A field's value as text to read, a number the field names shown by its name. */
+export const shownField = (key: string, value: Schema.Json): string =>
+  Array.isArray(value)
+    ? value.map((item) => shownField(key, item)).join(", ")
+    : typeof value === "number"
+      ? (named[key]?.[value] ?? shownValue(value))
+      : shownValue(value);
+
+/** Whether a list reads better one item to a block than on one line, as greetings do and keys do not. */
+export const isLong = (value: Schema.Json): value is ReadonlyArray<Schema.Json> =>
+  Array.isArray(value) &&
+  value.some((item) => typeof item === "string" && (item.length > 80 || item.includes("\n")));
 
 const labels: Readonly<Record<string, string>> = {
   name: "Name",
@@ -139,6 +161,55 @@ const labels: Readonly<Record<string, string>> = {
   post_history_instructions: "Post-history instructions",
   creator: "Creator",
   character_version: "Version",
+  comment: "Title",
+  key: "Keys",
+  keysecondary: "Secondary keys",
+  content: "Content",
+  constant: "Always on",
+  selective: "Selective",
+  disable: "Disabled",
+  order: "Order",
+  position: "Position",
+  depth: "Depth",
+  probability: "Probability",
+  useProbability: "Use probability",
+  excludeRecursion: "Not set off by other entries",
+  preventRecursion: "Does not set off other entries",
+  group: "Group",
+  role: "Role",
+  enabled: "On",
+  temperature: "Temperature",
+  top_p: "Top P",
+  top_k: "Top K",
+  min_p: "Min P",
+  frequency_penalty: "Frequency penalty",
+  presence_penalty: "Presence penalty",
+  repetition_penalty: "Repetition penalty",
+  openai_max_context: "Context length",
+  openai_max_tokens: "Reply length",
+  assistant_prefill: "Assistant prefill",
+  scriptName: "Name",
+  findRegex: "Find",
+  replaceString: "Replace with",
+  trimStrings: "Trim out",
+  placement: "Applies to",
+  disabled: "Disabled",
+  markdownOnly: "Only what is shown",
+  promptOnly: "Only what the model is sent",
+  runOnEdit: "Runs on edit",
+  substituteRegex: "Macros in the pattern",
+  label: "Label",
+  title: "Title",
+  message: "Message",
+  showLabel: "Show label",
+  isHidden: "Hidden",
+  executeOnStartup: "Runs on startup",
+  executeOnUser: "Runs after your message",
+  executeOnAi: "Runs after a reply",
+  executeOnChatChange: "Runs on chat change",
+  executeOnNewChat: "Runs on a new chat",
+  executeBeforeGeneration: "Runs before a reply",
+  lorebook: "Lorebook",
 };
 
 export const labelOf = (key: string): string => labels[key] ?? key;

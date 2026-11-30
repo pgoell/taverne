@@ -63,8 +63,9 @@ const suggestions = (name: string | null): ReadonlyArray<string> =>
   name === null
     ? [
         "Create a new character: a retired starship pilot who runs a noodle bar on a space station.",
-        "Read my prompts and tell me what kind of card fits them best.",
-        "Which of my characters have no alternate greetings?",
+        "Add a lorebook entry for the station's noodle bar, keyed on noodles and bar.",
+        "Read my prompts and lower the temperature if it is above 1.",
+        "Make a regex script that removes asterisks from replies.",
       ]
     : [
         `Give ${name} two more alternate greetings that open in different places.`,
@@ -87,7 +88,7 @@ const Empty = (h: H, name: string | null) =>
       h.p
         .class(cn("text-sm text-muted-foreground"))
         .children(
-          "The assistant uses your chat connection. It reads your characters and prompts, and every change waits for you to apply it.",
+          "The assistant uses your chat connection. It reads your characters, lorebooks, prompts, regex scripts, quick replies and personas, and every change waits for you to apply it.",
         ),
       h.div
         .class(cn("flex w-full flex-col gap-2"))
@@ -159,7 +160,7 @@ const Composer = (h: H, model: AssistantModel) =>
         .class(cn(input, "h-auto max-h-48 min-h-11 resize-none py-2.5 leading-6"))
         .attrs({
           "aria-label": "Ask the assistant",
-          placeholder: "Ask for a character, or a change…",
+          placeholder: "Ask for something new, or a change…",
           rows: String(Math.min(6, Math.max(1, model.draft.split("\n").length))),
         })
         .value(model.draft)

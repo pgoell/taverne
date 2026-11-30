@@ -34,7 +34,6 @@ use crate::prompt::build::chat_completion::request::prefix::Break;
 use crate::provider::backend::Usage;
 use crate::store::chats::Revision;
 use media::LeftOut;
-pub(crate) use preset::preset_fields;
 pub(crate) use run::ask::{Answered, Asking, generate, interrupt};
 pub(crate) use run::raw::{Bare, bare, connected};
 use turn::cast::{Cast, Home};

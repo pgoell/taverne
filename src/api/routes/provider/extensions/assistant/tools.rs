@@ -1,33 +1,15 @@
 //! The tools the assistant may call: every area of the app it reads or
-//! proposes changes to, each a row of [`AREAS`].
+//! proposes changes to, each a row of `AREAS`.
 
 use serde_json::{Value, json};
 
+use super::areas::AREAS;
 use super::change::{Field, Proposal, Target};
-use super::{characters, prompts};
 use crate::api::error::Error;
 use crate::api::state::Shared;
 use crate::provider::backend::Tool;
 use crate::store::characters::CharacterError;
 use crate::store::index::IndexError;
-
-/// One area of the app: the tools it offers, and running one of them, which
-/// answers `None` for a tool that is not the area's own.
-struct Area {
-    tools: fn() -> Vec<Tool>,
-    run: fn(&Shared, &str, &Value) -> Option<Result<Ran, Refusal>>,
-}
-
-const AREAS: [Area; 2] = [
-    Area {
-        tools: characters::tools,
-        run: characters::run,
-    },
-    Area {
-        tools: prompts::tools,
-        run: prompts::run,
-    },
-];
 
 /// Every tool the assistant is offered.
 pub(super) fn offered() -> Vec<Tool> {
@@ -65,14 +47,7 @@ impl Ran {
                 "proposed": keys,
                 "note": "The user now sees this proposal and decides. Nothing is saved yet.",
             }),
-            shown: format!(
-                "Proposed changes to {}",
-                if title.is_empty() {
-                    "a character"
-                } else {
-                    &title
-                }
-            ),
+            shown: format!("Proposed changes to {title}"),
             proposal: Some(Proposal {
                 id: String::new(),
                 target,

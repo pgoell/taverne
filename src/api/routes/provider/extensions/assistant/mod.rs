@@ -1,12 +1,12 @@
 //! The assistant: a conversation with the model a chat replies through, which
 //! reads the app with tools and proposes changes the user applies or not.
 
+/// The characters, read and proposed.
+mod areas;
 /// What the assistant proposes, and writing what the user keeps of it.
 pub mod change;
-/// The characters, read and proposed.
-mod characters;
 /// The prompts of the selected preset, read.
-mod prompts;
+mod fields;
 /// The tools of every area, and running one.
 mod tools;
 
@@ -183,7 +183,7 @@ async fn ask(
 fn lines(shared: &Shared, asked: &Asked) -> Vec<(Said, String, Source)> {
     let mut system = SYSTEM.to_owned();
     if let Some(card) = &asked.card {
-        let name = characters::name_of(shared, card).unwrap_or_default();
+        let name = areas::characters::name_of(shared, card).unwrap_or_default();
         system.push_str(&format!(
             "\n\nThe user has the character {name:?} open, card id {card:?}. \"This character\" means that one.",
         ));
@@ -280,7 +280,7 @@ impl Talk {
             let result = match tools::run(&self.shared, &call.name, &call.arguments) {
                 Ok(mut ran) => {
                     if let Some(mut proposal) = ran.proposal.take() {
-                        proposal.id = call.id.clone();
+                        proposal.id = fields::fresh_id();
                         self.send(Streamed::Proposal(proposal)).await?;
                     }
                     self.send(Streamed::Tool(Called {
