@@ -17,6 +17,7 @@ import { SearchPage } from "./pages/Search.ts";
 import { SettingsPage } from "./pages/settings/SettingsPage.ts";
 import { WorldsPage } from "./pages/worlds/WorldsPage.ts";
 import { RecentChats } from "./queries/chats/RecentChats.ts";
+import { ReadMessageLook } from "./queries/settings/media/ReadMessageLook.ts";
 import { tagsOf } from "./queries/tags.ts";
 import { AppRoute } from "./routes.ts";
 
@@ -61,7 +62,10 @@ export const AppNoDeps = Html.component({
   props: Schema.Struct({ route: AppRoute }),
   model: Schema.Struct({ route: AppRoute }),
   message: AppMessage,
-  queries: { recent: { query: RecentChats, args: () => ({}) } },
+  queries: {
+    recent: { query: RecentChats, args: () => ({}) },
+    look: { query: ReadMessageLook, args: () => ({}) },
+  },
 }).make({
   init: ($) => ({ route: $.props.route }),
   update: ($, message) =>
@@ -85,6 +89,10 @@ export const AppNoDeps = Html.component({
             cn(
               "relative isolate flex h-full flex-col-reverse gap-2 p-2 *:min-h-0 md:flex-row md:gap-3 md:p-3",
             ),
+          )
+          .attr(
+            "data-message-look",
+            AsyncResult.getOrElse(h.queries.look, () => ({ look: "theme" as const })).look,
           )
           .children(
             ToastStack(h, { key: "toasts" }),
@@ -156,7 +164,7 @@ export const AppNoDeps = Html.component({
 export const App = AppNoDeps.pipe(
   Component.provide(
     Layer.mergeAll(
-      RecentChats.layer.pipe(Layer.provide(Taverne.layer())),
+      Layer.mergeAll(RecentChats.layer, ReadMessageLook.layer).pipe(Layer.provide(Taverne.layer())),
       RefetchChanged.layer,
       Changes.layer,
       toastLayer,

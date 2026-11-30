@@ -6,7 +6,7 @@ import type { Personas_Shown } from "../../../api/generated.ts";
 import { pictureUrl, thumbnailUrl } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
-import type { ChatMedia, MediaPolicy } from "../../../queries/settings/ReadExternalMedia.ts";
+import type { ChatMedia, MediaPolicy } from "../../../queries/settings/media/ReadExternalMedia.ts";
 import { ChatPageMessage } from "../actions.ts";
 import { Pictures } from "../extensions/images/pictures.ts";
 import { AutoTranslate } from "../extensions/translate/AutoTranslate.ts";

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
-import { render } from "./Prose.ts";
+import { render } from "../Prose.ts";
 
 const tree = (text: string, policy: "allowed" | "blocked" = "allowed") => {
   const root = document.createElement("div");
@@ -62,7 +62,7 @@ describe("a phone drawn in a reply", () => {
     const bubble = [...tree(texts).querySelectorAll("div")].find(
       (div) => div.textContent === "you up?",
     );
-    expect(bubble?.style.background).toBe("rgb(58, 58, 60)");
+    expect(bubble?.getAttribute("style")).toContain("var(--look-written, rgb(58, 58, 60))");
     expect(bubble?.style.borderRadius).toBe("18px 18px 18px 4px");
     expect(bubble?.style.maxWidth).toBe("75%");
   });
@@ -144,7 +144,7 @@ describe("a URL in a style", () => {
   it("is held back when external media is blocked, and says so", () => {
     const rendered = render(backdrop, "blocked");
     expect(rendered.html).not.toContain("example.com");
-    expect(rendered.html).toContain("color: white");
+    expect(rendered.html).toContain("var(--look-written, white)");
     expect(rendered.blocked).toBe(true);
   });
 

@@ -4,7 +4,7 @@ import type { Reply_Prompt } from "../../../../api/generated.ts";
 import type { Group } from "../../../../queries/characters/ListGroups.ts";
 import type { Character } from "../../../../queries/characters/ReadCharacter.ts";
 import type { Owner } from "../../../../queries/chats/Owner.ts";
-import type { MediaPolicy } from "../../../../queries/settings/ReadExternalMedia.ts";
+import type { MediaPolicy } from "../../../../queries/settings/media/ReadExternalMedia.ts";
 import { ChatPageMessage } from "../../actions.ts";
 import type { ChatPage as Page } from "../../messages/Message.ts";
 import { CharacterPanel } from "./CharacterPanel.ts";

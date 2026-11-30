@@ -14,7 +14,7 @@ import {
   type MediaPolicy,
   policyOf,
   ReadExternalMedia,
-} from "../../queries/settings/ReadExternalMedia.ts";
+} from "../../queries/settings/media/ReadExternalMedia.ts";
 import { ListWorlds } from "../../queries/worlds/ListWorlds.ts";
 import { AppRoute, chatUrl } from "../../routes.ts";
 import { Sprites } from "../chat/extensions/expressions/SpritesPanel.ts";

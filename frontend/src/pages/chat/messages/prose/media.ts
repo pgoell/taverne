@@ -1,4 +1,4 @@
-import type { MediaPolicy } from "../../../../queries/settings/ReadExternalMedia.ts";
+import type { MediaPolicy } from "../../../../queries/settings/media/ReadExternalMedia.ts";
 
 /** The tags whose `src` loads media, and the only tags that keep one. */
 const media = "img, audio, video, source";
