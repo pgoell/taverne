@@ -5964,7 +5964,7 @@
           "images"
         ],
         "summary": "Changes the image generation settings named, and leaves the rest.",
-        "description": "They are kept in `settings.json` where SillyTavern keeps them, so both\nread the same.",
+        "description": "They are kept in `settings.json` where SillyTavern keeps them, so both\nread the same. The maps in it (`prompts`, `character_prompts`,\n`character_negative_prompts`) merge entry by entry: an entry left out is\nkept, and one set to `\"\"` is emptied.",
         "operationId": "changeImageSettings",
         "requestBody": {
           "content": {

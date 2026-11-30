@@ -5629,7 +5629,9 @@ readonly "showImageSettings": {
 * Changes the image generation settings named, and leaves the rest.
 * 
 * They are kept in `settings.json` where SillyTavern keeps them, so both
-* read the same.
+* read the same. The maps in it (`prompts`, `character_prompts`,
+* `character_negative_prompts`) merge entry by entry: an entry left out is
+* kept, and one set to `""` is emptied.
 */
 readonly "changeImageSettings": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeImageSettingsRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChangeImageSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeImageSettings400", ChangeImageSettings400>, R>;

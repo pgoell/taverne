@@ -122,7 +122,9 @@ async fn show(State(shared): State<Shared>) -> Result<axum::Json<Map<String, Val
 /// Changes the image generation settings named, and leaves the rest.
 ///
 /// They are kept in `settings.json` where SillyTavern keeps them, so both
-/// read the same.
+/// read the same. The maps in it (`prompts`, `character_prompts`,
+/// `character_negative_prompts`) merge entry by entry: an entry left out is
+/// kept, and one set to `""` is emptied.
 #[utoipa::path(
     put,
     path = "/images/settings",
