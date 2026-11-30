@@ -172,22 +172,21 @@ pub(crate) async fn drawn(
         ));
     }
     let character = Characters::new(shared.data().clone()).read(card)?;
+    let opened = shared.chats().open(card, chat)?.chat;
+    let at = macros::Where {
+        card: &character.card,
+        chat: &opened,
+        chat_id: chat,
+        model: &drawing.model,
+    };
     let Subject {
         text: subject,
         negative,
-    } = subject::of(shared, mode, text, card, chat, &drawing).await?;
+    } = subject::of(shared, mode, text, card, &at, &drawing).await?;
     let prefixes = held::prefixes(&settings, mode, card);
     let built = Prompts::build(&subject, &prefixes, &negative);
-    let [subject, positive, negative] = {
-        let opened = shared.chats().open(card, chat)?.chat;
-        let at = macros::Where {
-            card: &character.card,
-            chat: &opened,
-            chat_id: chat,
-            model: &drawing.model,
-        };
-        macros::resolved(shared, &at, [&subject, &built.positive, &built.negative])?
-    };
+    let [subject, positive, negative] =
+        macros::resolved(shared, &at, [&subject, &built.positive, &built.negative])?;
     let prompts = Prompts { positive, negative };
     let (key, _) = shared
         .key(Service::OpenRouter)?

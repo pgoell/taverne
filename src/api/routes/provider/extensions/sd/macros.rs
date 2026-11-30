@@ -16,7 +16,8 @@ use crate::store::settings::personas;
 use serde_json::Value;
 
 /// What the macros of a picture prompt read: the chat they are drawn for and
-/// the card it is with.
+/// the card it is with. One draw reads each once and hands this down, so
+/// [`super::subject::of`] takes it too rather than reading them again.
 pub(super) struct Where<'a> {
     pub card: &'a Card,
     pub chat: &'a Chat,
