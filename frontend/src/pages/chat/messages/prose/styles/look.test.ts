@@ -86,4 +86,15 @@ describe("the theme look of a reply", () => {
     root.innerHTML = render("<style>.a { background: #34c759; }</style>", "allowed").html;
     expect(root.querySelector("style")?.textContent).toContain("var(--look-theme, var(--primary))");
   });
+
+  it("leaves a colour word or hex in an image URL alone", () => {
+    const style = styleOf(
+      '<div style="color: #fff; background-image: url(/bg/blue-sky.jpg), url(/a.svg#fff)">x</div>',
+      "x",
+    );
+    expect(style).toContain("blue-sky.jpg");
+    expect(style).toContain("a.svg#fff");
+    expect(style).not.toContain("var(--primary)-sky");
+    expect(declaration(style, "color")).not.toContain("--primary-foreground");
+  });
 });

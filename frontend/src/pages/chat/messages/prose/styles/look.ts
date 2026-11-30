@@ -51,10 +51,18 @@ const named: Readonly<Record<string, readonly [number, number, number, number]>>
   transparent: [0, 0, 0, 0],
 };
 
+/**
+ * A colour, or a URL or string to step over whole, so that a file named
+ * `blue-sky.jpg` or a fragment such as `#fff` keeps its name.
+ */
 const colours = new RegExp(
-  `#[0-9a-f]{3,8}\\b|(?:rgba?|hsla?)\\([^)]*\\)|\\b(?:${Object.keys(named).join("|")})\\b`,
+  `(url\\([^)]*\\)|"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*')|#[0-9a-f]{3,8}\\b|(?:rgba?|hsla?)\\([^)]*\\)|\\b(?:${Object.keys(named).join("|")})\\b`,
   "gi",
 );
+
+/** The colours in `value`, outside any URL or string. */
+const coloursIn = (value: string) =>
+  [...value.matchAll(colours)].filter((match) => match[1] === undefined).map(([colour]) => colour);
 
 const numbers = (text: string) =>
   [...text.matchAll(/-?[\d.]+%?/g)].map(([part]) =>
@@ -178,9 +186,11 @@ const themeOne = (style: CSSStyleDeclaration, name: string): Kind | undefined =>
   }
   const role = roleOf(name);
   if (role === undefined) return undefined;
-  const themed = value.replace(colours, (colour) => palette[role][kindOf(colour)]);
+  const themed = value.replace(colours, (colour, skipped: string | undefined) =>
+    skipped === undefined ? palette[role][kindOf(colour)] : colour,
+  );
   if (themed !== value) style.setProperty(name, either(themed, value), priority);
-  const first = value.match(colours)?.[0];
+  const first = coloursIn(value)[0];
   return role === "surface" && first !== undefined ? kindOf(first) : undefined;
 };
 
