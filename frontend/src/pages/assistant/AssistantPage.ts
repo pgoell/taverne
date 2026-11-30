@@ -42,6 +42,8 @@ const AssistantModel = Schema.Struct({
   error: Schema.String,
   /** The revision of the saved conversation `turns` were read from or saved as. */
   revision: Schema.String,
+  /** Whether the saved conversation was read, without which a save would replace it unseen. */
+  read: Schema.Boolean,
 });
 type AssistantModel = typeof AssistantModel.Type;
 
@@ -83,7 +85,7 @@ const suggestions = (name: string | null): ReadonlyArray<string> =>
         `Write example dialogue that shows how ${name} talks.`,
       ];
 
-const Empty = (h: H, name: string | null) =>
+const Empty = (h: H, name: string | null, ready: boolean) =>
   h.div
     .class(cn("m-auto flex max-w-xl flex-col items-center gap-4 px-2 py-8 text-center"))
     .children(
@@ -111,6 +113,7 @@ const Empty = (h: H, name: string | null) =>
                 ),
               )
               .attr("type", "button")
+              .disabled(!ready)
               .on("click", AssistantMessage.ClickedSuggestion({ text }))
               .children(text),
           ),
@@ -195,7 +198,7 @@ const Composer = (h: H, model: AssistantModel) =>
         : h.button
             .class(cn(roundButton))
             .attrs({ type: "submit", "aria-label": "Send" })
-            .disabled(model.draft.trim() === "")
+            .disabled(!model.read || model.draft.trim() === "")
             .children(Icon(h, ArrowUp, "size-5")),
     );
 
@@ -237,7 +240,7 @@ const view = AssistantDef.fragment((h, model: AssistantModel) => {
       .class(cn("flex min-h-0 flex-1 flex-col overflow-y-auto"))
       .children(
         model.turns.length === 0
-          ? Empty(h, name)
+          ? Empty(h, name, model.read)
           : h.div
               .class(cn("mx-auto flex w-full max-w-3xl flex-col gap-5 p-3 sm:p-5"))
               .children(
@@ -251,12 +254,17 @@ const view = AssistantDef.fragment((h, model: AssistantModel) => {
                     .children(model.error),
               ),
       ),
+    AsyncResult.isFailure(h.queries.stored) &&
+      h.p
+        .class(cn("px-3 pt-2 text-sm text-destructive sm:px-5"))
+        .attr("role", "alert")
+        .children("The saved conversation could not be read, so the assistant waits."),
     Composer(h, model),
   );
 });
 
 const sending = (model: AssistantModel, card: string | null, text: string) => {
-  if (model.asking || text.trim() === "") return undefined;
+  if (!model.read || model.asking || text.trim() === "") return undefined;
   const turns = [...model.turns, said(text.trim())];
   return {
     turns: [...turns, answering()],
@@ -279,6 +287,7 @@ export const AssistantPageNoDeps = AssistantDef.make({
     thinking: false,
     error: "",
     revision: "",
+    read: false,
   }),
   update: {
     UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
@@ -301,7 +310,7 @@ export const AssistantPageNoDeps = AssistantDef.make({
           );
     },
     ClickedNewConversation: ($) =>
-      $.model.asking
+      $.model.asking || !$.model.read
         ? $.model
         : $.evolve({ turns: [], error: "", draft: "" }).run(saving($.model, [])),
     ToggledField: ($, { id, key, kept }) =>
@@ -371,9 +380,10 @@ export const AssistantPageNoDeps = AssistantDef.make({
     },
     ChangedStoredConversation: ($) => {
       const stored = AsyncResult.getOrElse($.queries.stored, () => undefined);
-      return stored === undefined || $.model.asking || stored.revision === $.model.revision
-        ? $.model
-        : $.evolve({ turns: stored.turns, revision: stored.revision });
+      if (stored === undefined) return $.model;
+      return $.model.asking || stored.revision === $.model.revision
+        ? $.evolve({ read: true })
+        : $.evolve({ turns: stored.turns, revision: stored.revision, read: true });
     },
     SucceededSaveConversation: ($, { revision }) => $.evolve({ revision }),
     FailedSaveConversation: ($, { reason }) => $.evolve({ error: `Not saved: ${reason}` }),
