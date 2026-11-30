@@ -16,6 +16,11 @@ use crate::prompt::build::chat_completion::message::{Message, Source};
 #[schema(as = reply::Prompt)]
 pub struct Prompt {
     pub model: String,
+    /// The prompt of a text completion turn, as one string. `messages` is
+    /// empty then.
+    pub text: Option<String>,
+    /// The strings a text completion stops at.
+    pub stops: Vec<String>,
     pub messages: Vec<Shown>,
     /// What the prompt costs against the preset's budget.
     pub tokens: usize,
@@ -125,9 +130,12 @@ impl Shown {
 
 impl Prompt {
     pub(in crate::api::routes::chats::reply) fn of(turn: Turn) -> Self {
+        let (text, stops) = turn.text_prompt();
         Self {
+            tokens: turn.tokens(),
+            text,
+            stops,
             model: turn.request.model.clone(),
-            tokens: turn.prompt.iter().map(|message| message.tokens).sum(),
             messages: turn.prompt.iter().map(Shown::of).collect(),
             exceeded: turn.exceeded,
             left_out: turn.left_out,

@@ -32,10 +32,7 @@ use crate::extensions::script::quick_replies::triggers;
 use crate::format::chat::{self, Chat, NewMessage, Speaker};
 use crate::prompt::build::chat_completion::request::prefix::Break;
 use crate::provider::backend::Usage;
-use crate::provider::error::ProviderError;
-use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Revision;
-use crate::store::settings::secrets::Service;
 use media::LeftOut;
 pub(crate) use run::ask::{Answered, Asking, generate, interrupt};
 pub(crate) use run::raw::{Bare, bare};
@@ -350,11 +347,6 @@ async fn reply(
         replies: Arc::clone(shared.replies()),
         key,
     };
-    let (key, _) = shared
-        .key(Service::OpenRouter)?
-        .ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
     let mut revision = Revision::new(asked.revision.clone());
     let cast = Cast {
         speaker: card,
@@ -365,12 +357,14 @@ async fn reply(
     let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
     let mut turn =
         turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
+    turn.key(&shared)?;
     let checked = revision.clone();
     triggers::before_generation(&shared, home.card(), &chat, &mut revision).await;
     if revision != checked {
         let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
         turn = turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
     }
+    let key = turn.key(&shared)?;
     turn.ready(&shared).await;
     let (out, events) = mpsc::channel(64);
     let mut revision = save_user(&shared, &home, &chat, turn.user.take(), revision, &out).await?;

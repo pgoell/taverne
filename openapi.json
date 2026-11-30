@@ -10920,6 +10920,7 @@
         "description": "The prompt a reply would be asked with, as the provider would get it.",
         "required": [
           "model",
+          "stops",
           "messages",
           "tokens",
           "left_out"
@@ -10947,6 +10948,20 @@
           },
           "model": {
             "type": "string"
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The strings a text completion stops at."
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The prompt of a text completion turn, as one string. `messages` is\nempty then."
           },
           "tokens": {
             "type": "integer",

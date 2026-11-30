@@ -26,10 +26,9 @@ use crate::prompt::build::chat_completion::request::prefix::broken;
 use crate::prompt::build::reasoning::split::{Piece as Part, Split};
 use crate::prompt::build::reasoning::stored::Kind;
 use crate::prompt::regex::script::Placement;
-use crate::provider::backend::{Backend, Event, Finish, ToolCall, Usage};
+use crate::provider::backend::{Event, Finish, ToolCall, Usage};
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
-use crate::provider::openrouter::client::Client;
 use crate::store::chats::Revision;
 use crate::store::data_dir::changes::Change;
 
@@ -45,7 +44,8 @@ pub(super) struct Reply {
     /// The chat's revision once the user's message, if any, is saved.
     pub revision: Revision,
     pub turn: Turn,
-    pub key: Key,
+    /// The OpenRouter key, which a text completion turn goes without.
+    pub key: Option<Key>,
     pub stop: Arc<Notify>,
     /// The chat's key among the replies under way.
     pub slot: String,
@@ -98,6 +98,7 @@ impl Reply {
                 }),
                 (earlier, now) => now.or(earlier),
             };
+            arrived.text = self.turn.cleaned(&arrived.text);
             arrived.text = self.turn.received(&arrived.text, self.turn.output);
             if !arrived.reasoning.is_empty() {
                 arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
@@ -150,9 +151,8 @@ impl Reply {
     /// apart.
     async fn receive(&self, mut split: Option<Split>) -> Arrived {
         let mut arrived = Arrived::default();
-        let client = Client::new(self.key.clone(), self.shared.models());
         let asked = tokio::select! {
-            asked = client.reply(&self.turn.request) => asked,
+            asked = self.turn.ask(self.key.as_ref(), self.shared.models()) => asked,
             () = self.stop.notified() => {
                 arrived.stopped = true;
                 return arrived;

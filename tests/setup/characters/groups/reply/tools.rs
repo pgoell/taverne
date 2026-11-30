@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use taverne::store::data_dir::Kind;
 
-use super::reply::Party;
+use super::Party;
 use crate::chats::reply::{MODEL, quick};
 
 #[tokio::test]

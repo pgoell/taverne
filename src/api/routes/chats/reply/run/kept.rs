@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 use super::{Arrived, Reply};
 use crate::api::error::Error;
 use crate::api::routes::chats::now;
-use crate::api::routes::chats::reply::turn::Plan;
+use crate::api::routes::chats::reply::turn::plan::Plan;
 use crate::api::routes::chats::reply::{CacheBreak, Done, Ended, Used};
 use crate::format::chat::{Chat, NewMessage, Speaker};
 use crate::prompt::build::reasoning::stored::Reasoning;
@@ -229,7 +229,7 @@ impl Reply {
         arrived: &Arrived,
     ) -> Map<String, Value> {
         let mut extra = Map::new();
-        extra.insert("api".to_owned(), "openrouter".into());
+        extra.insert("api".to_owned(), self.turn.api().into());
         extra.insert("model".to_owned(), self.turn.request.model.clone().into());
         if let Some(round) = self.turn.gen_id {
             extra.insert("gen_id".to_owned(), round.into());

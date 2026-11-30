@@ -23,9 +23,6 @@ use crate::api::routes::chats::reply::{Done, Kind, Slot, key_of, save_user};
 use crate::api::state::Shared;
 use crate::format::chat::{NewMessage, Speaker};
 use crate::prompt::macros::context::variables::Variables;
-use crate::provider::error::ProviderError;
-use crate::provider::openrouter::client::KEY_VAR;
-use crate::store::settings::secrets::Service;
 
 /// How long a generation waits for the chat's one reply slot, which is how
 /// long SillyTavern's `/trigger` waits for `is_send_press` to clear before it
@@ -167,11 +164,6 @@ async fn claim(shared: &Shared, card: &str, chat: &str) -> Result<Held, Error> {
 /// stream, which nobody out here reads: the other devices are told over the
 /// change feed instead.
 async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, Variables), Error> {
-    let (key, _source) = shared
-        .key(Service::OpenRouter)?
-        .ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
     let home = Home::Card(asking.card.clone());
     let cast = Cast {
         speaker: asking
@@ -203,6 +195,7 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         },
     )
     .await?;
+    let key = turn.key(shared)?;
     turn.ready(shared).await;
     if asking.speaker.is_some() {
         turn.avatar = Some(cast.avatar());
