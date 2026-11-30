@@ -55,7 +55,7 @@ const fit = (style: CSSStyleDeclaration) => {
  */
 const tidy = (style: CSSStyleDeclaration, policy: MediaPolicy): boolean => {
   let held = false;
-  for (const name of [...style]) {
+  for (const name of Array.from(style)) {
     const value = style.getPropertyValue(name);
     const priority = style.getPropertyPriority(name);
     const verdict = worst(targets(value).map((src) => judge(src, policy)));
