@@ -15,6 +15,7 @@ import { actionable, type Controls, Editor, type Shown, Swipes, Toolbar } from "
 import { messageAttribute, ScrollToMessage } from "./jump.ts";
 import { authorOf, type Message, sentAt, shownReasoning, shownText } from "./Message.ts";
 import { Prose, render } from "./prose/Prose.ts";
+import { type Display, display, type Placement } from "./prose/scripts/display.ts";
 
 type H = Html.H<ChatPageMessage>;
 
@@ -27,7 +28,23 @@ interface Drawn {
   readonly persona: Personas_Shown | undefined;
   /** Whether a message loads pictures, sound and video from another origin. */
   readonly media: ChatMedia;
+  /** The regex scripts that change how a message is shown. */
+  readonly display: Display;
 }
+
+/** `text` of the message at `index` as the chat's display scripts show it at `placement`. */
+const shownAs = (
+  text: string,
+  options: Drawn,
+  index: number,
+  placement: Placement,
+  char = options.display.char,
+) =>
+  display(
+    text,
+    { ...options.display, char },
+    { placement, depth: Math.max(0, options.controls.last - index) },
+  );
 
 /**
  * What stands under text whose media was held back: what happened, and the
@@ -68,8 +85,9 @@ const Avatar = (h: H, card: string) =>
     .class(cn("size-[38px] shrink-0 rounded-full object-cover ring-2 ring-border"))
     .attrs({ src: thumbnailUrl(card), alt: "" });
 
-const Reasoning = (h: H, message: Message, streaming: boolean, media: MediaPolicy) => {
-  const reasoning = shownReasoning(message);
+const Reasoning = (h: H, shown: Shown, options: Drawn) => {
+  const { message, streaming } = shown;
+  const reasoning = shownAs(shownReasoning(message), options, shown.index, 6, message.name);
   if (reasoning === "") return undefined;
   const seconds = Math.round((message.extra?.reasoning_duration ?? 0) / 1000);
   return h.details
@@ -84,7 +102,7 @@ const Reasoning = (h: H, message: Message, streaming: boolean, media: MediaPolic
               ? `Thought for ${seconds} seconds`
               : "Thoughts",
         ),
-      Prose(h, render(reasoning, media), "px-3 pb-3 text-muted-foreground"),
+      Prose(h, render(reasoning, options.media.policy), "px-3 pb-3 text-muted-foreground"),
     );
 };
 
@@ -115,17 +133,12 @@ const Initials = (h: H, name: string, className: string) =>
     .attr("aria-hidden", "true")
     .children(initialsOf(name));
 
-const CharacterMessage = (
-  h: H,
-  portrait: string | undefined,
-  shown: Shown,
-  controls: Controls,
-  media: ChatMedia,
-) => {
+const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
+  const { controls, media } = options;
   const { message, streaming } = shown;
-  const card = authorOf(message) ?? portrait;
+  const card = authorOf(message) ?? options.portrait;
   const text = shownText(message);
-  const prose = render(text, media.policy);
+  const prose = render(shownAs(text, options, shown.index, 2, message.name), media.policy);
   const edited = editingText(shown, controls);
   const hidden = message.is_system === true;
   return h.article
@@ -173,7 +186,7 @@ const CharacterMessage = (
           h.div
             .class(cn("relative"))
             .children(
-              Reasoning(h, message, streaming, media.policy),
+              Reasoning(h, shown, options),
               Prose(
                 h,
                 prose,
@@ -189,15 +202,10 @@ const CharacterMessage = (
     );
 };
 
-const UserMessage = (
-  h: H,
-  shown: Shown,
-  controls: Controls,
-  persona: Personas_Shown | undefined,
-  media: ChatMedia,
-) => {
+const UserMessage = (h: H, shown: Shown, options: Drawn) => {
+  const { controls, persona, media } = options;
   const edited = editingText(shown, controls);
-  const prose = render(shownText(shown.message), media.policy);
+  const prose = render(shownAs(shownText(shown.message), options, shown.index, 1), media.policy);
   const hidden = shown.message.is_system === true;
   return h.article
     .class(
@@ -251,8 +259,8 @@ const MessageView = (h: H, shown: Shown, options: Drawn) =>
   shown.message.extra?.type === "narrator"
     ? SystemMessage(h, shown, options.media.policy)
     : shown.message.is_user === true
-      ? UserMessage(h, shown, options.controls, options.persona, options.media)
-      : CharacterMessage(h, options.portrait, shown, options.controls, options.media);
+      ? UserMessage(h, shown, options)
+      : CharacterMessage(h, shown, options);
 
 /** What a message not being edited sees while another one is: that one is, and nothing of its text. */
 const elsewhere = { index: -1, text: "" };
@@ -353,6 +361,7 @@ const Rows = (h: H, shown: ReadonlyArray<Shown>, options: Drawn) => {
     controls: { ...options.controls, editing: null },
     persona: options.persona,
     media: options.media,
+    display: options.display,
   });
   return shown.map((row) =>
     h.lazy(

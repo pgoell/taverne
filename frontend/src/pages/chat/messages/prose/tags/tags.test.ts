@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
-import { render } from "./Prose.ts";
+import { render } from "../Prose.ts";
 
 /** A reply from a preset that colours each speaker and marks how they speak. */
 const frankie = `[ 🕰 2:00 AM | 🗓 Day 2 - Sunday, July 13, 2025 AD | 📍 I-75 Southbound - Tour Bus Rear Lounge | 🌙 Clear, 24°C ]

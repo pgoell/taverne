@@ -9,7 +9,7 @@ import type { MediaPolicy } from "../../../../queries/settings/media/ReadExterna
 import { keepBlocksWhole } from "./blocks.ts";
 import { hold } from "./media.ts";
 import { tidyStyles } from "./styles/tidy.ts";
-import { colourMadeUpTags, keepMadeUpTags } from "./tags.ts";
+import { colourMadeUpTags, keepMadeUpTags } from "./tags/tags.ts";
 
 const quotes = /("|“|”)/;
 

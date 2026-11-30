@@ -1,0 +1,132 @@
+import type { Display_Script } from "../../../../../api/generated.ts";
+
+/** A regex script that changes how a message is shown and nothing it stores. */
+export type DisplayScript = Display_Script;
+
+/**
+ * Where a text is shown, as SillyTavern's `regex_placement` numbers it: what
+ * the user writes, what the model answers, and its reasoning.
+ */
+export type Placement = 1 | 2 | 6;
+
+/** What a chat shows its messages through: its display scripts, and who `{{char}}` and `{{user}}` name. */
+export interface Display {
+  readonly scripts: ReadonlyArray<DisplayScript>;
+  readonly char: string;
+  readonly user: string;
+}
+
+/** Where a text is, for the scripts to choose by. */
+export interface Where {
+  readonly placement: Placement;
+  /** How many messages are newer than this one; the newest is 0. */
+  readonly depth: number;
+}
+
+type Shown = Display & Where;
+
+const names = (shown: Shown) =>
+  new Map([
+    ["{{char}}", shown.char],
+    ["<bot>", shown.char],
+    ["<char>", shown.char],
+    ["{{user}}", shown.user],
+    ["<user>", shown.user],
+  ]);
+
+const macro = /\{\{char\}\}|\{\{user\}\}|<bot>|<char>|<user>/gi;
+
+const substitute = (text: string, shown: Shown, each: (value: string) => string = (v) => v) => {
+  const known = names(shown);
+  return text.replace(macro, (found) => each(known.get(found.toLowerCase()) ?? found));
+};
+
+/**
+ * `sanitizeRegexMacro` in SillyTavern's regex engine
+ * (public/scripts/extensions/regex/engine.js): a name with every character
+ * that means something in a pattern escaped.
+ */
+const escapes: Record<string, string> = {
+  "\n": "\\n",
+  "\r": "\\r",
+  "\t": "\\t",
+  "\v": "\\v",
+  "\f": "\\f",
+  "\0": "\\0",
+};
+const escapeSyntax = (value: string) =>
+  value.replaceAll(/[\n\r\t\v\f\0.^$*+?{}[\]\\/|()]/gs, (c) => escapes[c] ?? `\\${c}`);
+
+/**
+ * `regexFromString` in SillyTavern's public/scripts/utils.js: `/body/flags`,
+ * or the whole text as a pattern where the flags are not a set of known ones.
+ */
+const patternOf = (source: string): RegExp | undefined => {
+  try {
+    const parts = source.match(/(\/?)(.+)\1([a-z]*)/i);
+    if (parts === null) return undefined;
+    const [, , body = "", flags = ""] = parts;
+    if (flags !== "" && !/^(?!.*?(.).*?\1)[gmixXsuUAJ]+$/.test(flags)) return new RegExp(source);
+    return new RegExp(body, flags);
+  } catch {
+    return undefined;
+  }
+};
+
+const compiled = new Map<string, RegExp | undefined>();
+const KEPT = 200;
+
+const compile = (source: string) => {
+  if (!compiled.has(source)) {
+    if (compiled.size >= KEPT) compiled.clear();
+    compiled.set(source, patternOf(source));
+  }
+  return compiled.get(source);
+};
+
+const runs = (script: DisplayScript, shown: Shown) => {
+  const { min_depth: min, max_depth: max } = script;
+  if (typeof min === "number" && min >= -1 && shown.depth < min) return false;
+  if (typeof max === "number" && max >= 0 && shown.depth > max) return false;
+  return script.placement.includes(shown.placement);
+};
+
+const reference = /\$(\d+)|\$<([^>]+)>/g;
+
+/**
+ * One script over `text`, as `runRegexScript` runs it: `{{match}}` is `$0`,
+ * `$n` and `$<name>` are the groups less the trim strings, and the macros in
+ * what comes out are resolved.
+ */
+const run = (script: DisplayScript, text: string, shown: Shown) => {
+  if (script.find === "" || text === "") return text;
+  const find =
+    script.substitute === "none"
+      ? script.find
+      : substitute(script.find, shown, script.substitute === "escaped" ? escapeSyntax : undefined);
+  const pattern = compile(find);
+  if (pattern === undefined) return text;
+  const trim = (value: string) =>
+    script.trim.reduce((kept, cut) => kept.replaceAll(substitute(cut, shown), ""), value);
+  const replace = script.replace.replace(/\{\{match\}\}/gi, "$0");
+  pattern.lastIndex = 0;
+  return text.replace(pattern, (...args: Array<unknown>) => {
+    const last = args.at(-1);
+    const groups =
+      typeof last === "object" && last !== null ? (last as Record<string, unknown>) : {};
+    const filled = replace.replaceAll(reference, (_whole, number?: string, name?: string) => {
+      const value = number !== undefined ? args[Number(number)] : groups[name ?? ""];
+      return value ? trim(String(value)) : "";
+    });
+    return substitute(filled, shown);
+  });
+};
+
+/** `text` after every script of `through` that runs where it is shown, in their order. */
+export const display = (text: string, through: Display, where: Where): string => {
+  const shown = { ...through, ...where };
+  return through.scripts.reduce(
+    (changed, script) => (runs(script, shown) ? run(script, changed, shown) : changed),
+    text,
+  );
+};
