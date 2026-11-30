@@ -106,8 +106,8 @@ impl Scene {
     }
 }
 
-/// Names the model the preset asks replies of, which the shipped preset
-/// leaves at the website's own.
+/// One answer the fake streams in a piece, which is what a classification
+/// reads.
 fn quick(answer: &str) -> Answer {
     Answer::Stream {
         pieces: reply(&[answer], 0),
@@ -115,6 +115,8 @@ fn quick(answer: &str) -> Answer {
     }
 }
 
+/// Names the model the preset asks replies of, which the shipped preset
+/// leaves at the website's own.
 fn model(fixture: &Fixture, name: &str) {
     let path = fixture
         .data()

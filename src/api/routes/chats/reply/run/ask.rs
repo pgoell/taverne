@@ -117,11 +117,14 @@ impl Answered {
     }
 }
 
-/// The chat's reply slot while one generation holds it: the signal that stops
-/// that generation, and the key the slot gives back when it is dropped.
+/// What one generation holds while it runs: the signal that stops it, and the
+/// chat's key among the replies under way.
 struct Held {
     stop: Arc<Notify>,
     key: String,
+    /// The chat's reply slot, which gives itself back when this is dropped.
+    /// An aside turn took no slot, so it has none, and the chat may be
+    /// replying at the same time.
     slot: Option<Slot>,
 }
 
@@ -143,8 +146,10 @@ impl Held {
 
 /// Asks for the reply `asking` wants and waits for it.
 ///
-/// The chat is opened afresh, so the caller carries no revision. A reply
-/// already under way to the same chat is waited out for [`WAIT`], as
+/// The chat is opened afresh, so the caller carries no revision. A turn that
+/// runs aside takes no reply slot and so waits for nothing: it runs while the
+/// chat is replying. Every other turn claims the chat's one slot, which means
+/// a reply already under way to the same chat is waited out for [`WAIT`], as
 /// SillyTavern waits, and refused after that.
 pub(crate) async fn generate(shared: &Shared, asking: Asking) -> Result<Answered, Error> {
     let held = if asking.aside && asking.send.is_none() && asking.kind == Kind::Quiet {
