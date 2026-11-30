@@ -1,6 +1,6 @@
 [package]
 name = "taverne"
-version = "0.8.2"
+version = "0.9.0"
 edition = "2024"
 description = "Character chat server in Rust with an Effect UI frontend, reading and writing SillyTavern's cards, chats and macros."
 publish = false
