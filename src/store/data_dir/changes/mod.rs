@@ -84,6 +84,8 @@ pub enum Change {
         /// The chat's file name without `.jsonl`.
         chat: String,
     },
+    /// The conversation with the assistant was saved.
+    Assistant,
     /// Changes were missed, so whatever the reader holds may be stale: read
     /// it all again.
     Resync,

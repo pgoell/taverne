@@ -1,8 +1,8 @@
-import { Component, Head } from "@effect/ui";
+import { Command, Component, Head } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { ArrowUp, Check, CircleAlert, Plus, WandSparkles } from "lucide";
+import { ArrowUp, Check, CircleAlert, Plus, Square, WandSparkles } from "lucide";
 import { Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
@@ -10,14 +10,23 @@ import { Icon } from "../../components/ui/Icon.ts";
 import { input, quietButton } from "../../components/ui/Panel.ts";
 import { ReadCard } from "../../queries/characters/ReadCard.ts";
 import { Prose, render } from "../chat/messages/prose/Prose.ts";
-import { ApplyChange, AskAssistant, AssistantMessage, applying } from "./actions.ts";
+import {
+  ApplyChange,
+  AskAssistant,
+  AssistantMessage,
+  applying,
+  ReadConversation,
+  SaveConversation,
+} from "./actions.ts";
 import {
   answering,
   type Call,
   choiceOf,
   findChoice,
+  kept,
   linesOf,
   said,
+  silent,
   type Turn,
   Turn as TurnSchema,
   toAnswer,
@@ -25,18 +34,14 @@ import {
 } from "./conversation.ts";
 import { ProposalCard } from "./Proposal.ts";
 
-const silent = (turn: Turn) =>
-  turn.role === "assistant" &&
-  turn.text === "" &&
-  turn.calls.length === 0 &&
-  turn.choices.length === 0;
-
 const AssistantModel = Schema.Struct({
   turns: Schema.Array(TurnSchema),
   draft: Schema.String,
   asking: Schema.Boolean,
   thinking: Schema.Boolean,
   error: Schema.String,
+  /** The revision of the saved conversation `turns` were read from or saved as. */
+  revision: Schema.String,
 });
 type AssistantModel = typeof AssistantModel.Type;
 
@@ -49,6 +54,11 @@ const AssistantDef = Html.component({
     card: {
       query: ReadCard,
       args: ({ props }) => (props.card === null ? undefined : { card: props.card }),
+    },
+    stored: {
+      query: ReadConversation,
+      args: () => ({}),
+      onChange: () => AssistantMessage.ChangedStoredConversation(),
     },
   },
   restore: (model) => ({ ...model, asking: false, thinking: false }),
@@ -147,6 +157,9 @@ const TurnView = (h: H, turn: Turn, last: boolean, model: AssistantModel) =>
         last && model.asking && Waiting(h, model.thinking),
       );
 
+const roundButton =
+  "flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40";
+
 const Composer = (h: H, model: AssistantModel) =>
   h.form
     .class(
@@ -173,15 +186,17 @@ const Composer = (h: H, model: AssistantModel) =>
               : undefined,
           { preventDefault: true },
         ),
-      h.button
-        .class(
-          cn(
-            "flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
-          ),
-        )
-        .attrs({ type: "submit", "aria-label": "Send" })
-        .disabled(model.asking || model.draft.trim() === "")
-        .children(Icon(h, ArrowUp, "size-5")),
+      model.asking
+        ? h.button
+            .class(cn(roundButton))
+            .attrs({ type: "button", "aria-label": "Stop" })
+            .on("click", AssistantMessage.ClickedStop())
+            .children(Icon(h, Square, "size-4 fill-current"))
+        : h.button
+            .class(cn(roundButton))
+            .attrs({ type: "submit", "aria-label": "Send" })
+            .disabled(model.draft.trim() === "")
+            .children(Icon(h, ArrowUp, "size-5")),
     );
 
 const view = AssistantDef.fragment((h, model: AssistantModel) => {
@@ -249,25 +264,46 @@ const sending = (model: AssistantModel, card: string | null, text: string) => {
   };
 };
 
+const saving = (model: AssistantModel, turns: ReadonlyArray<Turn>) =>
+  SaveConversation.make({ turns: kept(turns), base: model.revision });
+
+const quieted = (turns: ReadonlyArray<Turn>) =>
+  turns.filter((turn, at) => at < turns.length - 1 || !silent(turn));
+
 /** The assistant: a conversation that reads the app and proposes changes to apply. */
 export const AssistantPageNoDeps = AssistantDef.make({
-  init: () => ({ turns: [], draft: "", asking: false, thinking: false, error: "" }),
+  init: () => ({
+    turns: [],
+    draft: "",
+    asking: false,
+    thinking: false,
+    error: "",
+    revision: "",
+  }),
   update: {
     UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
     RequestedSend: ($) => {
       const sent = sending($.model, $.props.card, $.model.draft);
       return sent === undefined
         ? $.model
-        : $.evolve({ turns: sent.turns, draft: "", asking: true, error: "" }).run(sent.command);
+        : $.evolve({ turns: sent.turns, draft: "", asking: true, error: "" }).run(
+            sent.command,
+            saving($.model, sent.turns),
+          );
     },
     ClickedSuggestion: ($, { text }) => {
       const sent = sending($.model, $.props.card, text);
       return sent === undefined
         ? $.model
-        : $.evolve({ turns: sent.turns, asking: true, error: "" }).run(sent.command);
+        : $.evolve({ turns: sent.turns, asking: true, error: "" }).run(
+            sent.command,
+            saving($.model, sent.turns),
+          );
     },
     ClickedNewConversation: ($) =>
-      $.model.asking ? $.model : $.evolve({ turns: [], error: "", draft: "" }),
+      $.model.asking
+        ? $.model
+        : $.evolve({ turns: [], error: "", draft: "" }).run(saving($.model, [])),
     ToggledField: ($, { id, key, kept }) =>
       $.evolve({
         turns: (turns) =>
@@ -289,10 +325,10 @@ export const AssistantPageNoDeps = AssistantDef.make({
               toChoice(turns, id, (open) => ({ ...open, standing: "applying", error: "" })),
           }).run(applying(choice));
     },
-    ClickedDismiss: ($, { id }) =>
-      $.evolve({
-        turns: (turns) => toChoice(turns, id, (choice) => ({ ...choice, standing: "dismissed" })),
-      }),
+    ClickedDismiss: ($, { id }) => {
+      const turns = toChoice($.model.turns, id, (choice) => ({ ...choice, standing: "dismissed" }));
+      return $.evolve({ turns }).run(saving($.model, turns));
+    },
     ReceivedText: ($, { text }) =>
       $.evolve({
         thinking: false,
@@ -309,19 +345,38 @@ export const AssistantPageNoDeps = AssistantDef.make({
         turns: (turns) =>
           toAnswer(turns, (turn) => ({ ...turn, choices: [...turn.choices, choiceOf(proposal)] })),
       }),
-    EndedAnswer: ($) => $.evolve({ asking: false, thinking: false }),
-    FailedAnswer: ($, { reason }) =>
-      $.evolve({
-        asking: false,
-        thinking: false,
-        error: reason,
-        turns: (turns) => turns.filter((turn, at) => at < turns.length - 1 || !silent(turn)),
-      }),
-    SucceededApply: ($, { id, written }) =>
-      $.evolve({
-        turns: (turns) =>
-          toChoice(turns, id, (choice) => ({ ...choice, standing: "applied", written })),
-      }),
+    EndedAnswer: ($) =>
+      $.evolve({ asking: false, thinking: false }).run(saving($.model, $.model.turns)),
+    FailedAnswer: ($, { reason }) => {
+      const turns = quieted($.model.turns);
+      return $.evolve({ asking: false, thinking: false, error: reason, turns }).run(
+        saving($.model, turns),
+      );
+    },
+    ClickedStop: ($) => {
+      if (!$.model.asking) return $.model;
+      const turns = quieted($.model.turns);
+      return $.evolve({ asking: false, thinking: false, turns }).run(
+        Command.interrupt(AskAssistant),
+        saving($.model, turns),
+      );
+    },
+    SucceededApply: ($, { id, written }) => {
+      const turns = toChoice($.model.turns, id, (choice) => ({
+        ...choice,
+        standing: "applied",
+        written,
+      }));
+      return $.evolve({ turns }).run(saving($.model, turns));
+    },
+    ChangedStoredConversation: ($) => {
+      const stored = AsyncResult.getOrElse($.queries.stored, () => undefined);
+      return stored === undefined || $.model.asking || stored.revision === $.model.revision
+        ? $.model
+        : $.evolve({ turns: stored.turns, revision: stored.revision });
+    },
+    SucceededSaveConversation: ($, { revision }) => $.evolve({ revision }),
+    FailedSaveConversation: ($, { reason }) => $.evolve({ error: `Not saved: ${reason}` }),
     FailedApply: ($, { id, reason }) =>
       $.evolve({
         turns: (turns) =>
@@ -334,8 +389,12 @@ export const AssistantPageNoDeps = AssistantDef.make({
 
 export const AssistantPage = AssistantPageNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(ReadCard.layer, AskAssistant.layer, ApplyChange.layer).pipe(
-      Layer.provide(Taverne.layer()),
-    ),
+    Layer.mergeAll(
+      ReadCard.layer,
+      AskAssistant.layer,
+      ApplyChange.layer,
+      ReadConversation.layer,
+      SaveConversation.layer,
+    ).pipe(Layer.provide(Taverne.layer())),
   ),
 );

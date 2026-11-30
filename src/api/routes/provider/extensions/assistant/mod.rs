@@ -5,6 +5,7 @@
 mod areas;
 /// What the assistant proposes, and writing what the user keeps of it.
 pub mod change;
+mod conversation;
 /// The prompts of the selected preset, read.
 mod fields;
 /// The tools of every area, and running one.
@@ -13,7 +14,7 @@ mod tools;
 use std::convert::Infallible;
 use std::panic::AssertUnwindSafe;
 
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use futures_util::{FutureExt, Stream, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -319,4 +320,6 @@ pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(ask))
         .routes(routes!(change::apply))
+        .routes(routes!(conversation::read, conversation::save))
+        .layer(DefaultBodyLimit::max(2 * conversation::LARGEST))
 }
