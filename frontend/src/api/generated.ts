@@ -393,6 +393,14 @@ export type Media_Settling = { readonly "choice": Media_Choice }
 
 export const Media_Settling = Schema.Struct({ "choice": Media_Choice }).annotate({ "description": "What one card settles.", "identifier": "media.Settling" })
 
+export type Media_LookKind = "theme" | "written"
+
+export const Media_LookKind = Schema.Literals(["theme", "written"]).annotate({ "description": "How the HTML a reply draws, such as a phone or a call screen, looks.", "identifier": "media.LookKind" })
+
+export type Media_Look = { readonly "look": Media_LookKind }
+
+export const Media_Look = Schema.Struct({ "look": Media_LookKind }).annotate({ "description": "How replies drawn in HTML look, on every device.", "identifier": "media.Look" })
+
 export type Models_Shown = { readonly "completion_price": number, readonly "context_length": number, readonly "id": string, readonly "inputs": globalThis.ReadonlyArray<string>, readonly "name": string, readonly "prompt_price": number } & { readonly [x: string]: Schema.Json }
 
 export const Models_Shown = Schema.StructWithRest(Schema.Struct({ "completion_price": Schema.Number.annotate({ "description": "US dollars per reply token.", "format": "double" }).check(Schema.isFinite().annotate({ "expected": "a finite number" })), "context_length": Schema.Number.annotate({ "description": "How many tokens of prompt and reply together the model takes, 0 when\nthe provider does not say.", "format": "int32" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "id": Schema.String.annotate({ "description": "The id a request names the model by." }), "inputs": Schema.Array(Schema.String).annotate({ "description": "What the model takes besides text: `image`, `video` or `audio`." }), "name": Schema.String, "prompt_price": Schema.Number.annotate({ "description": "US dollars per prompt token.", "format": "double" }).check(Schema.isFinite().annotate({ "expected": "a finite number" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One model: what to name it in a request, what to show a person, and what it\ncosts.", "identifier": "models.Shown" })
@@ -2124,6 +2132,22 @@ export const SettleExternalMedia200 = Media_External
 export type SettleExternalMedia400 = Failure
 
 export const SettleExternalMedia400 = Failure
+
+export type ShowMessageLook200 = Media_Look
+
+export const ShowMessageLook200 = Media_Look
+
+export type ChangeMessageLookRequestJson = Media_Look
+
+export const ChangeMessageLookRequestJson = Media_Look
+
+export type ChangeMessageLook200 = Media_Look
+
+export const ChangeMessageLook200 = Media_Look
+
+export type ChangeMessageLook400 = Failure
+
+export const ChangeMessageLook400 = Failure
 
 export type ListModels200 = Models_Listed
 
@@ -3995,6 +4019,20 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "showMessageLook": (options: Parameters<TaverneApi["showMessageLook"]>[0]) => HttpClientRequest.get("/api/media/look").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ShowMessageLook200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "changeMessageLook": (options: Parameters<TaverneApi["changeMessageLook"]>[0]) => HttpClientRequest.put("/api/media/look").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ChangeMessageLook200),
+      "400": decodeError("ChangeMessageLook400", ChangeMessageLook400),
+      orElse: unexpectedStatus
+    }))
+    ),
     "listModels": (options: Parameters<TaverneApi["listModels"]>[0]) => HttpClientRequest.get("/api/models").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListModels200),
@@ -5716,6 +5754,20 @@ readonly "switchExternalMedia": {
 readonly "settleExternalMedia": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof SettleExternalMediaPathParams.Encoded)["card"], options: { readonly payload: typeof SettleExternalMediaRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SettleExternalMedia200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SettleExternalMedia400", SettleExternalMedia400>, R>;
     <Config extends OperationConfig | undefined = undefined>(card: (typeof SettleExternalMediaPathParams.Encoded)["card"], options: { readonly payload: typeof SettleExternalMediaRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SettleExternalMedia200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SettleExternalMedia400", SettleExternalMedia400>, R>;
+  }
+  /**
+* How replies drawn in HTML look: in taverne's theme, or as written.
+*/
+readonly "showMessageLook": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowMessageLook200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowMessageLook200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Sets how replies drawn in HTML look, for every device.
+*/
+readonly "changeMessageLook": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeMessageLookRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChangeMessageLook200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeMessageLook400", ChangeMessageLook400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeMessageLookRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChangeMessageLook200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeMessageLook400", ChangeMessageLook400>, R>;
   }
   /**
 * The models OpenRouter offers, in the order it lists them.

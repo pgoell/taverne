@@ -4,7 +4,7 @@ import { glass } from "../../../components/ui/glass.ts";
 import type { Group } from "../../../queries/characters/ListGroups.ts";
 import type { Character } from "../../../queries/characters/ReadCharacter.ts";
 import { byOwner, type Owner } from "../../../queries/chats/Owner.ts";
-import { policyOf } from "../../../queries/settings/ReadExternalMedia.ts";
+import { policyOf } from "../../../queries/settings/media/ReadExternalMedia.ts";
 import { AppRoute } from "../../../routes.ts";
 import { ChatPageMessage } from "../actions.ts";
 import { PictureRow } from "../extensions/caption/PictureRow.ts";

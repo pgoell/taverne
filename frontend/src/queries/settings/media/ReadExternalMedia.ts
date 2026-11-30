@@ -1,8 +1,8 @@
 import { Query } from "@effect/ui";
 import { Effect, Schema } from "effect";
-import { Media_Choice, Media_External } from "../../api/generated.ts";
-import { Taverne, withReason } from "../../api/Taverne.ts";
-import { SettingsTag } from "../tags.ts";
+import { Media_Choice, Media_External } from "../../../api/generated.ts";
+import { Taverne, withReason } from "../../../api/Taverne.ts";
+import { SettingsTag } from "../../tags.ts";
 
 /** What a card settles about external media for itself, over the switch. */
 export const MediaChoice = Media_Choice;

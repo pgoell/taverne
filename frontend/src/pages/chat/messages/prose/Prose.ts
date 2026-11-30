@@ -5,10 +5,10 @@ import { Effect, Schema, Stream } from "effect";
 import type { StateCore, Token } from "markdown-it";
 import MarkdownIt from "markdown-it";
 import { cn } from "../../../../components/ui/cn.ts";
-import type { MediaPolicy } from "../../../../queries/settings/ReadExternalMedia.ts";
+import type { MediaPolicy } from "../../../../queries/settings/media/ReadExternalMedia.ts";
 import { keepBlocksWhole } from "./blocks.ts";
 import { hold } from "./media.ts";
-import { tidyStyles } from "./styles.ts";
+import { tidyStyles } from "./styles/tidy.ts";
 import { keepMadeUpTags } from "./tags.ts";
 
 const quotes = /("|“|”)/;

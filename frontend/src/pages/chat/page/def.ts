@@ -11,7 +11,7 @@ import { ReadChat } from "../../../queries/chats/ReadChat.ts";
 import { ReadPrompt } from "../../../queries/chats/ReadPrompt.ts";
 import { RemoteReply } from "../../../queries/chats/RemoteReply.ts";
 import { ListPersonas } from "../../../queries/settings/ListPersonas.ts";
-import { ReadExternalMedia } from "../../../queries/settings/ReadExternalMedia.ts";
+import { ReadExternalMedia } from "../../../queries/settings/media/ReadExternalMedia.ts";
 import { ReadCaptionSettings } from "../../settings/extensions/caption/queries.ts";
 import { ChatPageMessage } from "../actions.ts";
 import { Picture } from "../extensions/caption/PictureRow.ts";

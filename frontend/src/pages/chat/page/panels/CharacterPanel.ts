@@ -5,7 +5,7 @@ import { cn } from "../../../../components/ui/cn.ts";
 import { glass } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import type { Character } from "../../../../queries/characters/ReadCharacter.ts";
-import type { MediaPolicy } from "../../../../queries/settings/ReadExternalMedia.ts";
+import type { MediaPolicy } from "../../../../queries/settings/media/ReadExternalMedia.ts";
 import { AppRoute } from "../../../../routes.ts";
 import { ChatPageMessage } from "../../actions.ts";
 import { ChatQuickReplySets } from "../../extensions/quickReplies/ChatSets.ts";

@@ -1,6 +1,7 @@
-import type { MediaPolicy } from "../../../../queries/settings/ReadExternalMedia.ts";
-import { judge, type Verdict } from "./media.ts";
-import { customClass } from "./tags.ts";
+import type { MediaPolicy } from "../../../../../queries/settings/media/ReadExternalMedia.ts";
+import { judge, type Verdict } from "../media.ts";
+import { customClass } from "../tags.ts";
+import { theme } from "./look.ts";
 
 const urls = /url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^)\s]*))\s*\)/gi;
 const strings = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/g;
@@ -50,7 +51,7 @@ const fit = (style: CSSStyleDeclaration) => {
 
 /**
  * Tidies one block of declarations: a URL the policy keeps out goes, widths
- * fit the message, and an animation names the keyframes a message defines,
+ * fit the message, colours and fonts can follow the theme, and an animation names the keyframes a message defines,
  * which [`scopeSheet`] renames. Says whether a URL was held back.
  */
 const tidy = (style: CSSStyleDeclaration, policy: MediaPolicy): boolean => {
@@ -69,6 +70,7 @@ const tidy = (style: CSSStyleDeclaration, policy: MediaPolicy): boolean => {
     }
   }
   fit(style);
+  theme(style);
   return held;
 };
 

@@ -3,7 +3,7 @@ import { Duration, Effect, Predicate, Schema, Stream } from "effect";
 import { Attachments_Medium, type Reply_GroupStreamed } from "../../api/generated.ts";
 import { explain, Taverne, withReason } from "../../api/Taverne.ts";
 import { byOwner, Owner } from "../../queries/chats/Owner.ts";
-import { MediaChoice } from "../../queries/settings/ReadExternalMedia.ts";
+import { MediaChoice } from "../../queries/settings/media/ReadExternalMedia.ts";
 import { ChatsTag, SettingsTag } from "../../queries/tags.ts";
 
 /** The replies a person asks for after the chat's last message, besides sending one. */
