@@ -18,7 +18,7 @@ use utoipa::{OpenApi, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::error::{Code, Error, Failure};
+use crate::api::error::{Code, Error, Failure, panic_reason};
 use crate::api::guard::{self, Hosts};
 use crate::api::routes;
 use crate::api::state::Shared;
@@ -221,12 +221,7 @@ async fn unknown() -> Error {
 }
 
 fn panicked(panic: Box<dyn Any + Send + 'static>) -> Response {
-    let reason = panic
-        .downcast_ref::<&str>()
-        .copied()
-        .or_else(|| panic.downcast_ref::<String>().map(String::as_str))
-        .unwrap_or("no message");
-    error!(reason, "a route panicked");
+    error!(reason = panic_reason(&*panic), "a route panicked");
     Error::new(Code::Internal, "the server failed to answer").into_response()
 }
 
