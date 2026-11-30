@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { headingOf, isNew, placeOf, targetOf } from "./targets.ts";
+import { headingOf, isNew, neededOf, placeOf, targetOf } from "./targets.ts";
 
 describe("targetOf", () => {
   it("drops the ids the server left null", () => {
@@ -33,6 +33,11 @@ describe("a target", () => {
       "Changes to Main",
     );
     expect(headingOf({ area: "preset", preset: "Default" }, "Default")).toBe("Samplers of Default");
+  });
+
+  it("keeps the name of a new character", () => {
+    expect(neededOf({ area: "character" })).toBe("name");
+    expect(neededOf({ area: "character", card: "Bea" })).toBeUndefined();
   });
 
   it("links to where the change shows", () => {

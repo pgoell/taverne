@@ -54,6 +54,10 @@ export const isNew = (target: Target): boolean => {
   }
 };
 
+/** The field a new thing cannot be made without, which the user cannot leave out. */
+export const neededOf = (target: Target): string | undefined =>
+  target.area === "character" && target.card === undefined ? "name" : undefined;
+
 const nouns: Readonly<Record<Target["area"], string>> = {
   character: "character",
   lorebook_entry: "lorebook entry",

@@ -280,7 +280,7 @@ impl Talk {
             let result = match tools::run(&self.shared, &call.name, &call.arguments) {
                 Ok(mut ran) => {
                     if let Some(mut proposal) = ran.proposal.take() {
-                        proposal.id = call.id.clone();
+                        proposal.id = fields::fresh_id();
                         self.send(Streamed::Proposal(proposal)).await?;
                     }
                     self.send(Streamed::Tool(Called {

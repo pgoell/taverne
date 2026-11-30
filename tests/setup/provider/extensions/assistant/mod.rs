@@ -128,7 +128,10 @@ async fn reads_the_card_proposes_a_change_and_writes_nothing() {
     assert_eq!(tools, ["Read Bea", "Proposed changes to Bea"]);
     let proposals = named(&events, "proposal");
     assert_eq!(proposals.len(), 1);
-    assert_eq!(proposals[0]["id"], "c2");
+    assert_ne!(
+        proposals[0]["id"], "c2",
+        "the server names proposals, not the provider"
+    );
     assert_eq!(
         proposals[0]["target"],
         json!({"area": "character", "card": BEA})
@@ -237,4 +240,30 @@ async fn applying_a_new_character_makes_one() {
         .unwrap();
     assert_eq!(made.card.name, "Mira");
     assert_eq!(made.card.tags, ["fantasy", "mage"]);
+}
+
+#[tokio::test]
+async fn proposals_from_repeated_call_ids_are_told_apart() {
+    let propose =
+        |greeting: &str| json!({"card": BEA, "summary": "x", "fields": {"first_mes": greeting}});
+    let scene = Scene::new(
+        "assistant-repeated-ids",
+        vec![
+            calling(&[
+                ("call_0", "propose_character", propose("One.")),
+                ("call_0", "propose_character", propose("Two.")),
+            ]),
+            quick(&["I proposed two."], 0),
+        ],
+    )
+    .await;
+
+    let events = scene.ask(asking("Two greetings.")).await;
+
+    let ids: Vec<&Value> = named(&events, "proposal")
+        .iter()
+        .map(|proposal| &proposal["id"])
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1]);
 }

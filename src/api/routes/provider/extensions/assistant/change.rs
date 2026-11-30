@@ -67,7 +67,8 @@ pub struct Field {
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[schema(as = assistant::Proposal)]
 pub struct Proposal {
-    /// The call that made it, unique within one answer.
+    /// Unique to this proposal, so that the page can tell every proposal of a
+    /// conversation apart: providers repeat tool-call ids across answers.
     pub id: String,
     pub target: Target,
     /// What the change is made to, such as the character's name.

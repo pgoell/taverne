@@ -12,7 +12,7 @@ import {
   shownField,
   shownValue,
 } from "./conversation.ts";
-import { headingOf, isNew, nounOf, placeOf } from "./targets.ts";
+import { headingOf, isNew, neededOf, nounOf, placeOf } from "./targets.ts";
 
 type H = Html.H<AssistantMessage>;
 
@@ -54,7 +54,7 @@ const FieldRow = (h: H, choice: Choice, field: ProposedField) => {
           .class(cn("size-4 accent-primary"))
           .attrs({ type: "checkbox" })
           .checked(kept)
-          .disabled(!open)
+          .disabled(!open || neededOf(choice.proposal.target) === field.key)
           .on("change", ({ checked }) =>
             AssistantMessage.ToggledField({ id, key: field.key, kept: checked }),
           ),
