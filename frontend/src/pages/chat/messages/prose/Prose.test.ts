@@ -86,8 +86,11 @@ describe("render", () => {
     expect(html).toContain("<b>b</b>");
   });
 
-  it("drops style sheets, which would restyle the whole app", () => {
-    expect(allowed("<style>body { display: none }</style>hi").html).not.toContain("<style");
+  it("keeps a style sheet inside the message, so it cannot restyle the app", () => {
+    const sheet = tree("<style>body { display: none }</style>hi").querySelector("style");
+    expect(sheet?.textContent).toMatch(
+      /^@scope \(\.prose-chat\) \{\s*body \{ display: none; \}\s*\}$/,
+    );
   });
 
   it("still renders Markdown next to HTML", () => {

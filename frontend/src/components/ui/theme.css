@@ -86,6 +86,7 @@
 @utility prose-chat {
   line-height: 1.7;
   overflow-wrap: anywhere;
+  contain: layout;
   & p {
     margin-block: 0 0.6em;
   }
