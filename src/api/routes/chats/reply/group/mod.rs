@@ -97,7 +97,6 @@ fn ensemble(shared: &Shared, id: &str, chat: &str) -> Result<Ensemble, Error> {
 struct Line {
     shared: Shared,
     chat: String,
-    key: Option<Key>,
     stop: Arc<tokio::sync::Notify>,
     slot: String,
     out: mpsc::Sender<Event>,
@@ -107,7 +106,7 @@ impl Line {
     /// Asks for `turn`'s reply to the chat at `revision`, and answers how it
     /// ended. Each member's prompt is held under a slot of its own, so a
     /// cache break compares it with that member's last prompt.
-    async fn answer(&self, turn: turn::Turn, revision: &Revision) -> super::Done {
+    async fn answer(&self, turn: turn::Turn, key: Option<Key>, revision: &Revision) -> super::Done {
         let slot = format!(
             "{}/{}",
             self.slot,
@@ -119,7 +118,7 @@ impl Line {
             chat: self.chat.clone(),
             revision: revision.clone(),
             turn,
-            key: self.key.clone(),
+            key,
             stop: Arc::clone(&self.stop),
             slot,
             out: self.out.clone(),
@@ -256,11 +255,12 @@ impl Rounds {
             Some(turn) => Ok(turn),
             None => self.prepare(stem, kind).await,
         };
-        let mut turn = match prepared.and_then(|mut turn| {
+        let (mut turn, key) = match prepared.and_then(|mut turn| {
+            let key = turn.key(&self.line.shared)?;
             self.save_pending(turn.user.take())?;
-            Ok(turn)
+            Ok((turn, key))
         }) {
-            Ok(turn) => turn,
+            Ok(ready) => ready,
             Err(error) => {
                 let _gone = self.line.out.send(GroupEvent::Failed(error).event()).await;
                 return true;
@@ -277,7 +277,7 @@ impl Rounds {
             .out
             .send(GroupEvent::Speaker(speaker).event())
             .await;
-        let done = self.line.answer(turn, &self.revision).await;
+        let done = self.line.answer(turn, key, &self.revision).await;
         self.revision = Revision::new(done.revision.clone());
         matches!(done.finish, Ended::Stopped | Ended::Failed) || self.line.is_gone()
     }
@@ -368,10 +368,9 @@ async fn reply(
     let ensemble = ensemble(&shared, &group, &chat)?;
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
     let first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
-    let api_key = match &first.turn {
-        Some(turn) => turn.key(&shared)?,
-        None => None,
-    };
+    if let Some(turn) = &first.turn {
+        turn.key(&shared)?;
+    }
     let (out, events) = mpsc::channel(64);
     let mut revision = Revision::new(asked.asked.revision.clone());
     let mut kind = asked.asked.kind;
@@ -383,7 +382,6 @@ async fn reply(
         line: Line {
             shared,
             chat: chat.clone(),
-            key: api_key,
             stop,
             slot: slot.key().to_owned(),
             out,

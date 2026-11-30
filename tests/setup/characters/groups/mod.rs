@@ -2,6 +2,7 @@ mod greeting;
 mod messages;
 mod note;
 mod reply;
+mod rounds;
 mod tools;
 
 use axum::Router;

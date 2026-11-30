@@ -154,7 +154,11 @@ impl Party {
 
     /// Asks for a reply, reads its stream until `enough` holds for what was
     /// read, stops it, and answers every event the stream carried.
-    async fn stopped(&self, sent: Value, enough: impl Fn(&str) -> bool) -> Vec<(String, Value)> {
+    pub(super) async fn stopped(
+        &self,
+        sent: Value,
+        enough: impl Fn(&str) -> bool,
+    ) -> Vec<(String, Value)> {
         let answer = self
             .app
             .clone()
