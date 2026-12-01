@@ -77,8 +77,9 @@ impl Key {
         self.0.is_empty()
     }
 
-    /// The secret itself, for a provider that takes it in a header of its
-    /// own rather than in `Authorization`.
+    /// The key itself, for a service that wants it somewhere other than a
+    /// `Bearer` header, such as a header of its own, DeepL's own scheme or a
+    /// field of a request body. Crate-private, so no answer can carry it.
     pub(crate) fn secret(&self) -> &str {
         &self.0
     }

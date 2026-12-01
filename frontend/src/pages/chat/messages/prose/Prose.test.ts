@@ -47,6 +47,15 @@ Hana snorted, the sound flat and theatrical.
 `;
 
 describe("render", () => {
+  it("hands back the same result for text it rendered before", () => {
+    const text = '*She smiles.* "Again?" <img src="https://example.com/a.png">';
+    expect(allowed(text)).toBe(allowed(text));
+    expect(blocked(text)).toBe(blocked(text));
+    expect(blocked(text)).not.toBe(allowed(text));
+    expect(blocked(text).blocked).toBe(true);
+    expect(allowed(text).blocked).toBe(false);
+  });
+
   it("wraps speech in q and actions in em", () => {
     expect(allowed('*She smiles.* "Hello there."').html).toBe(
       '<p><em>She smiles.</em> <q>"Hello there."</q></p>\n',
@@ -77,8 +86,11 @@ describe("render", () => {
     expect(html).toContain("<b>b</b>");
   });
 
-  it("drops style sheets, which would restyle the whole app", () => {
-    expect(allowed("<style>body { display: none }</style>hi").html).not.toContain("<style");
+  it("keeps a style sheet inside the message, so it cannot restyle the app", () => {
+    const sheet = tree("<style>body { display: none }</style>hi").querySelector("style");
+    expect(sheet?.textContent).toMatch(
+      /^@scope \(\.prose-chat\) \{\s*body \{ display: none; \}\s*\}$/,
+    );
   });
 
   it("still renders Markdown next to HTML", () => {

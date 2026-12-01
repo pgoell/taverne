@@ -5,9 +5,12 @@ import { cn } from "../../../../components/ui/cn.ts";
 import { glass } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import type { Character } from "../../../../queries/characters/ReadCharacter.ts";
+import type { MediaPolicy } from "../../../../queries/settings/media/ReadExternalMedia.ts";
 import { AppRoute } from "../../../../routes.ts";
 import { ChatPageMessage } from "../../actions.ts";
 import { ChatQuickReplySets } from "../../extensions/quickReplies/ChatSets.ts";
+import { BlockedMedia } from "../../messages/MessageView.ts";
+import { Prose, render } from "../../messages/prose/Prose.ts";
 
 const Row = <M>(h: Html.H<M>, label: string, value: string) =>
   h.div
@@ -17,7 +20,30 @@ const Row = <M>(h: Html.H<M>, label: string, value: string) =>
       h.span.class(cn("truncate")).children(value),
     );
 
-/** The right column of a chat: the character's portrait, tags and what is linked to it, over the chat when `open` on narrow screens. */
+/**
+ * A card's creator notes as SillyTavern shows them: Markdown and HTML,
+ * rendered like a message and held to the same media policy.
+ */
+const CreatorNotes = (
+  h: Html.H<ChatPageMessage>,
+  card: string,
+  notes: string,
+  media: MediaPolicy,
+) => {
+  const prose = render(notes, media);
+  return h.section
+    .class(cn("flex flex-col gap-2 border-t border-border pt-4"))
+    .attr("aria-label", "Creator notes")
+    .children(
+      h.h3
+        .class(cn("text-xs font-medium tracking-wide text-muted-foreground uppercase"))
+        .children("Creator notes"),
+      Prose(h, prose, "min-w-0 text-sm"),
+      prose.blocked && BlockedMedia(h, card, "External media in these notes was blocked."),
+    );
+};
+
+/** The right column of a chat: the character's portrait, tags, creator notes and what is linked to it, over the chat when `open` on narrow screens. */
 export const CharacterPanel = (
   h: Html.H<ChatPageMessage>,
   options: {
@@ -26,6 +52,7 @@ export const CharacterPanel = (
     readonly character: Character | undefined;
     readonly messages: number;
     readonly open: boolean;
+    readonly media: MediaPolicy;
   },
 ) =>
   h.aside
@@ -78,11 +105,6 @@ export const CharacterPanel = (
         .attr("href", AppRoute.print(AppRoute.Character({ params: { card: options.card } })))
         .children(Icon(h, Pencil, "size-3.5"), "Edit character"),
       options.character !== undefined &&
-        options.character.description !== "" &&
-        h.p
-          .class(cn("text-sm leading-relaxed whitespace-pre-line text-muted-foreground"))
-          .children(options.character.description),
-      options.character !== undefined &&
         options.character.tags.length > 0 &&
         h.div
           .class(cn("flex flex-wrap gap-1.5"))
@@ -93,6 +115,18 @@ export const CharacterPanel = (
                 .children(tag),
             ),
           ),
+      options.character !== undefined &&
+        options.character.creator_notes.trim() !== "" &&
+        CreatorNotes(h, options.card, options.character.creator_notes, options.media),
+      options.character !== undefined &&
+        options.character.description !== "" &&
+        h.p
+          .class(
+            cn(
+              "border-t border-border pt-4 text-sm leading-relaxed whitespace-pre-line text-muted-foreground",
+            ),
+          )
+          .children(options.character.description),
       h.div
         .class(cn("mt-1 flex flex-col gap-2.5 border-t border-border pt-4"))
         .children(

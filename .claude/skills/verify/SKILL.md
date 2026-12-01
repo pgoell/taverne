@@ -64,6 +64,16 @@ When your change touches a card, a chat, a world or a preset reader, drive a rea
   folder, and add `--names` to see which files failed. It builds the release
   profile, so the first one of these is slow.
 
+## Phone width
+
+When your change touches the frontend, also run:
+
+```sh
+.claude/skills/verify/phone
+```
+
+It builds taverne and the frontend, seeds a scratch folder with a character whose name does not break and a chat of wide replies (a drawn phone, a call screen, a grid, a table, code), opens the chat at an S22 Ultra's 384 CSS px in Playwright's Chromium, and fails when the page, the chat, its header, the message column or a message header is wider than the screen, or when the empty message box can scroll; once with the composer's tray shut and once open. It writes `verify-out/phone.txt` and `verify-out/phone.png`; put both under Testing.
+
 ## Evidence
 
 `verify-out/report.txt` is the block to paste under Testing in the pull request. It carries no port and no timestamp, so three runs of the same tree give the same bytes and a diff of two runs shows a real change. `verify-out/server.log` holds the run's log lines, the port and the timings among them.

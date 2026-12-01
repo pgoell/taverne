@@ -1,11 +1,14 @@
 //! A reply under way: the provider's events passed on as they arrive, and the
-//! chat saved once the reply ends, is stopped, fails, or loses its reader.
+//! chat saved once the reply ends, is stopped or fails. A reader that goes
+//! away stops nothing: the reply runs on and lands in the chat all the same.
 //!
 //! [`ask`] drives all of that from the library rather than from a route, so a
 //! script's generation commands ask for a reply the way the route does.
 
 /// Asking for a reply from the library, over a chat the caller names.
 pub(in crate::api::routes::chats::reply) mod ask;
+/// Where a finished reply lands: the chat, its state and the settings.
+mod kept;
 /// A generation with no chat behind it.
 pub(in crate::api::routes::chats::reply) mod raw;
 
@@ -13,27 +16,22 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
-use serde_json::{Map, Value};
 use tokio::sync::{Notify, mpsc};
 use tracing::warn;
 
+use super::turn::Turn;
 use super::turn::cast::Home;
-use super::turn::{Plan, Turn};
-use super::{CacheBreak, Done, Ended, Piece, Shared, Streamed, Used};
-use crate::api::error::Error;
-use crate::api::routes::chats::now;
-use crate::format::chat::{Chat, NewMessage, Speaker};
+use super::{CacheBreak, Done, Piece, Shared, Streamed, Used};
+use crate::extensions::script::quick_replies::triggers;
 use crate::prompt::build::chat_completion::request::prefix::broken;
 use crate::prompt::build::reasoning::split::{Piece as Part, Split};
-use crate::prompt::build::reasoning::stored::{Kind, Reasoning};
-use crate::prompt::macros::context::variables::Store;
+use crate::prompt::build::reasoning::stored::Kind;
 use crate::prompt::regex::script::Placement;
-use crate::provider::backend::{Backend, Event, Finish, ToolCall, Usage};
+use crate::provider::backend::{Event, Finish, ToolCall, Usage};
 use crate::provider::chat::connect::Client;
 use crate::provider::error::ProviderError;
-use crate::store::chats::{ChatError, Revision};
+use crate::store::chats::Revision;
 use crate::store::data_dir::changes::Change;
-use crate::store::settings::file::Settings;
 
 /// How often the other devices are sent a reply as it arrives.
 const TOLD_EVERY: Duration = Duration::from_millis(200);
@@ -47,11 +45,17 @@ pub(super) struct Reply {
     /// The chat's revision once the user's message, if any, is saved.
     pub revision: Revision,
     pub turn: Turn,
-    pub client: Client,
+    /// The client for the provider the connection names, which a text
+    /// completion turn goes without.
+    pub client: Option<Client>,
     pub stop: Arc<Notify>,
     /// The chat's key among the replies under way.
     pub slot: String,
-    pub out: mpsc::Sender<axum::response::sse::Event>,
+    /// A generation beside the chat's own replies, which keeps nothing: no
+    /// message, no variable and no world info timer, so the chat file and its
+    /// revision stay as they were.
+    pub aside: bool,
+    pub out: mpsc::UnboundedSender<axum::response::sse::Event>,
 }
 
 /// What arrived before the reply ended.
@@ -100,6 +104,7 @@ impl Reply {
                 }),
                 (earlier, now) => now.or(earlier),
             };
+            arrived.text = self.turn.cleaned(&arrived.text);
             arrived.text = self.turn.received(&arrived.text, self.turn.output);
             if !arrived.reasoning.is_empty() {
                 arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
@@ -122,9 +127,12 @@ impl Reply {
                 card: self.home.card().map(str::to_owned),
                 chat: self.chat.clone(),
             });
+            let mut revision = Revision::new(done.revision.clone());
+            triggers::ai_message(&self.shared, self.home.card(), &self.chat, &mut revision).await;
+            done.revision = revision.to_string();
         }
         let sent = Streamed::Done(Box::new(done));
-        let _gone = self.out.send(sent.event()).await;
+        let _gone = self.out.send(sent.event());
         let Streamed::Done(done) = sent else {
             unreachable!("sent is the Done built above")
         };
@@ -133,8 +141,12 @@ impl Reply {
 
     /// Where this prompt stops starting with the one the chat sent last,
     /// when that is before the deepest cache breakpoint, which is the prefix
-    /// the provider could have read back.
+    /// the provider could have read back. A turn run aside is no part of that
+    /// chain, so it neither reads the prefix nor writes it.
     fn cache_break(&self) -> Option<CacheBreak> {
+        if self.aside {
+            return None;
+        }
         let key = self.slot.clone();
         let previous = self.shared.replies().last_sent(&key)?;
         let deepest = self.turn.deepest_breakpoint()?;
@@ -143,29 +155,33 @@ impl Reply {
         Some(CacheBreak::of(found))
     }
 
+    /// Keeps this prompt as the one the chat sent last, which the next turn
+    /// is compared against. A turn run aside is no part of that chain and
+    /// leaves it as it is.
+    fn keep_sent(&self) {
+        if !self.aside {
+            self.shared
+                .replies()
+                .keep_sent(&self.slot, self.turn.prompt.clone());
+        }
+    }
+
     /// The reply's events, its text through `split` when there is one. A
     /// model that sends reasoning of its own before any text has passed ends
     /// the split, as SillyTavern parses no reply that brought its reasoning
     /// apart.
     async fn receive(&self, mut split: Option<Split>) -> Arrived {
         let mut arrived = Arrived::default();
-        let client = &self.client;
         let asked = tokio::select! {
-            asked = client.reply(&self.turn.request) => asked,
+            asked = self.turn.ask(self.client.as_ref()) => asked,
             () = self.stop.notified() => {
-                arrived.stopped = true;
-                return arrived;
-            }
-            () = self.out.closed() => {
                 arrived.stopped = true;
                 return arrived;
             }
         };
         let mut events = match asked {
             Ok(events) => {
-                self.shared
-                    .replies()
-                    .keep_sent(&self.slot, self.turn.prompt.clone());
+                self.keep_sent();
                 events
             }
             Err(failure) => {
@@ -177,10 +193,6 @@ impl Reply {
             let next = tokio::select! {
                 next = events.next() => next,
                 () = self.stop.notified() => {
-                    arrived.stopped = true;
-                    break;
-                }
-                () = self.out.closed() => {
                     arrived.stopped = true;
                     break;
                 }
@@ -274,248 +286,6 @@ impl Reply {
     }
 
     async fn pass(&self, piece: Streamed) {
-        let _gone = self.out.send(piece.event()).await;
-    }
-
-    /// Writes what arrived into the chat, with the variables and the world
-    /// info timers the build left. A reply that brought neither text nor
-    /// reasoning changes nothing, so a failed or stopped request loses nothing
-    /// the chat held.
-    fn save(&self, mut arrived: Arrived, cache_break: Option<CacheBreak>) -> Done {
-        let ended = ended(&arrived);
-        if self.turn.plan.is_some() {
-            arrived.text = self.turn.kept(&arrived.text);
-        }
-        let mut done = Done {
-            revision: self.revision.to_string(),
-            index: None,
-            swipe: None,
-            message: None,
-            text: None,
-            finish: ended,
-            usage: arrived.usage.map(Used::of),
-            cache_break,
-            error: arrived.failure.take().map(Error::from),
-            left_out: self.turn.left_out.clone(),
-        };
-        if arrived.text.is_empty() && arrived.reasoning.is_empty() {
-            return done;
-        }
-        let Some(plan) = self.turn.plan.clone() else {
-            done.text = Some(arrived.text.trim().to_owned());
-            self.keep_aside(&mut done);
-            return done;
-        };
-        let extra = self.extra(&arrived);
-        let saved = self.shared.chats().change(
-            self.home.folder(),
-            &self.chat,
-            &self.revision,
-            now(),
-            |chat| {
-                self.keep_state(chat);
-                let (index, swipe) = self.apply(&plan, chat, &arrived.text, extra)?;
-                Ok((index, swipe, chat.lines()[index].clone()))
-            },
-        );
-        match saved {
-            Ok(((index, swipe, message), revision)) => {
-                done.revision = revision.to_string();
-                done.index = Some(index);
-                done.swipe = swipe;
-                done.message = Some(message);
-                if let Err(failed) = self.keep_global() {
-                    done.error.get_or_insert(failed);
-                }
-            }
-            Err(failed) => done.error = Some(Error::from(failed)),
-        }
-        done
-    }
-
-    /// What an impersonation or a quiet reply changed besides the chat's
-    /// messages, which it leaves alone: the variables and the world info
-    /// timers, kept as SillyTavern keeps them for every generation.
-    fn keep_aside(&self, done: &mut Done) {
-        let held = match self.shared.chats().open(self.home.folder(), &self.chat) {
-            Ok(opened) => opened.chat,
-            Err(failed) => {
-                done.error = Some(Error::from(failed));
-                return;
-            }
-        };
-        let mut kept = held.clone();
-        self.keep_state(&mut kept);
-        if kept.lines() != held.lines() {
-            let saved = self.shared.chats().change(
-                self.home.folder(),
-                &self.chat,
-                &self.revision,
-                now(),
-                |chat| {
-                    self.keep_state(chat);
-                    Ok(())
-                },
-            );
-            match saved {
-                Ok(((), revision)) => done.revision = revision.to_string(),
-                Err(failed) => done.error = Some(Error::from(failed)),
-            }
-        }
-        if let Err(failed) = self.keep_global() {
-            done.error.get_or_insert(failed);
-        }
-    }
-
-    /// Puts the reply where the plan says.
-    pub(super) fn apply(
-        &self,
-        plan: &Plan,
-        chat: &mut Chat,
-        text: &str,
-        extra: Map<String, Value>,
-    ) -> Result<(usize, Option<usize>), ChatError> {
-        let new = |text: &str| {
-            let mut message = NewMessage::new(
-                Speaker::Character(self.turn.character.clone()),
-                text.trim().to_owned(),
-                now(),
-            );
-            message.extra = extra.clone();
-            message.avatar.clone_from(&self.turn.avatar);
-            message
-        };
-        match *plan {
-            Plan::Append => Ok((chat.append(new(text)), None)),
-            Plan::Replace(index) => {
-                if !chat.delete(index) {
-                    return Err(ChatError::NoMessage(index));
-                }
-                Ok((chat.append(new(text)), None))
-            }
-            Plan::Swipe(index) => {
-                let swipe = chat
-                    .add_swipe(index, text.trim(), now())
-                    .ok_or(ChatError::NoSwipe(index))?;
-                if !chat.pick_swipe(index, swipe) || !chat.set_extra(index, extra) {
-                    return Err(ChatError::NoSwipe(index));
-                }
-                Ok((index, Some(swipe)))
-            }
-            Plan::Continue(index) => {
-                let before = chat
-                    .message(index)
-                    .ok_or(ChatError::NoMessage(index))?
-                    .text()
-                    .to_owned();
-                let postfix = if before.is_empty() || before.ends_with(' ') {
-                    ""
-                } else {
-                    self.turn.builder.continue_postfix.as_str()
-                };
-                let continued = format!("{before}{postfix}{text}");
-                if !chat.edit(index, &continued) || !chat.set_extra(index, extra) {
-                    return Err(ChatError::NoMessage(index));
-                }
-                Ok((index, None))
-            }
-        }
-    }
-
-    /// The chat's own variables, the world info timers and the resolved
-    /// greeting, as the build left them. A chat with no header has nowhere to
-    /// keep the first two.
-    ///
-    /// Only the names the turn itself wrote are applied, so that a name a
-    /// tool's closure set while the reply ran is kept rather than written over
-    /// with the map the turn started from.
-    pub(super) fn keep_state(&self, chat: &mut Chat) {
-        let held = chat
-            .header()
-            .and_then(|header| header.variables())
-            .cloned()
-            .unwrap_or_default();
-        let wanted = self.turn.variables.applied(
-            Store::Chat,
-            self.turn.variables_before.chat(),
-            held.clone(),
-        );
-        if held != wanted {
-            let _kept = chat.set_variables(&wanted);
-        }
-        if let Some(greeting) = &self.turn.greeting {
-            greeting.keep(chat);
-        }
-        if let Some(timers) = &self.turn.timers {
-            let _kept = chat.set_metadata("timedWorldInfo", Some(timers.clone()));
-        }
-    }
-
-    /// The global variables, written back into the settings when the build
-    /// changed them, again only in the names the turn itself wrote.
-    fn keep_global(&self) -> Result<(), Error> {
-        let held = self
-            .shared
-            .settings()?
-            .variables()
-            .cloned()
-            .unwrap_or_default();
-        let wanted = self.turn.variables.applied(
-            Store::Global,
-            self.turn.variables_before.global(),
-            held.clone(),
-        );
-        if held == wanted {
-            return Ok(());
-        }
-        Settings::change(self.shared.data(), |settings| {
-            settings.set_variables(&wanted);
-            Ok(())
-        })
-    }
-
-    /// `extra` of the saved message: what SillyTavern writes, `api`, `model`,
-    /// the reasoning keys and `token_count`, and the tokens the reply was
-    /// billed for. A continued message's new reasoning follows what it held.
-    pub(super) fn extra(&self, arrived: &Arrived) -> Map<String, Value> {
-        let mut extra = Map::new();
-        extra.insert("api".to_owned(), "openrouter".into());
-        extra.insert("model".to_owned(), self.turn.request.model.clone().into());
-        if let Some(round) = self.turn.gen_id {
-            extra.insert("gen_id".to_owned(), round.into());
-        }
-        if !arrived.reasoning.is_empty() {
-            let earlier = self.turn.earlier.as_ref().map(|held| held.text.as_str());
-            let reasoning = Reasoning {
-                text: format!("{}{}", earlier.unwrap_or_default(), arrived.reasoning),
-                duration: arrived.thought.map(|(began, ended)| {
-                    let took = ended.unwrap_or_else(Instant::now) - began;
-                    u64::try_from(took.as_millis()).unwrap_or(u64::MAX)
-                }),
-                kind: arrived.kind,
-            };
-            extra.extend(reasoning.to_extra());
-        }
-        if let Some(usage) = arrived.usage {
-            extra.insert("token_count".to_owned(), usage.completion.into());
-            if let Ok(used) = serde_json::to_value(Used::of(usage)) {
-                extra.insert("usage".to_owned(), used);
-            }
-        }
-        extra
-    }
-}
-
-fn ended(arrived: &Arrived) -> Ended {
-    if arrived.failure.is_some() {
-        return Ended::Failed;
-    }
-    if arrived.stopped {
-        return Ended::Stopped;
-    }
-    match &arrived.finish {
-        Some(Finish::Length) => Ended::Length,
-        Some(Finish::Refused) => Ended::Refused,
-        _ => Ended::Stop,
+        let _gone = self.out.send(piece.event());
     }
 }

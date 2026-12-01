@@ -26,6 +26,16 @@ pub struct ContextLink {
 }
 
 impl ContextLink {
+    /// The entry that offers the set `set`, whose reply is sent after this
+    /// one rather than on its own when `is_chained`.
+    pub fn new(set: impl Into<String>, is_chained: bool) -> Self {
+        Self {
+            set: set.into(),
+            is_chained,
+            kept: Map::new(),
+        }
+    }
+
     /// Reads one context menu entry.
     pub fn from_fields(fields: &Map<String, Value>) -> Self {
         Self {
@@ -112,6 +122,18 @@ impl Default for QuickReply {
 }
 
 impl QuickReply {
+    /// The reply numbered `id` under `label`, running `message`, which is
+    /// what a set adds when a command asks for a new reply: every flag off
+    /// but `preventAutoExecute`, as a `new QuickReply()` has them.
+    pub fn new(id: i64, label: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            id: Some(id),
+            label: label.into(),
+            message: message.into(),
+            ..Self::default()
+        }
+    }
+
     /// Reads one quick reply. A key the file lacks reads as the default
     /// `QuickReply` holds, which is what SillyTavern's `QuickReply.from` leaves
     /// it at.

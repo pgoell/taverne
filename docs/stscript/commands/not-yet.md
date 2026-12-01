@@ -6,7 +6,7 @@ at all.
 
 A script that calls one of these should fail with a message naming the command,
 not fail silently and not fail the parse. A card from SillyTavern may well use
-`/imagine`, and the rest of that card's script should still run.
+`/imagine-style`, and the rest of that card's script should still run.
 
 ## Later
 
@@ -24,7 +24,6 @@ instead.
 | `/expression-list` | `/expressions` | Lists the available expressions. | taverne has no expression sprites. |
 | `/expression-set` | `/sprite`, `/emote` | Forces the current character's expression. | taverne has no expression sprites. |
 | `/expression-upload` | `/uploadsprite` | Uploads a sprite from a URL under an expression label. | taverne has no expression sprites. |
-| `/imagine` | `/sd`, `/img`, `/image` | Generates an image from a prompt and posts it to the chat. | taverne generates no images. |
 | `/imagine-comfy-workflow` | `/icw` | Selects the ComfyUI workflow images are generated with. | taverne generates no images. |
 | `/imagine-source` | `/sd-source`, `/img-source` | Reads or sets the image generation source. | taverne generates no images. |
 | `/imagine-style` | `/sd-style`, `/img-style` | Reads or sets the image generation style. | taverne generates no images. |

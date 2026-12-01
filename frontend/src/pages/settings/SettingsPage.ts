@@ -2,10 +2,14 @@ import type { Html } from "@effect/ui/html";
 import {
   type IconNode,
   ImageOff,
+  ImagePlus,
   KeyRound,
+  Languages,
   ListOrdered,
   PlugZap,
+  ScanText,
   SlidersHorizontal,
+  Smile,
   UserRound,
   Volume2,
   Zap,
@@ -14,7 +18,11 @@ import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { AppRoute, type SettingsSection } from "../../routes.ts";
+import { Caption } from "./extensions/caption/Caption.ts";
+import { Expressions } from "./extensions/Expressions.ts";
+import { Images } from "./extensions/Images.ts";
 import { Speech } from "./extensions/Speech.ts";
+import { Translate } from "./extensions/translate/Translate.ts";
 import { Generation } from "./Generation.ts";
 import { Media } from "./Media.ts";
 import { Personas } from "./Personas.ts";
@@ -34,8 +42,12 @@ const sections: ReadonlyArray<{
   { section: "profiles", label: "Profiles & keys", icon: KeyRound },
   { section: "personas", label: "Personas", icon: UserRound },
   { section: "speech", label: "Speech", icon: Volume2 },
+  { section: "translate", label: "Translation", icon: Languages },
+  { section: "expressions", label: "Expressions", icon: Smile },
+  { section: "images", label: "Images", icon: ImagePlus },
   { section: "quick-replies", label: "Quick Replies", icon: Zap },
   { section: "media", label: "Media", icon: ImageOff },
+  { section: "caption", label: "Captioning", icon: ScanText },
 ];
 
 const Pane = <M>(h: Html.H<M>, current: SettingsSection) => {
@@ -50,12 +62,20 @@ const Pane = <M>(h: Html.H<M>, current: SettingsSection) => {
       return Profiles(h, { key: "profiles" });
     case "speech":
       return Speech(h, { key: "speech" });
+    case "translate":
+      return Translate(h, { key: "translate" });
+    case "expressions":
+      return Expressions(h, { key: "expressions" });
+    case "images":
+      return Images(h, { key: "images" });
     case "personas":
       return Personas(h, { key: "personas" });
     case "quick-replies":
       return QuickReplies(h, { key: "quick-replies" });
     case "media":
       return Media(h, { key: "media" });
+    case "caption":
+      return Caption(h, { key: "caption" });
   }
 };
 

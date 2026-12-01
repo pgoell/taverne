@@ -31,6 +31,7 @@ use crate::api::routes::characters::groups::{GROUP, holding};
 use crate::api::routes::chats::answer::Rendered;
 use crate::api::routes::chats::{CHAT, now};
 use crate::api::state::Shared;
+use crate::extensions::script::quick_replies::triggers;
 use crate::format::chat::NewMessage;
 use crate::provider::chat::connect::Client;
 use crate::store::chats::Revision;
@@ -48,7 +49,8 @@ pub struct GroupAsked {
     #[serde(default)]
     pub member: Option<String>,
     /// Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,
-    /// until the reply is stopped or its reader goes away.
+    /// until the reply is stopped, or its reader goes away and the round
+    /// under way ends.
     #[serde(default)]
     pub auto: bool,
 }
@@ -97,17 +99,21 @@ fn ensemble(shared: &Shared, id: &str, chat: &str) -> Result<Ensemble, Error> {
 struct Line {
     shared: Shared,
     chat: String,
-    client: Client,
     stop: Arc<tokio::sync::Notify>,
     slot: String,
-    out: mpsc::Sender<Event>,
+    out: mpsc::UnboundedSender<Event>,
 }
 
 impl Line {
     /// Asks for `turn`'s reply to the chat at `revision`, and answers how it
     /// ended. Each member's prompt is held under a slot of its own, so a
     /// cache break compares it with that member's last prompt.
-    async fn answer(&self, turn: turn::Turn, revision: &Revision) -> super::Done {
+    async fn answer(
+        &self,
+        turn: turn::Turn,
+        client: Option<Client>,
+        revision: &Revision,
+    ) -> super::Done {
         let slot = format!(
             "{}/{}",
             self.slot,
@@ -119,9 +125,10 @@ impl Line {
             chat: self.chat.clone(),
             revision: revision.clone(),
             turn,
-            client: self.client.clone(),
+            client,
             stop: Arc::clone(&self.stop),
             slot,
+            aside: false,
             out: self.out.clone(),
         }
         .run()
@@ -196,9 +203,9 @@ impl Rounds {
             },
         };
         if members.is_empty()
-            && let Err(error) = self.save_pending(None)
+            && let Err(error) = self.save_pending(None).await
         {
-            let _gone = self.line.out.send(GroupEvent::Failed(error).event()).await;
+            let _gone = self.line.out.send(GroupEvent::Failed(error).event());
             return true;
         }
         let round_id = now().unix_millis();
@@ -219,7 +226,7 @@ impl Rounds {
             revision: self.revision.to_string(),
             members: answered,
         };
-        let _gone = self.line.out.send(GroupEvent::Round(round).event()).await;
+        let _gone = self.line.out.send(GroupEvent::Round(round).event());
         false
     }
 
@@ -254,15 +261,19 @@ impl Rounds {
     ) -> bool {
         let prepared = match ready {
             Some(turn) => Ok(turn),
-            None => self.prepare(stem, kind).await,
+            None => self.prepare_triggered(stem, kind).await,
         };
-        let mut turn = match prepared.and_then(|mut turn| {
-            self.save_pending(turn.user.take())?;
-            Ok(turn)
-        }) {
-            Ok(turn) => turn,
+        let prepared = prepared.and_then(|turn| Ok((turn.client(&self.line.shared)?, turn)));
+        let (client, mut turn) = match prepared {
+            Ok((client, mut turn)) => match self.save_pending(turn.user.take()).await {
+                Ok(()) => (client, turn),
+                Err(error) => {
+                    let _gone = self.line.out.send(GroupEvent::Failed(error).event());
+                    return true;
+                }
+            },
             Err(error) => {
-                let _gone = self.line.out.send(GroupEvent::Failed(error).event()).await;
+                let _gone = self.line.out.send(GroupEvent::Failed(error).event());
                 return true;
             }
         };
@@ -272,17 +283,36 @@ impl Rounds {
             member: member.to_owned(),
             name: turn.character.clone(),
         };
-        let _gone = self
-            .line
-            .out
-            .send(GroupEvent::Speaker(speaker).event())
-            .await;
-        let done = self.line.answer(turn, &self.revision).await;
+        let _gone = self.line.out.send(GroupEvent::Speaker(speaker).event());
+        triggers::group_member_draft(&self.line.shared, &self.chat, &mut self.revision).await;
+        triggers::world_info(
+            &self.line.shared,
+            None,
+            &self.chat,
+            &turn.automations,
+            &mut self.revision,
+        )
+        .await;
+        let done = self.line.answer(turn, client, &self.revision).await;
         self.revision = Revision::new(done.revision.clone());
-        matches!(done.finish, Ended::Stopped | Ended::Failed) || self.line.is_gone()
+        matches!(done.finish, Ended::Stopped | Ended::Failed)
     }
 
     /// The turn `stem` would answer with, over the chat as the file now holds it.
+    /// `stem`'s turn after the before-generation quick replies, which run
+    /// only once the turn is known to be one the settings can ask for.
+    async fn prepare_triggered(&mut self, stem: &str, kind: Kind) -> Result<turn::Turn, Error> {
+        let turn = self.prepare(stem, kind).await?;
+        turn.client(&self.line.shared)?;
+        let checked = self.revision.clone();
+        let shared = self.line.shared.clone();
+        triggers::before_generation(&shared, None, &self.chat, &mut self.revision).await;
+        if self.revision == checked {
+            return Ok(turn);
+        }
+        self.prepare(stem, kind).await
+    }
+
     async fn prepare(&self, stem: &str, kind: Kind) -> Result<turn::Turn, Error> {
         let opened = self
             .line
@@ -312,7 +342,7 @@ impl Rounds {
 
     /// Saves `message`, else the user's message still pending, and moves the
     /// revision on past it.
-    fn save_pending(&mut self, message: Option<NewMessage>) -> Result<(), Error> {
+    async fn save_pending(&mut self, message: Option<NewMessage>) -> Result<(), Error> {
         let pending = self.pending.take();
         let message = message.or(pending);
         self.revision = save_user(
@@ -322,7 +352,8 @@ impl Rounds {
             message,
             self.revision.clone(),
             &self.line.out,
-        )?;
+        )
+        .await?;
         Ok(())
     }
 }
@@ -336,7 +367,8 @@ impl Rounds {
 /// A `round` event (`Round`) ends each round. With `auto`, the next round
 /// starts the group's `auto_mode_delay` seconds later, until the reply is
 /// stopped or its reader goes away. A stop ends the round, and auto mode,
-/// where it is; what arrived is saved.
+/// where it is; what arrived is saved. A reader that goes away ends no
+/// round: its members all answer, and only no new round starts.
 #[utoipa::path(
     post,
     path = "/groups/{group}/chats/{chat}/reply",
@@ -365,12 +397,25 @@ async fn reply(
         replies: Arc::clone(shared.replies()),
         key,
     };
-    let client = shared.connect(&shared.settings()?)?.client;
     let ensemble = ensemble(&shared, &group, &chat)?;
-    let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
-    let first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
-    let (out, events) = mpsc::channel(64);
     let mut revision = Revision::new(asked.asked.revision.clone());
+    let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked, &revision)?;
+    let mut first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
+    if let Some(turn) = &first.turn {
+        turn.client(&shared)?;
+    }
+    let checked = revision.clone();
+    if first.turn.is_some() {
+        triggers::before_generation(&shared, None, &chat, &mut revision).await;
+    }
+    if revision != checked {
+        let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked, &revision)?;
+        first = first_turn(&shared, &ensemble, &chat, held, sent, &asked).await?;
+    }
+    if let Some(turn) = &first.turn {
+        turn.client(&shared)?;
+    }
+    let (out, events) = mpsc::unbounded_channel();
     let mut kind = asked.asked.kind;
     if matches!(kind, Kind::Regenerate) {
         revision = drop_last_round(&shared, &chat, revision)?;
@@ -380,7 +425,6 @@ async fn reply(
         line: Line {
             shared,
             chat: chat.clone(),
-            client,
             stop,
             slot: slot.key().to_owned(),
             out,
@@ -453,7 +497,13 @@ async fn prompt(
     Json(asked): Json<GroupAsked>,
 ) -> Result<Rendered<GroupPrompt>, Error> {
     let ensemble = ensemble(&shared, &group, &chat)?;
-    let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked)?;
+    let (held, sent) = opened(
+        &shared,
+        &Home::Group,
+        &chat,
+        &asked.asked,
+        &Revision::new(asked.asked.revision.clone()),
+    )?;
     let first = first_turn(&shared, &ensemble, &chat, held, sent, &asked).await?;
     let (Some(member), Some(mut turn)) = (first.members.into_iter().next(), first.turn) else {
         return Err(Error::new(

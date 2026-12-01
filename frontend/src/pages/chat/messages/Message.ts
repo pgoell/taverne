@@ -21,9 +21,21 @@ export const Message = Schema.Struct({
       reasoning: Schema.optionalKey(Schema.String),
       reasoning_duration: Schema.optionalKey(Schema.NullOr(Schema.Number)),
       display_text: Schema.optionalKey(Schema.String),
+      reasoning_display_text: Schema.optionalKey(Schema.String),
       token_count: Schema.optionalKey(Schema.Number),
       type: Schema.optionalKey(Schema.String),
       gen_id: Schema.optionalKey(Schema.Json),
+      /** The pictures, videos and sounds the message carries. */
+      media: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            url: Schema.String,
+            type: Schema.optionalKey(Schema.String),
+            /** The prompt a generated picture was drawn from. */
+            title: Schema.optionalKey(Schema.String),
+          }),
+        ),
+      ),
     }),
   ),
 });
@@ -58,14 +70,19 @@ export type ChatPage = typeof ChatPage.Type;
 /** The text a message shows: the edited display text when it has one. */
 export const shownText = (message: Message): string => message.extra?.display_text ?? message.mes;
 
+/** The thoughts a message shows: the edited display text when it has one. */
+export const shownReasoning = (message: Message): string =>
+  message.extra?.reasoning_display_text ?? message.extra?.reasoning ?? "";
+
+/** One formatter for every message: building one per call costs more than the rest of a message's view. */
+const clock = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit" });
+
 /** When a message was sent, as a local `21:03`, or empty when the date does not parse. */
 export const sentAt = (message: Message): string => {
   const date = message.send_date;
   const time =
     typeof date === "number" ? date : typeof date === "string" ? Date.parse(date) : Number.NaN;
-  return Number.isNaN(time)
-    ? ""
-    : new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return Number.isNaN(time) ? "" : clock.format(time);
 };
 
 /** The card stem of the character who wrote a message in a group's chat, when it names one. */

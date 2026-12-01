@@ -11,8 +11,11 @@ import { ReadChat } from "../../../queries/chats/ReadChat.ts";
 import { ReadPrompt } from "../../../queries/chats/ReadPrompt.ts";
 import { RemoteReply } from "../../../queries/chats/RemoteReply.ts";
 import { ListPersonas } from "../../../queries/settings/ListPersonas.ts";
-import { ReadExternalMedia } from "../../../queries/settings/ReadExternalMedia.ts";
+import { ListDisplayScripts } from "../../../queries/settings/media/ListDisplayScripts.ts";
+import { ReadExternalMedia } from "../../../queries/settings/media/ReadExternalMedia.ts";
+import { ReadCaptionSettings } from "../../settings/extensions/caption/queries.ts";
 import { ChatPageMessage } from "../actions.ts";
+import { Picture } from "../extensions/caption/PictureRow.ts";
 import type { ChatPage as Page } from "../messages/Message.ts";
 import { Reply, replying } from "../messages/Pending.ts";
 import { lockedPersona, personaFor } from "../persona/Persona.ts";
@@ -37,10 +40,14 @@ export const ChatPageModel = Schema.Struct({
   /** Whether a reply is streaming into the draft instead of into the chat. `reply` stays null. */
   impersonating: Schema.Boolean,
   about: Schema.Boolean,
+  /** Whether the composer's tray of tools is open on a phone. */
+  tray: Schema.Boolean,
   renaming: Schema.NullOr(Schema.String),
   confirmingChatDelete: Schema.Boolean,
   menu: Schema.Boolean,
   picking: Schema.Boolean,
+  /** The picture the next message carries, once one is attached. */
+  picture: Schema.NullOr(Picture),
 });
 export type ChatPageModel = typeof ChatPageModel.Type;
 
@@ -86,6 +93,11 @@ export const ChatPageDef = Html.component({
     },
     personas: { query: ListPersonas, args: () => ({}) },
     media: { query: ReadExternalMedia, args: () => ({}) },
+    display: {
+      query: ListDisplayScripts,
+      args: ({ props }) => ("card" in props.owner ? { card: props.owner.card } : {}),
+    },
+    captioning: { query: ReadCaptionSettings, args: () => ({}) },
     commands: { query: ScriptCommands, args: () => ({}) },
     group: {
       query: ReadGroup,

@@ -1,0 +1,69 @@
+//! What a reply does to the chat, and the chat its prompt is built from.
+
+use crate::api::error::{Code, Error};
+use crate::api::routes::chats::reply::Kind;
+use crate::format::chat::Chat;
+use crate::prompt::build::context::Kind as Generation;
+
+/// What a reply does to the chat once it has arrived.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::api::routes::chats::reply) enum Plan {
+    /// A new message at the end.
+    Append,
+    /// The character's last message, at that index, makes way for a new one.
+    Replace(usize),
+    /// A new swipe of the character's last message, at that index, shown.
+    Swipe(usize),
+    /// More text at the end of the last message, at that index.
+    Continue(usize),
+}
+
+impl Plan {
+    /// What `kind` does to `chat`, which already holds the user's new message
+    /// when there is one. `None` leaves the chat as it was: the reply goes
+    /// back to the client, for an impersonation and a quiet reply.
+    pub(super) fn of(kind: Kind, chat: &Chat) -> Result<Option<Self>, Error> {
+        let last = chat.len().checked_sub(1);
+        let character = last.filter(|&index| {
+            chat.message(index)
+                .is_some_and(|message| !message.speaker().is_user())
+        });
+        let plan = match kind {
+            Kind::Send => Self::Append,
+            Kind::Regenerate => character.map_or(Self::Append, Self::Replace),
+            Kind::Swipe => character.map(Self::Swipe).ok_or_else(|| {
+                Error::new(
+                    Code::BadRequest,
+                    "the chat ends on no message of the character's",
+                )
+            })?,
+            Kind::Continue => last.map(Self::Continue).ok_or_else(|| {
+                Error::new(Code::BadRequest, "the chat has no message to continue")
+            })?,
+            Kind::Impersonate | Kind::Quiet => return Ok(None),
+        };
+        Ok(Some(plan))
+    }
+
+    /// The chat the prompt is built from: without the message a reply
+    /// replaces.
+    pub(super) fn prompted(plan: Option<&Self>, chat: &Chat) -> Chat {
+        let mut prompted = chat.clone();
+        if let Some(Self::Replace(index) | Self::Swipe(index)) = plan {
+            let _dropped = prompted.delete(*index);
+        }
+        prompted
+    }
+}
+
+impl Kind {
+    /// The builders' kind of turn, a quiet one answering `instruction`.
+    pub(super) fn generation(self, instruction: &str) -> Generation<'_> {
+        match self {
+            Self::Send | Self::Regenerate | Self::Swipe => Generation::Normal,
+            Self::Continue => Generation::Continue,
+            Self::Impersonate => Generation::Impersonate,
+            Self::Quiet => Generation::Quiet(instruction),
+        }
+    }
+}

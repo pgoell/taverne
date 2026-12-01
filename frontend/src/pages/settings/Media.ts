@@ -5,12 +5,14 @@ import { AsyncResult } from "effect/reactivity";
 import { Taverne, withReason } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Note, Panel } from "../../components/ui/Panel.ts";
-import { MediaChoice, ReadExternalMedia } from "../../queries/settings/ReadExternalMedia.ts";
+import { MediaChoice, ReadExternalMedia } from "../../queries/settings/media/ReadExternalMedia.ts";
+import { MessageLook, ReadMessageLook } from "../../queries/settings/media/ReadMessageLook.ts";
 import { SettingsTag } from "../../queries/tags.ts";
 
 const MediaMessage = UiSchema.TaggedEnum({
   ToggledExternalMedia: { forbid: Schema.Boolean },
   SettledCard: { card: Schema.String, choice: MediaChoice },
+  ChoseLook: { look: MessageLook },
   SucceededSave: {},
   FailedSave: { reason: Schema.String },
 });
@@ -60,6 +62,25 @@ class SettleExternalMedia extends Command.Service<SettleExternalMedia>()(
   );
 }
 
+class ChangeMessageLook extends Command.Service<ChangeMessageLook>()("settings/ChangeMessageLook", {
+  args: { look: MessageLook },
+  success: MediaMessage,
+  invalidates: () => [SettingsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ look }) =>
+        withReason(taverne.changeMessageLook({ payload: { look } })).pipe(
+          Effect.match({
+            onSuccess: () => MediaMessage.SucceededSave(),
+            onFailure: (reason) => MediaMessage.FailedSave({ reason }),
+          }),
+        );
+    }),
+  );
+}
+
 const MediaModel = Schema.Struct({ error: Schema.String });
 
 const MediaDef = Html.component({
@@ -68,6 +89,7 @@ const MediaDef = Html.component({
   message: MediaMessage,
   queries: {
     external: { query: ReadExternalMedia, args: () => ({}) },
+    look: { query: ReadMessageLook, args: () => ({}) },
   },
 });
 
@@ -131,9 +153,37 @@ const view = MediaDef.fragment((h, model: typeof MediaModel.Type) => {
     ...(external?.allowed ?? []).map((card) => ({ card, choice: "allowed" as const })),
     ...(external?.forbidden ?? []).map((card) => ({ card, choice: "forbidden" as const })),
   ];
+  const written =
+    AsyncResult.getOrElse(h.queries.look, () => ({ look: "theme" as const })).look === "written";
   return h.div
     .class(cn("flex flex-col gap-4"))
     .children(
+      Panel(
+        h,
+        "Phones and screens in replies",
+        "Some cards and presets have the model draw a phone, a text thread or a call in HTML.",
+      ).children(
+        h.div
+          .class(cn("flex items-center gap-4"))
+          .children(
+            Switch(
+              h,
+              written,
+              "Show them as written",
+              MediaMessage.ChoseLook({ look: written ? "theme" : "written" }),
+            ),
+            h.div.children(
+              h.div.class(cn("text-sm font-medium")).children("Show them as written"),
+              h.p
+                .class(cn("text-sm text-muted-foreground"))
+                .children(
+                  written
+                    ? "Each reply keeps the colours and fonts it chose, as in SillyTavern."
+                    : "Their colours and fonts follow Taverne's theme. The layout stays as the reply drew it.",
+                ),
+            ),
+          ),
+      ),
       Panel(
         h,
         "External media",
@@ -181,19 +231,22 @@ const MediaNoDepsInner = MediaDef.make({
       $.evolve({ error: "" }).run(SwitchExternalMedia.make({ forbid })),
     SettledCard: ($, { card, choice }) =>
       $.evolve({ error: "" }).run(SettleExternalMedia.make({ card, choice })),
+    ChoseLook: ($, { look }) => $.evolve({ error: "" }).run(ChangeMessageLook.make({ look })),
     SucceededSave: ($) => $.evolve({ error: "" }),
     FailedSave: ($, { reason }) => $.evolve({ error: reason }),
   },
   view,
 });
 
-/** The settings tab for whether messages load media from another origin. */
+/** The settings tab for how messages show what they draw and whether they load media from another origin. */
 export const MediaNoDeps = MediaNoDepsInner;
 
 export const Media = MediaNoDeps.pipe(
   Component.provide(
     Layer.mergeAll(
       ReadExternalMedia.layer,
+      ReadMessageLook.layer,
+      ChangeMessageLook.layer,
       SwitchExternalMedia.layer,
       SettleExternalMedia.layer,
     ).pipe(Layer.provide(Taverne.layer())),

@@ -4,9 +4,11 @@ import { glass } from "../../../components/ui/glass.ts";
 import type { Group } from "../../../queries/characters/ListGroups.ts";
 import type { Character } from "../../../queries/characters/ReadCharacter.ts";
 import { byOwner, type Owner } from "../../../queries/chats/Owner.ts";
-import { policyOf } from "../../../queries/settings/ReadExternalMedia.ts";
+import { policyOf } from "../../../queries/settings/media/ReadExternalMedia.ts";
 import { AppRoute } from "../../../routes.ts";
 import { ChatPageMessage } from "../actions.ts";
+import { PictureRow } from "../extensions/caption/PictureRow.ts";
+import { Sprite } from "../extensions/expressions/Sprite.ts";
 import { QuickReplyBar } from "../extensions/quickReplies/QuickReplyBar.ts";
 import type { Controls, Shown } from "../messages/Controls.ts";
 import type { ChatPage as Page } from "../messages/Message.ts";
@@ -23,11 +25,20 @@ import { ChatMenu } from "./menu/ChatMenu.ts";
 import { castOf, type Member, MemberStrip } from "./panels/MembersPanel.ts";
 import { SidePanel } from "./panels/SidePanel.ts";
 
-const controlsOf = (model: ChatPageModel, page: Page | undefined, forks: boolean): Controls => ({
+const controlsOf = (
+  model: ChatPageModel,
+  page: Page | undefined,
+  card: string | undefined,
+  chat: string | undefined,
+): Controls => ({
   busy: replying(model.reply, page) || model.deleting !== null,
   last: (page?.total ?? 0) - 1,
   editing: model.editing,
-  forks,
+  forks: card !== undefined,
+  open:
+    card === undefined || chat === undefined || page === undefined
+      ? null
+      : { card, chat, revision: page.revision },
 });
 
 type ViewH = Parameters<Parameters<typeof ChatPageDef.fragment>[0]>[0];
@@ -70,6 +81,13 @@ const whoOf = (h: ViewH): Who => {
   });
 };
 
+/** The sprite for what the chat's last message sounds like, under the messages. */
+const Expression = (h: ViewH, who: Who, chat: string | undefined, page: Page | undefined) =>
+  who.portrait !== undefined &&
+  chat !== undefined &&
+  page !== undefined &&
+  Sprite(h, { key: "sprite", props: { card: who.portrait, chat, revision: page.revision } });
+
 /** The chat's quick replies, which fill the draft or send one straight away. */
 const QuickReplies = (h: ViewH, who: Who, chat: string | undefined, draft: string) =>
   chat !== undefined &&
@@ -95,6 +113,13 @@ const Body = (
   if (AsyncResult.isSuccess(h.queries.chats) && chat === undefined) return NoChats(h);
   return MessageList(h, shown, drawn);
 };
+
+/** The chat's display scripts, with the names its macros fill in. */
+const displayOf = (h: ViewH, who: Who, persona: { readonly name?: string } | undefined) => ({
+  scripts: orUndefined(h.queries.display)?.scripts ?? [],
+  char: who.name,
+  user: persona?.name ?? "User",
+});
 
 type Writing = Pick<Parameters<typeof Composer>[1], "persona" | "impersonating">;
 
@@ -124,10 +149,11 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const who = whoOf(h);
   const total = page?.total ?? 0;
   const busy = replying(model.reply, page);
+  const remote = busy ? null : (orUndefined(h.queries.remote) ?? null);
   const shown = withRemote(
     shownMessages(page, model.reply, model.deleting?.index ?? null),
     page,
-    busy ? null : (orUndefined(h.queries.remote) ?? null),
+    remote,
   );
   const ready = page !== undefined && model.deleting === null;
   const locked = lockedPersona(page?.header);
@@ -137,6 +163,8 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
     card: (card) => card,
     group: () => undefined,
   });
+  const media = { policy: policyOf(orUndefined(h.queries.media), card), card };
+  const display = displayOf(h, who, persona);
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
     ...(card === undefined
       ? []
@@ -165,9 +193,10 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
       }),
       Body(h, chat, shown, {
         portrait: who.portrait,
-        controls: controlsOf(model, page, card !== undefined),
+        controls: controlsOf(model, page, card, chat),
         persona,
-        media: { policy: policyOf(orUndefined(h.queries.media), card), card },
+        media,
+        display,
         at: h.props.at,
         draft: model.draft,
       }),
@@ -179,17 +208,23 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
           )
           .attr("role", "alert")
           .children(model.notice),
+      Expression(h, who, chat, page),
       who.group !== undefined && MemberStrip(h, who.cast, ready && !busy),
       QuickReplies(h, who, chat, model.draft),
+      PictureRow(h, model.picture, busy),
       Composer(h, {
         ...writtenIn(h.props.owner, chat, locked, model.impersonating),
         name: who.name,
         draft: model.draft,
         reply: model.reply,
+        elsewhere: remote !== null,
         ready,
+        owner: h.props.owner,
+        chat,
         offer: offering(model, h.queries.commands),
         picked: model.picked,
         placed: model.placed,
+        tray: model.tray,
       }),
       Running(h, model, h.props.owner, chat),
       card !== undefined && ChatMenu(h, { card, chat, open: model.menu }),
@@ -208,6 +243,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
       about: model.about,
       ready: ready && !busy,
       prompt: h.queries.prompt,
+      media: media.policy,
     }),
   );
 });

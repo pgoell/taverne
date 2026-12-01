@@ -56,6 +56,9 @@ async fn append(
 
 /// Replaces the text of a message in a group's chat, and the text of the
 /// swipe it shows.
+///
+/// A translation the message carried in `extra.display_text` goes with the
+/// text it translated, as it does for a character's chat.
 #[utoipa::path(
     put,
     path = "/groups/{group}/chats/{chat}/messages/{index}",

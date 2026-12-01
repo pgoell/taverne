@@ -1,6 +1,6 @@
 # Commands on the chat
 
-These 66 commands read and write the open chat. They are the heart of what a
+These 67 commands read and write the open chat. They are the heart of what a
 script does, and almost all of them map onto a route taverne already has.
 `/send` is `POST .../messages`, `/hide` is `PUT .../messages/{index}/hidden`,
 `/addswipe` is `POST .../messages/{index}/swipes`, and `/branch-create` is
@@ -87,6 +87,7 @@ is in the chat. Everything else here returns at once.
 | `/regenerate` | `/regen` | Generates the last message again. | Runs a generation. |
 | `/stop` | `/generate-stop` | Stops the running generation. | The generation runs on the server. |
 | `/profile-genstream` |  | Generates streamed text through a named connection profile. | Runs a generation. |
+| `/imagine` | `/sd`, `/img`, `/image` | Draws a picture into the chat and returns its URL. | Runs a generation and writes a message. |
 
 ## What goes into the prompt
 

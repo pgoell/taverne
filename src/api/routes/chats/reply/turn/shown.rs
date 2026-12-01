@@ -1,0 +1,144 @@
+//! The prompt a built turn would be sent, as the client sees it: each
+//! message with its role, its tokens and what put it there.
+//!
+//! The dry run behind `/reply/prompt` and a group's own answer this, and
+//! nothing else needs to know how a prompt's sources read.
+
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use super::Turn;
+use crate::api::routes::chats::reply::media::LeftOut;
+use crate::prompt::build::chat_completion::message::{Message, Source};
+
+/// The prompt a reply would be asked with, as the provider would get it.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = reply::Prompt)]
+pub struct Prompt {
+    pub model: String,
+    /// The prompt of a text completion turn, as one string. `messages` is
+    /// empty then.
+    pub text: Option<String>,
+    /// The strings a text completion stops at.
+    pub stops: Vec<String>,
+    pub messages: Vec<Shown>,
+    /// What the prompt costs against the preset's budget.
+    pub tokens: usize,
+    /// The preset prompt the budget ran out on, when it did. The prompt holds
+    /// what fitted before it.
+    pub exceeded: Option<String>,
+    /// The attachments the prompt goes without, and why.
+    pub left_out: Vec<LeftOut>,
+}
+
+/// One message of the prompt and what put it there.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = reply::Shown)]
+pub struct Shown {
+    /// `system`, `user` or `assistant`.
+    pub role: String,
+    /// The name a dialogue example carries, which the provider is not sent.
+    pub name: Option<String>,
+    pub content: String,
+    pub source: Origin,
+    pub tokens: usize,
+}
+
+/// What put a message in the prompt.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = reply::Origin)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Origin {
+    /// A prompt or marker of the preset, by its identifier.
+    Prompt {
+        identifier: String,
+    },
+    NewChat,
+    NewExampleChat,
+    /// One message of a block of the card's dialogue examples.
+    Example {
+        block: usize,
+        message: usize,
+    },
+    /// A message of the chat, by its index.
+    ChatMessage {
+        index: usize,
+    },
+    /// Texts injected `depth` messages from the end of the chat.
+    AtDepth {
+        depth: i64,
+        parts: Vec<String>,
+    },
+    EmptyUserMessage,
+    ContinueNudge,
+    /// The message to continue, by its index, sent last.
+    ContinuePrefill {
+        index: usize,
+    },
+    AssistantPrefill,
+    /// The instruction of a `quiet` reply.
+    QuietPrompt,
+    /// The tool calls the chat's message keeps, by its index.
+    ToolCalls {
+        index: usize,
+    },
+    /// The result of one of them.
+    ToolResult {
+        index: usize,
+    },
+}
+
+impl Origin {
+    pub(in crate::api::routes::chats::reply) fn of(source: &Source) -> Self {
+        match source {
+            Source::Prompt(identifier) => Self::Prompt {
+                identifier: identifier.clone(),
+            },
+            Source::NewChat => Self::NewChat,
+            Source::NewExampleChat => Self::NewExampleChat,
+            Source::Example { block, message } => Self::Example {
+                block: *block,
+                message: *message,
+            },
+            Source::ChatMessage(index) => Self::ChatMessage { index: *index },
+            Source::AtDepth { depth, parts } => Self::AtDepth {
+                depth: *depth,
+                parts: parts.clone(),
+            },
+            Source::EmptyUserMessage => Self::EmptyUserMessage,
+            Source::ContinueNudge => Self::ContinueNudge,
+            Source::ContinuePrefill(index) => Self::ContinuePrefill { index: *index },
+            Source::AssistantPrefill => Self::AssistantPrefill,
+            Source::QuietPrompt => Self::QuietPrompt,
+            Source::ToolCalls(index) => Self::ToolCalls { index: *index },
+            Source::ToolResult(index) => Self::ToolResult { index: *index },
+        }
+    }
+}
+
+impl Shown {
+    fn of(message: &Message) -> Self {
+        Self {
+            role: message.role.as_str().to_owned(),
+            name: message.name.clone(),
+            content: message.text.clone(),
+            source: Origin::of(&message.source),
+            tokens: message.tokens,
+        }
+    }
+}
+
+impl Prompt {
+    pub(in crate::api::routes::chats::reply) fn of(turn: Turn) -> Self {
+        let (text, stops) = turn.text_prompt();
+        Self {
+            tokens: turn.tokens(),
+            text,
+            stops,
+            model: turn.request.model.clone(),
+            messages: turn.prompt.iter().map(Shown::of).collect(),
+            exceeded: turn.exceeded,
+            left_out: turn.left_out,
+        }
+    }
+}

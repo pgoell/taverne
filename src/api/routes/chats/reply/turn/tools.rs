@@ -11,7 +11,8 @@ use utoipa::ToSchema;
 
 use super::super::Streamed;
 use super::super::run::{Arrived, Reply};
-use super::{Plan, random};
+use super::plan::Plan;
+use super::random;
 use crate::api::error::Error;
 use crate::api::routes::chats::now;
 use crate::prompt::build::chat_completion::request::processing::{PromptNames, process};
@@ -107,7 +108,7 @@ impl Reply {
             message,
             failed,
         };
-        let _gone = self.out.send(Streamed::Tools(called).event()).await;
+        let _gone = self.out.send(Streamed::Tools(called).event());
         self.send_back(&arrived.text, &invocations);
         if round >= ROUNDS {
             self.turn.request.may_call = false;

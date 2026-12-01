@@ -11,6 +11,8 @@ pub enum ProviderError {
     NoKey { var: String },
     #[error("no API key for {provider}: set one in the connection settings")]
     NoProviderKey { provider: String },
+    #[error("no chat provider is connected: pick one in the connection settings")]
+    NotConnected,
     #[error("the provider rejected the API key: check the key you set")]
     BadKey,
     #[error("the account has no credit left: add credit with the provider")]

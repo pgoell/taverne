@@ -1,8 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
+import { Effect, Fiber, Stream } from "effect";
+import { TestClock } from "effect/testing";
 import type { Message } from "../../messages/Message.ts";
 import type { Reply } from "../../messages/Pending.ts";
 import { arrived } from "./Narrator.ts";
 import {
+  autoSpoken,
   chunks,
   DEFAULT_VOICE,
   DISABLED_VOICE,
@@ -15,6 +18,8 @@ import {
   spokenText,
   voiceFor,
 } from "./narrate.ts";
+
+import { type Voice, type Voices, voicesOf } from "./Speaker.ts";
 
 const shaped = (fields: Partial<Speech>): Speech => ({ ...silent, ...fields });
 
@@ -185,6 +190,24 @@ describe("spokenText", () => {
   });
 });
 
+describe("autoSpoken", () => {
+  const translated = shaped({ translatedOnly: true });
+
+  it("reads the message itself while only the translation is not asked for", () => {
+    assert.strictEqual(autoSpoken("Hallo", null, silent), "Hallo");
+    assert.strictEqual(autoSpoken("Hallo", "Hello", silent), "Hallo");
+  });
+
+  it("reads the translation where the message carries one", () => {
+    assert.strictEqual(autoSpoken("Hallo", "Hello", translated), "Hello");
+  });
+
+  it("passes over a message that carries none rather than reading its own words", () => {
+    assert.strictEqual(autoSpoken("Hallo", null, translated), null);
+    assert.strictEqual(autoSpoken("Hallo", "", translated), null);
+  });
+});
+
 describe("grown", () => {
   it("puts what was heard at the end of the draft, one space between", () => {
     assert.strictEqual(grown("", "  Hello there "), "Hello there");
@@ -216,8 +239,16 @@ describe("arrived", () => {
 
   it("reads a reply once it has been saved, named by the revision", () => {
     assert.deepStrictEqual(arrived(reply("r2", { name: "Ada", mes: "Hello." })), {
-      turns: [{ text: "Hello.", name: "Ada" }],
+      turns: [{ text: "Hello.", name: "Ada", display: null }],
       token: "r2",
+    });
+  });
+
+  it("carries the translation a turn holds, for narrate_translated_only", () => {
+    const streamed = { name: "Ada", mes: "Hallo.", extra: { display_text: "Hello." } };
+    assert.deepStrictEqual(arrived(reply("r4", streamed)), {
+      turns: [{ text: "Hallo.", name: "Ada", display: "Hello." }],
+      token: "r4",
     });
   });
 
@@ -227,8 +258,8 @@ describe("arrived", () => {
     const cleo = { name: "Cleo", mes: "Cleo: Last.", original_avatar: "cleo.png" };
     assert.deepStrictEqual(arrived(reply("r3", cleo, [ada, silent])), {
       turns: [
-        { text: "First.", name: "Ada" },
-        { text: "Last.", name: "Cleo" },
+        { text: "First.", name: "Ada", display: null },
+        { text: "Last.", name: "Cleo", display: null },
       ],
       token: "r3",
     });
@@ -238,4 +269,67 @@ describe("arrived", () => {
     assert.strictEqual(arrived(reply(null, { name: "Ada", mes: "Hel" })), null);
     assert.strictEqual(arrived(null), null);
   });
+});
+
+describe("voicesOf", () => {
+  /** A browser that ships `loaded` only once it has fired `voiceschanged`. */
+  const browser = (loaded: ReadonlyArray<Voice>) => {
+    const listeners: Array<() => void> = [];
+    let held: ReadonlyArray<Voice> = [];
+    return {
+      fill: () => {
+        held = loaded;
+        for (const listener of listeners) listener();
+      },
+      listeners,
+      synthesis: {
+        getVoices: () => held,
+        addEventListener: (_event, listener) => {
+          listeners.push(listener);
+        },
+        removeEventListener: (_event, listener) => {
+          listeners.splice(listeners.indexOf(listener), 1);
+        },
+      } satisfies Voices,
+    };
+  };
+
+  const alice: Voice = { name: "Alice", lang: "en-GB" };
+  const daniel: Voice = { name: "Daniel", lang: "de-DE" };
+
+  it.effect("answers the voices again once the browser has loaded them", () =>
+    Effect.gen(function* () {
+      const offering = browser([alice, daniel]);
+      const fiber = yield* voicesOf(offering.synthesis).pipe(
+        Stream.take(2),
+        Stream.runCollect,
+        Effect.forkChild,
+      );
+
+      yield* TestClock.adjust("200 millis");
+      offering.fill();
+      yield* TestClock.adjust("1 milli");
+
+      assert.deepStrictEqual(yield* Fiber.join(fiber), [[], [daniel, alice]]);
+    }),
+  );
+
+  it.effect("listens while the list is read and stops once nothing does", () =>
+    Effect.gen(function* () {
+      const offering = browser([alice]);
+      const fiber = yield* voicesOf(offering.synthesis).pipe(
+        Stream.take(2),
+        Stream.runCollect,
+        Effect.forkChild,
+      );
+
+      yield* TestClock.adjust("200 millis");
+      assert.strictEqual(offering.listeners.length, 1);
+      offering.fill();
+      yield* TestClock.adjust("1 milli");
+      yield* Fiber.join(fiber);
+
+      assert.deepStrictEqual(offering.listeners, []);
+    }),
+  );
 });

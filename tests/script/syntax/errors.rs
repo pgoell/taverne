@@ -1,5 +1,5 @@
 use crate::{parse, parse_strict, problem};
-use taverne::script::parse::Problem;
+use taverne::extensions::script::parse::Problem;
 
 #[test]
 fn a_command_nobody_registered_is_an_error_at_the_slash() {

@@ -17,6 +17,7 @@ use super::files::Seen;
 use super::{CARD, CHAT, now};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
+use crate::extensions::translate::DISPLAY_TEXT;
 use crate::format::chat::{Chat, NewMessage, Speaker};
 use crate::store::characters::Characters;
 use crate::store::chats::{ChatError, Folder, Revision};
@@ -188,6 +189,10 @@ fn append_to(
 /// Replaces a message's text, and the text of the swipe it shows.
 ///
 /// The new text has its macros resolved, as SillyTavern's edit resolves them.
+/// A translation the message carried in `extra.display_text` goes, because it
+/// translates text the message no longer holds, and the chat would show it
+/// instead of the edit; SillyTavern's own `translateMessageEdit` drops it the
+/// same way.
 #[utoipa::path(
     put,
     path = "/characters/{card}/chats/{chat}/messages/{index}",
@@ -222,6 +227,7 @@ fn edit_in(
         let mut filling = Filling::of_message(&settings, &characters, place, held, chat, index);
         let text = filling.fill(&edited.text);
         found(held.edit(index, &text), index)?;
+        let _ = held.set_extra_key(index, DISPLAY_TEXT, None);
         filling.keep(held);
         Ok(())
     })?;

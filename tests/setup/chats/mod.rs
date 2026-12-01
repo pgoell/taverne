@@ -13,7 +13,7 @@ mod forks;
 pub mod messages;
 mod metadata;
 pub(crate) mod reply;
-mod script;
+pub(crate) mod script;
 
 /// A card with a first message and two alternate greetings.
 pub const BEA: &str = "Bea";

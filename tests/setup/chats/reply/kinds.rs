@@ -156,8 +156,11 @@ async fn a_continued_message_takes_the_presets_postfix_before_the_new_text() {
     assert_eq!(scene.texts(), ["Hello, Ada Lovelace.\nmore.Last."]);
 }
 
-/// The events of `GET /api/events` up to the first whose `kind` is `last`.
-async fn changes_until(body: &mut axum::body::BodyDataStream, last: &str) -> Vec<Value> {
+/// The events of `GET /api/events` read so far, once `done` holds of them.
+async fn changes_until(
+    body: &mut axum::body::BodyDataStream,
+    done: impl Fn(&[Value]) -> bool,
+) -> Vec<Value> {
     use futures_util::StreamExt;
     let mut held = String::new();
     let mut found = Vec::new();
@@ -166,10 +169,8 @@ async fn changes_until(body: &mut axum::body::BodyDataStream, last: &str) -> Vec
             let block: String = held.drain(..end + 2).collect();
             let data = block.lines().find_map(|line| line.strip_prefix("data: "));
             if let Some(data) = data {
-                let change: Value = serde_json::from_str(data).unwrap();
-                let done = change["kind"] == last;
-                found.push(change);
-                if done {
+                found.push(serde_json::from_str(data).unwrap());
+                if done(&found) {
                     return found;
                 }
             }
@@ -202,7 +203,12 @@ async fn other_devices_see_the_reply_arrive_and_land_in_the_chat() {
         .reply(json!({"revision": revision, "text": "Hi, Bea.", "model": MODEL}))
         .await;
 
-    let seen = changes_until(&mut body, "replied").await;
+    let revision = done(&events)["revision"].clone();
+    let saved = |change: &Value| change["kind"] == "chat" && change["revision"] == revision;
+    let seen = changes_until(&mut body, |seen| {
+        seen.iter().any(|change| change["kind"] == "replied") && seen.iter().any(saved)
+    })
+    .await;
     let replying = seen
         .iter()
         .find(|change| change["kind"] == "replying")
@@ -215,16 +221,9 @@ async fn other_devices_see_the_reply_arrive_and_land_in_the_chat() {
         !text.is_empty() && "Hello again.".starts_with(text),
         "{text}"
     );
-    let revision = done(&events)["revision"].clone();
-    let landed = changes_until(&mut body, "chat").await;
-    let saved = landed.last().unwrap();
+    let saved = seen.iter().find(|change| saved(change)).unwrap();
     assert_eq!(saved["card"], "Bea");
     assert_eq!(saved["chat"], scene.chat.as_str());
-    let mut seen_revision = saved["revision"].clone();
-    while seen_revision != revision {
-        let next = changes_until(&mut body, "chat").await;
-        seen_revision = next.last().unwrap()["revision"].clone();
-    }
 }
 
 #[tokio::test]
@@ -255,7 +254,10 @@ async fn an_impersonation_is_nobody_elses_to_see() {
     )
     .unwrap();
 
-    let seen = changes_until(&mut body, "world").await;
+    let seen = changes_until(&mut body, |seen| {
+        seen.last().is_some_and(|change| change["kind"] == "world")
+    })
+    .await;
     assert!(
         seen.iter()
             .all(|change| change["kind"] != "replying" && change["kind"] != "replied"),

@@ -57,35 +57,44 @@ First backends: `google` (the keyless `translate.googleapis.com` endpoint
 SillyTavern's `google-translate-api-x` calls), `libre` (LibreTranslate at a
 URL in `libre_url`, optional key `libre`) and `deepl` (key `deepl`, `deepl_endpoint` free or
 pro). Lingva, DeepLX, Bing, Yandex and OneRing follow if asked for.
+`GET`/`PUT /api/translate/settings` read and change the settings, and
+`GET /api/translate/keys`, `PUT`/`DELETE /api/translate/keys/{secret}` the
+`deepl`, `libre` and `libre_url` secrets.
+`POST`/`DELETE /api/characters/{card}/chats/{chat}/messages/{index}/translation`
+write a message's translation to `extra.display_text` (and
+`extra.reasoning_display_text`) and take it out again. A translation asked for
+with `auto` is made only when `auto_mode` asks for one, so the mode is read in
+one place and every device behaves the same.
 
-**Frontend.** "Translate" in each message's menu writes the translation to
-`extra.display_text` (and `extra.reasoning_display_text`) through the message
-change route; a translated message shows the translation with a toggle back to
-the original. `auto_mode` follows SillyTavern: `responses` translates each new
-reply to `target_language`, `inputs` translates what the user sends from
-`target_language` to `internal_language` before it is saved, `both` does both.
-A settings panel picks provider, languages, mode and DeepL endpoint, and
-stores the DeepL key.
+**Frontend.** "Translate" in each message's menu translates it, and the same
+action shows the original again. The chat page asks about each new reply, which
+`auto_mode: responses` translates to `target_language`. `inputs` and `both`,
+which translate what the user sends from `target_language` to
+`internal_language` before it is saved, are stored and shown but translate
+nothing yet: #142 puts the prompt out of scope. A settings panel picks
+provider, languages, mode and DeepL endpoint, and stores the keys.
 
 ## Captioning (`caption`)
 
 Issue #143.
 
-**Server.** `POST /api/caption {url, prompt?}` takes an attachment the user
-uploaded (`/user/images/...`, from #53), sends it to
+**Server.** `POST /api/caption {url, prompt?, card?}` takes an attachment the
+user uploaded (`/user/images/...`, from #53), sends it to
 `extension_settings.caption.multimodal_model` on OpenRouter with the prompt
 (`extension_settings.caption.prompt`, default "What's in this image?"), and
-returns `{caption}`. The model must list `image` in its OpenRouter input
-modalities, else 400 with that reason. SillyTavern's `local` and `extras`
-sources run inside its own process or a separate server, so taverne offers
-`multimodal` only.
+returns `{caption, text}`: the caption, and the message `template` makes of it
+(default `[{{user}} sends {{char}} a picture that contains: {{caption}}]`), its
+macros filled against the persona and, when given, the `card`. The model must
+list `image` in its OpenRouter input modalities, else 400 with that reason.
+SillyTavern's `local` and `extras` sources run inside its own process or a
+separate server, so taverne offers `multimodal` only.
+`GET`/`PUT /api/caption/settings` read and change the settings.
 
-**Frontend.** An uploaded picture in the composer gets a "Caption" action;
-with `refine_mode` off and auto caption on, the caption is made on upload. The
-caption goes into the message as `template` makes it (default
-`[{{user}} sends {{char}} a picture that contains: {{caption}}]`, macros
-filled on the server when the message is sent). This lets a model that cannot
-see pictures still know what was sent.
+**Frontend.** The composer can attach a picture, which gets a "Caption" action;
+with `auto_mode` on, the caption is made on upload. The message goes into the
+draft, under anything already typed, so the composer is the review step that
+`refine_mode` asks for, and the picture is sent with it in `extra.media`. This
+lets a model that cannot see pictures still know what was sent.
 
 ## Expressions (`expressions`)
 
@@ -128,15 +137,20 @@ picture prompt and generates:
   prompts` (SillyTavern's defaults), then `prompt_prefix`, the character's
   prefix and `negative_prompt` are applied as SillyTavern applies them.
 - The picture is saved under `user/images/<character>/` (the #53 attachment
-  store) and added to the chat as a message from the character with
-  `extra.media` and `extra.title` (the prompt), SillyTavern's shape; a
-  `background` picture becomes the chat background instead.
+  store) and added to the chat as a message from the character, in
+  SillyTavern's shape: `extra.media[0]` holds the picture with `title` (the
+  prompt), `generation_type`, `negative` and `source: "generated"`, beside
+  `media_display: "gallery"` and `inline_image: false`. A `background`
+  picture becomes the chat background instead.
 
-**Frontend.** The composer menu gets "Generate image" with the modes, plus
-`/sd <mode or prompt>` typed in the composer. The picture shows inline in the
-message with its prompt on tap, and can be regenerated. A settings panel picks
-model, size, prefixes and edits the templates. More backends (ComfyUI,
-Automatic1111, NovelAI, Pollinations) follow if asked for.
+- `/imagine` (`/sd`, `/img`, `/image`) draws the same picture from a script,
+  taking a trigger word or a free prompt and handing the picture's URL down
+  the pipe.
+
+**Frontend.** The composer menu gets "Draw a picture" with the modes, and the
+picture shows inline in the message with its prompt behind a disclosure. A
+settings panel picks model, size, prefixes and edits the templates. More
+backends (ComfyUI, Automatic1111, NovelAI, Pollinations) follow if asked for.
 
 ## Speech (`tts` and speech recognition)
 

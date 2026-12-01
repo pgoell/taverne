@@ -9,21 +9,30 @@ use serde_json::Value;
 
 mod caching;
 pub mod cast;
+/// What a reply does to the chat.
+pub(super) mod plan;
+/// The prompt a built turn would be sent, as the client sees it.
+pub(in crate::api::routes::chats::reply) mod shown;
+/// A turn for a text completion server.
+pub(super) mod text;
 /// The tool calls of a reply: run, kept in the chat, and sent back.
 pub(super) mod tools;
 
 use cast::{Cast, Ensemble};
+use plan::Plan;
+use text::{Server, Text};
 
 use super::lore::recall::recall;
 use super::lore::{self, Lore, books};
 use super::media::{self, LeftOut, Pending};
 use super::preset::{Inlining, builder_settings, model_of, preset_fields};
 use super::{Asked, Kind};
-use crate::api::error::{Code, Error};
+use crate::api::error::Error;
 use crate::api::routes::chats::messages::filling::{
     Filled, Filling, Place, clock, fill_greeting, header_of, persona_of, user_name,
 };
 use crate::api::state::Shared;
+use crate::extensions::script::tools::Actions;
 use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::Message;
 use crate::prompt::build::chat_completion::request::processing::{Processed, PromptNames, process};
@@ -31,12 +40,12 @@ use crate::prompt::build::chat_completion::request::{Outgoing, request};
 use crate::prompt::build::chat_completion::settings::Settings as Builder;
 use crate::prompt::build::chat_completion::{Request as Build, build};
 use crate::prompt::build::context::Inputs;
-use crate::prompt::build::context::Kind as Generation;
 use crate::prompt::build::group::party::Party;
 use crate::prompt::build::reasoning::history::{self, Turn as Reasoned};
 use crate::prompt::build::reasoning::split::Split;
 use crate::prompt::build::reasoning::stored::Reasoning;
 use crate::prompt::build::reasoning::template::Settings as Thinking;
+use crate::prompt::build::text_completion::build::Inputs as TextInputs;
 use crate::prompt::build::text_completion::reply::{GroupTrimming, clean_group_turn};
 use crate::prompt::build::tools::set::{Action, Tools};
 use crate::prompt::injection::note::{CharaNote, Note};
@@ -48,63 +57,12 @@ use crate::prompt::regex::script::Placement;
 use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
 use crate::provider::backend::Request;
-use crate::script::tools::Actions;
 use crate::store::characters::Characters;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::personas::Position;
+use crate::store::settings::profiles::source::Source;
 
 pub(super) static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
-
-/// What a reply does to the chat once it has arrived.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) enum Plan {
-    /// A new message at the end.
-    Append,
-    /// The character's last message, at that index, makes way for a new one.
-    Replace(usize),
-    /// A new swipe of the character's last message, at that index, shown.
-    Swipe(usize),
-    /// More text at the end of the last message, at that index.
-    Continue(usize),
-}
-
-impl Plan {
-    /// What `kind` does to `chat`, which already holds the user's new message
-    /// when there is one. `None` leaves the chat as it was: the reply goes
-    /// back to the client, for an impersonation and a quiet reply.
-    fn of(kind: Kind, chat: &Chat) -> Result<Option<Self>, Error> {
-        let last = chat.len().checked_sub(1);
-        let character = last.filter(|&index| {
-            chat.message(index)
-                .is_some_and(|message| !message.speaker().is_user())
-        });
-        let plan = match kind {
-            Kind::Send => Self::Append,
-            Kind::Regenerate => character.map_or(Self::Append, Self::Replace),
-            Kind::Swipe => character.map(Self::Swipe).ok_or_else(|| {
-                Error::new(
-                    Code::BadRequest,
-                    "the chat ends on no message of the character's",
-                )
-            })?,
-            Kind::Continue => last.map(Self::Continue).ok_or_else(|| {
-                Error::new(Code::BadRequest, "the chat has no message to continue")
-            })?,
-            Kind::Impersonate | Kind::Quiet => return Ok(None),
-        };
-        Ok(Some(plan))
-    }
-
-    /// The chat the prompt is built from: without the message a reply
-    /// replaces.
-    fn prompted(plan: Option<&Self>, chat: &Chat) -> Chat {
-        let mut prompted = chat.clone();
-        if let Some(Self::Replace(index) | Self::Swipe(index)) = plan {
-            let _dropped = prompted.delete(*index);
-        }
-        prompted
-    }
-}
 
 /// A turn ready to send: the prompt, the request that carries it, and what
 /// the build changed that the chat and the settings keep.
@@ -133,6 +91,9 @@ pub(super) struct Turn {
     pub variables_before: Variables,
     /// The world info timers the scan left, when a lorebook was in play.
     pub timers: Option<Value>,
+    /// The automation ids of the world info entries that activated, which the
+    /// quick replies of an automation id run on.
+    pub automations: Vec<String>,
     /// The chat's greeting as the build resolved it, which the chat keeps.
     pub greeting: Option<Filled>,
     /// The user's new message, through the regex scripts, to save before the
@@ -153,6 +114,12 @@ pub(super) struct Turn {
     pending: Vec<Pending>,
     inlining: Inlining,
     pub builder: Builder,
+    /// The prompt and request of a turn for a text completion server, which
+    /// then sends nothing of [`Self::prompt`] and [`Self::request`].
+    pub text: Option<Text>,
+    /// The chat completion source the settings name, which a chat completion
+    /// turn's message keeps as `extra.api`.
+    source: String,
     /// Where each message of the processed request came from, once it is
     /// ready.
     origins: Option<Vec<Option<usize>>>,
@@ -171,6 +138,14 @@ impl Turn {
             &self.context,
             &mut self.variables,
         )
+    }
+
+    /// `text` the model sent, as a text completion turn cleans it up.
+    pub fn cleaned(&mut self, text: &str) -> String {
+        match &self.text {
+            Some(found) => found.clean(text, &self.context, &mut self.variables),
+            None => text.to_owned(),
+        }
     }
 
     /// Makes the request ready to send: the media of the prompt's messages go
@@ -268,7 +243,11 @@ pub(super) async fn prepare(
     let thinking = Thinking::read(&settings);
     let card = cast.speaker.as_str();
     let character = cast.card(shared)?;
-    let fields = preset_fields(shared, &settings)?;
+    let server = Server::selected(shared, &settings, wanted.model.clone())?;
+    let fields = match server {
+        Some(_) => serde_json::Map::new(),
+        None => preset_fields(shared, &settings)?,
+    };
     let preset = Preset::from_fields(&fields);
     let avatar = cast.avatar();
     let members = cast.ensemble.as_ref().map(Ensemble::members);
@@ -294,7 +273,17 @@ pub(super) async fn prepare(
             extensions: fields.get("extensions"),
         }),
     });
-    let model = model_of(wanted.model, &settings, &fields)?;
+    let model = match &server {
+        Some(found) => found.model.clone(),
+        None => model_of(wanted.model, &settings, &fields)?,
+    };
+    let (max_context, max_response) = match &server {
+        Some(found) => (found.options.max_context, found.options.reply_length),
+        None => (
+            usize::try_from(preset.openai_max_context).unwrap_or_default(),
+            usize::try_from(preset.openai_max_tokens).unwrap_or_default(),
+        ),
+    };
     let clock = clock();
     let random_seed = random();
     let context_of = |chat: &Chat, variables: &mut Variables| {
@@ -312,8 +301,8 @@ pub(super) async fn prepare(
         let context = Context {
             user: user_name(&settings, chat),
             rules: settings.macro_rules(),
-            max_context: usize::try_from(preset.openai_max_context).unwrap_or_default(),
-            max_response: usize::try_from(preset.openai_max_tokens).unwrap_or_default(),
+            max_context,
+            max_response,
             last_generation_type: kind.trigger().to_owned(),
             reasoning_prefix: thinking.template.prefix.clone(),
             reasoning_suffix: thinking.template.suffix.clone(),
@@ -380,6 +369,10 @@ pub(super) async fn prepare(
     let timers = scanned.as_ref().and_then(|_| lore::timers(&header));
     let activated =
         scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
+    let automations = activated
+        .as_ref()
+        .map(|found| lore::automations(&books, found))
+        .unwrap_or_default();
     let continuing = matches!(plan, Some(Plan::Continue(_)));
     let rewritten = scripts.prompt_chat(&prompted, continuing, &context, &mut variables);
     let mut left_out = Vec::new();
@@ -423,30 +416,48 @@ pub(super) async fn prepare(
     }
     .gather();
     recalled.raise(&mut injections);
-    let builder = builder_settings(&preset, &settings);
-    let built = build(Build {
-        preset: &preset,
-        chat: &rewritten,
-        persona_at: persona
-            .as_ref()
-            .map_or(Position::Nowhere, |found| found.position),
-        world_info: activated.as_ref(),
-        injections: &injections,
-        settings: &builder,
-        kind: match kind {
-            Kind::Send | Kind::Regenerate | Kind::Swipe => Generation::Normal,
-            Kind::Continue => Generation::Continue,
-            Kind::Impersonate => Generation::Impersonate,
-            Kind::Quiet => Generation::Quiet(wanted.instruction),
-        },
-        group: names.as_deref(),
-        context: &context,
-        variables,
-        counter: &COUNTER,
-    });
-    let prompt = built.messages;
+    let mut builder = builder_settings(&preset, &settings);
+    let generation = kind.generation(wanted.instruction);
+    let (prompt, exceeded, variables, text) = match server {
+        Some(server) => {
+            builder.continue_postfix.clear();
+            let inputs = TextInputs {
+                card: &character,
+                persona: persona.as_ref(),
+                chat: &rewritten,
+                world_info: activated.as_ref(),
+                note: &note,
+                chara_note: chara_note.as_ref(),
+                group: names.as_deref(),
+                member_depth_prompts: &member_depth_prompts,
+                kind: generation,
+            };
+            let count = |text: &str| COUNTER.count(&model, text);
+            let continued = continued.map(|message| message.text().to_owned());
+            let text = Text::build(server, &inputs, &context, &mut variables, &count, continued)?;
+            (Vec::new(), None, variables, Some(text))
+        }
+        None => {
+            let built = build(Build {
+                preset: &preset,
+                chat: &rewritten,
+                persona_at: persona
+                    .as_ref()
+                    .map_or(Position::Nowhere, |found| found.position),
+                world_info: activated.as_ref(),
+                injections: &injections,
+                settings: &builder,
+                kind: generation,
+                group: names.as_deref(),
+                context: &context,
+                variables,
+                counter: &COUNTER,
+            });
+            (built.messages, built.exceeded, built.variables, None)
+        }
+    };
     let pending = media::pending(&prompt, &prompted);
-    let tools = if builder.function_calling {
+    let tools = if builder.function_calling && text.is_none() {
         let scripted = cast
             .ensemble
             .is_none()
@@ -480,11 +491,12 @@ pub(super) async fn prepare(
             Placement::AiOutput
         },
         prompt,
-        exceeded: built.exceeded,
+        exceeded,
         request,
         variables_before: before,
-        variables: built.variables,
+        variables,
         timers,
+        automations,
         greeting,
         user,
         split,
@@ -494,6 +506,11 @@ pub(super) async fn prepare(
         pending,
         inlining: Inlining::of(&fields),
         builder,
+        text,
+        source: Source::read(&settings).map_or_else(
+            |_| "openrouter".to_owned(),
+            |source| source.service.slug().to_owned(),
+        ),
         origins: None,
         scripts,
         context,
