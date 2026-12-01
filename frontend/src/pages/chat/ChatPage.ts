@@ -205,24 +205,39 @@ export const ChatPageNoDeps = ChatPageDef.make({
     ClickedAuto: ($) => {
       const open = target($);
       if (open === undefined) return $.model;
-      if (streaming($.model.reply)) return $.run(StopReply.make(open));
+      if (streaming($.model.reply)) return $.evolve({ menu: false }).run(StopReply.make(open));
       const next = asked($, "send", { text: $.model.draft, member: null, auto: true });
       return next === undefined
         ? $.model
-        : $.evolve({ ...sending($.model), reply: next.reply }).run(next.stream);
+        : $.evolve({ ...sending($.model), menu: false, reply: next.reply }).run(next.stream);
     },
     ClickedStop: ($) => {
       const open = target($);
       return open === undefined ? $.model : $.run(StopReply.make(open));
     },
-    ClickedNewChat: ($) => $.run(CreateChat.make({ owner: $.props.owner })),
+    ClickedNewChat: ($) => $.evolve({ menu: false }).run(CreateChat.make({ owner: $.props.owner })),
     ClickedInspect: ($) =>
-      $.evolve({ inspecting: (on) => !on, noting: () => false, about: () => false }),
+      $.evolve({
+        inspecting: (on) => !on,
+        noting: () => false,
+        about: () => false,
+        menu: () => false,
+      }),
     ClickedNote: ($) =>
-      $.evolve({ noting: (on) => !on, inspecting: () => false, about: () => false }),
+      $.evolve({
+        noting: (on) => !on,
+        inspecting: () => false,
+        about: () => false,
+        menu: () => false,
+      }),
     RequestedCloseNote: ($) => $.evolve({ noting: false }),
     ClickedAbout: ($) =>
-      $.evolve({ about: (on) => !on, inspecting: () => false, noting: () => false }),
+      $.evolve({
+        about: (on) => !on,
+        inspecting: () => false,
+        noting: () => false,
+        menu: () => false,
+      }),
     ClickedTray: ($) => $.evolve({ tray: (open) => !open }),
     PickedChat: ($, { chat }) =>
       $.evolve({ confirmingChatDelete: false }).run(openChat($.props.owner, chat)),
@@ -377,7 +392,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     ChangedChat: ($) => $.model,
     OpenedChat: ($, { chat }) =>
       $.evolve({ confirmingChatDelete: false }).run(openChat($.props.owner, chat)),
-    ClickedRenameChat: ($) => $.evolve({ renaming: target($)?.chat ?? null }),
+    ClickedRenameChat: ($) => $.evolve({ renaming: target($)?.chat ?? null, menu: false }),
     UpdatedChatName: ($, { text }) => $.evolve({ renaming: text }),
     SubmittedChatName: ($) => {
       const open = target($);
