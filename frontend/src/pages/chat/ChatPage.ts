@@ -56,7 +56,9 @@ import {
   lastOf,
   occupied,
   orUndefined,
+  restored,
   type State,
+  sending,
   target,
   writerOf,
 } from "./page/def.ts";
@@ -109,7 +111,12 @@ const asked = (
 const clickedImpersonate = ChatPageDef.update("ClickedImpersonate", ($) => {
   const open = target($);
   if (open === undefined || !("card" in open.owner) || occupied($, open.page)) return $.model;
-  return $.evolve({ draft: "", notice: "", impersonating: true }).run(
+  return $.evolve({
+    draft: "",
+    notice: "",
+    impersonating: true,
+    sent: { draft: $.model.draft, picture: null },
+  }).run(
     StreamReply.make({
       owner: open.owner,
       chat: open.chat,
@@ -158,6 +165,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     menu: false,
     picking: false,
     picture: null,
+    sent: null,
   }),
   update: {
     UpdatedDraft: ($, { text, caret }) => $.evolve(typing(text, caret)),
@@ -180,7 +188,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const next = asked($, "send", { text: $.model.draft, member: null, auto: false });
       return next === undefined
         ? $.model
-        : $.evolve({ draft: "", notice: "", picture: null, reply: next.reply }).run(next.stream);
+        : $.evolve({ ...sending($.model), reply: next.reply }).run(next.stream);
     },
     AskedReply: ($, { kind }) => {
       const next = asked($, kind, { text: "", member: null, auto: false });
@@ -192,7 +200,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const next = asked($, "send", { text: $.model.draft, member, auto: false });
       return next === undefined
         ? $.model
-        : $.evolve({ draft: "", notice: "", picture: null, reply: next.reply }).run(next.stream);
+        : $.evolve({ ...sending($.model), reply: next.reply }).run(next.stream);
     },
     ClickedAuto: ($) => {
       const open = target($);
@@ -201,7 +209,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const next = asked($, "send", { text: $.model.draft, member: null, auto: true });
       return next === undefined
         ? $.model
-        : $.evolve({ draft: "", notice: "", picture: null, reply: next.reply }).run(next.stream);
+        : $.evolve({ ...sending($.model), reply: next.reply }).run(next.stream);
     },
     ClickedStop: ($) => {
       const open = target($);
@@ -218,7 +226,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     ClickedTray: ($) => $.evolve({ tray: (open) => !open }),
     PickedChat: ($, { chat }) =>
       $.evolve({ confirmingChatDelete: false }).run(openChat($.props.owner, chat)),
-    SavedMessage: ($) => $.model,
+    SavedMessage: ($) => $.evolve({ sent: null }),
     ReceivedText: ($, { text }) =>
       $.model.impersonating
         ? $.evolve({ draft: (draft) => draft + text })
@@ -239,16 +247,23 @@ export const ChatPageNoDeps = ChatPageDef.make({
       }),
     FinishedReply: ($, { revision, error, text }) =>
       $.model.impersonating
-        ? $.evolve({ impersonating: false, draft: (draft) => text ?? draft, notice: error ?? "" })
-        : $.evolve({ reply: (reply) => ended(reply, revision), notice: error ?? "" }),
+        ? $.evolve({
+            impersonating: false,
+            draft: (draft) => text ?? draft,
+            notice: error ?? "",
+            sent: null,
+          })
+        : $.evolve({ reply: (reply) => ended(reply, revision), notice: error ?? "", sent: null }),
     EndedReply: ($, { error }) =>
       $.evolve({
         reply: (reply) => ended(reply, null),
         impersonating: false,
         notice: (notice) => error ?? notice,
+        sent: null,
       }),
-    FailedReply: ($, { reason }) => $.evolve({ reply: null, impersonating: false, notice: reason }),
-    LostReply: ($) => $.evolve({ reply: null, impersonating: false }),
+    FailedReply: ($, { reason }) =>
+      $.evolve({ ...restored($.model), reply: null, impersonating: false, notice: reason }),
+    LostReply: ($) => $.evolve({ reply: null, impersonating: false, sent: null }),
     ClickedEdit: ($, { index, text }) =>
       replying($.model.reply, orUndefined($.queries.page)) || $.model.deleting !== null
         ? $.model

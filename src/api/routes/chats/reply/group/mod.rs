@@ -293,12 +293,16 @@ impl Rounds {
         matches!(done.finish, Ended::Stopped | Ended::Failed)
     }
 
-    /// The turn `stem` would answer with, over the chat as the file now holds it.
     /// `stem`'s turn after the before-generation quick replies, which run
     /// only once the turn is known to be one the settings can ask for.
     async fn prepare_triggered(&mut self, stem: &str, kind: Kind) -> Result<turn::Turn, Error> {
         let turn = self.prepare(stem, kind).await?;
-        turn.key(&self.line.shared)?;
+        if turn
+            .unasked(turn.key(&self.line.shared)?.as_ref())
+            .is_some()
+        {
+            return Ok(turn);
+        }
         let checked = self.revision.clone();
         let shared = self.line.shared.clone();
         triggers::before_generation(&shared, None, &self.chat, &mut self.revision).await;
@@ -396,19 +400,17 @@ async fn reply(
     let mut revision = Revision::new(asked.asked.revision.clone());
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked, &revision)?;
     let mut first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
-    if let Some(turn) = &first.turn {
-        turn.key(&shared)?;
-    }
+    let askable = match &first.turn {
+        Some(turn) => turn.unasked(turn.key(&shared)?.as_ref()).is_none(),
+        None => false,
+    };
     let checked = revision.clone();
-    if first.turn.is_some() {
+    if askable {
         triggers::before_generation(&shared, None, &chat, &mut revision).await;
     }
     if revision != checked {
         let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked, &revision)?;
         first = first_turn(&shared, &ensemble, &chat, held, sent, &asked).await?;
-    }
-    if let Some(turn) = &first.turn {
-        turn.key(&shared)?;
     }
     let (out, events) = mpsc::unbounded_channel();
     let mut kind = asked.asked.kind;

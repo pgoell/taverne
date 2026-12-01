@@ -95,10 +95,7 @@ impl Server {
             .or_else(|| text(settings, &[SETTINGS, &model_key]))
             .unwrap_or_default();
         if endpoint == Endpoint::OpenRouter && model.is_empty() {
-            return Err(Error::new(
-                Code::BadRequest,
-                "no model is chosen: pick one from the model list",
-            ));
+            return Err(ProviderError::NoModel.into());
         }
         let key = match Service::from_slug(kind) {
             Some(service) => shared.key(service)?.map(|(key, _)| key),
@@ -269,31 +266,64 @@ fn samplers(settings: &TextCompletion, reply_length: usize, stop: Vec<String>) -
     }
 }
 
+/// What a turn is asked through, once the settings name everything it needs.
+enum Through<'a> {
+    Text(&'a Text),
+    OpenRouter(&'a Key),
+}
+
 impl Turn {
-    /// The OpenRouter key the turn is asked with, which a text completion
-    /// turn does not need.
+    /// The OpenRouter key the turn is asked with: none for a text completion
+    /// turn, which needs none, and none when no key is set, which
+    /// [`Turn::unasked`] reports.
     pub fn key(&self, shared: &Shared) -> Result<Option<Key>, Error> {
         if self.text.is_some() {
             return Ok(None);
         }
-        let (key, _) = shared
-            .key(Service::OpenRouter)?
-            .ok_or_else(|| ProviderError::NoKey {
+        Ok(shared.key(Service::OpenRouter)?.map(|(key, _)| key))
+    }
+
+    /// Whether anything names the model to ask, which a text completion turn
+    /// takes from the server it is sent to instead. A dry run needs this much
+    /// and no key, since it sends nothing.
+    pub fn names_a_model(&self) -> bool {
+        self.text.is_some() || !self.request.model.is_empty()
+    }
+
+    /// How the turn would be asked: the text completion server it names, or
+    /// OpenRouter with `key`.
+    fn through<'a>(&'a self, key: Option<&'a Key>) -> Result<Through<'a>, ProviderError> {
+        match (&self.text, key) {
+            (Some(text), _) => Ok(Through::Text(text)),
+            (None, _) if !self.names_a_model() => Err(ProviderError::NoModel),
+            (None, Some(key)) => Ok(Through::OpenRouter(key)),
+            (None, None) => Err(ProviderError::NoKey {
                 var: KEY_VAR.to_owned(),
-            })?;
-        Ok(Some(key))
+            }),
+        }
+    }
+
+    /// Why the turn cannot be asked at all, which is what can be known of the
+    /// provider before anything is sent or written. A reply saves the user's
+    /// message and reports it through its stream, as it reports the
+    /// provider's own failures; a caller that keeps nothing, such as the dry
+    /// run, answers it as the request's failure. The before-generation quick
+    /// replies run only for a turn that has none.
+    pub fn unasked(&self, key: Option<&Key>) -> Option<ProviderError> {
+        self.through(key).err()
     }
 
     /// Asks the text completion server, or OpenRouter at `models` with
     /// `key`, for the reply.
     pub async fn ask(&self, key: Option<&Key>, models: &str) -> Result<Events, ProviderError> {
-        if let Some(text) = &self.text {
-            return text.ask().await;
+        match self.through(key)? {
+            Through::Text(text) => text.ask().await,
+            Through::OpenRouter(key) => {
+                OpenRouter::new(key.clone(), models)
+                    .reply(&self.request)
+                    .await
+            }
         }
-        let key = key.cloned().ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
-        OpenRouter::new(key, models).reply(&self.request).await
     }
 
     /// A text completion turn's prompt and the strings it stops at.

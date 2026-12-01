@@ -112,7 +112,7 @@ pub(crate) fn connected(
     let fields = preset_fields(shared, &settings)?;
     let preset = Preset::from_fields(&fields);
     let builder = builder_settings(&preset, &settings);
-    let model = model_of(asked, &settings, &fields)?;
+    let model = model_of(asked, &settings, &fields).ok_or(ProviderError::NoModel)?;
     let prompt: Vec<Message> = lines
         .into_iter()
         .filter(|(_, text, _)| !text.trim().is_empty())

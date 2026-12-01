@@ -371,6 +371,66 @@ async fn a_refused_request_keeps_the_users_message_and_adds_no_reply() {
     assert_eq!(done["revision"], events[0].1["revision"]);
 }
 
+/// SillyTavern keeps what the person wrote when the generation after it
+/// fails, so a send that names no model leaves the message in the chat and
+/// fails the reply, rather than turning the whole request down.
+#[tokio::test]
+async fn a_send_with_no_model_chosen_keeps_the_users_message_and_asks_nobody() {
+    let (scene, revision) = Scene::new("reply-no-model", Vec::new()).await;
+
+    let events = scene
+        .reply(json!({"revision": revision, "text": "hello"}))
+        .await;
+
+    assert_eq!(events[0].0, "saved");
+    let done = done(&events);
+    assert_eq!(done["finish"], "failed");
+    assert_eq!(done["error"]["code"], "bad_request");
+    assert_eq!(
+        done["error"]["message"],
+        "no model is chosen: pick one from the model list"
+    );
+    assert!(done["index"].is_null());
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace.", "hello"]);
+    assert!(scene.fake.bodies().is_empty(), "no model was asked");
+
+    let (status, failed) = ask(
+        scene.app.clone(),
+        "POST",
+        &scene.path("/reply/prompt"),
+        Some(json!({"revision": done["revision"], "text": "hello"})),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "a dry run keeps nothing, so it turns the request down: {failed}"
+    );
+}
+
+#[tokio::test]
+async fn a_send_with_no_key_set_keeps_the_users_message_too() {
+    let (scene, revision) = Scene::new("reply-no-key", Vec::new()).await;
+    let (status, _) = ask(scene.app.clone(), "DELETE", "/api/keys/openrouter", None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let events = scene
+        .reply(json!({"revision": revision, "text": "hello", "model": MODEL}))
+        .await;
+
+    let done = done(&events);
+    assert_eq!(done["finish"], "failed");
+    assert!(
+        done["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("no API key"),
+        "{done}"
+    );
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace.", "hello"]);
+    assert!(scene.fake.bodies().is_empty(), "no model was asked");
+}
+
 #[tokio::test]
 async fn the_dry_run_shows_the_messages_the_real_run_sends() {
     let (scene, revision) = Scene::new("reply-dry", vec![quick(&["Hi."], 0)]).await;

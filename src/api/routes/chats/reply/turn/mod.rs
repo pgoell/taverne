@@ -65,6 +65,10 @@ pub(super) static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::
 
 /// A turn ready to send: the prompt, the request that carries it, and what
 /// the build changed that the chat and the settings keep.
+///
+/// A turn is built even when nothing names a model, so that the user's
+/// message is saved before the reply fails; [`Turn::unasked`] says so, and
+/// [`Turn::ask`] reports it where every other provider failure is reported.
 pub(super) struct Turn {
     /// `None` for a reply the chat does not keep.
     pub plan: Option<Plan>,
@@ -271,7 +275,7 @@ pub(super) async fn prepare(
     });
     let model = match &server {
         Some(found) => found.model.clone(),
-        None => model_of(wanted.model, &settings, &fields)?,
+        None => model_of(wanted.model, &settings, &fields).unwrap_or_default(),
     };
     let (max_context, max_response) = match &server {
         Some(found) => (found.options.max_context, found.options.reply_length),

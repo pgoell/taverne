@@ -59,23 +59,18 @@ pub(super) fn preset_fields(
 const ACCOUNT_MODEL: &str = "OR_Website";
 
 /// The model to ask: `asked`, else the OpenRouter model the settings'
-/// connection names, which a connection profile sets, else the preset's.
+/// connection names, which a connection profile sets, else the preset's, and
+/// nothing when none of them names one.
 pub(super) fn model_of(
     asked: Option<String>,
     settings: &Settings,
     fields: &Map<String, Value>,
-) -> Result<String, Error> {
+) -> Option<String> {
     let chosen = |model: &String| !model.is_empty() && model != ACCOUNT_MODEL;
     asked
         .filter(chosen)
         .or_else(|| connected_model(settings).filter(chosen))
         .or_else(|| text_of(fields, "openrouter_model").filter(chosen))
-        .ok_or_else(|| {
-            Error::new(
-                Code::BadRequest,
-                "no model is chosen: pick one from the model list",
-            )
-        })
 }
 
 /// SillyTavern's `oai_settings.openrouter_model`, while the chat completion

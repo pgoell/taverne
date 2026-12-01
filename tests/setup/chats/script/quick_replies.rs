@@ -302,6 +302,9 @@ async fn a_reply_the_route_refuses_runs_no_before_generation_reply() {
     assert_eq!(scene.text(), unchanged);
 }
 
+/// The reply keeps what the person sent, as SillyTavern does, and says why
+/// it could not be written; the quick reply that would have run before the
+/// generation does not, since there is no generation.
 #[tokio::test]
 async fn a_reply_with_no_key_runs_no_before_generation_reply() {
     let mut writing = reply(1, "before", json!({"executeBeforeGeneration": true}));
@@ -311,18 +314,24 @@ async fn a_reply_with_no_key_runs_no_before_generation_reply() {
     assert_eq!(status, StatusCode::OK);
     // SAFETY: nextest runs each test in a process of its own, so no thread reads it.
     unsafe { std::env::remove_var("OPENROUTER_API_KEY") };
-    let unchanged = scene.text();
 
-    let sent = json!({"revision": scene.revision, "text": "Hi.", "model": "openai/gpt-4o-mini"});
-    let answer = scene
-        .app
-        .clone()
-        .oneshot(posted(&route(BEA, &scene.chat, "/reply"), &sent))
-        .await
-        .expect("an answer");
+    let streamed = scene.reply("Hi.").await;
 
-    assert_eq!(answer.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(scene.text(), unchanged);
+    let (_, done) = streamed
+        .iter()
+        .find(|(name, _)| name == "done")
+        .expect("a done event");
+    assert_eq!(done["finish"], "failed");
+    assert!(
+        done["error"]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("no API key"),
+        "{done}"
+    );
+    let text = scene.text();
+    assert!(text.contains("Hi."), "the message was dropped: {text}");
+    assert!(!text.contains("hello"), "the quick reply ran: {text}");
 }
 
 /// The reply ended without an error, its text is in the chat, and the
