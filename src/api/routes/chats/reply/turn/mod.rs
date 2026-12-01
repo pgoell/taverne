@@ -181,27 +181,6 @@ impl Turn {
         }
         clean_group_turn(reply, &self.character, &self.members, self.trimming)
     }
-
-    /// The deepest breakpoint the request carries, as an index into
-    /// [`Turn::prompt`]: the newest built message the cached prefix holds,
-    /// which post-processing may have merged into fewer messages.
-    pub fn deepest_breakpoint(&self) -> Option<usize> {
-        let deepest = *crate::provider::chat::openrouter::cache::breakpoints(
-            &self.request.messages,
-            &self.request.caching,
-        )
-        .last()?;
-        match &self.origins {
-            Some(origins) => origins
-                .get(..=deepest)?
-                .iter()
-                .rev()
-                .flatten()
-                .next()
-                .copied(),
-            None => Some(deepest),
-        }
-    }
 }
 
 /// What a reply is asked to be.
