@@ -15,6 +15,7 @@ import { actionable, type Controls, Editor, type Shown, Swipes, Toolbar } from "
 import { messageAttribute, ScrollToMessage } from "./jump.ts";
 import { authorOf, type Message, sentAt, shownReasoning, shownText } from "./Message.ts";
 import { Prose, render } from "./prose/Prose.ts";
+import { type Display, depthsOf, display, type Placement } from "./prose/scripts/display.ts";
 
 type H = Html.H<ChatPageMessage>;
 
@@ -27,7 +28,19 @@ interface Drawn {
   readonly persona: Personas_Shown | undefined;
   /** Whether a message loads pictures, sound and video from another origin. */
   readonly media: ChatMedia;
+  /** The regex scripts that change how a message is shown. */
+  readonly display: Display;
+  /**
+   * How many shown messages are newer than this one, as SillyTavern counts
+   * the depth display scripts read: hidden ones left out, and none for a
+   * hidden message itself.
+   */
+  readonly depth?: number | undefined;
 }
+
+/** `text` of the message at `index` as the chat's display scripts show it at `placement`. */
+const shownAs = (text: string, options: Drawn, placement: Placement, char = options.display.char) =>
+  display(text, { ...options.display, char }, { placement, depth: options.depth });
 
 /**
  * What stands under text whose media was held back: what happened, and the
@@ -68,8 +81,9 @@ const Avatar = (h: H, card: string) =>
     .class(cn("size-[38px] shrink-0 rounded-full object-cover ring-2 ring-border"))
     .attrs({ src: thumbnailUrl(card), alt: "" });
 
-const Reasoning = (h: H, message: Message, streaming: boolean, media: MediaPolicy) => {
-  const reasoning = shownReasoning(message);
+const Reasoning = (h: H, shown: Shown, options: Drawn) => {
+  const { message, streaming } = shown;
+  const reasoning = shownAs(shownReasoning(message), options, 6, message.name);
   if (reasoning === "") return undefined;
   const seconds = Math.round((message.extra?.reasoning_duration ?? 0) / 1000);
   return h.details
@@ -84,7 +98,7 @@ const Reasoning = (h: H, message: Message, streaming: boolean, media: MediaPolic
               ? `Thought for ${seconds} seconds`
               : "Thoughts",
         ),
-      Prose(h, render(reasoning, media), "px-3 pb-3 text-muted-foreground"),
+      Prose(h, render(reasoning, options.media.policy), "px-3 pb-3 text-muted-foreground"),
     );
 };
 
@@ -115,17 +129,27 @@ const Initials = (h: H, name: string, className: string) =>
     .attr("aria-hidden", "true")
     .children(initialsOf(name));
 
-const CharacterMessage = (
-  h: H,
-  portrait: string | undefined,
-  shown: Shown,
-  controls: Controls,
-  media: ChatMedia,
-) => {
+/** Under a character's card: its actions from the left, its swipes on the right. */
+const Footer = (h: H, shown: Shown, controls: Controls) => {
+  const actions = actionable(shown, controls);
+  const swipes = Swipes(h, shown, controls);
+  if (!actions && swipes === undefined) return undefined;
+  return h.footer
+    .class(cn("mt-1.5 flex items-start gap-2"))
+    .children(
+      h.div
+        .class(cn("min-w-0 flex-1"))
+        .children(actions && Toolbar(h, shown, controls, "justify-start")),
+      swipes,
+    );
+};
+
+const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
+  const { controls, media } = options;
   const { message, streaming } = shown;
-  const card = authorOf(message) ?? portrait;
+  const card = authorOf(message) ?? options.portrait;
   const text = shownText(message);
-  const prose = render(text, media.policy);
+  const prose = render(shownAs(text, options, 2, message.name), media.policy);
   const edited = editingText(shown, controls);
   const hidden = message.is_system === true;
   return h.article
@@ -151,8 +175,6 @@ const CharacterMessage = (
                 .class(cn("text-xs text-muted-foreground"))
                 .children(`#${shown.index} · ${sentAt(message)}`),
             ),
-          actionable(shown, controls) &&
-            h.div.class(cn("ml-auto max-w-full")).children(Toolbar(h, shown, controls)),
         ),
       h.div
         .class(
@@ -173,7 +195,7 @@ const CharacterMessage = (
           h.div
             .class(cn("relative"))
             .children(
-              Reasoning(h, message, streaming, media.policy),
+              Reasoning(h, shown, options),
               Prose(
                 h,
                 prose,
@@ -185,19 +207,14 @@ const CharacterMessage = (
               Pictures(h, message),
             ),
         ),
-      Swipes(h, shown, controls),
+      Footer(h, shown, controls),
     );
 };
 
-const UserMessage = (
-  h: H,
-  shown: Shown,
-  controls: Controls,
-  persona: Personas_Shown | undefined,
-  media: ChatMedia,
-) => {
+const UserMessage = (h: H, shown: Shown, options: Drawn) => {
+  const { controls, persona, media } = options;
   const edited = editingText(shown, controls);
-  const prose = render(shownText(shown.message), media.policy);
+  const prose = render(shownAs(shownText(shown.message), options, 1), media.policy);
   const hidden = shown.message.is_system === true;
   return h.article
     .class(
@@ -251,8 +268,8 @@ const MessageView = (h: H, shown: Shown, options: Drawn) =>
   shown.message.extra?.type === "narrator"
     ? SystemMessage(h, shown, options.media.policy)
     : shown.message.is_user === true
-      ? UserMessage(h, shown, options.controls, options.persona, options.media)
-      : CharacterMessage(h, options.portrait, shown, options.controls, options.media);
+      ? UserMessage(h, shown, options)
+      : CharacterMessage(h, shown, options);
 
 /** What a message not being edited sees while another one is: that one is, and nothing of its text. */
 const elsewhere = { index: -1, text: "" };
@@ -287,13 +304,14 @@ const MessageRow = (
   index: number,
   streaming: boolean,
   stored: boolean,
+  depth: number | undefined,
   editing: Controls["editing"],
   drawn: Drawn,
 ) =>
   MessageView(
     h,
     { key, index, message, streaming, stored },
-    { ...drawn, controls: { ...drawn.controls, editing } },
+    { ...drawn, depth, controls: { ...drawn.controls, editing } },
   );
 
 /**
@@ -353,8 +371,13 @@ const Rows = (h: H, shown: ReadonlyArray<Shown>, options: Drawn) => {
     controls: { ...options.controls, editing: null },
     persona: options.persona,
     media: options.media,
+    display: options.display,
   });
-  return shown.map((row) =>
+  const depths = depthsOf(
+    shown.map((row) => row.message.is_system === true),
+    Math.max(0, options.controls.last - (shown.at(-1)?.index ?? 0)),
+  );
+  return shown.map((row, at) =>
     h.lazy(
       MessageRow,
       row.key,
@@ -362,6 +385,7 @@ const Rows = (h: H, shown: ReadonlyArray<Shown>, options: Drawn) => {
       row.index,
       row.streaming,
       row.stored,
+      depths[at],
       editingOf(editing, row.index),
       drawn,
     ),

@@ -75,14 +75,15 @@ export const actionable = (shown: Shown, controls: Controls) =>
   shown.stored && !controls.busy && controls.editing === null;
 
 /** The actions on one message, shown while the pointer or focus is on it. */
-export const Toolbar = (h: H, shown: Shown, controls: Controls) => {
+export const Toolbar = (h: H, shown: Shown, controls: Controls, className = "justify-end") => {
   const { index, message } = shown;
   const hidden = message.is_system === true;
   const last = index === controls.last;
   return h.div
     .class(
       cn(
-        "flex flex-wrap items-center justify-end gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
+        "flex flex-wrap items-center gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
+        className,
       ),
     )
     .children(
@@ -208,7 +209,7 @@ export const Swipes = (h: H, shown: Shown, controls: Controls) => {
   const grows = index === controls.last;
   if (count < 2 && !(grows && live)) return undefined;
   return h.div
-    .class(cn("mt-1.5 flex items-center justify-end gap-1 text-xs text-muted-foreground"))
+    .class(cn("flex h-8 shrink-0 items-center gap-1 text-xs text-muted-foreground"))
     .children(
       h.button
         .class(swipeButton)

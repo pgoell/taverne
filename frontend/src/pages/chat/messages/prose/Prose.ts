@@ -9,7 +9,7 @@ import type { MediaPolicy } from "../../../../queries/settings/media/ReadExterna
 import { keepBlocksWhole } from "./blocks.ts";
 import { hold } from "./media.ts";
 import { tidyStyles } from "./styles/tidy.ts";
-import { keepMadeUpTags } from "./tags.ts";
+import { colourMadeUpTags, keepMadeUpTags } from "./tags/tags.ts";
 
 const quotes = /("|“|”)/;
 
@@ -53,14 +53,22 @@ markdown.core.ruler.push("dialogue", (state) => {
 /**
  * markdown-it reads a tag name as letters, digits and `-` only, as CommonMark
  * says (https://spec.commonmark.org/0.31.2/#tag-name), so it would show
- * `<internal_states>` as text where SillyTavern's showdown keeps it as HTML.
+ * `<internal_states>` or `<orange:shout>` as text where SillyTavern's showdown
+ * keeps it as HTML. A name must end at a space, `/` or `>`, so an autolink such
+ * as `<https://…>` or `<mailto:…>` is not read as a tag. An opening tag is
+ * respelled before its closer arrives, so a streaming reply stays coloured.
  */
-const underscore = "-u005f-";
+const respellings = [
+  ["_", "-u005f-"],
+  [":", "-u003a-"],
+] as const;
+const tagName = /<(\/?)([A-Za-z][\w-]*(?::[A-Za-z][\w-]*)?)(?=[\s/>])/g;
 const spellTags = (text: string) =>
-  text.replace(/<(\/?)([A-Za-z][\w-]*)/g, (tag, slash: string, name: string) =>
-    name.includes("_") ? `<${slash}${name.replaceAll("_", underscore)}` : tag,
+  text.replace(tagName, (_tag, slash: string, name: string) =>
+    respellings.reduce((spelt, [from, to]) => spelt.replaceAll(from, to), `<${slash}${name}`),
   );
-const respellTags = (html: string) => html.replaceAll(underscore, "_");
+const respellTags = (html: string) =>
+  respellings.reduce((spelt, [from, to]) => spelt.replaceAll(to, from), html);
 
 /**
  * What a message may hold: the tags Markdown makes, the ones a preset writes
@@ -241,6 +249,7 @@ const renderAnew = (text: string, policy: MediaPolicy): Rendered => {
     FORCE_BODY: true,
   });
   const blocked = [hold(fragment, policy), tidyStyles(fragment, policy)].includes(true);
+  colourMadeUpTags(fragment);
   const held = window.document.createElement("div");
   held.append(fragment);
   return { html: held.innerHTML, blocked };

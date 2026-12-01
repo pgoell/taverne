@@ -363,7 +363,7 @@ export const Groups_NewName = Schema.StructWithRest(Schema.Struct({ "name": Sche
 
 export type Reply_GroupAsked = { readonly "attachments"?: Attachments_Attached, readonly "kind"?: Reply_Kind, readonly "model"?: string | null, readonly "revision": string, readonly "text"?: string, readonly "auto"?: boolean, readonly "member"?: string | null } & { readonly [x: string]: Schema.Json }
 
-export const Reply_GroupAsked = Schema.StructWithRest(Schema.Struct({ "attachments": Schema.optionalKey(Schema.suspend((): Schema.Codec<Attachments_Attached> => Attachments_Attached).annotate({ "description": "What the user's new message carries besides its text, for `send`." })), "kind": Schema.optionalKey(Reply_Kind), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The model to ask, over the one the selected preset names." })), "revision": Schema.String.annotate({ "description": "The revision the chat was last read at." }), "text": Schema.optionalKey(Schema.String.annotate({ "description": "The user's new message, for `send`, where empty sends none; the\ninstruction, for `quiet`." })), "auto": Schema.optionalKey(Schema.Boolean.annotate({ "description": "Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,\nuntil the reply is stopped or its reader goes away." })), "member": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The member who answers, by card file, over the group's own choice." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A round of replies to ask a group for.", "identifier": "reply.GroupAsked" })
+export const Reply_GroupAsked = Schema.StructWithRest(Schema.Struct({ "attachments": Schema.optionalKey(Schema.suspend((): Schema.Codec<Attachments_Attached> => Attachments_Attached).annotate({ "description": "What the user's new message carries besides its text, for `send`." })), "kind": Schema.optionalKey(Reply_Kind), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The model to ask, over the one the selected preset names." })), "revision": Schema.String.annotate({ "description": "The revision the chat was last read at." }), "text": Schema.optionalKey(Schema.String.annotate({ "description": "The user's new message, for `send`, where empty sends none; the\ninstruction, for `quiet`." })), "auto": Schema.optionalKey(Schema.Boolean.annotate({ "description": "Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,\nuntil the reply is stopped, or its reader goes away and the round\nunder way ends." })), "member": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The member who answers, by card file, over the group's own choice." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A round of replies to ask a group for.", "identifier": "reply.GroupAsked" })
 
 export type Reply_GroupEvent = { readonly "member": string, readonly "name": string, readonly "type": "speaker" } & { readonly [x: string]: Schema.Json } | { readonly "members": globalThis.ReadonlyArray<string>, readonly "revision": string, readonly "type": "round" } & { readonly [x: string]: Schema.Json } | { readonly "code": Code, readonly "message": string, readonly "type": "failed" } & { readonly [x: string]: Schema.Json }
 
@@ -520,6 +520,18 @@ export const Quick_replies_Switched = Schema.StructWithRest(Schema.Struct({ "is_
 export type Quick_replies_Setup = { readonly "sets": globalThis.ReadonlyArray<Quick_replies_Shown>, readonly "switches": Quick_replies_Switched } & { readonly [x: string]: Schema.Json }
 
 export const Quick_replies_Setup = Schema.StructWithRest(Schema.Struct({ "sets": Schema.Array(Quick_replies_Shown).annotate({ "description": "The sets every chat shows, on top of the character's and the chat's own." }), "switches": Quick_replies_Switched }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The quick reply settings every chat starts from.", "identifier": "quick_replies.Setup" })
+
+export type Display_Substitution = "none" | "raw" | "escaped"
+
+export const Display_Substitution = Schema.Literals(["none", "raw", "escaped"]).annotate({ "description": "How a script's find pattern takes the macros in it.", "identifier": "display.Substitution" })
+
+export type Display_Script = { readonly "find": string, readonly "max_depth"?: number | null, readonly "min_depth"?: number | null, readonly "placement": globalThis.ReadonlyArray<number>, readonly "replace": string, readonly "substitute": Display_Substitution, readonly "trim": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
+
+export const Display_Script = Schema.StructWithRest(Schema.Struct({ "find": Schema.String.annotate({ "description": "The pattern, as `/body/flags` or a bare body, in JavaScript syntax." }), "max_depth": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "The deepest message it runs on.", "format": "double" })), "min_depth": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "The shallowest message it runs on, counted from the newest, which is 0.", "format": "double" })), "placement": Schema.Array(Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))).annotate({ "description": "The places it runs at: 1 for what the user writes, 2 for what the\nmodel answers, 6 for reasoning." }), "replace": Schema.String.annotate({ "description": "What a match becomes: `$1`, `$<name>` and `{{match}}` stand for what\nwas matched." }), "substitute": Display_Substitution, "trim": Schema.Array(Schema.String).annotate({ "description": "Strings taken out of each group before it goes into the replacement." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A regex script that only changes how a message is shown, which the\nfrontend runs over a message before it renders it, as SillyTavern's\n`messageFormatting` runs `getRegexedString` with `isMarkdown`.", "identifier": "display.Script" })
+
+export type Display_Scripts = { readonly "scripts": globalThis.ReadonlyArray<Display_Script> } & { readonly [x: string]: Schema.Json }
+
+export const Display_Scripts = Schema.StructWithRest(Schema.Struct({ "scripts": Schema.Array(Display_Script) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The display scripts a chat runs, in the order they run.", "identifier": "display.Scripts" })
 
 export type Script_Named = { readonly "kind": string, readonly "name": string, readonly "required": boolean, readonly "values": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
 
@@ -2521,6 +2533,14 @@ export type SetQuickReplySwitchesRequestJson = Quick_replies_Switched
 
 export const SetQuickReplySwitchesRequestJson = Quick_replies_Switched
 
+export type ListDisplayScriptsParams = { readonly "card"?: string }
+
+export const ListDisplayScriptsParams = Schema.Struct({ "card": Schema.optionalKey(Schema.String) })
+
+export type ListDisplayScripts200 = Display_Scripts
+
+export const ListDisplayScripts200 = Display_Scripts
+
 export type ListScriptCommands200 = globalThis.ReadonlyArray<Script_Listed>
 
 export const ListScriptCommands200 = Schema.Array(Script_Listed)
@@ -4427,6 +4447,13 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "listDisplayScripts": (options: Parameters<TaverneApi["listDisplayScripts"]>[0]) => HttpClientRequest.get("/api/regex/display").pipe(
+      HttpClientRequest.setUrlParams({ "card": options?.params?.["card"] as any }),
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ListDisplayScripts200),
+      orElse: unexpectedStatus
+    }))
+    ),
     "listScriptCommands": (options: Parameters<TaverneApi["listScriptCommands"]>[0]) => HttpClientRequest.get("/api/script/commands").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListScriptCommands200),
@@ -5220,8 +5247,9 @@ readonly "pickChatQuickReplies": {
 * events (`Piece`) as the reply arrives, a `tools` event (`Called`) each
 * time the model's tool calls have run and gone into the chat, then one
 * `done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is
-* asked; the reply when it ends, is stopped, fails, or loses its reader, so
-* what arrived is kept whichever way it ends.
+* asked; the reply when it ends, is stopped or fails, so what arrived is kept
+* whichever way it ends. A reader that goes away stops nothing: the reply
+* runs on, goes into the chat, and the change feed tells every device.
 */
 readonly "reply": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReplyPathParams.Encoded)["card"], chat: (typeof ReplyPathParams.Encoded)["chat"], options: { readonly payload: typeof ReplyRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"Reply400", Reply400> | TaverneApiError<"Reply404", Reply404> | TaverneApiError<"Reply409", Reply409>, R>;
@@ -5235,8 +5263,9 @@ readonly "reply": {
 * events (`Piece`) as the reply arrives, a `tools` event (`Called`) each
 * time the model's tool calls have run and gone into the chat, then one
 * `done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is
-* asked; the reply when it ends, is stopped, fails, or loses its reader, so
-* what arrived is kept whichever way it ends.
+* asked; the reply when it ends, is stopped or fails, so what arrived is kept
+* whichever way it ends. A reader that goes away stops nothing: the reply
+* runs on, goes into the chat, and the change feed tells every device.
 */
 readonly "replySse": (card: (typeof ReplyPathParams.Encoded)["card"], chat: (typeof ReplyPathParams.Encoded)["chat"], options: { readonly payload: typeof ReplyRequestJson.Encoded }) => Stream.Stream<{ readonly event: string; readonly id: string | undefined; readonly data: Reply200Sse }, E | HttpClientError.HttpClientError | SchemaError | Sse.Retry | Sse.SseError, R | typeof Reply200Sse.DecodingServices>
   /**
@@ -5774,7 +5803,8 @@ readonly "setGroupChatNote": {
 * A `round` event (`Round`) ends each round. With `auto`, the next round
 * starts the group's `auto_mode_delay` seconds later, until the reply is
 * stopped or its reader goes away. A stop ends the round, and auto mode,
-* where it is; what arrived is saved.
+* where it is; what arrived is saved. A reader that goes away ends no
+* round: its members all answer, and only no new round starts.
 */
 readonly "groupReply": {
     <Config extends OperationConfig | undefined = undefined>(group: (typeof GroupReplyPathParams.Encoded)["group"], chat: (typeof GroupReplyPathParams.Encoded)["chat"], options: { readonly payload: typeof GroupReplyRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"GroupReply400", GroupReply400> | TaverneApiError<"GroupReply404", GroupReply404> | TaverneApiError<"GroupReply409", GroupReply409>, R>;
@@ -5790,7 +5820,8 @@ readonly "groupReply": {
 * A `round` event (`Round`) ends each round. With `auto`, the next round
 * starts the group's `auto_mode_delay` seconds later, until the reply is
 * stopped or its reader goes away. A stop ends the round, and auto mode,
-* where it is; what arrived is saved.
+* where it is; what arrived is saved. A reader that goes away ends no
+* round: its members all answer, and only no new round starts.
 */
 readonly "groupReplySse": (group: (typeof GroupReplyPathParams.Encoded)["group"], chat: (typeof GroupReplyPathParams.Encoded)["chat"], options: { readonly payload: typeof GroupReplyRequestJson.Encoded }) => Stream.Stream<{ readonly event: string; readonly id: string | undefined; readonly data: GroupReply200Sse }, E | HttpClientError.HttpClientError | SchemaError | Sse.Retry | Sse.SseError, R | typeof GroupReply200Sse.DecodingServices>
   /**
@@ -6234,6 +6265,15 @@ readonly "pickQuickReplySets": {
 readonly "setQuickReplySwitches": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SetQuickReplySwitchesRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SetQuickReplySwitchesRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* The regex scripts that change how a chat's messages are shown: the
+* settings' own, the selected chat completion preset's and the card's, each
+* once the settings allow it, less the disabled ones.
+*/
+readonly "listDisplayScripts": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly params?: typeof ListDisplayScriptsParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDisplayScripts200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly params?: typeof ListDisplayScriptsParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDisplayScripts200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
 * Every name a script can call, sorted, each with the arguments its command

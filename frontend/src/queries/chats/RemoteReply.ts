@@ -13,14 +13,16 @@ export const Arriving = Schema.Struct({
 export type Arriving = typeof Arriving.Type;
 
 const of = (owner: Owner, chat: string) => (change: Change) =>
-  "chat" in change &&
-  change.chat === chat &&
-  (change.card ?? null) === ("card" in owner ? owner.card : null);
+  change.kind === "resync" ||
+  ("chat" in change &&
+    change.chat === chat &&
+    (change.card ?? null) === ("card" in owner ? owner.card : null));
 
 /**
  * Applies a change to what is arriving: a new piece shows, and the reply
  * goes as soon as it ends. The page that asked for it reads its own reply
- * back then, and would otherwise show it twice.
+ * back then, and would otherwise show it twice. After `resync` the feed may
+ * have missed the end, so the reply goes until its next piece comes.
  */
 export const arrivingAfter = (change: Change): Stream.Stream<Arriving | null> => {
   switch (change.kind) {
@@ -32,6 +34,7 @@ export const arrivingAfter = (change: Change): Stream.Stream<Arriving | null> =>
       });
     case "replied":
     case "chat":
+    case "resync":
       return Stream.make(null);
     default:
       return Stream.empty;

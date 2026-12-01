@@ -90,10 +90,9 @@ const breakLines = (element: Element) => {
  * SillyTavern drops such a tag and keeps its text, after turning its line
  * breaks into `<br>` (`addDOMPurifyHooks` in its `public/scripts/chats.js`).
  * This keeps the line breaks the same way, less those beside a block such as
- * `<summary>` or after a `<br>`, where they only add an empty line, and keeps the element, so a
- * theme or regex script can style it, and colours the text of a tag named
- * after a CSS colour, which presets rely on for dialogue. Like SillyTavern it
- * renames each class an author writes to `custom-<name>`, so a message cannot
+ * `<summary>` or after a `<br>`, where they only add an empty line, and keeps
+ * the element, so a theme or regex script can style it and
+ * [`colourMadeUpTags`] can colour it. Like SillyTavern it renames each class an author writes to `custom-<name>`, so a message cannot
  * pick up the app's own utility classes and cover the page.
  */
 export const keepMadeUpTags = (purify: DOMPurify) => {
@@ -112,9 +111,31 @@ export const keepMadeUpTags = (purify: DOMPurify) => {
         .join(" ");
     }
   });
-  purify.addHook("afterSanitizeAttributes", (node) => {
-    if (unknown(node) && namedColours.has(node.localName)) {
-      node.setAttribute("style", `color: ${node.localName}`);
-    }
-  });
+};
+
+/** How a tag's variant, as in `<orange:shout>`, sets its speech apart. */
+const voices: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^(shout|yell|scream|roar|angry|loud)/, "font-weight: 700"],
+  [/^(whisper|murmur|quiet|soft|mutter)/, "font-style: italic; opacity: 0.85"],
+];
+
+const voiceOf = (variant: string | undefined) =>
+  voices.find(([pattern]) => variant !== undefined && pattern.test(variant))?.[1];
+
+/**
+ * Colours the text of each made-up tag named after a CSS colour, which presets
+ * rely on for dialogue, and gives a variant such as `<orange:shout>` a voice:
+ * bold for a shout, italic for a whisper. It runs after the styles are tidied,
+ * so the theme keeps the colour a preset gave each speaker.
+ */
+export const colourMadeUpTags = (fragment: DocumentFragment) => {
+  for (const element of fragment.querySelectorAll("*")) {
+    const [colour = "", variant] = element.localName.split(":");
+    if (!unknown(element) || !namedColours.has(colour)) continue;
+    const voice = voiceOf(variant);
+    element.setAttribute(
+      "style",
+      voice === undefined ? `color: ${colour}` : `color: ${colour}; ${voice}`,
+    );
+  }
 };

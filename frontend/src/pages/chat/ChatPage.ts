@@ -12,6 +12,7 @@ import { ReadChat } from "../../queries/chats/ReadChat.ts";
 import { ReadPrompt } from "../../queries/chats/ReadPrompt.ts";
 import { RemoteReply } from "../../queries/chats/RemoteReply.ts";
 import { ListPersonas } from "../../queries/settings/ListPersonas.ts";
+import { ListDisplayScripts } from "../../queries/settings/media/ListDisplayScripts.ts";
 import { ReadExternalMedia } from "../../queries/settings/media/ReadExternalMedia.ts";
 import { AppRoute, chatRoute } from "../../routes.ts";
 import { ReadCaptionSettings } from "../settings/extensions/caption/queries.ts";
@@ -247,6 +248,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
         notice: (notice) => error ?? notice,
       }),
     FailedReply: ($, { reason }) => $.evolve({ reply: null, impersonating: false, notice: reason }),
+    LostReply: ($) => $.evolve({ reply: null, impersonating: false }),
     ClickedEdit: ($, { index, text }) =>
       replying($.model.reply, orUndefined($.queries.page)) || $.model.deleting !== null
         ? $.model
@@ -426,6 +428,7 @@ export const ChatPage = ChatPageNoDeps.pipe(
       ListChats.layer,
       ListPersonas.layer,
       ReadExternalMedia.layer,
+      ListDisplayScripts.layer,
       ReadCharacter.layer,
       ReadGroup.layer,
       ListCharacters.layer,

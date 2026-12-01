@@ -114,6 +114,13 @@ const Body = (
   return MessageList(h, shown, drawn);
 };
 
+/** The chat's display scripts, with the names its macros fill in. */
+const displayOf = (h: ViewH, who: Who, persona: { readonly name?: string } | undefined) => ({
+  scripts: orUndefined(h.queries.display)?.scripts ?? [],
+  char: who.name,
+  user: persona?.name ?? "User",
+});
+
 type Writing = Pick<Parameters<typeof Composer>[1], "persona" | "impersonating">;
 
 /**
@@ -142,10 +149,11 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const who = whoOf(h);
   const total = page?.total ?? 0;
   const busy = replying(model.reply, page);
+  const remote = busy ? null : (orUndefined(h.queries.remote) ?? null);
   const shown = withRemote(
     shownMessages(page, model.reply, model.deleting?.index ?? null),
     page,
-    busy ? null : (orUndefined(h.queries.remote) ?? null),
+    remote,
   );
   const ready = page !== undefined && model.deleting === null;
   const locked = lockedPersona(page?.header);
@@ -156,6 +164,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
     group: () => undefined,
   });
   const media = { policy: policyOf(orUndefined(h.queries.media), card), card };
+  const display = displayOf(h, who, persona);
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
     ...(card === undefined
       ? []
@@ -187,6 +196,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         controls: controlsOf(model, page, card, chat),
         persona,
         media,
+        display,
         at: h.props.at,
         draft: model.draft,
       }),
@@ -207,6 +217,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         name: who.name,
         draft: model.draft,
         reply: model.reply,
+        elsewhere: remote !== null,
         ready,
         owner: h.props.owner,
         chat,

@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-only",
       "identifier": "AGPL-3.0-only"
     },
-    "version": "0.10.0"
+    "version": "0.12.1"
   },
   "paths": {
     "/api/assistant": {
@@ -2999,7 +2999,7 @@
           "chats"
         ],
         "summary": "Asks for the character's reply and streams it.",
-        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, a `tools` event (`Called`) each\ntime the model's tool calls have run and gone into the chat, then one\n`done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped, fails, or loses its reader, so\nwhat arrived is kept whichever way it ends.",
+        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, a `tools` event (`Called`) each\ntime the model's tool calls have run and gone into the chat, then one\n`done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped or fails, so what arrived is kept\nwhichever way it ends. A reader that goes away stops nothing: the reply\nruns on, goes into the chat, and the change feed tells every device.",
         "operationId": "reply",
         "parameters": [
           {
@@ -5850,7 +5850,7 @@
           "groups"
         ],
         "summary": "Asks the group's members for their replies and streams them.",
-        "description": "The stream is `text/event-stream`. A `saved` event comes first when the\nuser's message went into the chat. Then, for each member the group's\nstrategy picks, a `speaker` event (`Speaker`) names the member, and\n`text`, `reasoning` and `done` events follow as for a character's reply.\nA `round` event (`Round`) ends each round. With `auto`, the next round\nstarts the group's `auto_mode_delay` seconds later, until the reply is\nstopped or its reader goes away. A stop ends the round, and auto mode,\nwhere it is; what arrived is saved.",
+        "description": "The stream is `text/event-stream`. A `saved` event comes first when the\nuser's message went into the chat. Then, for each member the group's\nstrategy picks, a `speaker` event (`Speaker`) names the member, and\n`text`, `reasoning` and `done` events follow as for a character's reply.\nA `round` event (`Round`) ends each round. With `auto`, the next round\nstarts the group's `auto_mode_delay` seconds later, until the reply is\nstopped or its reader goes away. A stop ends the round, and auto mode,\nwhere it is; what arrived is saved. A reader that goes away ends no\nround: its members all answer, and only no new round starts.",
         "operationId": "groupReply",
         "parameters": [
           {
@@ -7820,6 +7820,38 @@
         "responses": {
           "204": {
             "description": "The switches are written."
+          }
+        }
+      }
+    },
+    "/api/regex/display": {
+      "get": {
+        "tags": [
+          "regex"
+        ],
+        "summary": "The regex scripts that change how a chat's messages are shown: the\nsettings' own, the selected chat completion preset's and the card's, each\nonce the settings allow it, less the disabled ones.",
+        "operationId": "listDisplayScripts",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "query",
+            "description": "The card's file name without `.png`. Left out, only the settings' and\nthe preset's scripts are listed, as for a group chat.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The display scripts, in the order they run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/display.Scripts"
+                }
+              }
+            }
           }
         }
       }
@@ -10748,6 +10780,85 @@
           }
         }
       },
+      "display.Script": {
+        "type": "object",
+        "description": "A regex script that only changes how a message is shown, which the\nfrontend runs over a message before it renders it, as SillyTavern's\n`messageFormatting` runs `getRegexedString` with `isMarkdown`.",
+        "required": [
+          "find",
+          "replace",
+          "trim",
+          "placement",
+          "substitute"
+        ],
+        "properties": {
+          "find": {
+            "type": "string",
+            "description": "The pattern, as `/body/flags` or a bare body, in JavaScript syntax."
+          },
+          "max_depth": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The deepest message it runs on."
+          },
+          "min_depth": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The shallowest message it runs on, counted from the newest, which is 0."
+          },
+          "placement": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The places it runs at: 1 for what the user writes, 2 for what the\nmodel answers, 6 for reasoning."
+          },
+          "replace": {
+            "type": "string",
+            "description": "What a match becomes: `$1`, `$<name>` and `{{match}}` stand for what\nwas matched."
+          },
+          "substitute": {
+            "$ref": "#/components/schemas/display.Substitution"
+          },
+          "trim": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Strings taken out of each group before it goes into the replacement."
+          }
+        }
+      },
+      "display.Scripts": {
+        "type": "object",
+        "description": "The display scripts a chat runs, in the order they run.",
+        "required": [
+          "scripts"
+        ],
+        "properties": {
+          "scripts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/display.Script"
+            }
+          }
+        }
+      },
+      "display.Substitution": {
+        "type": "string",
+        "description": "How a script's find pattern takes the macros in it.",
+        "enum": [
+          "none",
+          "raw",
+          "escaped"
+        ]
+      },
       "expressions.Asked": {
         "type": "object",
         "description": "Which message to classify.",
@@ -11997,7 +12108,7 @@
             "properties": {
               "auto": {
                 "type": "boolean",
-                "description": "Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,\nuntil the reply is stopped or its reader goes away."
+                "description": "Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,\nuntil the reply is stopped, or its reader goes away and the round\nunder way ends."
               },
               "member": {
                 "type": [

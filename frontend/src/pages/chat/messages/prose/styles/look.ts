@@ -163,6 +163,26 @@ const palette: Readonly<Record<Role, Readonly<Record<Kind, string>>>> = {
 /** The surfaces on which text takes the dark ink the theme puts on its buttons. */
 const bold = new Set<Kind>(["blue", "red", "warm"]);
 
+/** Whether the theme paints `kind` solid in `role`, so that it can keep the author's see-through. */
+const solid = (role: Role, kind: Kind) => bold.has(kind) || (role === "surface" && kind === "mid");
+
+/**
+ * How solid a colour must be to take the theme's solid colour, and so the
+ * theme's ink on it; a fainter one stays as faint, with the author's text.
+ */
+const opaque = 0.5;
+
+/**
+ * The theme's colour for `colour` in `role`, as see-through as the author
+ * made it, so a faint blue tint stays a tint and does not become a button.
+ */
+const paint = (role: Role, colour: string) => {
+  const kind = kindOf(colour);
+  const alpha = rgba(colour)[3];
+  if (alpha >= opaque || !solid(role, kind)) return palette[role][kind];
+  return `color-mix(in oklab, ${palette[role][kind]} ${Math.round(alpha * 100)}%, transparent)`;
+};
+
 /**
  * Both values at once, picked by the switch `theme.css` sets on the page: the
  * one not chosen is a `var()` that falls back to nothing
@@ -187,11 +207,13 @@ const themeOne = (style: CSSStyleDeclaration, name: string): Kind | undefined =>
   const role = roleOf(name);
   if (role === undefined) return undefined;
   const themed = value.replace(colours, (colour, skipped: string | undefined) =>
-    skipped === undefined ? palette[role][kindOf(colour)] : colour,
+    skipped === undefined ? paint(role, colour) : colour,
   );
   if (themed !== value) style.setProperty(name, either(themed, value), priority);
   const first = coloursIn(value)[0];
-  return role === "surface" && first !== undefined ? kindOf(first) : undefined;
+  return role === "surface" && first !== undefined && rgba(first)[3] >= opaque
+    ? kindOf(first)
+    : undefined;
 };
 
 /**
