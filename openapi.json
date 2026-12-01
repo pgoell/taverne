@@ -401,7 +401,7 @@
           "caption"
         ],
         "summary": "Asks a model what an uploaded picture holds.",
-        "description": "The picture goes to `multimodal_model` on OpenRouter as one user message\nof the prompt and the picture itself, which is how SillyTavern's\n`caption-image` endpoint sends it. The answer carries the caption and the\nmessage the caption makes, so the caller sends that message with the\npicture attached.",
+        "description": "The picture goes to `multimodal_model` on the connected provider as one\nuser message of the prompt and the picture itself, which is how SillyTavern's\n`caption-image` endpoint sends it. The answer carries the caption and the\nmessage the caption makes, so the caller sends that message with the\npicture attached.",
         "operationId": "captionPicture",
         "requestBody": {
           "content": {
@@ -9991,14 +9991,14 @@
               "string",
               "null"
             ],
-            "description": "Which service the multimodal model is on, `openrouter` for taverne."
+            "description": "Which service the multimodal model is on, as SillyTavern names it.\ntaverne always asks the connected provider and reads this only to\nleave a SillyTavern setup as it was."
           },
           "multimodal_model": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The OpenRouter model that looks at the picture. It must take `image`\ninput, which `GET /api/models` says of each."
+            "description": "The connected provider's model that looks at the picture, as\n`PUT /api/connection` names the provider. It must take `image` input,\nwhich `GET /api/models` says of each."
           },
           "prompt": {
             "type": [

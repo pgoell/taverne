@@ -71,11 +71,14 @@ pub struct Captioning {
     /// alone and reads this only to leave a SillyTavern setup as it was.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
-    /// Which service the multimodal model is on, `openrouter` for taverne.
+    /// Which service the multimodal model is on, as SillyTavern names it.
+    /// taverne always asks the connected provider and reads this only to
+    /// leave a SillyTavern setup as it was.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub multimodal_api: Option<String>,
-    /// The OpenRouter model that looks at the picture. It must take `image`
-    /// input, which `GET /api/models` says of each.
+    /// The connected provider's model that looks at the picture, as
+    /// `PUT /api/connection` names the provider. It must take `image` input,
+    /// which `GET /api/models` says of each.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub multimodal_model: Option<String>,
     /// What the model is asked about a picture.
@@ -147,8 +150,8 @@ async fn change(
 
 /// Asks a model what an uploaded picture holds.
 ///
-/// The picture goes to `multimodal_model` on OpenRouter as one user message
-/// of the prompt and the picture itself, which is how SillyTavern's
+/// The picture goes to `multimodal_model` on the connected provider as one
+/// user message of the prompt and the picture itself, which is how SillyTavern's
 /// `caption-image` endpoint sends it. The answer carries the caption and the
 /// message the caption makes, so the caller sends that message with the
 /// picture attached.
