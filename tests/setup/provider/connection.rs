@@ -300,3 +300,85 @@ async fn picks_the_templates_a_text_completion_prompt_is_built_from() {
         "a template that is not there changes nothing"
     );
 }
+
+#[tokio::test]
+async fn picks_the_system_prompt_and_the_sampler_preset() {
+    let fixture = Fixture::new("connection-text-presets");
+    let data = fixture.data();
+    write_json(
+        &data,
+        Kind::Sysprompt,
+        "Roleplay - Detailed",
+        &json!({
+            "name": "Roleplay - Detailed",
+            "content": "Write one reply as {{char}}.",
+            "post_history": "",
+        }),
+    );
+    write_json(
+        &data,
+        Kind::TextGenSettings,
+        "Hot",
+        &json!({"temp": 1.35, "top_p": 0.4, "dynatemp": true}),
+    );
+    let app = fixture.app();
+    let (status, _) = put(
+        app.clone(),
+        "/api/connection/text",
+        json!({"kind": "llamacpp", "url": "http://127.0.0.1:8080"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, shown) = put(
+        app.clone(),
+        "/api/connection/text",
+        json!({"sysprompt": "Roleplay - Detailed", "sysprompt_on": true, "preset": "Hot"}),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(shown["sysprompt"]["name"], "Roleplay - Detailed");
+    assert_eq!(shown["sysprompt_on"], true);
+    assert_eq!(shown["sysprompt"]["names"], json!(["Roleplay - Detailed"]));
+    assert_eq!(shown["preset"]["name"], "Hot");
+    assert_eq!(shown["preset"]["names"], json!(["Hot"]));
+    let settings = fixture.settings();
+    assert_eq!(
+        settings["power_user"]["sysprompt"],
+        json!({
+            "name": "Roleplay - Detailed",
+            "content": "Write one reply as {{char}}.",
+            "post_history": "",
+            "enabled": true,
+        }),
+        "the system prompt lands where SillyTavern reads it"
+    );
+    let textgen = settings["textgenerationwebui_settings"].clone();
+    assert_eq!(textgen["preset"], "Hot");
+    assert_eq!(textgen["temp"], 1.35);
+    assert_eq!(textgen["dynatemp"], true);
+    assert_eq!(
+        textgen["mirostat_tau"], 5,
+        "a sampler the preset leaves out takes the setting SillyTavern starts with"
+    );
+    assert_eq!(
+        textgen["type"], "llamacpp",
+        "the server stays the connection's, not the preset's"
+    );
+    assert_eq!(textgen["server_urls"]["llamacpp"], "http://127.0.0.1:8080");
+
+    let (status, failed) = put(
+        app.clone(),
+        "/api/connection/text",
+        json!({"preset": "No Such Preset"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(failed["error"]["code"], "not_found");
+    assert_eq!(
+        fixture.settings()["textgenerationwebui_settings"]["temp"],
+        1.35,
+        "a preset that is not there changes nothing"
+    );
+}
