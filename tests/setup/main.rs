@@ -185,6 +185,14 @@ pub fn named(data: &DataDir, kind: Kind, name: &str) -> PathBuf {
     data.file(kind, &[name]).expect("a file name")
 }
 
+/// Writes `body` as the `kind` file `name.json`, which is a preset or a
+/// template of that folder.
+pub fn write_json(data: &DataDir, kind: Kind, name: &str, body: &Value) {
+    let path = named(data, kind, &format!("{name}.json"));
+    fs::create_dir_all(path.parent().expect("a folder")).expect("the folder is made");
+    fs::write(path, body.to_string()).expect("the file is written");
+}
+
 /// Sends one request to `app` in process and reads the whole answer. An empty
 /// body comes back as `Value::Null`, which is what a 204 answers with.
 pub async fn ask(

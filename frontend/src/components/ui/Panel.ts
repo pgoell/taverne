@@ -27,6 +27,31 @@ export const Panel = <M>(h: Html.H<M>, title: string, description: string) =>
       ),
     );
 
+/** A setting that is on or off, as a switch with the label beside it. */
+export const Switch = <M>(h: Html.H<M>, on: boolean, label: string, message: M) =>
+  h.button
+    .class(
+      cn(
+        "relative h-6 w-10 shrink-0 rounded-full border border-border bg-input transition-colors",
+        on && "border-primary/60 bg-primary/70",
+      ),
+    )
+    .attrs({
+      type: "button",
+      role: "switch",
+      "aria-checked": on ? "true" : "false",
+      "aria-label": label,
+    })
+    .on("click", message)
+    .children(
+      h.span.class(
+        cn(
+          "absolute top-0.5 left-0.5 size-4.5 rounded-full bg-foreground/80 transition-transform",
+          on && "translate-x-4 bg-primary-foreground",
+        ),
+      ),
+    );
+
 /** A short line under a control: an error in red, anything else muted. */
 export const Note = <M>(h: Html.H<M>, text: string, tone: "error" | "quiet" = "quiet") =>
   text !== "" &&

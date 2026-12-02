@@ -345,6 +345,18 @@ export type Connection_Chosen = { readonly "model"?: string | null, readonly "pr
 
 export const Connection_Chosen = Schema.StructWithRest(Schema.Struct({ "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The model to keep for it. Left out, the model it kept before stays." })), "provider": Schema.String, "url": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "A custom server's URL. Left out, the URL kept before stays." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The provider to send replies to from now on.", "identifier": "connection.Chosen" })
 
+export type Text_Template = { readonly "name"?: string | null, readonly "names": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
+
+export const Text_Template = Schema.StructWithRest(Schema.Struct({ "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The name in `power_user`, whether or not a template of that name is\nstill in the folder." })), "names": Schema.Array(Schema.String) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Which template of one kind is in force, and every one the folder holds.", "identifier": "text.Template" })
+
+export type Text_Shown = { readonly "context": Text_Template, readonly "instruct": Text_Template, readonly "instruct_on": boolean, readonly "kind": string, readonly "kinds": globalThis.ReadonlyArray<Connection_Offered>, readonly "model"?: string | null, readonly "selected": boolean, readonly "url"?: string | null } & { readonly [x: string]: Schema.Json }
+
+export const Text_Shown = Schema.StructWithRest(Schema.Struct({ "context": Schema.suspend((): Schema.Codec<Text_Template> => Text_Template).annotate({ "description": "The context template, whose story string carries the character." }), "instruct": Schema.suspend((): Schema.Codec<Text_Template> => Text_Template).annotate({ "description": "The instruct template, which wraps each message." }), "instruct_on": Schema.Boolean.annotate({ "description": "Whether the prompt is laid out in the instruct template's format:\n`power_user.instruct.enabled`." }), "kind": Schema.String.annotate({ "description": "The server type, as SillyTavern's `type` names it: `llamacpp`,\n`koboldcpp`, `ooba` ..." }), "kinds": Schema.Array(Connection_Offered).annotate({ "description": "Every server type taverne can ask, in the order to offer them. A\nfolder may name one that is not here, which taverne cannot ask yet." }), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The model to ask for, for a server that serves more than the one it\nloaded." })), "selected": Schema.Boolean.annotate({ "description": "Whether replies come from this server rather than a chat completion\nprovider, which is what `main_api` selects." }), "url": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The server's address, if the settings keep one for this type." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The text completion connection, as `textgenerationwebui_settings` and\n`power_user` hold it.", "identifier": "text.Shown" })
+
+export type Text_Chosen = { readonly "context"?: string | null, readonly "instruct"?: string | null, readonly "instruct_on"?: boolean | null, readonly "kind"?: string | null, readonly "model"?: string | null, readonly "selected"?: boolean | null, readonly "url"?: string | null } & { readonly [x: string]: Schema.Json }
+
+export const Text_Chosen = Schema.StructWithRest(Schema.Struct({ "context": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "instruct": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The instruct template to put in place, by name. Whether instruct mode\nis on is `instruct_on`'s to say, as it is two controls in SillyTavern." })), "instruct_on": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null])), "kind": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "selected": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "`true` to send replies to this server from now on, `false` to send\nthem to the chat completion provider instead." })), "url": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The address of the server type in force once this change is made." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "What to change about the text completion connection. A field left out\nstays as it was.", "identifier": "text.Chosen" })
+
 export type Data_bank_Switched = { readonly "disabled": boolean, readonly "url": string } & { readonly [x: string]: Schema.Json }
 
 export const Data_bank_Switched = Schema.StructWithRest(Schema.Struct({ "disabled": Schema.Boolean, "url": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A file switched off or back on.", "identifier": "data_bank.Switched" })
@@ -1836,6 +1848,26 @@ export const ChooseConnection200 = Connection_Shown
 export type ChooseConnection400 = Failure
 
 export const ChooseConnection400 = Failure
+
+export type ReadTextConnection200 = Text_Shown
+
+export const ReadTextConnection200 = Text_Shown
+
+export type ChooseTextConnectionRequestJson = Text_Chosen
+
+export const ChooseTextConnectionRequestJson = Text_Chosen
+
+export type ChooseTextConnection200 = Text_Shown
+
+export const ChooseTextConnection200 = Text_Shown
+
+export type ChooseTextConnection400 = Failure
+
+export const ChooseTextConnection400 = Failure
+
+export type ChooseTextConnection404 = Failure
+
+export const ChooseTextConnection404 = Failure
 
 export type ListGlobalDataBank200 = globalThis.ReadonlyArray<Data_bank_Listed>
 
@@ -3987,6 +4019,21 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "readTextConnection": (options: Parameters<TaverneApi["readTextConnection"]>[0]) => HttpClientRequest.get("/api/connection/text").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ReadTextConnection200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "chooseTextConnection": (options: Parameters<TaverneApi["chooseTextConnection"]>[0]) => HttpClientRequest.put("/api/connection/text").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ChooseTextConnection200),
+      "400": decodeError("ChooseTextConnection400", ChooseTextConnection400),
+      "404": decodeError("ChooseTextConnection404", ChooseTextConnection404),
+      orElse: unexpectedStatus
+    }))
+    ),
     "listGlobalDataBank": (options: Parameters<TaverneApi["listGlobalDataBank"]>[0]) => HttpClientRequest.get("/api/data-bank").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListGlobalDataBank200),
@@ -5827,6 +5874,23 @@ readonly "readConnection": {
 readonly "chooseConnection": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChooseConnectionRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChooseConnection200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChooseConnection400", ChooseConnection400>, R>;
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChooseConnectionRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChooseConnection200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChooseConnection400", ChooseConnection400>, R>;
+  }
+  /**
+* The text completion connection.
+*/
+readonly "readTextConnection": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadTextConnection200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ReadTextConnection200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Sets the text completion connection up, as SillyTavern's API connections
+* and Advanced Formatting panels do: `main_api`, the server `type` and its
+* address and model under `textgenerationwebui_settings`, and the templates
+* under `power_user`.
+*/
+readonly "chooseTextConnection": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChooseTextConnectionRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChooseTextConnection200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChooseTextConnection400", ChooseTextConnection400> | TaverneApiError<"ChooseTextConnection404", ChooseTextConnection404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChooseTextConnectionRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChooseTextConnection200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChooseTextConnection400", ChooseTextConnection400> | TaverneApiError<"ChooseTextConnection404", ChooseTextConnection404>, R>;
   }
   /**
 * The global files of the Data Bank, which every chat draws on.

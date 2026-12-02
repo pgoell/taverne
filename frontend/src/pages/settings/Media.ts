@@ -4,7 +4,7 @@ import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Taverne, withReason } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
-import { Note, Panel } from "../../components/ui/Panel.ts";
+import { Note, Panel, Switch } from "../../components/ui/Panel.ts";
 import { MediaChoice, ReadExternalMedia } from "../../queries/settings/media/ReadExternalMedia.ts";
 import { MessageLook, ReadMessageLook } from "../../queries/settings/media/ReadMessageLook.ts";
 import { SettingsTag } from "../../queries/tags.ts";
@@ -94,30 +94,6 @@ const MediaDef = Html.component({
 });
 
 type H = Html.H<MediaMessage>;
-
-const Switch = (h: H, on: boolean, label: string, message: MediaMessage) =>
-  h.button
-    .class(
-      cn(
-        "relative h-6 w-10 shrink-0 rounded-full border border-border bg-input transition-colors",
-        on && "border-primary/60 bg-primary/70",
-      ),
-    )
-    .attrs({
-      type: "button",
-      role: "switch",
-      "aria-checked": on ? "true" : "false",
-      "aria-label": label,
-    })
-    .on("click", message)
-    .children(
-      h.span.class(
-        cn(
-          "absolute top-0.5 left-0.5 size-4.5 rounded-full bg-foreground/80 transition-transform",
-          on && "translate-x-4 bg-primary-foreground",
-        ),
-      ),
-    );
 
 /** One card that settles external media for itself, with the way back to the switch. */
 const CardRow = (h: H, card: string, choice: "allowed" | "forbidden") =>

@@ -11,7 +11,9 @@ import { input, Note, Panel, saveButton } from "../../../components/ui/Panel.ts"
 import { ListKeys } from "../../../queries/settings/connection/ListKeys.ts";
 import { ListModels } from "../../../queries/settings/connection/ListModels.ts";
 import { ReadConnection } from "../../../queries/settings/connection/ReadConnection.ts";
+import { ReadTextConnection } from "../../../queries/settings/connection/ReadTextConnection.ts";
 import { SettingsTag } from "../../../queries/tags.ts";
+import { TextCompletion } from "./TextCompletion.ts";
 
 const ConnectionMessage = UiSchema.TaggedEnum({
   PickedProvider: { id: Schema.String },
@@ -97,8 +99,12 @@ const ConnectionDef = Html.component({
   message: ConnectionMessage,
   queries: {
     connection: { query: ReadConnection, args: () => ({}) },
+    text: { query: ReadTextConnection, args: () => ({}) },
     keys: { query: ListKeys, args: () => ({}) },
-    models: { query: ListModels, args: () => ({}) },
+    models: {
+      query: ListModels,
+      args: ({ queries }) => (orUndefined(queries.text)?.selected === true ? undefined : {}),
+    },
   },
 });
 
@@ -297,7 +303,7 @@ const ModelPanel = (
             `${name} did not list its models. Check the key above, or type a model id.`,
             "error",
           )
-        : Note(h, `Add a ${name} key above to see its models. You can also type a model id.`)),
+        : Note(h, `Add the ${name} key above to see its models, or type a model id.`)),
     offerTyped &&
       h.button
         .class(cn(saveButton, "self-start"))
@@ -321,11 +327,17 @@ const view = ConnectionDef.fragment((h, model: ConnectionModel) => {
   return h.div
     .class(cn("flex flex-col gap-4"))
     .children(
-      ProviderPanel(h, model, connection),
-      KeyPanel(h, model, provider, name, mine),
-      Note(h, model.status),
-      Note(h, model.error, "error"),
-      ModelPanel(h, model.filter, h.queries.models, current, name, keyed(mine)),
+      TextCompletion(h, { key: "text" }),
+      orUndefined(h.queries.text)?.selected !== true &&
+        h.div
+          .class(cn("flex flex-col gap-4"))
+          .children(
+            ProviderPanel(h, model, connection),
+            KeyPanel(h, model, provider, name, mine),
+            Note(h, model.status),
+            Note(h, model.error, "error"),
+            ModelPanel(h, model.filter, h.queries.models, current, name, keyed(mine)),
+          ),
     );
 });
 
@@ -375,6 +387,7 @@ export const Connection = ConnectionNoDeps.pipe(
   Component.provide(
     Layer.mergeAll(
       ReadConnection.layer,
+      ReadTextConnection.layer,
       ListKeys.layer,
       ListModels.layer,
       AddKey.layer,

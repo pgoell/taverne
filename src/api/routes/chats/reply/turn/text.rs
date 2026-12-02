@@ -25,6 +25,8 @@ use crate::provider::text::client::{Client as TextClient, Completion, Endpoint};
 use crate::provider::text::samplers::{Dry, DynamicTemperature, Mirostat, Samplers, Xtc};
 use crate::store::presets::text_completion::TextCompletion;
 use crate::store::settings::file::Settings;
+use crate::store::settings::profiles::profile::Mode;
+use crate::store::settings::profiles::target::{Target, text_model_key};
 use crate::store::settings::secrets::Service;
 
 const SETTINGS: &str = "textgenerationwebui_settings";
@@ -52,28 +54,20 @@ impl Server {
         settings: &Settings,
         asked: Option<String>,
     ) -> Result<Option<Self>, Error> {
-        if settings.at(&["main_api"]).and_then(Value::as_str) != Some("textgenerationwebui") {
+        if settings.at(&["main_api"]).and_then(Value::as_str) != Some(Target::main_api_of(Mode::Tc))
+        {
             return Ok(None);
         }
         let kind = settings
             .at(&[SETTINGS, "type"])
             .and_then(Value::as_str)
             .unwrap_or("ooba");
-        let endpoint = match kind {
-            "openrouter" => Endpoint::OpenRouter,
-            "llamacpp" => Endpoint::LlamaCpp,
-            "vllm" => Endpoint::Vllm,
-            "tabby" => Endpoint::Tabby,
-            "ooba" => Endpoint::Ooba,
-            "koboldcpp" => Endpoint::KoboldCpp,
-            "generic" => Endpoint::Generic,
-            other => {
-                return Err(Error::new(
-                    Code::BadRequest,
-                    format!("taverne cannot ask a {other} text completion server yet"),
-                ));
-            }
-        };
+        let endpoint = Endpoint::from_slug(kind).ok_or_else(|| {
+            Error::new(
+                Code::BadRequest,
+                format!("taverne cannot ask a {kind} text completion server yet"),
+            )
+        })?;
         let base = if endpoint == Endpoint::OpenRouter {
             shared.models().to_owned()
         } else {
@@ -85,14 +79,9 @@ impl Server {
             })?;
             versioned(&url)
         };
-        let model_key = if kind == "ooba" {
-            "custom_model".to_owned()
-        } else {
-            format!("{kind}_model")
-        };
         let model = asked
             .filter(|model| !model.is_empty())
-            .or_else(|| text(settings, &[SETTINGS, &model_key]))
+            .or_else(|| text(settings, &[SETTINGS, &text_model_key(kind)]))
             .unwrap_or_default();
         if endpoint == Endpoint::OpenRouter && model.is_empty() {
             return Err(ProviderError::NoModel.into());
