@@ -485,7 +485,7 @@
             }
           },
           "400": {
-            "description": "No model set, a URL this server keeps no picture at, or a model that takes no picture.",
+            "description": "No key or no model set, a URL this server keeps no picture at, or a model that takes no picture.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1726,7 +1726,7 @@
             }
           },
           "400": {
-            "description": "No image model is chosen, a free prompt is empty, the chat has no message to draw, or the model wrote no prompt.",
+            "description": "No OpenRouter key or no image model is chosen, a free prompt is empty, the chat has no message to draw, or the model wrote no prompt.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6483,7 +6483,7 @@
           "images"
         ],
         "summary": "The OpenRouter models that answer with pictures, by id.",
-        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A server with no API key answers\n[`crate::api::error::Code::Internal`] saying where to set one.",
+        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A server with no OpenRouter key answers\n[`crate::api::error::Code::BadRequest`] saying where to set one.",
         "operationId": "listImageModels",
         "responses": {
           "200": {
@@ -6492,6 +6492,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/sd.DrawingModels"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No OpenRouter key is set yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }

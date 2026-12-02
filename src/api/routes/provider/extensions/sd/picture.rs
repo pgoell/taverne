@@ -138,7 +138,7 @@ pub struct Drawn {
     request_body = Asked,
     responses(
         (status = CREATED, description = "The picture, and the message it went into.", body = Drawn),
-        (status = BAD_REQUEST, description = "No image model is chosen, a free prompt is empty, the chat has no message to draw, or the model wrote no prompt.", body = Failure),
+        (status = BAD_REQUEST, description = "No OpenRouter key or no image model is chosen, a free prompt is empty, the chat has no message to draw, or the model wrote no prompt.", body = Failure),
         (status = NOT_FOUND, description = "No such card or chat.", body = Failure),
         (status = BAD_GATEWAY, description = "The provider failed.", body = Failure),
     ),
