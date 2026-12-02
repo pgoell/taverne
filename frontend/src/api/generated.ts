@@ -2265,6 +2265,10 @@ export type ListImageModels200 = Sd_DrawingModels
 
 export const ListImageModels200 = Sd_DrawingModels
 
+export type ListImageModels400 = Failure
+
+export const ListImageModels400 = Failure
+
 export type ListImageModels502 = Failure
 
 export const ListImageModels502 = Failure
@@ -4313,6 +4317,7 @@ export const make = <E, R>(
     "listImageModels": (options: Parameters<TaverneApi["listImageModels"]>[0]) => HttpClientRequest.get("/api/images/models").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListImageModels200),
+      "400": decodeError("ListImageModels400", ListImageModels400),
       "502": decodeError("ListImageModels502", ListImageModels502),
       orElse: unexpectedStatus
     }))
@@ -6184,12 +6189,12 @@ readonly "health": {
 * The OpenRouter models that answer with pictures, by id.
 * 
 * The list comes from the provider on every request, because it changes
-* without taverne being told. A server with no API key answers
-* [`crate::api::error::Code::Internal`] saying where to set one.
+* without taverne being told. A server with no OpenRouter key answers
+* [`crate::api::error::Code::BadRequest`] saying where to set one.
 */
 readonly "listImageModels": {
-    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListImageModels200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ListImageModels502", ListImageModels502>, R>;
-    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListImageModels200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ListImageModels502", ListImageModels502>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListImageModels200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ListImageModels400", ListImageModels400> | TaverneApiError<"ListImageModels502", ListImageModels502>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListImageModels200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ListImageModels400", ListImageModels400> | TaverneApiError<"ListImageModels502", ListImageModels502>, R>;
   }
   /**
 * The image generation settings, each at SillyTavern's default where

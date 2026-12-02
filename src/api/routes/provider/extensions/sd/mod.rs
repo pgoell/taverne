@@ -154,8 +154,8 @@ async fn change(
 /// The OpenRouter models that answer with pictures, by id.
 ///
 /// The list comes from the provider on every request, because it changes
-/// without taverne being told. A server with no API key answers
-/// [`crate::api::error::Code::Internal`] saying where to set one.
+/// without taverne being told. A server with no OpenRouter key answers
+/// [`crate::api::error::Code::BadRequest`] saying where to set one.
 #[utoipa::path(
     get,
     path = "/images/models",
@@ -163,6 +163,7 @@ async fn change(
     tag = "images",
     responses(
         (status = OK, description = "The models.", body = DrawingModels),
+        (status = BAD_REQUEST, description = "No OpenRouter key is set yet.", body = Failure),
         (status = BAD_GATEWAY, description = "The provider failed.", body = Failure),
     ),
 )]
