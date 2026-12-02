@@ -8,6 +8,7 @@ import { Taverne, withReason } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { glass } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
+import { byOwner, Owner } from "../../../../queries/chats/Owner.ts";
 import { ReadSummary } from "../../../../queries/extensions/summary/ReadSummary.ts";
 import { ReadSummarySettings } from "../../../../queries/extensions/summary/ReadSummarySettings.ts";
 import { ChatsTag, SettingsTag } from "../../../../queries/tags.ts";
@@ -36,7 +37,7 @@ type SummaryPanelMessage = typeof SummaryPanelMessage.Type;
 
 const SummaryPanelEvents = UiSchema.TaggedEnum({ RequestedClose: {} });
 
-const Chat = { card: Schema.String, chat: Schema.String };
+const Chat = { owner: Owner, chat: Schema.String };
 
 class Summarize extends Command.Service<Summarize>()("chat/Summarize", {
   args: Chat,
@@ -46,8 +47,13 @@ class Summarize extends Command.Service<Summarize>()("chat/Summarize", {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card, chat }) =>
-        withReason(taverne.summarize(card, chat, undefined)).pipe(
+      return ({ owner, chat }) =>
+        withReason(
+          byOwner<Effect.Effect<unknown, unknown>>(owner, {
+            card: (card) => taverne.summarize(card, chat, undefined),
+            group: (group) => taverne.summarizeGroup(group, chat, undefined),
+          }),
+        ).pipe(
           Effect.match({
             onSuccess: () => SummaryPanelMessage.SucceededSummarize(),
             onFailure: (reason) => SummaryPanelMessage.FailedSummarize({ reason }),
@@ -65,13 +71,20 @@ class WriteSummary extends Command.Service<WriteSummary>()("chat/WriteSummary", 
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card, chat, revision, text }) =>
-        withReason(taverne.writeSummary(card, chat, { payload: { revision, text } })).pipe(
+      return ({ owner, chat, revision, text }) => {
+        const payload = { revision, text };
+        return withReason(
+          byOwner<Effect.Effect<unknown, unknown>>(owner, {
+            card: (card) => taverne.writeSummary(card, chat, { payload }),
+            group: (group) => taverne.writeGroupSummary(group, chat, { payload }),
+          }),
+        ).pipe(
           Effect.match({
             onSuccess: () => SummaryPanelMessage.SucceededWriteSummary(),
             onFailure: (reason) => SummaryPanelMessage.FailedWriteSummary({ reason }),
           }),
         );
+      };
     }),
   );
 }
@@ -84,13 +97,20 @@ class RestoreSummary extends Command.Service<RestoreSummary>()("chat/RestoreSumm
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card, chat, revision }) =>
-        withReason(taverne.restoreSummary(card, chat, { params: { revision } })).pipe(
+      return ({ owner, chat, revision }) => {
+        const params = { revision };
+        return withReason(
+          byOwner<Effect.Effect<unknown, unknown>>(owner, {
+            card: (card) => taverne.restoreSummary(card, chat, { params }),
+            group: (group) => taverne.restoreGroupSummary(group, chat, { params }),
+          }),
+        ).pipe(
           Effect.match({
             onSuccess: () => SummaryPanelMessage.SucceededRestoreSummary(),
             onFailure: (reason) => SummaryPanelMessage.FailedRestoreSummary({ reason }),
           }),
         );
+      };
     }),
   );
 }
@@ -134,7 +154,10 @@ const SummaryPanelDef = Html.component({
   message: SummaryPanelMessage,
   events: SummaryPanelEvents,
   queries: {
-    summary: { query: ReadSummary, args: ({ props }) => ({ card: props.card, chat: props.chat }) },
+    summary: {
+      query: ReadSummary,
+      args: ({ props }) => ({ owner: props.owner, chat: props.chat }),
+    },
     settings: { query: ReadSummarySettings, args: () => ({}) },
   },
 });
@@ -462,8 +485,8 @@ const view = SummaryPanelDef.fragment((h, model: SummaryPanelModel) => {
     );
 });
 
-const opened = ($: { readonly props: { readonly card: string; readonly chat: string } }) => ({
-  card: $.props.card,
+const opened = ($: { readonly props: { readonly owner: Owner; readonly chat: string } }) => ({
+  owner: $.props.owner,
   chat: $.props.chat,
 });
 

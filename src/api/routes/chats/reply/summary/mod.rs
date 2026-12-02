@@ -4,6 +4,17 @@
 //! `onMemoryContentInput` and `onMemoryRestoreClick` in SillyTavern's
 //! `public/scripts/extensions/memory/index.js`
 //! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/extensions/memory/index.js>).
+//!
+//! A group's chat summarises the same way, once a round rather than once a
+//! reply, and the quiet prompt is built for one member: the one
+//! `generateGroupWrapper` hands a `quiet` turn to.
+
+/// The same summary over a group's chat.
+mod group;
+/// The settings that say when and how a summary is made.
+mod settings;
+
+pub(super) use group::after_round;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -15,17 +26,17 @@ use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use super::group::quiet_speaker;
 use super::run::Reply;
-use super::turn::cast::{Cast, Home};
+use super::turn::cast::{Cast, Ensemble, Home};
 use super::turn::{self, Wanted};
 use super::{CARD, CHAT, Kind, Shared, key_of, now};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::routes::chats::answer::{Asked, Rendered};
 use crate::api::routes::chats::files::Seen;
 use crate::format::chat::Chat;
-use crate::prompt::injection::summary::{self, AT, Settings as Summaries, latest, target};
+use crate::prompt::injection::summary::{Settings as Summaries, latest, target};
 use crate::store::chats::{ChatError, Folder, Revision};
-use crate::store::settings::file::Settings;
 
 /// A chat's latest summary.
 #[derive(Debug, Serialize, ToSchema)]
@@ -68,32 +79,81 @@ pub struct Written {
     pub text: String,
 }
 
-/// What follows a reply: the summary, when one is due.
-pub(super) struct After {
-    shared: Shared,
-    card: Option<String>,
-    chat: String,
-    /// The model the reply was asked with, which the summary is asked with
-    /// too.
-    model: String,
+/// Whose chat is summarised, and whose card the quiet prompt is built for.
+enum Who {
+    Card(String),
+    Group(Ensemble),
 }
 
-impl After {
-    pub fn of(reply: &Reply) -> Self {
-        Self {
-            shared: reply.shared.clone(),
-            card: reply.home.card().map(str::to_owned),
-            chat: reply.chat.clone(),
-            model: reply.turn.request.model.clone(),
+impl Who {
+    fn home(&self) -> Home {
+        match self {
+            Self::Card(card) => Home::Card(card.clone()),
+            Self::Group(_) => Home::Group,
         }
     }
 
-    /// Summarises the chat when a summary is due and the settings let one be
-    /// made. Only a character's chat summarises after a reply.
-    pub async fn run(self) {
-        let Some(card) = self.card else {
-            return;
+    /// Where the summary is held among the replies under way, beside the
+    /// chat's own reply slot: a summary and a reply to the same chat run at
+    /// the same time, and two summaries of it do not.
+    fn slot(&self, chat: &str) -> String {
+        let key = match self {
+            Self::Card(card) => key_of(card, chat),
+            Self::Group(_) => super::group::key_of(chat),
         };
+        format!("{key}#summary")
+    }
+
+    /// Who the quiet prompt is built for: the character, or, in a group, the
+    /// member `generateGroupWrapper` hands a `quiet` turn to, so the group's
+    /// prompt carries that member's card and the nudge in their name.
+    fn cast(&self, chat: &Chat) -> Result<Cast, Error> {
+        match self {
+            Self::Card(card) => Ok(Cast {
+                speaker: card.clone(),
+                ensemble: None,
+                home: None,
+            }),
+            Self::Group(ensemble) => {
+                let member = quiet_speaker(ensemble, chat).ok_or_else(|| {
+                    Error::new(Code::NotFound, "no member of the group has a card")
+                })?;
+                Ok(Cast {
+                    speaker: member.strip_suffix(".png").unwrap_or(&member).to_owned(),
+                    ensemble: Some(ensemble.clone()),
+                    home: None,
+                })
+            }
+        }
+    }
+}
+
+/// What follows a reply: the summary, when one is due.
+pub(super) struct After {
+    shared: Shared,
+    who: Who,
+    chat: String,
+    /// The model the reply was asked with, which the summary is asked with
+    /// too, or nothing for the one the settings name.
+    model: Option<String>,
+}
+
+impl After {
+    /// What follows a character's reply, and nothing after a reply of a group
+    /// chat, which summarises once a round through [`group::after_round`]
+    /// instead.
+    pub fn of(reply: &Reply) -> Option<Self> {
+        Some(Self {
+            shared: reply.shared.clone(),
+            who: Who::Card(reply.home.card()?.to_owned()),
+            chat: reply.chat.clone(),
+            model: Some(reply.turn.request.model.clone()),
+        })
+    }
+
+    /// Summarises the chat when a summary is due and the settings let one be
+    /// made.
+    pub async fn run(self) {
         let Ok(file) = self.shared.settings() else {
             return;
         };
@@ -101,8 +161,7 @@ impl After {
         if !settings.summarises || settings.frozen {
             return;
         }
-        if let Err(failed) =
-            summarize(&self.shared, card, &self.chat, false, Some(self.model)).await
+        if let Err(failed) = summarize(&self.shared, &self.who, &self.chat, false, self.model).await
         {
             warn!(chat = %self.chat, error = ?failed, "the summary failed");
         }
@@ -115,13 +174,13 @@ impl After {
 /// `isContextChanged` drops it.
 async fn summarize(
     shared: &Shared,
-    card: String,
+    who: &Who,
     chat: &str,
     force: bool,
     model: Option<String>,
 ) -> Result<Option<Shown>, Error> {
     let settings = Summaries::read(&shared.settings()?);
-    let slot = format!("{}#summary", key_of(&card, chat));
+    let slot = who.slot(chat);
     let Some(stop) = shared.replies().start(&slot) else {
         return if force {
             Err(Error::new(
@@ -132,30 +191,26 @@ async fn summarize(
             Ok(None)
         };
     };
-    let made = ask(shared, card, chat, (force, model), &settings, &slot, stop).await;
+    let made = ask(shared, who, chat, (force, model), &settings, &slot, stop).await;
     shared.replies().finish(&slot);
     made
 }
 
 async fn ask(
     shared: &Shared,
-    card: String,
+    who: &Who,
     chat: &str,
     (force, model): (bool, Option<String>),
     settings: &Summaries,
     slot: &str,
     stop: std::sync::Arc<tokio::sync::Notify>,
 ) -> Result<Option<Shown>, Error> {
-    let cast = Cast {
-        speaker: card,
-        ensemble: None,
-        home: None,
-    };
-    let home = cast.home();
+    let home = who.home();
     let opened = shared.chats().open(home.folder(), chat)?;
     let Some(instruction) = settings.due(&opened.chat, force) else {
         return Ok(None);
     };
+    let cast = who.cast(&opened.chat)?;
     let length = opened.chat.len();
     let wanted = Wanted {
         kind: Kind::Quiet,
@@ -280,7 +335,17 @@ async fn force(
     Path((card, chat)): Path<(String, String)>,
     Asked(picked): Asked<Picked>,
 ) -> Result<Rendered<Shown>, Error> {
-    match summarize(&shared, card, &chat, true, picked.model).await? {
+    forced(&shared, Who::Card(card), &chat, picked.model).await
+}
+
+/// Answers the new summary, or says why the chat kept the one it had.
+async fn forced(
+    shared: &Shared,
+    who: Who,
+    chat: &str,
+    model: Option<String>,
+) -> Result<Rendered<Shown>, Error> {
+    match summarize(shared, &who, chat, true, model).await? {
         Some(shown) => Ok(Rendered(StatusCode::OK, shown)),
         None => Err(Error::new(
             Code::Conflict,
@@ -309,18 +374,24 @@ async fn write_by_hand(
     Path((card, chat)): Path<(String, String)>,
     Json(written): Json<Written>,
 ) -> Result<Rendered<Shown>, Error> {
-    let home = Home::Card(card);
+    by_hand(&shared, &Home::Card(card), &chat, written)
+}
+
+/// Writes `written` where a summary goes, against the revision it names.
+fn by_hand(
+    shared: &Shared,
+    home: &Home,
+    chat: &str,
+    written: Written,
+) -> Result<Rendered<Shown>, Error> {
     shared.chats().change(
         home.folder(),
-        &chat,
+        chat,
         &Revision::new(written.revision),
         now(),
         |held| write(held, &written.text),
     )?;
-    Ok(Rendered(
-        StatusCode::OK,
-        shown_after(&shared, &home, &chat)?,
-    ))
+    Ok(Rendered(StatusCode::OK, shown_after(shared, home, chat)?))
 }
 
 /// Takes the latest summary back, so the one before it goes in again.
@@ -341,10 +412,19 @@ async fn restore(
     Path((card, chat)): Path<(String, String)>,
     Asked(seen): Asked<Seen>,
 ) -> Result<Rendered<Shown>, Error> {
-    let home = Home::Card(card);
+    restored(&shared, &Home::Card(card), &chat, seen)
+}
+
+/// Takes the latest summary of the chat off the message it is on.
+fn restored(
+    shared: &Shared,
+    home: &Home,
+    chat: &str,
+    seen: Seen,
+) -> Result<Rendered<Shown>, Error> {
     shared.chats().change(
         home.folder(),
-        &chat,
+        chat,
         &Revision::new(seen.revision),
         now(),
         |held| {
@@ -356,113 +436,13 @@ async fn restore(
             }
         },
     )?;
-    Ok(Rendered(
-        StatusCode::OK,
-        shown_after(&shared, &home, &chat)?,
-    ))
-}
-
-/// The summary settings, under the names SillyTavern's
-/// `extension_settings.memory` gives them. An answer carries every one; a
-/// change carries only the ones it changes.
-#[derive(Debug, Default, Deserialize, Serialize, ToSchema)]
-#[schema(as = summary::Settings)]
-#[serde(deny_unknown_fields)]
-pub struct Options {
-    /// `main` summarises with the chat's own model after a reply; `extras`,
-    /// SillyTavern's default, and `webllm` summarise nothing here.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
-    /// No new summaries, though the last one still goes in.
-    #[serde(rename = "memoryFrozen", skip_serializing_if = "Option::is_none")]
-    pub memory_frozen: Option<bool>,
-    /// The summary prompt goes without the world info entries at a depth.
-    #[serde(rename = "SkipWIAN", skip_serializing_if = "Option::is_none")]
-    pub skip_wian: Option<bool>,
-    /// The instruction, `{{words}}` in it standing for `promptWords`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub prompt: Option<String>,
-    /// The text the summary goes in at `{{summary}}`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub template: Option<String>,
-    /// -1 nowhere, 0 below the main prompt, 2 above it, 1 in the chat at
-    /// `depth`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub position: Option<i64>,
-    /// 0 system, 1 user, 2 assistant.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub role: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub depth: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub scan: Option<bool>,
-    /// How long the summary should be, in words.
-    #[serde(rename = "promptWords", skip_serializing_if = "Option::is_none")]
-    pub prompt_words: Option<i64>,
-    /// How many messages call for a new summary; 0 makes none unasked.
-    #[serde(rename = "promptInterval", skip_serializing_if = "Option::is_none")]
-    pub prompt_interval: Option<i64>,
-    /// How many words call for a new summary; 0 never does.
-    #[serde(rename = "promptForceWords", skip_serializing_if = "Option::is_none")]
-    pub prompt_force_words: Option<i64>,
-    /// The reply length the summary is asked with; 0 for the preset's.
-    #[serde(
-        rename = "overrideResponseLength",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub override_response_length: Option<i64>,
-}
-
-/// The summary settings, each at SillyTavern's default where `settings.json`
-/// holds none.
-#[utoipa::path(
-    get,
-    path = "/summary/settings",
-    operation_id = "showSummarySettings",
-    tag = "summary",
-    responses((status = OK, description = "Every setting.", body = Options)),
-)]
-async fn settings(State(shared): State<Shared>) -> Result<axum::Json<Map<String, Value>>, Error> {
-    Ok(axum::Json(summary::view(&shared.settings()?)))
-}
-
-/// Changes the summary settings named, and leaves the rest. They are kept in
-/// `settings.json` where SillyTavern keeps them.
-#[utoipa::path(
-    put,
-    path = "/summary/settings",
-    operation_id = "changeSummarySettings",
-    tag = "summary",
-    request_body = Options,
-    responses(
-        (status = OK, description = "Every setting, as it now stands.", body = Options),
-        (status = BAD_REQUEST, description = "A setting taverne does not know, or of the wrong type.", body = Failure),
-    ),
-)]
-async fn change_settings(
-    State(shared): State<Shared>,
-    Json(changed): Json<Options>,
-) -> Result<axum::Json<Map<String, Value>>, Error> {
-    let changed = match serde_json::to_value(changed) {
-        Ok(Value::Object(fields)) => fields,
-        _ => Map::new(),
-    };
-    Settings::change::<_, Error>(shared.data(), |file| {
-        let mut held = file
-            .at(&AT)
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        held.extend(changed);
-        file.set(&AT, Value::Object(held));
-        Ok(())
-    })?;
-    Ok(axum::Json(summary::view(&shared.settings()?)))
+    Ok(Rendered(StatusCode::OK, shown_after(shared, home, chat)?))
 }
 
 /// The routes over summaries.
 pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(show, force, write_by_hand, restore))
-        .routes(routes!(settings, change_settings))
+        .merge(settings::routes())
+        .merge(group::routes())
 }

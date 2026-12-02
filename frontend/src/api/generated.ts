@@ -2257,6 +2257,82 @@ export type GroupReplyPrompt409 = Failure
 
 export const GroupReplyPrompt409 = Failure
 
+export type ShowGroupSummaryPathParams = { readonly "group": string, readonly "chat": string }
+
+export const ShowGroupSummaryPathParams = Schema.Struct({ "group": Schema.String, "chat": Schema.String })
+
+export type ShowGroupSummary200 = Summary_Shown
+
+export const ShowGroupSummary200 = Summary_Shown
+
+export type ShowGroupSummary404 = Failure
+
+export const ShowGroupSummary404 = Failure
+
+export type WriteGroupSummaryPathParams = { readonly "group": string, readonly "chat": string }
+
+export const WriteGroupSummaryPathParams = Schema.Struct({ "group": Schema.String, "chat": Schema.String })
+
+export type WriteGroupSummaryRequestJson = Summary_Written
+
+export const WriteGroupSummaryRequestJson = Summary_Written
+
+export type WriteGroupSummary200 = Summary_Shown
+
+export const WriteGroupSummary200 = Summary_Shown
+
+export type WriteGroupSummary404 = Failure
+
+export const WriteGroupSummary404 = Failure
+
+export type WriteGroupSummary409 = Failure
+
+export const WriteGroupSummary409 = Failure
+
+export type SummarizeGroupParams = { readonly "model"?: string }
+
+export const SummarizeGroupParams = Schema.Struct({ "model": Schema.optionalKey(Schema.String) })
+
+export type SummarizeGroupPathParams = { readonly "group": string, readonly "chat": string }
+
+export const SummarizeGroupPathParams = Schema.Struct({ "group": Schema.String, "chat": Schema.String })
+
+export type SummarizeGroup200 = Summary_Shown
+
+export const SummarizeGroup200 = Summary_Shown
+
+export type SummarizeGroup400 = Failure
+
+export const SummarizeGroup400 = Failure
+
+export type SummarizeGroup404 = Failure
+
+export const SummarizeGroup404 = Failure
+
+export type SummarizeGroup409 = Failure
+
+export const SummarizeGroup409 = Failure
+
+export type RestoreGroupSummaryParams = { readonly "revision": string }
+
+export const RestoreGroupSummaryParams = Schema.Struct({ "revision": Schema.String })
+
+export type RestoreGroupSummaryPathParams = { readonly "group": string, readonly "chat": string }
+
+export const RestoreGroupSummaryPathParams = Schema.Struct({ "group": Schema.String, "chat": Schema.String })
+
+export type RestoreGroupSummary200 = Summary_Shown
+
+export const RestoreGroupSummary200 = Summary_Shown
+
+export type RestoreGroupSummary404 = Failure
+
+export const RestoreGroupSummary404 = Failure
+
+export type RestoreGroupSummary409 = Failure
+
+export const RestoreGroupSummary409 = Failure
+
 export type Health200 = Health
 
 export const Health200 = Health
@@ -4308,6 +4384,49 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "showGroupSummary": (group, chat, options: Parameters<TaverneApi["showGroupSummary"]>[2]) => __makePathRequest(HttpClientRequest.get, [group, chat], () => "/api/groups/" + __encodePathParam("group", group, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/summary").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ShowGroupSummary200),
+      "404": decodeError("ShowGroupSummary404", ShowGroupSummary404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "writeGroupSummary": (group, chat, options: Parameters<TaverneApi["writeGroupSummary"]>[2]) => __makePathRequest(HttpClientRequest.put, [group, chat], () => "/api/groups/" + __encodePathParam("group", group, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/summary").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(WriteGroupSummary200),
+      "404": decodeError("WriteGroupSummary404", WriteGroupSummary404),
+      "409": decodeError("WriteGroupSummary409", WriteGroupSummary409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "summarizeGroup": (group, chat, options: Parameters<TaverneApi["summarizeGroup"]>[2]) => __makePathRequest(HttpClientRequest.post, [group, chat], () => "/api/groups/" + __encodePathParam("group", group, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/summary").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "model": options?.params?.["model"] as any }),
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(SummarizeGroup200),
+      "400": decodeError("SummarizeGroup400", SummarizeGroup400),
+      "404": decodeError("SummarizeGroup404", SummarizeGroup404),
+      "409": decodeError("SummarizeGroup409", SummarizeGroup409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "restoreGroupSummary": (group, chat, options: Parameters<TaverneApi["restoreGroupSummary"]>[2]) => __makePathRequest(HttpClientRequest.delete, [group, chat], () => "/api/groups/" + __encodePathParam("group", group, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/summary").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "revision": options.params["revision"] as any }),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(RestoreGroupSummary200),
+      "404": decodeError("RestoreGroupSummary404", RestoreGroupSummary404),
+      "409": decodeError("RestoreGroupSummary409", RestoreGroupSummary409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "health": (options: Parameters<TaverneApi["health"]>[0]) => HttpClientRequest.get("/api/health").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(Health200),
@@ -6173,6 +6292,40 @@ readonly "stopGroupReply": {
 readonly "groupReplyPrompt": {
     <Config extends OperationConfig | undefined = undefined>(group: (typeof GroupReplyPromptPathParams.Encoded)["group"], chat: (typeof GroupReplyPromptPathParams.Encoded)["chat"], options: { readonly payload: typeof GroupReplyPromptRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<GroupReplyPrompt200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"GroupReplyPrompt400", GroupReplyPrompt400> | TaverneApiError<"GroupReplyPrompt404", GroupReplyPrompt404> | TaverneApiError<"GroupReplyPrompt409", GroupReplyPrompt409>, R>;
     <Config extends OperationConfig | undefined = undefined>(group: (typeof GroupReplyPromptPathParams.Encoded)["group"], chat: (typeof GroupReplyPromptPathParams.Encoded)["chat"], options: { readonly payload: typeof GroupReplyPromptRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<GroupReplyPrompt200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"GroupReplyPrompt400", GroupReplyPrompt400> | TaverneApiError<"GroupReplyPrompt404", GroupReplyPrompt404> | TaverneApiError<"GroupReplyPrompt409", GroupReplyPrompt409>, R>;
+  }
+  /**
+* The group chat's latest summary, the one its next round is asked with.
+*/
+readonly "showGroupSummary": {
+    <Config extends OperationConfig | undefined = undefined>(group: (typeof ShowGroupSummaryPathParams.Encoded)["group"], chat: (typeof ShowGroupSummaryPathParams.Encoded)["chat"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowGroupSummary200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ShowGroupSummary404", ShowGroupSummary404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(group: (typeof ShowGroupSummaryPathParams.Encoded)["group"], chat: (typeof ShowGroupSummaryPathParams.Encoded)["chat"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowGroupSummary200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ShowGroupSummary404", ShowGroupSummary404>, R>;
+  }
+  /**
+* Writes the summary of a group's chat by hand. It goes on the message
+* before the last, as typing into SillyTavern's summary box puts it there.
+*/
+readonly "writeGroupSummary": {
+    <Config extends OperationConfig | undefined = undefined>(group: (typeof WriteGroupSummaryPathParams.Encoded)["group"], chat: (typeof WriteGroupSummaryPathParams.Encoded)["chat"], options: { readonly payload: typeof WriteGroupSummaryRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<WriteGroupSummary200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"WriteGroupSummary404", WriteGroupSummary404> | TaverneApiError<"WriteGroupSummary409", WriteGroupSummary409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(group: (typeof WriteGroupSummaryPathParams.Encoded)["group"], chat: (typeof WriteGroupSummaryPathParams.Encoded)["chat"], options: { readonly payload: typeof WriteGroupSummaryRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<WriteGroupSummary200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"WriteGroupSummary404", WriteGroupSummary404> | TaverneApiError<"WriteGroupSummary409", WriteGroupSummary409>, R>;
+  }
+  /**
+* Summarises the group's chat now, whatever came since the last summary and
+* whatever the settings' source, and answers once the summary is kept.
+* 
+* The prompt is the one member's the group would hand a quiet turn to, so it
+* carries that member's card.
+*/
+readonly "summarizeGroup": {
+    <Config extends OperationConfig | undefined = undefined>(group: (typeof SummarizeGroupPathParams.Encoded)["group"], chat: (typeof SummarizeGroupPathParams.Encoded)["chat"], options: { readonly params?: typeof SummarizeGroupParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<SummarizeGroup200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SummarizeGroup400", SummarizeGroup400> | TaverneApiError<"SummarizeGroup404", SummarizeGroup404> | TaverneApiError<"SummarizeGroup409", SummarizeGroup409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(group: (typeof SummarizeGroupPathParams.Encoded)["group"], chat: (typeof SummarizeGroupPathParams.Encoded)["chat"], options: { readonly params?: typeof SummarizeGroupParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<SummarizeGroup200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SummarizeGroup400", SummarizeGroup400> | TaverneApiError<"SummarizeGroup404", SummarizeGroup404> | TaverneApiError<"SummarizeGroup409", SummarizeGroup409>, R>;
+  }
+  /**
+* Takes the latest summary of a group's chat back, so the one before it goes
+* in again.
+*/
+readonly "restoreGroupSummary": {
+    <Config extends OperationConfig | undefined = undefined>(group: (typeof RestoreGroupSummaryPathParams.Encoded)["group"], chat: (typeof RestoreGroupSummaryPathParams.Encoded)["chat"], options: { readonly params: typeof RestoreGroupSummaryParams.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<RestoreGroupSummary200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RestoreGroupSummary404", RestoreGroupSummary404> | TaverneApiError<"RestoreGroupSummary409", RestoreGroupSummary409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(group: (typeof RestoreGroupSummaryPathParams.Encoded)["group"], chat: (typeof RestoreGroupSummaryPathParams.Encoded)["chat"], options: { readonly params: typeof RestoreGroupSummaryParams.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<RestoreGroupSummary200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RestoreGroupSummary404", RestoreGroupSummary404> | TaverneApiError<"RestoreGroupSummary409", RestoreGroupSummary409>, R>;
   }
   /**
 * Answers while the server is up.

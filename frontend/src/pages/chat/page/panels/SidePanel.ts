@@ -23,7 +23,7 @@ export const SidePanel = (
   options: {
     /** The character's card, nothing in a group's chat. */
     readonly card: string | undefined;
-    /** Whose chat it is, which the author's note is written through. */
+    /** Whose chat it is, which the author's note and the summary are written through. */
     readonly owner: Owner;
     readonly chat: string | undefined;
     /** The page the chat is read at, which the note and its revision come from. */
@@ -52,10 +52,10 @@ export const SidePanel = (
       props: { owner: options.owner, chat, revision: page.revision, note: page.note },
       onEmit: { RequestedClose: () => ChatPageMessage.RequestedCloseNote() },
     });
-  if (options.summarizing && options.card !== undefined && chat !== undefined)
+  if (options.summarizing && chat !== undefined)
     return SummaryPanel(h, {
       key: "summary",
-      props: { card: options.card, chat },
+      props: { owner: options.owner, chat },
       onEmit: { RequestedClose: () => ChatPageMessage.ClickedSummary() },
     });
   if (options.card !== undefined)

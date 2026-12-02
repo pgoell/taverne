@@ -19,10 +19,12 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+pub(super) use pick::quiet_speaker;
 use pick::{Choice, First, drop_last_round, first_turn, picked};
 use streamed::{GroupEvent, GroupStreamed};
 
 use super::run::Reply;
+use super::summary;
 use super::turn;
 use super::turn::cast::{Cast, Ensemble, Home};
 use super::{Asked, Ended, Kind, Prompt, Slot, opened, save_user};
@@ -85,12 +87,12 @@ pub struct GroupPrompt {
 
 /// The key a group chat's reply is held under. A card's file name cannot open
 /// with a slash, so no card's chat shares it.
-fn key_of(chat: &str) -> String {
+pub(super) fn key_of(chat: &str) -> String {
     format!("/group chats/{chat}")
 }
 
 /// The group, with its members' cards, once it is known to hold `chat`.
-fn ensemble(shared: &Shared, id: &str, chat: &str) -> Result<Ensemble, Error> {
+pub(super) fn ensemble(shared: &Shared, id: &str, chat: &str) -> Result<Ensemble, Error> {
     Ok(Ensemble::read(shared, holding(shared, id, chat)?))
 }
 
@@ -149,6 +151,25 @@ struct Rounds {
     model: Option<String>,
 }
 
+/// How one member's turn left the round.
+struct Said {
+    /// Whether the rounds end here, because the reply was stopped or failed.
+    ended: bool,
+    /// Whether the reply went into the chat, which is what calls for a new
+    /// summary.
+    kept: bool,
+}
+
+impl Said {
+    /// A turn that ends the rounds and left the chat as it was.
+    fn over() -> Self {
+        Self {
+            ended: true,
+            kept: false,
+        }
+    }
+}
+
 /// [`Choice`], owned for the task that runs the rounds.
 struct Owned {
     kind: Kind,
@@ -186,7 +207,8 @@ impl Rounds {
         drop(slot);
     }
 
-    /// One round: each member the choice picks answers, in order. Answers
+    /// One round: each member the choice picks answers, in order, and the
+    /// chat's summary is made anew after them when one is due. Answers
     /// whether it was stopped or failed, which ends the rounds.
     async fn round(&mut self) -> bool {
         let (members, mut ready) = match self.first.take() {
@@ -204,17 +226,32 @@ impl Rounds {
         }
         let round_id = now().unix_millis();
         let mut answered = Vec::new();
+        let mut spoke = false;
+        let mut stopped = false;
         let kind = self.choice.kind;
         for member in members {
             let built = ready.take();
             let Some(stem) = member.strip_suffix(".png") else {
                 continue;
             };
-            let ended = self.answer(stem, &member, kind, round_id, built).await;
+            let said = self.answer(stem, &member, kind, round_id, built).await;
             answered.push(member);
-            if ended {
-                return true;
+            spoke |= said.kept;
+            if said.ended {
+                stopped = true;
+                break;
             }
+        }
+        if spoke {
+            summary::after_round(
+                &self.line.shared,
+                &self.ensemble,
+                &self.chat,
+                self.model.as_deref(),
+            );
+        }
+        if stopped {
+            return true;
         }
         let round = Round {
             revision: self.revision.to_string(),
@@ -244,7 +281,7 @@ impl Rounds {
 
     /// One member's reply, announced with a `speaker` event once the user's
     /// message it answers is saved, from the turn `ready` holds when one was
-    /// built for it already. Answers whether the rounds end with it.
+    /// built for it already.
     async fn answer(
         &mut self,
         stem: &str,
@@ -252,7 +289,7 @@ impl Rounds {
         kind: Kind,
         round_id: i64,
         ready: Option<turn::Turn>,
-    ) -> bool {
+    ) -> Said {
         let prepared = match ready {
             Some(turn) => Ok(turn),
             None => self.prepare_triggered(stem, kind).await,
@@ -262,12 +299,12 @@ impl Rounds {
                 Ok(()) => turn,
                 Err(error) => {
                     let _gone = self.line.out.send(GroupEvent::Failed(error).event());
-                    return true;
+                    return Said::over();
                 }
             },
             Err(error) => {
                 let _gone = self.line.out.send(GroupEvent::Failed(error).event());
-                return true;
+                return Said::over();
             }
         };
         turn.gen_id = Some(round_id);
@@ -288,7 +325,10 @@ impl Rounds {
         .await;
         let done = self.line.answer(turn, &self.revision).await;
         self.revision = Revision::new(done.revision.clone());
-        matches!(done.finish, Ended::Stopped | Ended::Failed)
+        Said {
+            ended: matches!(done.finish, Ended::Stopped | Ended::Failed),
+            kept: done.index.is_some(),
+        }
     }
 
     /// `stem`'s turn after the before-generation quick replies, which run

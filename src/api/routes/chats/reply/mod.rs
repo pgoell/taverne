@@ -397,7 +397,9 @@ async fn reply(
     tokio::spawn(async move {
         let done = reply.run().await;
         drop(slot);
-        if done.index.is_some() {
+        if done.index.is_some()
+            && let Some(after) = after
+        {
             after.run().await;
         }
     });

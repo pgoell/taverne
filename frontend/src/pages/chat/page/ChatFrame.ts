@@ -126,16 +126,11 @@ const NameForm = (h: Html.H<ChatPageMessage>, name: string) =>
     );
 
 /**
- * Opens the chat's running summary; nothing without a chat, or in a group's
- * chat, which has none. Below `sm` it is a row of the chat's menu.
+ * Opens the chat's running summary; nothing without a chat. Below `sm` it is
+ * a row of the chat's menu.
  */
-const SummaryButton = (
-  h: Html.H<ChatPageMessage>,
-  chat: string | undefined,
-  open: boolean | null,
-) =>
+const SummaryButton = (h: Html.H<ChatPageMessage>, chat: string | undefined, open: boolean) =>
   chat !== undefined &&
-  open !== null &&
   h.button
     .class(cn(headerButton, folded, open && "bg-accent text-foreground"))
     .attrs({
@@ -164,8 +159,7 @@ export const Header = (
     readonly total: number;
     readonly inspecting: boolean;
     readonly noting: boolean;
-    /** Whether the summary is open, or null in a group's chat, which has no summary route. */
-    readonly summarizing: boolean | null;
+    readonly summarizing: boolean;
     readonly about: boolean;
     readonly renaming: string | null;
     readonly confirmingDelete: boolean;

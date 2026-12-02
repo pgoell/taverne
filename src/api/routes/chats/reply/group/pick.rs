@@ -65,6 +65,23 @@ pub(super) fn picked(ensemble: &Ensemble, chat: &Chat, choice: Choice<'_>) -> Ve
     speakers::pick(&ask, &mut Dice::new(turn::random()))
 }
 
+/// The one member a quiet turn over `chat` is built for, by card file:
+/// whoever `activateSwipe` with `allowSystem` picks, else the group's first
+/// member, as `generateGroupWrapper` picks for a `quiet` type. `None` only
+/// when no member's card is there.
+pub(in crate::api::routes::chats::reply) fn quiet_speaker(
+    ensemble: &Ensemble,
+    chat: &Chat,
+) -> Option<String> {
+    let choice = Choice {
+        kind: Kind::Quiet,
+        input: "",
+        auto: false,
+        member: None,
+    };
+    picked(ensemble, chat, choice).into_iter().next()
+}
+
 /// What one round's choice of members reads besides the group and the chat.
 #[derive(Clone, Copy)]
 pub(super) struct Choice<'a> {
