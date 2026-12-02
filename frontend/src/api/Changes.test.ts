@@ -98,7 +98,11 @@ describe("tagsOf", () => {
     );
     assert.deepStrictEqual(
       tagsOf({ kind: "resync" }).map((tag) => tag.name),
-      ["chats", "characters", "worlds", "settings", "backgrounds", "quick-replies"],
+      ["chats", "characters", "worlds", "settings", "backgrounds", "quick-replies", "assistant"],
+    );
+    assert.deepStrictEqual(
+      tagsOf({ kind: "assistant" }).map((tag) => tag.name),
+      ["assistant"],
     );
     assert.deepStrictEqual(
       tagsOf({ kind: "background" }).map((tag) => tag.name),

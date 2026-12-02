@@ -9,7 +9,7 @@ use crate::extensions::script::run::value::{Value, from_json, number, written};
 use crate::prompt::injection::vectors::bank::{BankFile, disabled};
 use crate::prompt::injection::vectors::recall::{Memory, file_collection};
 use crate::prompt::injection::vectors::settings::{Files, Settings as Vectors, Source, view};
-use crate::provider::openrouter::embeddings::Embeddings;
+use crate::provider::chat::openrouter::embeddings::Embeddings;
 use crate::store::data_dir::attachments::Attachments;
 use crate::store::index::vectors::{Found, Vectors as Store};
 

@@ -322,9 +322,9 @@ fn opened(
 /// whichever way it ends. A reader that goes away stops nothing: the reply
 /// runs on, goes into the chat, and the change feed tells every device.
 ///
-/// A model nothing names and a missing API key end the reply the way the
-/// provider's own failures do, in `done`, so the user's message is in the
-/// chat as SillyTavern leaves it.
+/// A model nothing names, and a connection with no key or none taverne can
+/// reach, end the reply the way the provider's own failures do, in `done`, so
+/// the user's message is in the chat as SillyTavern leaves it.
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/reply",
@@ -364,14 +364,13 @@ async fn reply(
     let mut turn =
         turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
     let checked = revision.clone();
-    if turn.unasked(turn.key(&shared)?.as_ref()).is_none() {
+    if turn.unasked(&shared).is_none() {
         triggers::before_generation(&shared, home.card(), &chat, &mut revision).await;
     }
     if revision != checked {
         let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
         turn = turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
     }
-    let key = turn.key(&shared)?;
     turn.ready(&shared).await;
     let (out, events) = mpsc::unbounded_channel();
     let mut revision = save_user(&shared, &home, &chat, turn.user.take(), revision, &out).await?;
@@ -389,7 +388,6 @@ async fn reply(
         chat,
         revision,
         turn,
-        key,
         stop,
         slot: slot.key().to_owned(),
         aside: false,

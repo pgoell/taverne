@@ -146,7 +146,7 @@ pub struct Translator {
 
 impl Translator {
     /// Hands the process rustls' `ring` provider when it has none yet, as
-    /// [`crate::provider::openrouter::client::Client::new`] does, because
+    /// [`crate::provider::chat::openrouter::client::Client::new`] does, because
     /// reqwest is built without a default provider.
     pub fn new(backend: Backend) -> Self {
         let _ = rustls::crypto::ring::default_provider().install_default();

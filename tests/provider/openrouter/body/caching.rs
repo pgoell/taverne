@@ -4,8 +4,8 @@
 use serde_json::{Value, json};
 
 use taverne::provider::backend::{Caching, Event, Finish, Lifetime, Message, Request, Role, Usage};
+use taverne::provider::chat::openrouter::client::{BASE, Client, KEY_VAR};
 use taverne::provider::key::Key;
-use taverne::provider::openrouter::client::{BASE, Client, KEY_VAR};
 
 use crate::fake::{Answer, Fake, data, drain};
 

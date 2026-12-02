@@ -1,8 +1,10 @@
-import { Command, UiSchema } from "@effect/ui";
+import { Command, Query, UiSchema } from "@effect/ui";
 import { Effect, Predicate, Schema, Stream } from "effect";
+import { HttpClientError } from "effect/http";
 import type { Assistant_Said, Assistant_Streamed } from "../../api/generated.ts";
 import { explain, Taverne, withReason } from "../../api/Taverne.ts";
-import { type Choice, Proposal } from "./conversation.ts";
+import { AssistantTag } from "../../queries/tags.ts";
+import { type Choice, Proposal, Turn } from "./conversation.ts";
 import { tagsOf, targetOf } from "./targets.ts";
 
 export const AssistantMessage = UiSchema.TaggedEnum({
@@ -21,6 +23,10 @@ export const AssistantMessage = UiSchema.TaggedEnum({
   FailedAnswer: { reason: Schema.String },
   SucceededApply: { id: Schema.String, written: Schema.String },
   FailedApply: { id: Schema.String, reason: Schema.String },
+  ClickedStop: {},
+  ChangedStoredConversation: {},
+  SucceededSaveConversation: { revision: Schema.String },
+  FailedSaveConversation: { reason: Schema.String },
 });
 export type AssistantMessage = typeof AssistantMessage.Type;
 
@@ -121,3 +127,68 @@ export class ApplyChange extends Command.Service<ApplyChange>()("assistant/Apply
 
 export const applying = (choice: Choice) =>
   ApplyChange.make({ id: choice.proposal.id, proposal: choice.proposal, kept: choice.kept });
+
+/** The conversation as the server keeps it, for every device to show. */
+export const Stored = Schema.Struct({ turns: Schema.Array(Turn), revision: Schema.String });
+export type Stored = typeof Stored.Type;
+
+const decodeTurns = Schema.decodeUnknownEffect(Schema.Array(Turn));
+
+/** The conversation saved last, its turns read as this page writes them. */
+export class ReadConversation extends Query.Service<ReadConversation>()(
+  "assistant/ReadConversation",
+  { success: Stored, error: Schema.String, staleTime: "30 seconds", tags: [AssistantTag] },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return () =>
+        withReason(
+          taverne
+            .readAssistantConversation(undefined)
+            .pipe(
+              Effect.flatMap(({ turns, revision }) =>
+                Effect.map(decodeTurns(turns), (read) => ({ turns: read, revision })),
+              ),
+            ),
+        );
+    }),
+  );
+}
+
+const isConflict = (failure: unknown) =>
+  failure instanceof HttpClientError.HttpClientError && failure.response?.status === 409;
+
+/**
+ * Saves the conversation over revision `base`. When another device saved
+ * since, this one's save is the later and wins.
+ */
+export class SaveConversation extends Command.Service<SaveConversation>()(
+  "assistant/SaveConversation",
+  {
+    args: { turns: Schema.Array(Turn), base: Schema.String },
+    success: AssistantMessage,
+    mode: "queue",
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      const save = (turns: ReadonlyArray<Turn>, base: string) =>
+        taverne.saveAssistantConversation({ payload: { turns, base } });
+      return ({ turns, base }) =>
+        save(turns, base).pipe(
+          Effect.catchIf(isConflict, () =>
+            Effect.flatMap(taverne.readAssistantConversation(undefined), ({ revision }) =>
+              save(turns, revision),
+            ),
+          ),
+          withReason,
+          Effect.match({
+            onSuccess: ({ revision }) => AssistantMessage.SucceededSaveConversation({ revision }),
+            onFailure: (reason) => AssistantMessage.FailedSaveConversation({ reason }),
+          }),
+        );
+    }),
+  );
+}

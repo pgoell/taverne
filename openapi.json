@@ -114,6 +114,66 @@
         }
       }
     },
+    "/api/assistant/conversation": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "The conversation as it was saved last.",
+        "operationId": "readAssistantConversation",
+        "responses": {
+          "200": {
+            "description": "The conversation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/assistant.Conversation"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Saves the conversation, unless another device saved one since the page\nread `base`: then it answers 409, and the page reads the newer one.",
+        "operationId": "saveAssistantConversation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/assistant.Saved"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The conversation as saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/assistant.Conversation"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another save came first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/backgrounds": {
       "get": {
         "tags": [
@@ -401,7 +461,7 @@
           "caption"
         ],
         "summary": "Asks a model what an uploaded picture holds.",
-        "description": "The picture goes to `multimodal_model` on OpenRouter as one user message\nof the prompt and the picture itself, which is how SillyTavern's\n`caption-image` endpoint sends it. The answer carries the caption and the\nmessage the caption makes, so the caller sends that message with the\npicture attached.",
+        "description": "The picture goes to `multimodal_model` on the connected provider as one\nuser message of the prompt and the picture itself, which is how SillyTavern's\n`caption-image` endpoint sends it. The answer carries the caption and the\nmessage the caption makes, so the caller sends that message with the\npicture attached.",
         "operationId": "captionPicture",
         "requestBody": {
           "content": {
@@ -2939,7 +2999,7 @@
           "chats"
         ],
         "summary": "Asks for the character's reply and streams it.",
-        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, a `tools` event (`Called`) each\ntime the model's tool calls have run and gone into the chat, then one\n`done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped or fails, so what arrived is kept\nwhichever way it ends. A reader that goes away stops nothing: the reply\nruns on, goes into the chat, and the change feed tells every device.\n\nA model nothing names and a missing API key end the reply the way the\nprovider's own failures do, in `done`, so the user's message is in the\nchat as SillyTavern leaves it.",
+        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, a `tools` event (`Called`) each\ntime the model's tool calls have run and gone into the chat, then one\n`done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped or fails, so what arrived is kept\nwhichever way it ends. A reader that goes away stops nothing: the reply\nruns on, goes into the chat, and the change feed tells every device.\n\nA model nothing names, and a connection with no key or none taverne can\nreach, end the reply the way the provider's own failures do, in `done`, so\nthe user's message is in the chat as SillyTavern leaves it.",
         "operationId": "reply",
         "parameters": [
           {
@@ -4470,6 +4530,76 @@
         }
       }
     },
+    "/api/connection": {
+      "get": {
+        "tags": [
+          "connection"
+        ],
+        "summary": "The provider replies come from.",
+        "operationId": "readConnection",
+        "responses": {
+          "200": {
+            "description": "The connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connection.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The settings name a source taverne does not send to.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "connection"
+        ],
+        "summary": "Sends replies to another provider, as SillyTavern's API picker does: the\nsettings' `chat_completion_source` and the model kept for it.",
+        "operationId": "chooseConnection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/connection.Chosen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The connection as kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connection.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such chat completion provider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/data-bank": {
       "get": {
         "tags": [
@@ -5834,7 +5964,7 @@
             }
           },
           "400": {
-            "description": "No model or preset is chosen, or the chat has no message to swipe or continue.",
+            "description": "No preset is selected, or the chat has no message to swipe or continue.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6543,8 +6673,8 @@
         "tags": [
           "models"
         ],
-        "summary": "The models OpenRouter offers, in the order it lists them.",
-        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A provider that fails or turns the request down\nanswers [`crate::api::error::Code::Upstream`], and a server with no API key,\nset through `PUT /api/keys/openrouter` or in its environment, answers\n[`crate::api::error::Code::Internal`] saying where to set one.",
+        "summary": "The models the connected provider offers, in the order it lists them.",
+        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A provider that fails or turns the request down\nanswers [`crate::api::error::Code::Upstream`], and a server with no API key\nfor it, set through `PUT /api/keys/{provider}` or in its environment, answers\n[`crate::api::error::Code::Internal`] saying where to set one.",
         "operationId": "listModels",
         "responses": {
           "200": {
@@ -9221,6 +9351,21 @@
           },
           {
             "type": "object",
+            "description": "The conversation with the assistant was saved.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "assistant"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Changes were missed, so whatever the reader holds may be stale: read\nit all again.",
             "required": [
               "kind"
@@ -9385,6 +9530,25 @@
         },
         "additionalProperties": false
       },
+      "assistant.Conversation": {
+        "type": "object",
+        "description": "The conversation as it was saved last.",
+        "required": [
+          "turns",
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string",
+            "description": "What the next save names as `base`; empty before anything was saved."
+          },
+          "turns": {
+            "type": "array",
+            "items": {},
+            "description": "The turns as the page wrote them, oldest first. The server keeps\nthem as they are; empty before anything was saved."
+          }
+        }
+      },
       "assistant.Failed": {
         "type": "object",
         "description": "The `error` event, which ends the stream.",
@@ -9460,6 +9624,25 @@
           },
           "text": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "assistant.Saved": {
+        "type": "object",
+        "description": "A conversation to save over the one of revision `base`.",
+        "required": [
+          "turns",
+          "base"
+        ],
+        "properties": {
+          "base": {
+            "type": "string",
+            "description": "The revision the page read last, empty when it read none."
+          },
+          "turns": {
+            "type": "array",
+            "items": {}
           }
         },
         "additionalProperties": false
@@ -9921,14 +10104,14 @@
               "string",
               "null"
             ],
-            "description": "Which service the multimodal model is on, `openrouter` for taverne."
+            "description": "Which service the multimodal model is on, as SillyTavern names it.\ntaverne always asks the connected provider and reads this only to\nleave a SillyTavern setup as it was."
           },
           "multimodal_model": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The OpenRouter model that looks at the picture. It must take `image`\ninput, which `GET /api/models` says of each."
+            "description": "The connected provider's model that looks at the picture, as\n`PUT /api/connection` names the provider. It must take `image` input,\nwhich `GET /api/models` says of each."
           },
           "prompt": {
             "type": [
@@ -10599,6 +10782,85 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "connection.Chosen": {
+        "type": "object",
+        "description": "The provider to send replies to from now on.",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model to keep for it. Left out, the model it kept before stays."
+          },
+          "provider": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A custom server's URL. Left out, the URL kept before stays."
+          }
+        }
+      },
+      "connection.Offered": {
+        "type": "object",
+        "description": "A provider replies can come from.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The name requests and keys go by."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name to show a person."
+          }
+        }
+      },
+      "connection.Shown": {
+        "type": "object",
+        "description": "The chat completion provider replies come from, and the model kept for it.",
+        "required": [
+          "provider",
+          "providers"
+        ],
+        "properties": {
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model the settings keep for the provider, if any."
+          },
+          "provider": {
+            "type": "string",
+            "description": "The provider, as SillyTavern's `chat_completion_source` names it:\n`openrouter`, `claude`, `makersuite` ..."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/connection.Offered"
+            },
+            "description": "Every provider replies can come from, in the order to offer them."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A custom server's URL, for the `custom` provider."
           }
         }
       },
@@ -14058,6 +14320,10 @@
     {
       "name": "worlds",
       "description": "The lorebooks, and what each is linked to."
+    },
+    {
+      "name": "connection",
+      "description": "The chat completion provider replies come from."
     },
     {
       "name": "models",

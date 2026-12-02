@@ -1,11 +1,13 @@
 //! The assistant: a conversation with the model a chat replies through, which
 //! reads the app with tools and proposes changes the user applies or not.
 
-/// The characters, read and proposed.
+/// The areas of the app the assistant reads and proposes changes to.
 mod areas;
 /// What the assistant proposes, and writing what the user keeps of it.
 pub mod change;
-/// The prompts of the selected preset, read.
+/// The conversation, kept for every device.
+mod conversation;
+/// The fields of a proposal: their kinds, the diff and the check at apply time.
 mod fields;
 /// The tools of every area, and running one.
 mod tools;
@@ -13,7 +15,7 @@ mod tools;
 use std::convert::Infallible;
 use std::panic::AssertUnwindSafe;
 
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use futures_util::{FutureExt, Stream, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -32,7 +34,7 @@ use crate::api::state::Shared;
 use crate::format::chat;
 use crate::prompt::build::chat_completion::message::{Role as Said, Source};
 use crate::provider::backend::{Backend, Event as Arrived, Message, Request, Role, ToolCall};
-use crate::provider::openrouter::client::Client;
+use crate::provider::chat::connect::Client;
 
 /// How many rounds of tool calls one answer may make. The request after the
 /// last may call none, so the answer ends in text.
@@ -319,4 +321,6 @@ pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(ask))
         .routes(routes!(change::apply))
+        .routes(routes!(conversation::read, conversation::save))
+        .layer(DefaultBodyLimit::max(2 * conversation::LARGEST))
 }

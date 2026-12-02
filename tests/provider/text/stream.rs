@@ -2,9 +2,9 @@ use futures_util::StreamExt;
 use serde_json::{Value, json};
 
 use taverne::provider::backend::{Event, Finish};
+use taverne::provider::chat::openrouter::client::{BASE, KEY_VAR};
 use taverne::provider::error::ProviderError;
 use taverne::provider::key::Key;
-use taverne::provider::openrouter::client::{BASE, KEY_VAR};
 use taverne::provider::text::client::{Client, Completion, Endpoint};
 
 use crate::fake::{Answer, Fake, KEY, collect, data};

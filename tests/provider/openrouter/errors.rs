@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 
+use taverne::provider::chat::openrouter::client::Client;
 use taverne::provider::error::ProviderError;
 use taverne::provider::key::Key;
-use taverne::provider::openrouter::client::Client;
 
 use crate::fake::{Answer, Fake, KEY, ask, data, drain};
 

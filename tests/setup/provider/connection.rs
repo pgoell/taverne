@@ -1,0 +1,130 @@
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use http_body_util::BodyExt;
+use serde_json::json;
+use taverne::provider::chat::connect::Api;
+use tower::ServiceExt;
+
+use crate::chats::reply::fake::{Answer, Fake, data, events};
+use crate::chats::reply::{posted, streamed};
+use crate::chats::{BEA, bea, route, start};
+use crate::{Fixture, get, put};
+
+#[tokio::test]
+async fn reads_and_switches_the_provider_replies_come_from() {
+    let fixture = Fixture::new("connection-switch");
+    let app = fixture.app();
+
+    let (status, shown) = get(app.clone(), "/api/connection").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(shown["provider"], "openrouter");
+    let offered: Vec<&str> = shown["providers"]
+        .as_array()
+        .expect("providers")
+        .iter()
+        .map(|offered| offered["id"].as_str().expect("an id"))
+        .collect();
+    assert!(offered.contains(&"claude") && offered.contains(&"makersuite"));
+
+    let (status, shown) = put(
+        app.clone(),
+        "/api/connection",
+        json!({"provider": "makersuite", "model": "gemini-2.5-pro"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(shown["provider"], "makersuite");
+    assert_eq!(shown["model"], "gemini-2.5-pro");
+    let settings = fixture.settings();
+    assert_eq!(
+        settings["oai_settings"]["chat_completion_source"],
+        "makersuite"
+    );
+    assert_eq!(settings["oai_settings"]["google_model"], "gemini-2.5-pro");
+
+    let (status, _) = put(app.clone(), "/api/connection", json!({"provider": "novel"})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_reply_goes_straight_to_claude_with_its_own_key() {
+    let fixture = Fixture::new("connection-claude-reply");
+    bea(&fixture);
+    let (chat, revision) = start(&fixture, BEA, json!({})).await;
+    let pieces = vec![
+        data(
+            &json!({"type": "message_start", "message": {"usage": {"input_tokens": 20, "cache_read_input_tokens": 100}}}),
+        ),
+        data(
+            &json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Hello from Claude."}}),
+        ),
+        data(
+            &json!({"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 5}}),
+        ),
+    ];
+    let fake = Fake::start(vec![Answer::Stream {
+        pieces,
+        pause: Duration::from_millis(2),
+    }])
+    .await;
+    let app = fixture.app_sending(Api::Claude, &fake.base);
+    let (status, _) = put(
+        app.clone(),
+        "/api/connection",
+        json!({"provider": "claude", "model": "claude-sonnet-4-5"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let answer = app
+        .clone()
+        .oneshot(posted(
+            &route(BEA, &chat, "/reply"),
+            &json!({"revision": revision, "text": "Hi, Bea."}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(answer.status(), StatusCode::OK);
+    let bytes = answer.into_body().collect().await.unwrap().to_bytes();
+    let failed = events(std::str::from_utf8(&bytes).unwrap());
+    assert_eq!(failed[0].0, "saved", "the user's message is kept");
+    let done = &failed.last().expect("done").1;
+    assert_eq!(done["finish"], "failed", "{done}");
+    assert!(
+        done["error"]["message"]
+            .as_str()
+            .expect("a message")
+            .contains("claude"),
+        "{done}"
+    );
+    assert!(fake.bodies().is_empty(), "nothing was asked without a key");
+
+    let (status, _) = put(
+        app.clone(),
+        "/api/keys/claude",
+        json!({"key": "sk-ant-test"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let sent = json!({"revision": done["revision"], "text": "Hi, Bea."});
+    let answer = app
+        .oneshot(posted(&route(BEA, &chat, "/reply"), &sent))
+        .await
+        .unwrap();
+    assert_eq!(answer.status(), StatusCode::OK);
+    let bytes = answer.into_body().collect().await.unwrap().to_bytes();
+    let events = events(std::str::from_utf8(&bytes).unwrap());
+
+    assert_eq!(streamed(&events), "Hello from Claude.");
+    let done = &events.last().expect("done").1;
+    assert_eq!(
+        done["usage"],
+        json!({"prompt": 120, "cached": 100, "completion": 5})
+    );
+    let body = &fake.bodies()[0];
+    assert_eq!(body["model"], "claude-sonnet-4-5");
+    assert!(body["system"].is_array(), "{body}");
+    let messages = body["messages"].as_array().expect("messages");
+    assert_eq!(messages.last().expect("a message")["role"], "user");
+}

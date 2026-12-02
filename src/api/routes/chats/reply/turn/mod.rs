@@ -60,6 +60,7 @@ use crate::provider::backend::Request;
 use crate::store::characters::Characters;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::personas::Position;
+use crate::store::settings::profiles::source::Source;
 
 pub(super) static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
 
@@ -120,6 +121,9 @@ pub(super) struct Turn {
     /// The prompt and request of a turn for a text completion server, which
     /// then sends nothing of [`Self::prompt`] and [`Self::request`].
     pub text: Option<Text>,
+    /// The chat completion source the settings name, which a chat completion
+    /// turn's message keeps as `extra.api`.
+    source: String,
     /// Where each message of the processed request came from, once it is
     /// ready.
     origins: Option<Vec<Option<usize>>>,
@@ -180,27 +184,6 @@ impl Turn {
             return reply.to_owned();
         }
         clean_group_turn(reply, &self.character, &self.members, self.trimming)
-    }
-
-    /// The deepest breakpoint the request carries, as an index into
-    /// [`Turn::prompt`]: the newest built message the cached prefix holds,
-    /// which post-processing may have merged into fewer messages.
-    pub fn deepest_breakpoint(&self) -> Option<usize> {
-        let deepest = *crate::provider::openrouter::cache::breakpoints(
-            &self.request.messages,
-            &self.request.caching,
-        )
-        .last()?;
-        match &self.origins {
-            Some(origins) => origins
-                .get(..=deepest)?
-                .iter()
-                .rev()
-                .flatten()
-                .next()
-                .copied(),
-            None => Some(deepest),
-        }
     }
 }
 
@@ -507,6 +490,10 @@ pub(super) async fn prepare(
         inlining: Inlining::of(&fields),
         builder,
         text,
+        source: Source::read(&settings).map_or_else(
+            |_| "openrouter".to_owned(),
+            |source| source.service.slug().to_owned(),
+        ),
         origins: None,
         scripts,
         context,

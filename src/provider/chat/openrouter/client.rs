@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 use crate::provider::backend::{
     Backend, Effort, Event, Events, Model, Request, Routing, Sampling, Verbosity,
 };
+use crate::provider::chat::openrouter::cache::{self, Sent};
+use crate::provider::chat::openrouter::models;
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
-use crate::provider::openrouter::cache::{self, Sent};
-use crate::provider::openrouter::models;
 use crate::provider::stream;
 
 /// OpenRouter's API root.
@@ -26,6 +26,7 @@ pub const KEY_VAR: &str = "OPENROUTER_API_KEY";
 pub(crate) const REFERER: &str = "https://github.com/pgoell/taverne";
 
 /// A client for OpenRouter's chat completions API.
+#[derive(Clone)]
 pub struct Client {
     http: reqwest::Client,
     base: String,
@@ -77,7 +78,7 @@ impl Backend for Client {
             .map(|chunk| chunk.map(|bytes| bytes.to_vec()));
         Ok(Events::new(stream::events(
             body,
-            deltas,
+            stream::Choices::new(deltas),
             request.model.clone(),
             self.key.clone(),
         )))

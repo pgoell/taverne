@@ -42,7 +42,7 @@ impl Reply {
             finish: ended,
             usage: arrived.usage.map(Used::of),
             cache_break,
-            error: arrived.failure.take().map(Error::from),
+            error: arrived.failure.take(),
             left_out: self.turn.left_out.clone(),
         };
         if arrived.text.is_empty() && arrived.reasoning.is_empty() {

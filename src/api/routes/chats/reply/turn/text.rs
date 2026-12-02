@@ -18,10 +18,10 @@ use crate::prompt::build::text_completion::reply::clean;
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::provider::backend::{Backend, Events, Sampling};
+use crate::provider::chat::connect::Client;
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
-use crate::provider::openrouter::client::{Client as OpenRouter, KEY_VAR};
-use crate::provider::text::client::{Client, Completion, Endpoint};
+use crate::provider::text::client::{Client as TextClient, Completion, Endpoint};
 use crate::provider::text::samplers::{Dry, DynamicTemperature, Mirostat, Samplers, Xtc};
 use crate::store::presets::text_completion::TextCompletion;
 use crate::store::settings::file::Settings;
@@ -168,7 +168,7 @@ impl Text {
     /// Asks the server for the completion.
     pub async fn ask(&self) -> Result<Events, ProviderError> {
         let server = &self.server;
-        let client = Client::new(server.endpoint, server.base.clone(), server.key.clone());
+        let client = TextClient::new(server.endpoint, server.base.clone(), server.key.clone());
         Ok(client.reply(&self.completion).await?.events)
     }
 
@@ -269,38 +269,29 @@ fn samplers(settings: &TextCompletion, reply_length: usize, stop: Vec<String>) -
 /// What a turn is asked through, once the settings name everything it needs.
 enum Through<'a> {
     Text(&'a Text),
-    OpenRouter(&'a Key),
+    Connected(Client),
 }
 
 impl Turn {
-    /// The OpenRouter key the turn is asked with: none for a text completion
-    /// turn, which needs none, and none when no key is set, which
-    /// [`Turn::unasked`] reports.
-    pub fn key(&self, shared: &Shared) -> Result<Option<Key>, Error> {
-        if self.text.is_some() {
-            return Ok(None);
-        }
-        Ok(shared.key(Service::OpenRouter)?.map(|(key, _)| key))
-    }
-
     /// Whether anything names the model to ask, which a text completion turn
     /// takes from the server it is sent to instead. A dry run needs this much
-    /// and no key, since it sends nothing.
+    /// and no connection, since it sends nothing.
     pub fn names_a_model(&self) -> bool {
         self.text.is_some() || !self.request.model.is_empty()
     }
 
     /// How the turn would be asked: the text completion server it names, or
-    /// OpenRouter with `key`.
-    fn through<'a>(&'a self, key: Option<&'a Key>) -> Result<Through<'a>, ProviderError> {
-        match (&self.text, key) {
-            (Some(text), _) => Ok(Through::Text(text)),
-            (None, _) if !self.names_a_model() => Err(ProviderError::NoModel),
-            (None, Some(key)) => Ok(Through::OpenRouter(key)),
-            (None, None) => Err(ProviderError::NoKey {
-                var: KEY_VAR.to_owned(),
-            }),
+    /// the provider the connection settings name, with the key in use for it.
+    fn through(&self, shared: &Shared) -> Result<Through<'_>, Error> {
+        if let Some(text) = &self.text {
+            return Ok(Through::Text(text));
         }
+        if !self.names_a_model() {
+            return Err(ProviderError::NoModel.into());
+        }
+        Ok(Through::Connected(
+            shared.connect(&shared.settings()?)?.client,
+        ))
     }
 
     /// Why the turn cannot be asked at all, which is what can be known of the
@@ -309,20 +300,16 @@ impl Turn {
     /// provider's own failures; a caller that keeps nothing, such as the dry
     /// run, answers it as the request's failure. The before-generation quick
     /// replies run only for a turn that has none.
-    pub fn unasked(&self, key: Option<&Key>) -> Option<ProviderError> {
-        self.through(key).err()
+    pub fn unasked(&self, shared: &Shared) -> Option<Error> {
+        self.through(shared).err()
     }
 
-    /// Asks the text completion server, or OpenRouter at `models` with
-    /// `key`, for the reply.
-    pub async fn ask(&self, key: Option<&Key>, models: &str) -> Result<Events, ProviderError> {
-        match self.through(key)? {
-            Through::Text(text) => text.ask().await,
-            Through::OpenRouter(key) => {
-                OpenRouter::new(key.clone(), models)
-                    .reply(&self.request)
-                    .await
-            }
+    /// Asks the text completion server, or the provider the connection
+    /// names, for the reply.
+    pub async fn ask(&self, shared: &Shared) -> Result<Events, Error> {
+        match self.through(shared)? {
+            Through::Text(text) => Ok(text.ask().await?),
+            Through::Connected(client) => Ok(client.reply(&self.request).await?),
         }
     }
 
@@ -345,10 +332,12 @@ impl Turn {
         }
     }
 
-    /// `extra.api` of a message the turn writes.
+    /// `extra.api` of a message the turn writes, as SillyTavern's
+    /// `getGeneratingApi` names it: the text completion server's kind, or the
+    /// chat completion source replies come from.
     pub fn api(&self) -> &str {
         self.text
             .as_ref()
-            .map_or("openrouter", |text| text.server.api.as_str())
+            .map_or(self.source.as_str(), |text| text.server.api.as_str())
     }
 }

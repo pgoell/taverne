@@ -10,7 +10,7 @@ use crate::api::app;
 use crate::api::app::pages::{Pages, PagesError};
 use crate::api::guard::Hosts;
 use crate::api::state::Shared;
-use crate::provider::openrouter::client::BASE;
+use crate::provider::chat::openrouter::client::BASE;
 use crate::store::data_dir::{DataDir, DataDirError};
 use crate::store::presets::default::{self, SeedError};
 

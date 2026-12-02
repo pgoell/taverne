@@ -8,7 +8,7 @@ import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../../../components/ui/Panel.ts";
-import { ListKeys } from "../../../queries/settings/ListKeys.ts";
+import { ListKeys } from "../../../queries/settings/connection/ListKeys.ts";
 import { SettingsTag } from "../../../queries/tags.ts";
 
 const KeysMessage = UiSchema.TaggedEnum({

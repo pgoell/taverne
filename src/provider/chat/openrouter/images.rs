@@ -7,9 +7,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
+use crate::provider::chat::openrouter::client::REFERER;
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
-use crate::provider::openrouter::client::REFERER;
 
 /// The aspect ratios a request may name, which SillyTavern snaps the settings'
 /// width and height to with its `stability` set, the one it passes for
@@ -31,7 +31,7 @@ const RATIOS: [(&str, f64); 9] = [
 /// `1:1` where a side is zero.
 ///
 /// ```
-/// use taverne::provider::openrouter::images::aspect_ratio;
+/// use taverne::provider::chat::openrouter::images::aspect_ratio;
 /// assert_eq!(aspect_ratio(512, 512), "1:1");
 /// assert_eq!(aspect_ratio(1920, 1080), "16:9");
 /// assert_eq!(aspect_ratio(512, 768), "2:3");
@@ -78,7 +78,7 @@ pub struct Images {
 }
 
 impl Images {
-    /// `base` is the API root, [`crate::provider::openrouter::client::BASE`]
+    /// `base` is the API root, [`crate::provider::chat::openrouter::client::BASE`]
     /// for the real one or a test's own server.
     pub fn new(key: Key, base: impl Into<String>) -> Self {
         let _ = rustls::crypto::ring::default_provider().install_default();

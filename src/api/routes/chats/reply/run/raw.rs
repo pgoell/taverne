@@ -17,10 +17,9 @@ use crate::api::state::Shared;
 use crate::prompt::build::chat_completion::message::{Message, Role, Source};
 use crate::prompt::build::chat_completion::request::{Outgoing, request};
 use crate::provider::backend::{Backend, Event, Request};
+use crate::provider::chat::connect::Client;
 use crate::provider::error::ProviderError;
-use crate::provider::openrouter::client::{Client, KEY_VAR};
 use crate::store::presets::chat_completion::Preset;
-use crate::store::settings::secrets::Service;
 
 /// What a bare generation is asked with.
 #[derive(Default)]
@@ -95,19 +94,15 @@ pub(crate) async fn bare(
 }
 
 /// The client and the request for `lines`, each a role, its text and what it
-/// is for, on the connection a chat replies through: the OpenRouter key, the
-/// model `asked` or else the one the settings and the selected preset name,
-/// and that preset's samplers. A line of blank text is left out.
+/// is for, on the connection a chat replies through: the provider the
+/// connection names, the model `asked` or else the one the settings and the
+/// selected preset name, and that preset's samplers. A line of blank text is
+/// left out.
 pub(crate) fn connected(
     shared: &Shared,
     asked: Option<String>,
     lines: Vec<(Role, String, Source)>,
 ) -> Result<(Client, Request), Error> {
-    let (key, _source) = shared
-        .key(Service::OpenRouter)?
-        .ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
     let settings = shared.settings()?;
     let fields = preset_fields(shared, &settings)?;
     let preset = Preset::from_fields(&fields);
@@ -127,7 +122,7 @@ pub(crate) fn connected(
         settings: &builder,
         counter: &COUNTER,
     });
-    Ok((Client::new(key, shared.models()), request))
+    Ok((shared.connect(&settings)?.client, request))
 }
 
 async fn told(out: Option<&mpsc::Sender<Delta>>, text: &str, reasoning: bool) {

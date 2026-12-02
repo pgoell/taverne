@@ -72,16 +72,21 @@ impl Key {
         format!("{}{end}", "*".repeat(MASK_LENGTH - MASK_SHOWN))
     }
 
-    /// The `Authorization` header's value.
-    pub(crate) fn bearer(&self) -> String {
-        format!("Bearer {}", self.0)
+    /// Whether there is no key at all, as for a local server that wants none.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 
     /// The key itself, for a service that wants it somewhere other than a
-    /// `Bearer` header, such as DeepL's own scheme or a field of a request
-    /// body. Crate-private, so no answer can carry it.
+    /// `Bearer` header, such as a header of its own, DeepL's own scheme or a
+    /// field of a request body. Crate-private, so no answer can carry it.
     pub(crate) fn secret(&self) -> &str {
         &self.0
+    }
+
+    /// The `Authorization` header's value.
+    pub(crate) fn bearer(&self) -> String {
+        format!("Bearer {}", self.0)
     }
 
     /// Replaces the secret in text that came from outside, which may quote the

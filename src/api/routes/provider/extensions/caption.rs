@@ -23,13 +23,11 @@ use crate::prompt::build::context::Inputs;
 use crate::prompt::macros::context::{Clock, Context};
 use crate::prompt::macros::engine::evaluate;
 use crate::provider::backend::{Backend, Detail, Event, Medium, Message, Request, Role};
-use crate::provider::error::ProviderError;
-use crate::provider::openrouter::client::{Client, KEY_VAR};
+use crate::provider::chat::connect::Client;
 use crate::store::characters::Characters;
 use crate::store::data_dir::attachments::Attachments;
 use crate::store::settings::file::Settings as File;
 use crate::store::settings::personas;
-use crate::store::settings::secrets::Service;
 
 /// What the caption of a picture is asked for.
 #[derive(Debug, Deserialize, ToSchema)]
@@ -73,11 +71,14 @@ pub struct Captioning {
     /// alone and reads this only to leave a SillyTavern setup as it was.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
-    /// Which service the multimodal model is on, `openrouter` for taverne.
+    /// Which service the multimodal model is on, as SillyTavern names it.
+    /// taverne always asks the connected provider and reads this only to
+    /// leave a SillyTavern setup as it was.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub multimodal_api: Option<String>,
-    /// The OpenRouter model that looks at the picture. It must take `image`
-    /// input, which `GET /api/models` says of each.
+    /// The connected provider's model that looks at the picture, as
+    /// `PUT /api/connection` names the provider. It must take `image` input,
+    /// which `GET /api/models` says of each.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub multimodal_model: Option<String>,
     /// What the model is asked about a picture.
@@ -149,8 +150,8 @@ async fn change(
 
 /// Asks a model what an uploaded picture holds.
 ///
-/// The picture goes to `multimodal_model` on OpenRouter as one user message
-/// of the prompt and the picture itself, which is how SillyTavern's
+/// The picture goes to `multimodal_model` on the connected provider as one
+/// user message of the prompt and the picture itself, which is how SillyTavern's
 /// `caption-image` endpoint sends it. The answer carries the caption and the
 /// message the caption makes, so the caller sends that message with the
 /// picture attached.
@@ -189,16 +190,12 @@ async fn caption(
         return Err(Error::new(
             Code::BadRequest,
             format!(
-                "{} takes no picture: pick a captioning model whose OpenRouter input modalities list `image`",
+                "{} takes no picture: pick a captioning model whose input modalities list `image`",
                 reading.model
             ),
         ));
     }
-    let (key, _) = shared
-        .key(Service::OpenRouter)?
-        .ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
+    let client = shared.connect(&settings)?.client;
     let mut context = macros(&shared, &settings, asked.card.as_deref())?;
     let mut variables = Inputs {
         card: None,
@@ -227,7 +224,7 @@ async fn caption(
             ..Message::text(Role::User, prompt)
         }],
     );
-    let said = spoken(&Client::new(key, shared.models()), &request).await?;
+    let said = spoken(&client, &request).await?;
     let caption = said.trim();
     if caption.is_empty() {
         return Err(Error::new(

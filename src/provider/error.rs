@@ -9,6 +9,8 @@ use crate::provider::key::Key;
 pub enum ProviderError {
     #[error("no API key: set one from the frontend or in the {var} environment variable")]
     NoKey { var: String },
+    #[error("no API key for {provider}: set one in the connection settings")]
+    NoProviderKey { provider: String },
     #[error("no model is chosen: pick one from the model list")]
     NoModel,
     #[error("the provider rejected the API key: check the key you set")]

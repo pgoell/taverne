@@ -48,6 +48,28 @@ export const Turn = Schema.Struct({
 });
 export type Turn = typeof Turn.Type;
 
+/** An answer that has nothing in it yet. */
+export const silent = (turn: Turn): boolean =>
+  turn.role === "assistant" &&
+  turn.text === "" &&
+  turn.calls.length === 0 &&
+  turn.choices.length === 0;
+
+/**
+ * The turns as they are kept: no answer that has nothing in it, and a
+ * proposal this page was applying left open, since the save cannot know how
+ * applying ends.
+ */
+export const kept = (turns: ReadonlyArray<Turn>): ReadonlyArray<Turn> =>
+  turns
+    .filter((turn) => !silent(turn))
+    .map((turn) => ({
+      ...turn,
+      choices: turn.choices.map((choice) =>
+        choice.standing === "applying" ? { ...choice, standing: "open" as const } : choice,
+      ),
+    }));
+
 export const said = (text: string): Turn => ({ role: "user", text, calls: [], choices: [] });
 
 export const answering = (): Turn => ({ role: "assistant", text: "", calls: [], choices: [] });
