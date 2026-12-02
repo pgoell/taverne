@@ -163,7 +163,7 @@ async fn change(
     request_body = Asked,
     responses(
         (status = OK, description = "What the picture holds, and the message for it.", body = Captioned),
-        (status = BAD_REQUEST, description = "No model set, a URL this server keeps no picture at, or a model that takes no picture.", body = Failure),
+        (status = BAD_REQUEST, description = "No key or no model set, a URL this server keeps no picture at, or a model that takes no picture.", body = Failure),
         (status = BAD_GATEWAY, description = "The provider turned the request down or answered nothing.", body = Failure),
     ),
 )]
