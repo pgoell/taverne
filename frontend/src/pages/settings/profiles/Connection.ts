@@ -11,8 +11,6 @@ import { input, Note, Panel, saveButton } from "../../../components/ui/Panel.ts"
 import { ListKeys } from "../../../queries/settings/connection/ListKeys.ts";
 import { ListModels } from "../../../queries/settings/connection/ListModels.ts";
 import { ReadConnection } from "../../../queries/settings/connection/ReadConnection.ts";
-import { ListPresets } from "../../../queries/settings/presets/ListPresets.ts";
-import { ReadPreset } from "../../../queries/settings/presets/ReadPreset.ts";
 import { SettingsTag } from "../../../queries/tags.ts";
 
 const ConnectionMessage = UiSchema.TaggedEnum({
@@ -101,14 +99,6 @@ const ConnectionDef = Html.component({
     connection: { query: ReadConnection, args: () => ({}) },
     keys: { query: ListKeys, args: () => ({}) },
     models: { query: ListModels, args: () => ({}) },
-    presets: { query: ListPresets, args: () => ({}) },
-    preset: {
-      query: ReadPreset,
-      args: ({ queries }) => {
-        const name = orUndefined(queries.presets)?.active;
-        return name === undefined || name === null ? undefined : { name };
-      },
-    },
   },
 });
 
@@ -131,9 +121,9 @@ const keyHelp: Record<string, { where: string; looks: string }> = {
 const nameOf = (connection: Connection_Shown | undefined, id: string) =>
   connection?.providers.find((offered) => offered.id === id)?.name ?? id;
 
-/** The `oai_settings` and preset key the model of a source sits under. */
-const modelKey = (provider: string) =>
-  provider === "makersuite" ? "google_model" : `${provider}_model`;
+/** Whether a key reaches the provider: one kept here, or one in the server's environment. */
+const keyed = (keys: Keys_Provider | undefined | null) =>
+  keys?.keys.some((key) => key.active) === true || keys?.origin === "environment";
 
 const keyStatus = (provider: string, keys: Keys_Provider | undefined | null): string => {
   if (keys === undefined) return "Checking…";
@@ -279,6 +269,7 @@ const ModelPanel = (
   models: AsyncResult.AsyncResult<ReadonlyArray<Models_Shown>, string>,
   current: string,
   name: string,
+  withKey: boolean,
 ) => {
   const all = AsyncResult.getOrElse(models, () => []);
   const shown = all.filter(matches(filter)).slice(0, 80);
@@ -300,7 +291,13 @@ const ModelPanel = (
       .value(filter)
       .on("input", ({ value }) => ConnectionMessage.UpdatedFilter({ text: value })),
     AsyncResult.isFailure(models) &&
-      Note(h, `${name} did not list its models. Check the key above, or type a model id.`, "error"),
+      (withKey
+        ? Note(
+            h,
+            `${name} did not list its models. Check the key above, or type a model id.`,
+            "error",
+          )
+        : Note(h, `Add a ${name} key above to see its models. You can also type a model id.`)),
     offerTyped &&
       h.button
         .class(cn(saveButton, "self-start"))
@@ -318,25 +315,17 @@ const view = ConnectionDef.fragment((h, model: ConnectionModel) => {
   const provider = connection?.provider ?? "openrouter";
   const name = nameOf(connection, provider);
   const keys = orUndefined(h.queries.keys);
-  const preset = orUndefined(h.queries.preset);
-  const fromPreset = preset?.[modelKey(provider)];
-  const current = connection?.model ?? (typeof fromPreset === "string" ? fromPreset : "");
+  const mine =
+    keys === undefined ? undefined : (keys.find((entry) => entry.provider === provider) ?? null);
+  const current = connection?.model ?? "";
   return h.div
     .class(cn("flex flex-col gap-4"))
     .children(
       ProviderPanel(h, model, connection),
-      KeyPanel(
-        h,
-        model,
-        provider,
-        name,
-        keys === undefined
-          ? undefined
-          : (keys.find((entry) => entry.provider === provider) ?? null),
-      ),
+      KeyPanel(h, model, provider, name, mine),
       Note(h, model.status),
       Note(h, model.error, "error"),
-      ModelPanel(h, model.filter, h.queries.models, current, name),
+      ModelPanel(h, model.filter, h.queries.models, current, name, keyed(mine)),
     );
 });
 
@@ -388,8 +377,6 @@ export const Connection = ConnectionNoDeps.pipe(
       ReadConnection.layer,
       ListKeys.layer,
       ListModels.layer,
-      ListPresets.layer,
-      ReadPreset.layer,
       AddKey.layer,
       Choose.layer,
     ).pipe(Layer.provide(Taverne.layer())),

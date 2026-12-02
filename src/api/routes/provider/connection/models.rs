@@ -59,9 +59,11 @@ impl Shown {
 ///
 /// The list comes from the provider on every request, because it changes
 /// without taverne being told. A provider that fails or turns the request down
-/// answers [`crate::api::error::Code::Upstream`], and a server with no API key
-/// for it, set through `PUT /api/keys/{provider}` or in its environment, answers
-/// [`crate::api::error::Code::Internal`] saying where to set one.
+/// answers [`crate::api::error::Code::Upstream`], and a provider with no API
+/// key yet, one set through `PUT /api/keys/{provider}` or in the server's
+/// environment, answers [`crate::api::error::Code::BadRequest`] saying where
+/// to set one: a key nobody has set is the user's to add, not a fault of the
+/// server's.
 #[utoipa::path(
     get,
     path = "/models",
@@ -69,6 +71,7 @@ impl Shown {
     tag = "models",
     responses(
         (status = OK, description = "The models.", body = Listed),
+        (status = BAD_REQUEST, description = "The provider has no API key yet.", body = Failure),
         (status = BAD_GATEWAY, description = "The provider failed.", body = Failure),
     ),
 )]

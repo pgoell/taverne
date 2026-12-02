@@ -6940,7 +6940,7 @@
           "models"
         ],
         "summary": "The models the connected provider offers, in the order it lists them.",
-        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A provider that fails or turns the request down\nanswers [`crate::api::error::Code::Upstream`], and a server with no API key\nfor it, set through `PUT /api/keys/{provider}` or in its environment, answers\n[`crate::api::error::Code::Internal`] saying where to set one.",
+        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A provider that fails or turns the request down\nanswers [`crate::api::error::Code::Upstream`], and a provider with no API\nkey yet, one set through `PUT /api/keys/{provider}` or in the server's\nenvironment, answers [`crate::api::error::Code::BadRequest`] saying where\nto set one: a key nobody has set is the user's to add, not a fault of the\nserver's.",
         "operationId": "listModels",
         "responses": {
           "200": {
@@ -6949,6 +6949,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/models.Listed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The provider has no API key yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -11168,7 +11178,7 @@
               "string",
               "null"
             ],
-            "description": "The model the settings keep for the provider, if any."
+            "description": "The model replies ask the provider for: the one the settings keep for\nit, else the selected preset's, and none when neither names one."
           },
           "provider": {
             "type": "string",

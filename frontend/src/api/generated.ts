@@ -339,7 +339,7 @@ export const Connection_Offered = Schema.StructWithRest(Schema.Struct({ "id": Sc
 
 export type Connection_Shown = { readonly "model"?: string | null, readonly "provider": string, readonly "providers": globalThis.ReadonlyArray<Connection_Offered>, readonly "url"?: string | null } & { readonly [x: string]: Schema.Json }
 
-export const Connection_Shown = Schema.StructWithRest(Schema.Struct({ "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The model the settings keep for the provider, if any." })), "provider": Schema.String.annotate({ "description": "The provider, as SillyTavern's `chat_completion_source` names it:\n`openrouter`, `claude`, `makersuite` ..." }), "providers": Schema.Array(Connection_Offered).annotate({ "description": "Every provider replies can come from, in the order to offer them." }), "url": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "A custom server's URL, for the `custom` provider." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The chat completion provider replies come from, and the model kept for it.", "identifier": "connection.Shown" })
+export const Connection_Shown = Schema.StructWithRest(Schema.Struct({ "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The model replies ask the provider for: the one the settings keep for\nit, else the selected preset's, and none when neither names one." })), "provider": Schema.String.annotate({ "description": "The provider, as SillyTavern's `chat_completion_source` names it:\n`openrouter`, `claude`, `makersuite` ..." }), "providers": Schema.Array(Connection_Offered).annotate({ "description": "Every provider replies can come from, in the order to offer them." }), "url": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "A custom server's URL, for the `custom` provider." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The chat completion provider replies come from, and the model kept for it.", "identifier": "connection.Shown" })
 
 export type Connection_Chosen = { readonly "model"?: string | null, readonly "provider": string, readonly "url"?: string | null } & { readonly [x: string]: Schema.Json }
 
@@ -2373,6 +2373,10 @@ export type ListModels200 = Models_Listed
 
 export const ListModels200 = Models_Listed
 
+export type ListModels400 = Failure
+
+export const ListModels400 = Failure
+
 export type ListModels502 = Failure
 
 export const ListModels502 = Failure
@@ -4373,6 +4377,7 @@ export const make = <E, R>(
     "listModels": (options: Parameters<TaverneApi["listModels"]>[0]) => HttpClientRequest.get("/api/models").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListModels200),
+      "400": decodeError("ListModels400", ListModels400),
       "502": decodeError("ListModels502", ListModels502),
       orElse: unexpectedStatus
     }))
@@ -6240,13 +6245,15 @@ readonly "changeMessageLook": {
 * 
 * The list comes from the provider on every request, because it changes
 * without taverne being told. A provider that fails or turns the request down
-* answers [`crate::api::error::Code::Upstream`], and a server with no API key
-* for it, set through `PUT /api/keys/{provider}` or in its environment, answers
-* [`crate::api::error::Code::Internal`] saying where to set one.
+* answers [`crate::api::error::Code::Upstream`], and a provider with no API
+* key yet, one set through `PUT /api/keys/{provider}` or in the server's
+* environment, answers [`crate::api::error::Code::BadRequest`] saying where
+* to set one: a key nobody has set is the user's to add, not a fault of the
+* server's.
 */
 readonly "listModels": {
-    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListModels200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ListModels502", ListModels502>, R>;
-    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListModels200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ListModels502", ListModels502>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListModels200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ListModels400", ListModels400> | TaverneApiError<"ListModels502", ListModels502>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListModels200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ListModels400", ListModels400> | TaverneApiError<"ListModels502", ListModels502>, R>;
   }
   /**
 * Every persona the user writes as.

@@ -6,8 +6,10 @@ use utoipa_axum::routes;
 
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
+use crate::store::data_dir::Kind as Folder;
+use crate::store::presets::folder::Folder as Presets;
 use crate::store::settings::file::Settings;
-use crate::store::settings::profiles::source::{CHAT, Source};
+use crate::store::settings::profiles::source::{CHAT, Source, chosen, model_key};
 use crate::store::settings::secrets::Service;
 
 /// The chat completion provider replies come from, and the model kept for it.
@@ -17,7 +19,8 @@ pub struct Shown {
     /// The provider, as SillyTavern's `chat_completion_source` names it:
     /// `openrouter`, `claude`, `makersuite` ...
     pub provider: String,
-    /// The model the settings keep for the provider, if any.
+    /// The model replies ask the provider for: the one the settings keep for
+    /// it, else the selected preset's, and none when neither names one.
     pub model: Option<String>,
     /// A custom server's URL, for the `custom` provider.
     pub url: Option<String>,
@@ -67,10 +70,27 @@ fn display(service: Service) -> &'static str {
     }
 }
 
-fn shown(source: Source) -> Shown {
+/// The model a reply would ask the source for, as a turn resolves it: the
+/// model the settings keep for the source, else the one the selected chat
+/// completion preset keeps for it.
+fn model_in_force(shared: &Shared, settings: &Settings, source: &Source) -> Option<String> {
+    if source.model.is_some() {
+        return source.model.clone();
+    }
+    let fields = Presets::new(shared.data(), Folder::OpenAiSettings)
+        .read(settings.preset()?)
+        .ok()?;
+    fields
+        .get(&model_key(source.service.slug()))?
+        .as_str()
+        .filter(|model| chosen(model))
+        .map(str::to_owned)
+}
+
+fn shown(shared: &Shared, settings: &Settings, source: Source) -> Shown {
     Shown {
         provider: source.service.slug().to_owned(),
-        model: source.model,
+        model: model_in_force(shared, settings, &source),
         url: source.url,
         providers: CHAT
             .iter()
@@ -104,7 +124,8 @@ fn unknown(slug: String) -> Error {
 )]
 async fn read(State(shared): State<Shared>) -> Result<axum::Json<Shown>, Error> {
     let settings = Settings::read_or_new(shared.data())?;
-    Ok(axum::Json(shown(Source::read(&settings).map_err(unknown)?)))
+    let source = Source::read(&settings).map_err(unknown)?;
+    Ok(axum::Json(shown(&shared, &settings, source)))
 }
 
 /// Sends replies to another provider, as SillyTavern's API picker does: the
@@ -134,9 +155,10 @@ async fn choose(
             url: chosen.url,
         }
         .save(settings);
-        Source::read(settings).map_err(unknown)
+        let source = Source::read(settings).map_err(unknown)?;
+        Ok(shown(&shared, settings, source))
     })?;
-    Ok(axum::Json(shown(kept)))
+    Ok(axum::Json(kept))
 }
 
 /// The route over the connection.

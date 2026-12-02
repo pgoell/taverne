@@ -11,7 +11,7 @@ use crate::store::data_dir::Kind as Folder;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::presets::folder::Folder as Presets;
 use crate::store::settings::file::Settings;
-use crate::store::settings::profiles::source::{Source, model_key};
+use crate::store::settings::profiles::source::{Source, chosen, model_key};
 
 /// Which media the preset sends to a model that takes them:
 /// `image_inlining`, `video_inlining` and `audio_inlining` of SillyTavern's
@@ -55,10 +55,6 @@ pub(in crate::api::routes::chats::reply) fn preset_fields(
     Ok(Presets::new(shared.data(), Folder::OpenAiSettings).read(name)?)
 }
 
-/// `OR_Website`, the model SillyTavern names for "the one the OpenRouter
-/// account picks", which the API itself does not take.
-const ACCOUNT_MODEL: &str = "OR_Website";
-
 /// The model to ask: `asked`, else the model the settings keep for the
 /// connected source, which a connection profile or the connection settings
 /// set, else the preset's for that source, and nothing when none of them
@@ -68,7 +64,7 @@ pub(in crate::api::routes::chats::reply) fn model_of(
     settings: &Settings,
     fields: &Map<String, Value>,
 ) -> Option<String> {
-    let chosen = |model: &String| !model.is_empty() && model != ACCOUNT_MODEL;
+    let asks = |model: &String| chosen(model);
     let source = Source::read(settings).ok();
     let key = model_key(
         source
@@ -76,9 +72,9 @@ pub(in crate::api::routes::chats::reply) fn model_of(
             .map_or("openrouter", |source| source.service.slug()),
     );
     asked
-        .filter(chosen)
-        .or_else(|| source.and_then(|source| source.model).filter(chosen))
-        .or_else(|| text_of(fields, &key).filter(chosen))
+        .filter(asks)
+        .or_else(|| source.and_then(|source| source.model).filter(asks))
+        .or_else(|| text_of(fields, &key).filter(asks))
 }
 
 fn text_of(fields: &Map<String, Value>, key: &str) -> Option<String> {

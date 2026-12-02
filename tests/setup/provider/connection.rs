@@ -48,6 +48,45 @@ async fn reads_and_switches_the_provider_replies_come_from() {
 }
 
 #[tokio::test]
+async fn the_model_shown_is_the_one_a_reply_would_ask_for() {
+    let fixture = Fixture::new("connection-model-in-force");
+    let app = fixture.app();
+
+    let (status, shown) = put(
+        app.clone(),
+        "/api/connection",
+        json!({"provider": "openrouter", "model": "OR_Website"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        shown["model"].is_null(),
+        "SillyTavern's placeholder is no model: {shown}"
+    );
+    assert_eq!(
+        fixture.settings()["oai_settings"]["openrouter_model"],
+        "OR_Website",
+        "the folder keeps what SillyTavern wrote"
+    );
+
+    let (status, shown) = put(
+        app.clone(),
+        "/api/connection",
+        json!({"provider": "claude"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        shown["model"], "claude-sonnet-5",
+        "the selected preset names the model when the settings keep none"
+    );
+    assert!(
+        fixture.settings()["oai_settings"]["claude_model"].is_null(),
+        "reading the preset writes nothing"
+    );
+}
+
+#[tokio::test]
 async fn a_reply_goes_straight_to_claude_with_its_own_key() {
     let fixture = Fixture::new("connection-claude-reply");
     bea(&fixture);

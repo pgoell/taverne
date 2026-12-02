@@ -103,15 +103,15 @@ async fn a_provider_that_turns_the_request_down_answers_upstream() {
 }
 
 #[tokio::test]
-async fn a_server_with_no_key_names_the_variable_to_put_one_in() {
+async fn a_provider_with_no_key_asks_for_one_rather_than_failing() {
     // SAFETY: nothing else in this process reads the environment yet.
     unsafe { std::env::remove_var(KEY_VAR) };
     let fixture = Fixture::new("models-no-key");
 
     let (status, body) = get(fixture.app(), "/api/models").await;
 
-    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(body["error"]["code"], "internal");
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "bad_request");
     assert!(
         body["error"]["message"]
             .as_str()
