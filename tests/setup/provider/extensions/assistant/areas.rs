@@ -250,3 +250,32 @@ async fn a_persona_is_proposed_and_written() {
     assert_eq!(described["title"], "Countess");
     assert_eq!(described["depth"], 5, "the other fields stay");
 }
+
+#[tokio::test]
+async fn a_number_written_another_way_changes_nothing() {
+    let scene = Scene::new(
+        "assistant-same-number",
+        vec![
+            calling(&[(
+                "c1",
+                "propose_preset_settings",
+                json!({"summary": "x", "fields": {"temperature": 1.0}}),
+            )]),
+            quick(&["It is 1 already."], 0),
+        ],
+    )
+    .await;
+
+    let events = scene.ask(asking("Set the temperature to 1.")).await;
+
+    assert!(named(&events, "proposal").is_empty());
+    let tools = named(&events, "tool");
+    assert!(
+        tools[0]["error"]
+            .as_str()
+            .unwrap()
+            .starts_with("the proposal changes nothing"),
+        "{}",
+        tools[0]
+    );
+}

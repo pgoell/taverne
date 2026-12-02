@@ -114,6 +114,66 @@
         }
       }
     },
+    "/api/assistant/conversation": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "The conversation as it was saved last.",
+        "operationId": "readAssistantConversation",
+        "responses": {
+          "200": {
+            "description": "The conversation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/assistant.Conversation"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Saves the conversation, unless another device saved one since the page\nread `base`: then it answers 409, and the page reads the newer one.",
+        "operationId": "saveAssistantConversation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/assistant.Saved"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The conversation as saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/assistant.Conversation"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another save came first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/backgrounds": {
       "get": {
         "tags": [
@@ -9221,6 +9281,21 @@
           },
           {
             "type": "object",
+            "description": "The conversation with the assistant was saved.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "assistant"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Changes were missed, so whatever the reader holds may be stale: read\nit all again.",
             "required": [
               "kind"
@@ -9385,6 +9460,25 @@
         },
         "additionalProperties": false
       },
+      "assistant.Conversation": {
+        "type": "object",
+        "description": "The conversation as it was saved last.",
+        "required": [
+          "turns",
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string",
+            "description": "What the next save names as `base`; empty before anything was saved."
+          },
+          "turns": {
+            "type": "array",
+            "items": {},
+            "description": "The turns as the page wrote them, oldest first. The server keeps\nthem as they are; empty before anything was saved."
+          }
+        }
+      },
       "assistant.Failed": {
         "type": "object",
         "description": "The `error` event, which ends the stream.",
@@ -9460,6 +9554,25 @@
           },
           "text": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "assistant.Saved": {
+        "type": "object",
+        "description": "A conversation to save over the one of revision `base`.",
+        "required": [
+          "turns",
+          "base"
+        ],
+        "properties": {
+          "base": {
+            "type": "string",
+            "description": "The revision the page read last, empty when it read none."
+          },
+          "turns": {
+            "type": "array",
+            "items": {}
           }
         },
         "additionalProperties": false
