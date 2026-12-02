@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Server } from "lucide";
-import { Text_Chosen, type Text_Shown, type Text_Template } from "../../../api/generated.ts";
+import { Text_Chosen, type Text_Picked, type Text_Shown } from "../../../api/generated.ts";
 import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
@@ -22,6 +22,9 @@ const TextCompletionMessage = UiSchema.TaggedEnum({
   ToggledInstruct: { on: Schema.Boolean },
   PickedInstruct: { name: Schema.String },
   PickedContext: { name: Schema.String },
+  ToggledSysprompt: { on: Schema.Boolean },
+  PickedSysprompt: { name: Schema.String },
+  PickedPreset: { name: Schema.String },
   SucceededSave: { what: Schema.String },
   FailedSave: { reason: Schema.String },
 });
@@ -155,14 +158,12 @@ const ServerPanel = (h: H, model: TextCompletionModel, text: Text_Shown) =>
 const Picker = (
   h: H,
   label: string,
-  template: Text_Template,
+  held: Text_Picked,
   picked: (name: string) => TextCompletionMessage,
 ) => {
-  const current = template.name ?? "";
+  const current = held.name ?? "";
   const names =
-    current !== "" && !template.names.includes(current)
-      ? [current, ...template.names]
-      : template.names;
+    current !== "" && !held.names.includes(current) ? [current, ...held.names] : held.names;
   return h.label.class(cn("flex flex-col gap-1.5 text-sm")).children(
     h.span.class(cn("text-muted-foreground")).children(label),
     h.select
@@ -171,11 +172,23 @@ const Picker = (
       .value(current)
       .on("change", ({ value }) => picked(value))
       .children(
-        current === "" && h.option.attr("value", "").children("Pick a template"),
+        current === "" && h.option.attr("value", "").children("Pick one"),
         ...names.map((name) => h.option.attr("value", name).children(name)),
       ),
   );
 };
+
+/** A switch with its name and a line on what it does now. */
+const Toggle = (h: H, on: boolean, label: string, says: string, message: TextCompletionMessage) =>
+  h.div
+    .class(cn("flex items-center gap-4"))
+    .children(
+      Switch(h, on, label, message),
+      h.div.children(
+        h.div.class(cn("text-sm font-medium")).children(label),
+        h.p.class(cn("text-sm text-muted-foreground")).children(says),
+      ),
+    );
 
 const FormatPanel = (h: H, text: Text_Shown) =>
   Panel(
@@ -183,37 +196,53 @@ const FormatPanel = (h: H, text: Text_Shown) =>
     "Prompt format",
     "How the chat is laid out for the model, as SillyTavern's Advanced Formatting sets it.",
   ).children(
-    h.div
-      .class(cn("flex items-center gap-4"))
-      .children(
-        Switch(
-          h,
-          text.instruct_on,
-          "Instruct mode",
-          TextCompletionMessage.ToggledInstruct({ on: !text.instruct_on }),
-        ),
-        h.div.children(
-          h.div.class(cn("text-sm font-medium")).children("Instruct mode"),
-          h.p
-            .class(cn("text-sm text-muted-foreground"))
-            .children(
-              text.instruct_on
-                ? "Each message is wrapped in the instruct template's sequences."
-                : "The chat goes to the model as plain lines of dialogue.",
-            ),
-        ),
-      ),
+    Toggle(
+      h,
+      text.instruct_on,
+      "Instruct mode",
+      text.instruct_on
+        ? "Each message is wrapped in the instruct template's sequences."
+        : "The chat goes to the model as plain lines of dialogue.",
+      TextCompletionMessage.ToggledInstruct({ on: !text.instruct_on }),
+    ),
     Picker(h, "Instruct template", text.instruct, (name) =>
       TextCompletionMessage.PickedInstruct({ name }),
     ),
     Picker(h, "Context template", text.context, (name) =>
       TextCompletionMessage.PickedContext({ name }),
     ),
+    Toggle(
+      h,
+      text.sysprompt_on,
+      "System prompt",
+      text.sysprompt_on
+        ? "The prompt opens with it, unless the character brings its own."
+        : "The prompt opens with the character alone.",
+      TextCompletionMessage.ToggledSysprompt({ on: !text.sysprompt_on }),
+    ),
+    Picker(h, "System prompt template", text.sysprompt, (name) =>
+      TextCompletionMessage.PickedSysprompt({ name }),
+    ),
     text.instruct.names.length === 0 &&
       text.context.names.length === 0 &&
+      text.sysprompt.names.length === 0 &&
       Note(
         h,
-        "This data folder holds no templates yet. SillyTavern keeps them in its instruct and context folders.",
+        "This data folder holds no templates yet. SillyTavern keeps them in its instruct, context and sysprompt folders.",
+      ),
+  );
+
+const SamplerPanel = (h: H, text: Text_Shown) =>
+  Panel(
+    h,
+    "Samplers",
+    "Temperature, repetition and the rest, as SillyTavern's text completion presets hold them.",
+  ).children(
+    Picker(h, "Preset", text.preset, (name) => TextCompletionMessage.PickedPreset({ name })),
+    text.preset.names.length === 0 &&
+      Note(
+        h,
+        "This data folder holds no presets yet. SillyTavern keeps them in its TextGen Settings folder.",
       ),
   );
 
@@ -238,6 +267,7 @@ const view = TextCompletionDef.fragment((h, model: TextCompletionModel) => {
         Note(h, model.error, "error"),
       ),
       selected && text !== undefined && ServerPanel(h, model, text),
+      selected && text !== undefined && SamplerPanel(h, text),
       selected && text !== undefined && FormatPanel(h, text),
     );
 });
@@ -313,6 +343,31 @@ const TextCompletionNoDepsInner = TextCompletionDef.make({
             ChooseText.make({
               change: { context: name },
               what: `The context template is ${name}.`,
+            }),
+          ),
+    ToggledSysprompt: ($, { on }) =>
+      $.evolve({ status: "", error: "" }).run(
+        ChooseText.make({
+          change: { sysprompt_on: on },
+          what: on ? "The system prompt is on." : "The system prompt is off.",
+        }),
+      ),
+    PickedSysprompt: ($, { name }) =>
+      name === ""
+        ? $.model
+        : $.evolve({ status: "", error: "" }).run(
+            ChooseText.make({
+              change: { sysprompt: name },
+              what: `The system prompt is ${name}.`,
+            }),
+          ),
+    PickedPreset: ($, { name }) =>
+      name === ""
+        ? $.model
+        : $.evolve({ status: "", error: "" }).run(
+            ChooseText.make({
+              change: { preset: name },
+              what: `The samplers come from ${name}.`,
             }),
           ),
     SucceededSave: ($, { what }) => $.evolve({ status: what, error: "" }),

@@ -4890,7 +4890,7 @@
         "tags": [
           "connection"
         ],
-        "summary": "Sets the text completion connection up, as SillyTavern's API connections\nand Advanced Formatting panels do: `main_api`, the server `type` and its\naddress and model under `textgenerationwebui_settings`, and the templates\nunder `power_user`.",
+        "summary": "Sets the text completion connection up, as SillyTavern's API connections\nand Advanced Formatting panels do: `main_api`, the server `type` with its\naddress, model and the selected preset's samplers under\n`textgenerationwebui_settings`, and the templates and the system prompt\nunder `power_user`.",
         "operationId": "chooseTextConnection",
         "requestBody": {
           "content": {
@@ -4924,7 +4924,7 @@
             }
           },
           "404": {
-            "description": "No template of that name.",
+            "description": "No template or preset of that name.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14429,6 +14429,13 @@
               "null"
             ]
           },
+          "preset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The sampler preset to select, by name: its settings land in\n`textgenerationwebui_settings`, so the next reply is asked with them."
+          },
           "selected": {
             "type": [
               "boolean",
@@ -14436,12 +14443,47 @@
             ],
             "description": "`true` to send replies to this server from now on, `false` to send\nthem to the chat completion provider instead."
           },
+          "sysprompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The system prompt to put in place, by name. Whether it is on is\n`sysprompt_on`'s to say, as it is two controls in SillyTavern."
+          },
+          "sysprompt_on": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "url": {
             "type": [
               "string",
               "null"
             ],
             "description": "The address of the server type in force once this change is made."
+          }
+        }
+      },
+      "text.Picked": {
+        "type": "object",
+        "description": "What a folder of templates or presets has selected, and every name it\nholds.",
+        "required": [
+          "names"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name the settings select, whether or not a file of that name is\nstill in the folder."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -14454,15 +14496,18 @@
           "kinds",
           "instruct_on",
           "instruct",
-          "context"
+          "context",
+          "sysprompt_on",
+          "sysprompt",
+          "preset"
         ],
         "properties": {
           "context": {
-            "$ref": "#/components/schemas/text.Template",
+            "$ref": "#/components/schemas/text.Picked",
             "description": "The context template, whose story string carries the character."
           },
           "instruct": {
-            "$ref": "#/components/schemas/text.Template",
+            "$ref": "#/components/schemas/text.Picked",
             "description": "The instruct template, which wraps each message."
           },
           "instruct_on": {
@@ -14487,9 +14532,21 @@
             ],
             "description": "The model to ask for, for a server that serves more than the one it\nloaded."
           },
+          "preset": {
+            "$ref": "#/components/schemas/text.Picked",
+            "description": "The sampler preset, which `textgenerationwebui_settings` holds the\nsettings of."
+          },
           "selected": {
             "type": "boolean",
             "description": "Whether replies come from this server rather than a chat completion\nprovider, which is what `main_api` selects."
+          },
+          "sysprompt": {
+            "$ref": "#/components/schemas/text.Picked",
+            "description": "The system prompt, which tells the model what the chat is."
+          },
+          "sysprompt_on": {
+            "type": "boolean",
+            "description": "Whether the system prompt opens the prompt:\n`power_user.sysprompt.enabled`."
           },
           "url": {
             "type": [
@@ -14497,28 +14554,6 @@
               "null"
             ],
             "description": "The server's address, if the settings keep one for this type."
-          }
-        }
-      },
-      "text.Template": {
-        "type": "object",
-        "description": "Which template of one kind is in force, and every one the folder holds.",
-        "required": [
-          "names"
-        ],
-        "properties": {
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The name in `power_user`, whether or not a template of that name is\nstill in the folder."
-          },
-          "names": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           }
         }
       },

@@ -4,11 +4,12 @@
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use taverne::store::data_dir::Kind;
 use taverne::store::settings::file::Settings;
 
 use super::super::fake::{Answer, data};
 use super::super::{QUICK, Scene, done, streamed};
-use crate::ask;
+use crate::{ask, write_json};
 
 /// A completion streamed as `texts`, each its own chunk.
 fn completion(texts: &[&str]) -> Answer {
@@ -188,4 +189,63 @@ async fn a_quiet_reply_answers_the_instruction_at_the_end_and_keeps_neither() {
         sent.ends_with("Bea: Hello, Ada Lovelace.\nSum up the chat with Bea in one line."),
         "{sent}"
     );
+}
+
+#[tokio::test]
+async fn the_system_prompt_and_preset_picked_are_what_the_server_is_asked_with() {
+    let (scene, revision) = scene(
+        "reply-text-picked",
+        vec![completion(&["Fine, ", "thanks."])],
+    )
+    .await;
+    let data = scene.fixture.data();
+    write_json(
+        &data,
+        Kind::Context,
+        "Story",
+        &json!({"story_string": "{{system}}", "chat_start": "***"}),
+    );
+    write_json(
+        &data,
+        Kind::Sysprompt,
+        "Roleplay",
+        &json!({"name": "Roleplay", "content": "Write one reply as {{char}}, in the third person."}),
+    );
+    write_json(
+        &data,
+        Kind::TextGenSettings,
+        "Hot",
+        &json!({"temp": 1.35, "top_p": 0.4, "rep_pen": 1.05}),
+    );
+    let (status, shown) = ask(
+        scene.app.clone(),
+        "PUT",
+        "/api/connection/text",
+        Some(json!({
+            "context": "Story",
+            "sysprompt": "Roleplay",
+            "sysprompt_on": true,
+            "preset": "Hot",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{shown}");
+
+    let events = scene
+        .reply(json!({"revision": revision, "text": "How are you?"}))
+        .await;
+
+    assert_eq!(streamed(&events), "Fine, thanks.");
+    let sent = prompt(&scene, 0);
+    assert!(
+        sent.starts_with("Write one reply as Bea, in the third person."),
+        "the system prompt picked opens the prompt: {sent}"
+    );
+    let body = &scene.fake.bodies()[0];
+    assert_eq!(
+        body["temperature"], 1.35,
+        "the preset picked sets the samplers: {body}"
+    );
+    assert_eq!(body["top_p"], 0.4);
+    assert_eq!(body["repeat_penalty"], 1.05);
 }
