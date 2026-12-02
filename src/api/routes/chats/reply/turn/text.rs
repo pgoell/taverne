@@ -18,10 +18,10 @@ use crate::prompt::build::text_completion::reply::clean;
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::provider::backend::{Backend, Events, Sampling};
+use crate::provider::chat::connect::Client;
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
-use crate::provider::openrouter::client::{Client as OpenRouter, KEY_VAR};
-use crate::provider::text::client::{Client, Completion, Endpoint};
+use crate::provider::text::client::{Client as TextClient, Completion, Endpoint};
 use crate::provider::text::samplers::{Dry, DynamicTemperature, Mirostat, Samplers, Xtc};
 use crate::store::presets::text_completion::TextCompletion;
 use crate::store::settings::file::Settings;
@@ -171,7 +171,7 @@ impl Text {
     /// Asks the server for the completion.
     pub async fn ask(&self) -> Result<Events, ProviderError> {
         let server = &self.server;
-        let client = Client::new(server.endpoint, server.base.clone(), server.key.clone());
+        let client = TextClient::new(server.endpoint, server.base.clone(), server.key.clone());
         Ok(client.reply(&self.completion).await?.events)
     }
 
@@ -270,30 +270,25 @@ fn samplers(settings: &TextCompletion, reply_length: usize, stop: Vec<String>) -
 }
 
 impl Turn {
-    /// The OpenRouter key the turn is asked with, which a text completion
-    /// turn does not need.
-    pub fn key(&self, shared: &Shared) -> Result<Option<Key>, Error> {
+    /// The client the turn is asked with, which a text completion turn does
+    /// not need: it carries its own server.
+    pub fn client(&self, shared: &Shared) -> Result<Option<Client>, Error> {
         if self.text.is_some() {
             return Ok(None);
         }
-        let (key, _) = shared
-            .key(Service::OpenRouter)?
-            .ok_or_else(|| ProviderError::NoKey {
-                var: KEY_VAR.to_owned(),
-            })?;
-        Ok(Some(key))
+        Ok(Some(shared.connect(&shared.settings()?)?.client))
     }
 
-    /// Asks the text completion server, or OpenRouter at `models` with
-    /// `key`, for the reply.
-    pub async fn ask(&self, key: Option<&Key>, models: &str) -> Result<Events, ProviderError> {
+    /// Asks the text completion server, or `client`, the provider the
+    /// connection names, for the reply.
+    pub async fn ask(&self, client: Option<&Client>) -> Result<Events, ProviderError> {
         if let Some(text) = &self.text {
             return text.ask().await;
         }
-        let key = key.cloned().ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
-        OpenRouter::new(key, models).reply(&self.request).await
+        client
+            .ok_or(ProviderError::NotConnected)?
+            .reply(&self.request)
+            .await
     }
 
     /// A text completion turn's prompt and the strings it stops at.
@@ -315,10 +310,12 @@ impl Turn {
         }
     }
 
-    /// `extra.api` of a message the turn writes.
+    /// `extra.api` of a message the turn writes, as SillyTavern's
+    /// `getGeneratingApi` names it: the text completion server's kind, or the
+    /// chat completion source replies come from.
     pub fn api(&self) -> &str {
         self.text
             .as_ref()
-            .map_or("openrouter", |text| text.server.api.as_str())
+            .map_or(self.source.as_str(), |text| text.server.api.as_str())
     }
 }

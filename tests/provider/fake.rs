@@ -6,9 +6,9 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use taverne::provider::backend::{Backend, Event, Events, Message, Request, Role};
+use taverne::provider::chat::openrouter::client::Client;
 use taverne::provider::error::ProviderError;
 use taverne::provider::key::Key;
-use taverne::provider::openrouter::client::Client;
 use taverne::provider::text::client::{Client as TextClient, Endpoint};
 
 /// The key every test uses, so that a test can look for it in a log line, a
@@ -54,6 +54,11 @@ impl Fake {
             }
         });
         Self { base, log }
+    }
+
+    /// The API root it answers at.
+    pub(crate) fn base(&self) -> &str {
+        &self.base
     }
 
     pub(crate) fn client(&self) -> Client {

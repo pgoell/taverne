@@ -28,8 +28,8 @@ use crate::prompt::build::reasoning::split::{Piece as Part, Split};
 use crate::prompt::build::reasoning::stored::Kind;
 use crate::prompt::regex::script::Placement;
 use crate::provider::backend::{Event, Finish, ToolCall, Usage};
+use crate::provider::chat::connect::Client;
 use crate::provider::error::ProviderError;
-use crate::provider::key::Key;
 use crate::store::chats::Revision;
 use crate::store::data_dir::changes::Change;
 
@@ -45,8 +45,9 @@ pub(super) struct Reply {
     /// The chat's revision once the user's message, if any, is saved.
     pub revision: Revision,
     pub turn: Turn,
-    /// The OpenRouter key, which a text completion turn goes without.
-    pub key: Option<Key>,
+    /// The client for the provider the connection names, which a text
+    /// completion turn goes without.
+    pub client: Option<Client>,
     pub stop: Arc<Notify>,
     /// The chat's key among the replies under way.
     pub slot: String,
@@ -172,7 +173,7 @@ impl Reply {
     async fn receive(&self, mut split: Option<Split>) -> Arrived {
         let mut arrived = Arrived::default();
         let asked = tokio::select! {
-            asked = self.turn.ask(self.key.as_ref(), self.shared.models()) => asked,
+            asked = self.turn.ask(self.client.as_ref()) => asked,
             () = self.stop.notified() => {
                 arrived.stopped = true;
                 return arrived;

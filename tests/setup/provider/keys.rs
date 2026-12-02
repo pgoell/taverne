@@ -2,7 +2,7 @@ use std::fs;
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
-use taverne::provider::openrouter::client::KEY_VAR;
+use taverne::provider::chat::openrouter::client::KEY_VAR;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 

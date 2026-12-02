@@ -11,6 +11,7 @@ use crate::store::data_dir::Kind as Folder;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::presets::folder::Folder as Presets;
 use crate::store::settings::file::Settings;
+use crate::store::settings::profiles::source::{Source, model_key};
 
 /// Which media the preset sends to a model that takes them:
 /// `image_inlining`, `video_inlining` and `audio_inlining` of SillyTavern's
@@ -58,39 +59,31 @@ pub(super) fn preset_fields(
 /// account picks", which the API itself does not take.
 const ACCOUNT_MODEL: &str = "OR_Website";
 
-/// The model to ask: `asked`, else the OpenRouter model the settings'
-/// connection names, which a connection profile sets, else the preset's.
+/// The model to ask: `asked`, else the model the settings keep for the
+/// connected source, which a connection profile or the connection settings
+/// set, else the preset's for that source.
 pub(super) fn model_of(
     asked: Option<String>,
     settings: &Settings,
     fields: &Map<String, Value>,
 ) -> Result<String, Error> {
     let chosen = |model: &String| !model.is_empty() && model != ACCOUNT_MODEL;
+    let source = Source::read(settings).ok();
+    let key = model_key(
+        source
+            .as_ref()
+            .map_or("openrouter", |source| source.service.slug()),
+    );
     asked
         .filter(chosen)
-        .or_else(|| connected_model(settings).filter(chosen))
-        .or_else(|| text_of(fields, "openrouter_model").filter(chosen))
+        .or_else(|| source.and_then(|source| source.model).filter(chosen))
+        .or_else(|| text_of(fields, &key).filter(chosen))
         .ok_or_else(|| {
             Error::new(
                 Code::BadRequest,
                 "no model is chosen: pick one from the model list",
             )
         })
-}
-
-/// SillyTavern's `oai_settings.openrouter_model`, while the chat completion
-/// source is OpenRouter or unset.
-fn connected_model(settings: &Settings) -> Option<String> {
-    let source = settings
-        .at(&["oai_settings", "chat_completion_source"])
-        .and_then(Value::as_str);
-    if source.is_some_and(|source| source != "openrouter") {
-        return None;
-    }
-    settings
-        .at(&["oai_settings", "openrouter_model"])
-        .and_then(Value::as_str)
-        .map(str::to_owned)
 }
 
 fn text_of(fields: &Map<String, Value>, key: &str) -> Option<String> {

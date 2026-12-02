@@ -1,6 +1,4 @@
-mod body;
-mod errors;
+mod direct;
 mod fake;
-mod models;
-mod stream;
+mod openrouter;
 mod text;

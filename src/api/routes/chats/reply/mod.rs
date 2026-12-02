@@ -358,14 +358,14 @@ async fn reply(
     let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
     let mut turn =
         turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
-    turn.key(&shared)?;
+    turn.client(&shared)?;
     let checked = revision.clone();
     triggers::before_generation(&shared, home.card(), &chat, &mut revision).await;
     if revision != checked {
         let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
         turn = turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
     }
-    let key = turn.key(&shared)?;
+    let client = turn.client(&shared)?;
     turn.ready(&shared).await;
     let (out, events) = mpsc::unbounded_channel();
     let mut revision = save_user(&shared, &home, &chat, turn.user.take(), revision, &out).await?;
@@ -383,7 +383,7 @@ async fn reply(
         chat,
         revision,
         turn,
-        key,
+        client,
         stop,
         slot: slot.key().to_owned(),
         aside: false,

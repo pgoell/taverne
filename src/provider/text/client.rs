@@ -4,9 +4,9 @@ use futures_util::StreamExt;
 use serde_json::{Map, Value};
 
 use crate::provider::backend::{Event, Events};
+use crate::provider::chat::openrouter::client::REFERER;
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
-use crate::provider::openrouter::client::REFERER;
 use crate::provider::stream;
 use crate::provider::text::samplers::{self, Samplers, Setting};
 use crate::provider::text::stops;
@@ -132,7 +132,12 @@ impl Client {
         let body = response
             .bytes_stream()
             .map(|chunk| chunk.map(|bytes| bytes.to_vec()));
-        let events = stream::events(body, deltas, completion.model.clone(), self.secret());
+        let events = stream::events(
+            body,
+            stream::Choices::new(deltas),
+            completion.model.clone(),
+            self.secret(),
+        );
         Ok(Reply {
             events: Events::new(stops::cut(events, completion.samplers.common.stop.clone())),
             dropped,

@@ -33,7 +33,7 @@ use crate::api::routes::chats::{CHAT, now};
 use crate::api::state::Shared;
 use crate::extensions::script::quick_replies::triggers;
 use crate::format::chat::NewMessage;
-use crate::provider::key::Key;
+use crate::provider::chat::connect::Client;
 use crate::store::chats::Revision;
 
 mod pick;
@@ -108,7 +108,12 @@ impl Line {
     /// Asks for `turn`'s reply to the chat at `revision`, and answers how it
     /// ended. Each member's prompt is held under a slot of its own, so a
     /// cache break compares it with that member's last prompt.
-    async fn answer(&self, turn: turn::Turn, key: Option<Key>, revision: &Revision) -> super::Done {
+    async fn answer(
+        &self,
+        turn: turn::Turn,
+        client: Option<Client>,
+        revision: &Revision,
+    ) -> super::Done {
         let slot = format!(
             "{}/{}",
             self.slot,
@@ -120,7 +125,7 @@ impl Line {
             chat: self.chat.clone(),
             revision: revision.clone(),
             turn,
-            key,
+            client,
             stop: Arc::clone(&self.stop),
             slot,
             aside: false,
@@ -258,10 +263,10 @@ impl Rounds {
             Some(turn) => Ok(turn),
             None => self.prepare_triggered(stem, kind).await,
         };
-        let prepared = prepared.and_then(|turn| Ok((turn.key(&self.line.shared)?, turn)));
-        let (key, mut turn) = match prepared {
-            Ok((key, mut turn)) => match self.save_pending(turn.user.take()).await {
-                Ok(()) => (key, turn),
+        let prepared = prepared.and_then(|turn| Ok((turn.client(&self.line.shared)?, turn)));
+        let (client, mut turn) = match prepared {
+            Ok((client, mut turn)) => match self.save_pending(turn.user.take()).await {
+                Ok(()) => (client, turn),
                 Err(error) => {
                     let _gone = self.line.out.send(GroupEvent::Failed(error).event());
                     return true;
@@ -288,7 +293,7 @@ impl Rounds {
             &mut self.revision,
         )
         .await;
-        let done = self.line.answer(turn, key, &self.revision).await;
+        let done = self.line.answer(turn, client, &self.revision).await;
         self.revision = Revision::new(done.revision.clone());
         matches!(done.finish, Ended::Stopped | Ended::Failed)
     }
@@ -298,7 +303,7 @@ impl Rounds {
     /// only once the turn is known to be one the settings can ask for.
     async fn prepare_triggered(&mut self, stem: &str, kind: Kind) -> Result<turn::Turn, Error> {
         let turn = self.prepare(stem, kind).await?;
-        turn.key(&self.line.shared)?;
+        turn.client(&self.line.shared)?;
         let checked = self.revision.clone();
         let shared = self.line.shared.clone();
         triggers::before_generation(&shared, None, &self.chat, &mut self.revision).await;
@@ -397,7 +402,7 @@ async fn reply(
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked, &revision)?;
     let mut first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
     if let Some(turn) = &first.turn {
-        turn.key(&shared)?;
+        turn.client(&shared)?;
     }
     let checked = revision.clone();
     if first.turn.is_some() {
@@ -408,7 +413,7 @@ async fn reply(
         first = first_turn(&shared, &ensemble, &chat, held, sent, &asked).await?;
     }
     if let Some(turn) = &first.turn {
-        turn.key(&shared)?;
+        turn.client(&shared)?;
     }
     let (out, events) = mpsc::unbounded_channel();
     let mut kind = asked.asked.kind;

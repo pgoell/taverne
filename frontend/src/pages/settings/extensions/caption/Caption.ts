@@ -6,7 +6,7 @@ import type { Caption_Settings } from "../../../../api/generated.ts";
 import { Taverne, withReason } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../../../../components/ui/Panel.ts";
-import { ListModels } from "../../../../queries/settings/ListModels.ts";
+import { ListModels } from "../../../../queries/settings/connection/ListModels.ts";
 import { SettingsTag } from "../../../../queries/tags.ts";
 import { ReadCaptionSettings } from "./queries.ts";
 
@@ -154,8 +154,8 @@ const view = CaptionDef.fragment((h, model: CaptionModel) => {
         Note(
           h,
           seeing.length === 0
-            ? "No model on offer takes pictures. Set the OpenRouter key under Connection to see the list."
-            : "Only the models whose OpenRouter input takes pictures are listed.",
+            ? "No model on offer takes pictures. Connect a provider under Connection to see the list."
+            : "Only the models whose input takes pictures are listed.",
         ),
       ),
       h.label.class(cn("flex flex-col gap-1.5")).children(

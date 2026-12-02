@@ -19,9 +19,9 @@ use utoipa_axum::routes;
 use crate::api::error::{Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::extensions::sd::settings::{AT, view};
+use crate::provider::chat::openrouter::client::KEY_VAR;
+use crate::provider::chat::openrouter::images::Images;
 use crate::provider::error::ProviderError;
-use crate::provider::openrouter::client::KEY_VAR;
-use crate::provider::openrouter::images::Images;
 use crate::store::settings::file::Settings;
 use crate::store::settings::secrets::Service;
 

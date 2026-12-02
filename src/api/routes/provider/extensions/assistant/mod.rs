@@ -34,7 +34,7 @@ use crate::api::state::Shared;
 use crate::format::chat;
 use crate::prompt::build::chat_completion::message::{Role as Said, Source};
 use crate::provider::backend::{Backend, Event as Arrived, Message, Request, Role, ToolCall};
-use crate::provider::openrouter::client::Client;
+use crate::provider::chat::connect::Client;
 
 /// How many rounds of tool calls one answer may make. The request after the
 /// last may call none, so the answer ends in text.
