@@ -3,13 +3,7 @@ use serde_json::{Value, json};
 use taverne::store::data_dir::Kind;
 
 use crate::chats::{BEA, bea, route, start};
-use crate::{Fixture, ask, delete, get, named, put};
-
-fn write(fixture: &Fixture, kind: Kind, name: &str, body: &Value) {
-    let path = named(&fixture.data(), kind, &format!("{name}.json"));
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, body.to_string()).unwrap();
-}
+use crate::{Fixture, ask, delete, get, put, write_json};
 
 async fn post(fixture: &Fixture, path: &str, sent: Value) -> (StatusCode, Value) {
     ask(fixture.app(), "POST", path, Some(sent)).await
@@ -19,26 +13,27 @@ async fn post(fixture: &Fixture, path: &str, sent: Value) -> (StatusCode, Value)
 /// completion preset, and an instruct and a context template to switch to.
 fn stocked(label: &str) -> Fixture {
     let fixture = Fixture::new(label);
-    write(
-        &fixture,
+    let data = fixture.data();
+    write_json(
+        &data,
         Kind::OpenAiSettings,
         "Terse",
         &json!({"temperature": 0.2}),
     );
-    write(
-        &fixture,
+    write_json(
+        &data,
         Kind::TextGenSettings,
         "Mirostat",
         &json!({"mirostat_mode": 2}),
     );
-    write(
-        &fixture,
+    write_json(
+        &data,
         Kind::Instruct,
         "ChatML",
         &json!({"input_sequence": "<|im_start|>user", "output_sequence": "<|im_start|>assistant"}),
     );
-    write(
-        &fixture,
+    write_json(
+        &data,
         Kind::Context,
         "ChatML",
         &json!({"story_string": "{{system}}"}),

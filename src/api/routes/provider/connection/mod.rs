@@ -7,3 +7,6 @@ pub mod models;
 /// The connection profiles: a provider, model, preset and templates under one
 /// name.
 pub mod profiles;
+/// The text completion server replies come from, and the templates its
+/// prompt is built from.
+pub mod text;

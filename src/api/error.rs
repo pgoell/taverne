@@ -269,16 +269,15 @@ impl From<StatsError> for Error {
 }
 
 impl From<ProviderError> for Error {
-    /// A missing key is the server's own setup, and the message names the
-    /// variable to put it in. A model nothing names is the request's to fix,
-    /// by naming one or by selecting one in the settings. Everything else came
-    /// from the provider, which has the key taken out of it already.
+    /// A key nobody has set yet and a model nothing names are both the
+    /// request's to fix, by setting a key or naming a model, and the message
+    /// says which. Everything else came from the provider, which has the key
+    /// taken out of it already.
     fn from(error: ProviderError) -> Self {
         match error {
-            ProviderError::NoKey { .. } | ProviderError::NoProviderKey { .. } => {
-                Self::new(Code::Internal, error.to_string())
-            }
-            ProviderError::NoModel => Self::new(Code::BadRequest, error.to_string()),
+            ProviderError::NoKey { .. }
+            | ProviderError::NoProviderKey { .. }
+            | ProviderError::NoModel => Self::new(Code::BadRequest, error.to_string()),
             _ => Self::new(Code::Upstream, error.to_string()),
         }
     }

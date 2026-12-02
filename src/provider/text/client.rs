@@ -45,6 +45,27 @@ impl Endpoint {
         Self::KoboldCpp,
         Self::Generic,
     ];
+
+    /// What SillyTavern's `textgenerationwebui_settings.type` calls it, a
+    /// `textgen_types` value of `public/scripts/textgen-settings.js`
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/textgen-settings.js>).
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::OpenRouter => "openrouter",
+            Self::LlamaCpp => "llamacpp",
+            Self::Vllm => "vllm",
+            Self::Tabby => "tabby",
+            Self::Ooba => "ooba",
+            Self::KoboldCpp => "koboldcpp",
+            Self::Generic => "generic",
+        }
+    }
+
+    /// The server a `type` names, `None` for one of SillyTavern's types that
+    /// taverne cannot ask yet.
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|found| found.slug() == slug)
+    }
 }
 
 /// A completion to ask for. The prompt is one string: whoever built it has

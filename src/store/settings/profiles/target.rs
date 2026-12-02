@@ -160,7 +160,7 @@ impl Target {
         match self {
             Self::Own(_) => None,
             Self::Chat(source) => Some(vec![OAI.to_owned(), chat_model_key(source)]),
-            Self::Text(kind) => Some(vec![TEXTGEN.to_owned(), format!("{kind}_model")]),
+            Self::Text(kind) => Some(vec![TEXTGEN.to_owned(), text_model_key(kind)]),
         }
     }
 
@@ -189,6 +189,18 @@ impl Target {
             Self::Own(_) => None,
             Self::Chat(name) | Self::Text(name) => Service::from_slug(name),
         }
+    }
+}
+
+/// The `textgenerationwebui_settings` key a text completion server keeps its
+/// model under, `{type}_model` but for text-generation-webui's, whose model
+/// SillyTavern reads from `custom_model` (`getTextGenModel` of
+/// `public/scripts/textgen-settings.js`,
+/// <https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/textgen-settings.js>).
+pub fn text_model_key(kind: &str) -> String {
+    match kind {
+        "ooba" => "custom_model".to_owned(),
+        kind => format!("{kind}_model"),
     }
 }
 

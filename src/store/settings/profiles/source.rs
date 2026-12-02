@@ -22,6 +22,18 @@ pub const CHAT: [Service; 11] = [
     Service::Custom,
 ];
 
+/// `OR_Website`, the model SillyTavern keeps for "whichever model the
+/// OpenRouter account picks", which no API takes as a model
+/// (`openrouter_website_model` of `public/scripts/openai.js`,
+/// <https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/openai.js>).
+const ACCOUNT_MODEL: &str = "OR_Website";
+
+/// Whether `model` names a model to ask for, rather than nothing or
+/// SillyTavern's placeholder for a model it leaves to the account.
+pub fn chosen(model: &str) -> bool {
+    !model.is_empty() && model != ACCOUNT_MODEL
+}
+
 /// The chat completion provider the settings connect to, as SillyTavern's
 /// `oai_settings` holds it: `chat_completion_source`, the model it keeps for
 /// that source, and a custom server's `custom_url`. Settings that name no
@@ -47,7 +59,8 @@ pub const CHAT: [Service; 11] = [
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Source {
     pub service: Service,
-    /// `None` when the settings keep no model for the source.
+    /// `None` when the settings keep no model for the source, or keep
+    /// [`chosen`]'s placeholder.
     pub model: Option<String>,
     /// A custom server's URL, `None` for every other provider.
     pub url: Option<String>,
@@ -70,7 +83,8 @@ impl Source {
             .ok_or(slug)?;
         Ok(Self {
             service,
-            model: text(&["oai_settings", &model_key(service.slug())]),
+            model: text(&["oai_settings", &model_key(service.slug())])
+                .filter(|model| chosen(model)),
             url: (service == Service::Custom)
                 .then(|| text(&CUSTOM_URL))
                 .flatten(),

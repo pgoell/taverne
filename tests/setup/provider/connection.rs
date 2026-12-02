@@ -4,12 +4,13 @@ use axum::http::StatusCode;
 use http_body_util::BodyExt;
 use serde_json::json;
 use taverne::provider::chat::connect::Api;
+use taverne::store::data_dir::Kind;
 use tower::ServiceExt;
 
 use crate::chats::reply::fake::{Answer, Fake, data, events};
 use crate::chats::reply::{posted, streamed};
 use crate::chats::{BEA, bea, route, start};
-use crate::{Fixture, get, put};
+use crate::{Fixture, get, put, write_json};
 
 #[tokio::test]
 async fn reads_and_switches_the_provider_replies_come_from() {
@@ -45,6 +46,45 @@ async fn reads_and_switches_the_provider_replies_come_from() {
 
     let (status, _) = put(app.clone(), "/api/connection", json!({"provider": "novel"})).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn the_model_shown_is_the_one_a_reply_would_ask_for() {
+    let fixture = Fixture::new("connection-model-in-force");
+    let app = fixture.app();
+
+    let (status, shown) = put(
+        app.clone(),
+        "/api/connection",
+        json!({"provider": "openrouter", "model": "OR_Website"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        shown["model"].is_null(),
+        "SillyTavern's placeholder is no model: {shown}"
+    );
+    assert_eq!(
+        fixture.settings()["oai_settings"]["openrouter_model"],
+        "OR_Website",
+        "the folder keeps what SillyTavern wrote"
+    );
+
+    let (status, shown) = put(
+        app.clone(),
+        "/api/connection",
+        json!({"provider": "claude"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        shown["model"], "claude-sonnet-5",
+        "the selected preset names the model when the settings keep none"
+    );
+    assert!(
+        fixture.settings()["oai_settings"]["claude_model"].is_null(),
+        "reading the preset writes nothing"
+    );
 }
 
 #[tokio::test]
@@ -127,4 +167,136 @@ async fn a_reply_goes_straight_to_claude_with_its_own_key() {
     assert!(body["system"].is_array(), "{body}");
     let messages = body["messages"].as_array().expect("messages");
     assert_eq!(messages.last().expect("a message")["role"], "user");
+}
+
+#[tokio::test]
+async fn sets_up_a_text_completion_server() {
+    let fixture = Fixture::new("connection-text-server");
+    let app = fixture.app();
+
+    let (status, shown) = get(app.clone(), "/api/connection/text").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(shown["selected"], false, "the folder sends to a provider");
+    assert_eq!(shown["kind"], "ooba");
+    let offered: Vec<&str> = shown["kinds"]
+        .as_array()
+        .expect("kinds")
+        .iter()
+        .map(|kind| kind["id"].as_str().expect("an id"))
+        .collect();
+    assert!(
+        offered.contains(&"llamacpp") && offered.contains(&"koboldcpp"),
+        "{shown}"
+    );
+
+    let (status, shown) = put(
+        app.clone(),
+        "/api/connection/text",
+        json!({
+            "selected": true,
+            "kind": "llamacpp",
+            "url": "http://127.0.0.1:8080/",
+            "model": "Qwen3-8B",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(shown["selected"], true);
+    assert_eq!(shown["url"], "http://127.0.0.1:8080");
+    assert_eq!(shown["model"], "Qwen3-8B");
+    let settings = fixture.settings();
+    assert_eq!(settings["main_api"], "textgenerationwebui");
+    assert_eq!(settings["textgenerationwebui_settings"]["type"], "llamacpp");
+    assert_eq!(
+        settings["textgenerationwebui_settings"]["server_urls"]["llamacpp"],
+        "http://127.0.0.1:8080"
+    );
+    assert_eq!(
+        settings["textgenerationwebui_settings"]["llamacpp_model"],
+        "Qwen3-8B"
+    );
+
+    let (status, _) = put(
+        app.clone(),
+        "/api/connection/text",
+        json!({"kind": "ollama"}),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "a server taverne cannot ask is turned down"
+    );
+
+    let (status, shown) = put(
+        app.clone(),
+        "/api/connection/text",
+        json!({"selected": false}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(shown["selected"], false);
+    assert_eq!(fixture.settings()["main_api"], "openai");
+    assert_eq!(
+        shown["kind"], "llamacpp",
+        "the server it would send to stays set"
+    );
+}
+
+#[tokio::test]
+async fn picks_the_templates_a_text_completion_prompt_is_built_from() {
+    let fixture = Fixture::new("connection-text-templates");
+    let data = fixture.data();
+    write_json(
+        &data,
+        Kind::Instruct,
+        "Llama 3 Instruct",
+        &json!({"input_sequence": "<|start_header_id|>user<|end_header_id|>", "wrap": false}),
+    );
+    write_json(
+        &data,
+        Kind::Context,
+        "Llama 3 Instruct",
+        &json!({"story_string": "{{system}}", "chat_start": "***"}),
+    );
+    let app = fixture.app();
+
+    let (status, shown) = put(
+        app.clone(),
+        "/api/connection/text",
+        json!({"instruct": "Llama 3 Instruct", "instruct_on": true, "context": "Llama 3 Instruct"}),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(shown["instruct"]["name"], "Llama 3 Instruct");
+    assert_eq!(shown["instruct_on"], true);
+    assert_eq!(shown["context"]["name"], "Llama 3 Instruct");
+    assert_eq!(shown["instruct"]["names"], json!(["Llama 3 Instruct"]));
+    let power = fixture.settings()["power_user"].clone();
+    assert_eq!(
+        power["instruct"],
+        json!({
+            "input_sequence": "<|start_header_id|>user<|end_header_id|>",
+            "wrap": false,
+            "name": "Llama 3 Instruct",
+            "enabled": true,
+        }),
+        "the template lands where SillyTavern reads it"
+    );
+    assert_eq!(power["context"]["story_string"], "{{system}}");
+
+    let (status, failed) = put(
+        app.clone(),
+        "/api/connection/text",
+        json!({"instruct": "No Such Template"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(failed["error"]["code"], "not_found");
+    assert_eq!(
+        fixture.settings()["power_user"]["instruct"]["name"],
+        "Llama 3 Instruct",
+        "a template that is not there changes nothing"
+    );
 }

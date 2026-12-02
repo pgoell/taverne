@@ -189,6 +189,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::chats::routes())
         .merge(routes::backgrounds::routes())
         .merge(routes::provider::connection::chosen::routes())
+        .merge(routes::provider::connection::text::routes())
         .merge(routes::provider::connection::models::routes())
         .merge(routes::provider::connection::keys::routes())
         .merge(routes::provider::vectors::routes())
