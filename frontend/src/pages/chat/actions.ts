@@ -27,6 +27,7 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ClickedInspect: {},
   ClickedNote: {},
   RequestedCloseNote: {},
+  ClickedSummary: {},
   ClickedAbout: {},
   ClickedTray: {},
   ClickedRenameChat: {},

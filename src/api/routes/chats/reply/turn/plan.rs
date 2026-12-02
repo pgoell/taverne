@@ -1,9 +1,38 @@
-//! What a reply does to the chat, and the chat its prompt is built from.
+//! What a reply is asked to be, what it does to the chat, and the chat its
+//! prompt is built from.
 
 use crate::api::error::{Code, Error};
-use crate::api::routes::chats::reply::Kind;
+use crate::api::routes::chats::reply::{Asked, Kind};
 use crate::format::chat::Chat;
 use crate::prompt::build::context::Kind as Generation;
+use crate::prompt::macros::context::variables::Variables;
+
+/// What a reply is asked to be.
+pub(in crate::api::routes::chats::reply) struct Wanted<'a> {
+    pub kind: Kind,
+    /// The instruction a quiet reply answers.
+    pub instruction: &'a str,
+    /// The model to ask, over the one the preset names.
+    pub model: Option<String>,
+    /// `skipWIAN` of `generateQuietPrompt`: no world info at a depth.
+    pub skip_wian: bool,
+    /// The variables the prompt's macros read and write, over the ones the
+    /// chat file and the settings hold. A script run that generates hands its
+    /// own in, so a `/setvar` it made is in the prompt it then builds.
+    pub variables: Option<Variables>,
+}
+
+impl<'a> Wanted<'a> {
+    pub fn of(asked: &'a Asked) -> Self {
+        Self {
+            kind: asked.kind,
+            instruction: &asked.text,
+            model: asked.model.clone(),
+            skip_wian: false,
+            variables: None,
+        }
+    }
+}
 
 /// What a reply does to the chat once it has arrived.
 #[derive(Clone, Debug, Eq, PartialEq)]

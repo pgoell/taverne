@@ -11,6 +11,7 @@ use super::Request;
 use super::message::{GROUP_NUDGE, Role};
 use super::settings::Settings;
 use crate::prompt::injection::prompts::{AUTHORS_NOTE, Place};
+use crate::prompt::injection::summary::{self, MEMORY};
 use crate::prompt::injection::vectors::recall;
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
@@ -33,8 +34,10 @@ pub(super) const AUTHORS_NOTE_PROMPT: &str = "authorsNote";
 
 /// The extension prompts that go above or below the main prompt when their
 /// place is in the prompt, in the order `populateChatCompletion` inserts
-/// them: the author's note, chat memory and the Data Bank's chunks.
-pub(super) const BESIDE_MAIN: [&str; 3] = [
+/// them: the summary, the author's note, chat memory and the Data Bank's
+/// chunks.
+pub(super) const BESIDE_MAIN: [&str; 4] = [
+    summary::IDENTIFIER,
     AUTHORS_NOTE_PROMPT,
     recall::PROMPTS[0].0,
     recall::PROMPTS[1].0,
@@ -369,6 +372,14 @@ fn markers(
         evaluate(&settings.group_nudge_prompt, fields, variables),
         None,
     ));
+    if let Some(memory) = request.injections.get(MEMORY) {
+        out.push((
+            summary::IDENTIFIER,
+            Role::of_injected(memory.role),
+            memory.text.clone(),
+            beside_main(memory.place),
+        ));
+    }
     if let Some(note) = request.injections.get(AUTHORS_NOTE) {
         out.push((
             AUTHORS_NOTE_PROMPT,

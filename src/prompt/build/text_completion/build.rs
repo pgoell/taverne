@@ -19,6 +19,7 @@ use crate::prompt::build::text_completion::reply;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::prompts::{Place, Prompts};
 use crate::prompt::injection::sources::Sources;
+use crate::prompt::injection::summary::Summary;
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine::evaluate;
@@ -52,6 +53,8 @@ pub struct Inputs<'a> {
     /// The depth prompts of the group's members, which replace the speaker's
     /// own. Empty when the group swaps cards or the chat is not a group's.
     pub member_depth_prompts: &'a [DepthPrompt],
+    /// The chat's latest summary, in its template.
+    pub summary: Option<&'a Summary>,
     pub kind: Kind<'a>,
 }
 
@@ -367,6 +370,7 @@ impl Builder<'_, '_> {
                 .messages()
                 .filter(|message| message.speaker().is_user())
                 .count(),
+            summary: inputs.summary,
         }
         .gather()
     }

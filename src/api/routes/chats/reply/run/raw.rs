@@ -11,8 +11,10 @@ use futures_util::StreamExt;
 use tokio::sync::mpsc;
 
 use crate::api::error::Error;
-use crate::api::routes::chats::reply::preset::{builder_settings, model_of, preset_fields};
 use crate::api::routes::chats::reply::turn::COUNTER;
+use crate::api::routes::chats::reply::turn::chat::preset::{
+    builder_settings, model_of, preset_fields,
+};
 use crate::api::state::Shared;
 use crate::prompt::build::chat_completion::message::{Message, Role, Source};
 use crate::prompt::build::chat_completion::request::{Outgoing, request};

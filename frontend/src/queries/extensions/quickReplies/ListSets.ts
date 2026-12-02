@@ -1,8 +1,8 @@
 import { Query } from "@effect/ui";
 import { Effect, Schema } from "effect";
-import { Quick_replies_Listed } from "../../api/generated.ts";
-import { Taverne, withReason } from "../../api/Taverne.ts";
-import { QuickRepliesTag } from "../tags.ts";
+import { Quick_replies_Listed } from "../../../api/generated.ts";
+import { Taverne, withReason } from "../../../api/Taverne.ts";
+import { QuickRepliesTag } from "../../tags.ts";
 
 /** Every quick reply set the `QuickReplies` folder holds, by name. */
 export class ListQuickReplySets extends Query.Service<ListQuickReplySets>()(

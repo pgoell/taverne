@@ -1,7 +1,7 @@
 import { Query } from "@effect/ui";
 import { Effect, Schema } from "effect";
-import { Taverne, withReason } from "../../api/Taverne.ts";
-import { QuickRepliesTag } from "../tags.ts";
+import { Taverne, withReason } from "../../../api/Taverne.ts";
+import { QuickRepliesTag } from "../../tags.ts";
 import { QuickReplySet, setOf } from "./Set.ts";
 
 /**

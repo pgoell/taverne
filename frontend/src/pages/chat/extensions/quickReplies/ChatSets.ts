@@ -6,11 +6,11 @@ import { Quick_replies_Shown } from "../../../../api/generated.ts";
 import { Taverne, withReason } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { Note } from "../../../../components/ui/Panel.ts";
-import { ListQuickReplySets } from "../../../../queries/quickReplies/ListSets.ts";
+import { ListQuickReplySets } from "../../../../queries/extensions/quickReplies/ListSets.ts";
 import {
   ReadCharacterQuickReplies,
   ReadChatQuickReplies,
-} from "../../../../queries/quickReplies/ReadPicked.ts";
+} from "../../../../queries/extensions/quickReplies/ReadPicked.ts";
 import { QuickRepliesTag, SettingsTag } from "../../../../queries/tags.ts";
 import { SetPicker } from "../../../settings/quickReplies/Picker.ts";
 import {

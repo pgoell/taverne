@@ -20,6 +20,12 @@
         { "name": "Ada", "is_user": true, "mes": "What is in the hall?" }
     ],
     "prompts": {
+        "1_memory": {
+            "value": "[Summary: Ada found the gate open.]",
+            "position": 1,
+            "depth": 1,
+            "role": 0
+        },
         "2_floating_prompt": {
             "value": "Lore above.\nKeep {{user}} guessing.\nSigned, Zoe.\nLore below.",
             "position": 1,

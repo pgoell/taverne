@@ -11,10 +11,11 @@ import { CharacterPanel } from "./CharacterPanel.ts";
 import { type Member, MembersPanel } from "./MembersPanel.ts";
 import { NotePanel } from "./NotePanel.ts";
 import { PromptPanel } from "./PromptPanel.ts";
+import { SummaryPanel } from "./SummaryPanel.ts";
 
 /**
  * The column beside the chat: the next prompt while inspecting it, the chat's
- * author's note while writing one, else who the chat is with, a character or
+ * author's note while writing one, its summary while reading it, else who the chat is with, a character or
  * a group's members.
  */
 export const SidePanel = (
@@ -33,6 +34,7 @@ export const SidePanel = (
     readonly messages: number;
     readonly inspecting: boolean;
     readonly noting: boolean;
+    readonly summarizing: boolean;
     /** Whether the panel stands over the chat, which only a narrow screen needs. */
     readonly about: boolean;
     /** Whether a member can be asked to speak now. */
@@ -49,6 +51,12 @@ export const SidePanel = (
       key: "note",
       props: { owner: options.owner, chat, revision: page.revision, note: page.note },
       onEmit: { RequestedClose: () => ChatPageMessage.RequestedCloseNote() },
+    });
+  if (options.summarizing && options.card !== undefined && chat !== undefined)
+    return SummaryPanel(h, {
+      key: "summary",
+      props: { card: options.card, chat },
+      onEmit: { RequestedClose: () => ChatPageMessage.ClickedSummary() },
     });
   if (options.card !== undefined)
     return CharacterPanel(h, {

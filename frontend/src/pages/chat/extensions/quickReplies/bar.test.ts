@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Script_Streamed } from "../../../../api/generated.ts";
-import { freshReply, freshSet, type QuickReplySet } from "../../../../queries/quickReplies/Set.ts";
+import {
+  freshReply,
+  freshSet,
+  type QuickReplySet,
+} from "../../../../queries/extensions/quickReplies/Set.ts";
 import { reasonOf } from "../../script/effects.ts";
 import {
   failed,

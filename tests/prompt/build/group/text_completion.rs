@@ -133,6 +133,7 @@ fn run(fixture: &str, case: &str, tweak: impl FnOnce(&mut Options)) -> Outcome {
     let names = party.names();
 
     let inputs = Inputs {
+        summary: None,
         card,
         persona: persona.as_ref(),
         chat: &chat,

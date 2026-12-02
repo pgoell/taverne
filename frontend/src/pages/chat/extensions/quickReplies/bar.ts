@@ -1,7 +1,7 @@
 import { UiSchema } from "@effect/ui";
 import { Schema } from "effect";
 import type { Quick_replies_Shown } from "../../../../api/generated.ts";
-import type { QuickReplySet, Reply } from "../../../../queries/quickReplies/Set.ts";
+import type { QuickReplySet, Reply } from "../../../../queries/extensions/quickReplies/Set.ts";
 
 export const QuickReplyBarMessage = UiSchema.TaggedEnum({
   PressedReply: { set: Schema.String, message: Schema.String },

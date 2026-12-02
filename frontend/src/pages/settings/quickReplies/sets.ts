@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import type { Quick_replies_Shown } from "../../../api/generated.ts";
-import type { QuickReplySet, Reply } from "../../../queries/quickReplies/Set.ts";
+import type { QuickReplySet, Reply } from "../../../queries/extensions/quickReplies/Set.ts";
 
 /** A set list as the pickers edit it: which sets, and whose buttons show. */
 export type Listed = ReadonlyArray<Quick_replies_Shown>;

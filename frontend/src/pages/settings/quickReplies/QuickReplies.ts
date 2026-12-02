@@ -8,10 +8,10 @@ import { Taverne } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { input, Note, Panel, quietButton } from "../../../components/ui/Panel.ts";
-import { ListQuickReplySets } from "../../../queries/quickReplies/ListSets.ts";
-import { ReadQuickReplySet } from "../../../queries/quickReplies/ReadSet.ts";
-import { ReadQuickReplySettings } from "../../../queries/quickReplies/ReadSettings.ts";
-import { QuickReplySet, withReply } from "../../../queries/quickReplies/Set.ts";
+import { ListQuickReplySets } from "../../../queries/extensions/quickReplies/ListSets.ts";
+import { ReadQuickReplySet } from "../../../queries/extensions/quickReplies/ReadSet.ts";
+import { ReadQuickReplySettings } from "../../../queries/extensions/quickReplies/ReadSettings.ts";
+import { QuickReplySet, withReply } from "../../../queries/extensions/quickReplies/Set.ts";
 import {
   CreateSet,
   DeleteSet,

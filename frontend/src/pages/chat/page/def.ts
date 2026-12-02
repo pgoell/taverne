@@ -41,6 +41,7 @@ export const ChatPageModel = Schema.Struct({
   deleting: Schema.NullOr(Schema.Struct({ index: Schema.Number, token: Schema.Number })),
   inspecting: Schema.Boolean,
   noting: Schema.Boolean,
+  summarizing: Schema.Boolean,
   /** Whether a reply is streaming into the draft instead of into the chat. `reply` stays null. */
   impersonating: Schema.Boolean,
   about: Schema.Boolean,

@@ -2,7 +2,7 @@ import { Command, UiSchema } from "@effect/ui";
 import { Effect, Schema } from "effect";
 import { Quick_replies_Shown, Quick_replies_Switched } from "../../../api/generated.ts";
 import { Taverne, withReason } from "../../../api/Taverne.ts";
-import { fieldsOf, freshSet, QuickReplySet } from "../../../queries/quickReplies/Set.ts";
+import { fieldsOf, freshSet, QuickReplySet } from "../../../queries/extensions/quickReplies/Set.ts";
 import { QuickRepliesTag, SettingsTag } from "../../../queries/tags.ts";
 import { ReplyFlag, ReplyText, SetFlag } from "./sets.ts";
 

@@ -4,6 +4,9 @@ pub mod note;
 pub mod prompts;
 /// What the prompts are read from, and the pass that raises them.
 pub mod sources;
+/// The running summary of a chat: when a new one is due, and how it goes into
+/// the prompt.
+pub mod summary;
 /// Retrieval by meaning: old messages, the Data Bank's chunks and lorebook
 /// entries brought into the prompt from the vector storage.
 pub mod vectors;

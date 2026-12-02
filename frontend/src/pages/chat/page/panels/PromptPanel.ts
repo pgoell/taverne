@@ -20,6 +20,7 @@ const presetNames: Readonly<Record<string, string>> = {
   worldInfoAfter: "Lorebook, after character",
   dialogueExamples: "Dialogue examples",
   chatHistory: "Chat history",
+  summary: "Chat summary",
 };
 
 /** What put a message in the prompt, in words. */

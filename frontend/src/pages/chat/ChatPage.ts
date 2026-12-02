@@ -147,6 +147,18 @@ const openChat = (owner: Owner, chat: string) =>
  * with its speaker's portrait, the composer, and the character or the
  * group's members beside them.
  */
+/**
+ * Every side panel and the chat's menu shut, which opening one of the panels
+ * starts from: below `sm` the menu is where they are opened.
+ */
+const closed = {
+  inspecting: () => false,
+  noting: () => false,
+  summarizing: () => false,
+  about: () => false,
+  menu: () => false,
+};
+
 export const ChatPageNoDeps = ChatPageDef.make({
   init: () => ({
     draft: "",
@@ -157,6 +169,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     deleting: null,
     inspecting: false,
     noting: false,
+    summarizing: false,
     impersonating: false,
     about: false,
     tray: false,
@@ -216,28 +229,11 @@ export const ChatPageNoDeps = ChatPageDef.make({
       return open === undefined ? $.model : $.run(StopReply.make(open));
     },
     ClickedNewChat: ($) => $.evolve({ menu: false }).run(CreateChat.make({ owner: $.props.owner })),
-    ClickedInspect: ($) =>
-      $.evolve({
-        inspecting: (on) => !on,
-        noting: () => false,
-        about: () => false,
-        menu: () => false,
-      }),
-    ClickedNote: ($) =>
-      $.evolve({
-        noting: (on) => !on,
-        inspecting: () => false,
-        about: () => false,
-        menu: () => false,
-      }),
+    ClickedInspect: ($) => $.evolve({ ...closed, inspecting: (on) => !on }),
+    ClickedNote: ($) => $.evolve({ ...closed, noting: (on) => !on }),
     RequestedCloseNote: ($) => $.evolve({ noting: false }),
-    ClickedAbout: ($) =>
-      $.evolve({
-        about: (on) => !on,
-        inspecting: () => false,
-        noting: () => false,
-        menu: () => false,
-      }),
+    ClickedSummary: ($) => $.evolve({ ...closed, summarizing: (on) => !on }),
+    ClickedAbout: ($) => $.evolve({ ...closed, about: (on) => !on }),
     ClickedTray: ($) => $.evolve({ tray: (open) => !open }),
     PickedChat: ($, { chat }) =>
       $.evolve({ confirmingChatDelete: false }).run(openChat($.props.owner, chat)),

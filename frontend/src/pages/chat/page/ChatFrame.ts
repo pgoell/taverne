@@ -1,5 +1,6 @@
 import type { Html } from "@effect/ui/html";
 import {
+  BookOpenText,
   Check,
   Info,
   NotebookPen,
@@ -124,6 +125,31 @@ const NameForm = (h: Html.H<ChatPageMessage>, name: string) =>
         .children(Icon(h, Check, "size-3.5")),
     );
 
+/**
+ * Opens the chat's running summary; nothing without a chat, or in a group's
+ * chat, which has none. Below `sm` it is a row of the chat's menu.
+ */
+const SummaryButton = (
+  h: Html.H<ChatPageMessage>,
+  chat: string | undefined,
+  open: boolean | null,
+) =>
+  chat !== undefined &&
+  open !== null &&
+  h.button
+    .class(cn(headerButton, folded, open && "bg-accent text-foreground"))
+    .attrs({
+      type: "button",
+      "aria-label": "Summary",
+      "aria-pressed": open ? "true" : "false",
+      title: "The running summary of this chat",
+    })
+    .on("click", ChatPageMessage.ClickedSummary())
+    .children(
+      Icon(h, BookOpenText, "size-3.5"),
+      h.span.class(cn("hidden sm:inline")).children("Summary"),
+    );
+
 /** The bar above a chat: who it is with, which of their chats, and how long it is. */
 export const Header = (
   h: Html.H<ChatPageMessage>,
@@ -138,6 +164,8 @@ export const Header = (
     readonly total: number;
     readonly inspecting: boolean;
     readonly noting: boolean;
+    /** Whether the summary is open, or null in a group's chat, which has no summary route. */
+    readonly summarizing: boolean | null;
     readonly about: boolean;
     readonly renaming: string | null;
     readonly confirmingDelete: boolean;
@@ -224,6 +252,7 @@ export const Header = (
           Icon(h, NotebookPen, "size-3.5"),
           h.span.class(cn("hidden sm:inline")).children("Note"),
         ),
+      SummaryButton(h, options.chat, options.summarizing),
       h.button
         .class(cn(headerButton, folded, "xl:hidden", options.about && "bg-accent text-foreground"))
         .attrs({

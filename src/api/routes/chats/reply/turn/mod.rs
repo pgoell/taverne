@@ -7,9 +7,11 @@ use std::sync::{Arc, LazyLock};
 
 use serde_json::Value;
 
-mod caching;
 pub mod cast;
-/// What a reply does to the chat.
+/// The chat completion side of a turn: its preset, its caching and the
+/// request that carries its prompt.
+pub(in crate::api::routes::chats::reply) mod chat;
+/// What a reply is asked to be and what it does to the chat.
 pub(super) mod plan;
 /// The prompt a built turn would be sent, as the client sees it.
 pub(in crate::api::routes::chats::reply) mod shown;
@@ -20,13 +22,13 @@ pub(super) mod tools;
 
 use cast::{Cast, Ensemble};
 use plan::Plan;
+pub(super) use plan::Wanted;
 use text::{Server, Text};
 
+use super::Kind;
 use super::lore::recall::recall;
 use super::lore::{self, Lore, books};
 use super::media::{self, LeftOut, Pending};
-use super::preset::{Inlining, builder_settings, model_of, preset_fields};
-use super::{Asked, Kind};
 use crate::api::error::Error;
 use crate::api::routes::chats::messages::filling::{
     Filled, Filling, Place, clock, fill_greeting, header_of, persona_of, user_name,
@@ -36,7 +38,6 @@ use crate::extensions::script::tools::Actions;
 use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::message::Message;
 use crate::prompt::build::chat_completion::request::processing::{Processed, PromptNames, process};
-use crate::prompt::build::chat_completion::request::{Outgoing, request};
 use crate::prompt::build::chat_completion::settings::Settings as Builder;
 use crate::prompt::build::chat_completion::{Request as Build, build};
 use crate::prompt::build::context::Inputs;
@@ -50,6 +51,7 @@ use crate::prompt::build::text_completion::reply::{GroupTrimming, clean_group_tu
 use crate::prompt::build::tools::set::{Action, Tools};
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
+use crate::prompt::injection::summary::{Settings as Summaries, held};
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine::evaluate;
@@ -61,6 +63,7 @@ use crate::store::characters::Characters;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::personas::Position;
 use crate::store::settings::profiles::source::Source;
+use chat::preset::{Inlining, builder_settings, model_of, preset_fields};
 
 pub(super) static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
 
@@ -184,30 +187,6 @@ impl Turn {
             return reply.to_owned();
         }
         clean_group_turn(reply, &self.character, &self.members, self.trimming)
-    }
-}
-
-/// What a reply is asked to be.
-pub(super) struct Wanted<'a> {
-    pub kind: Kind,
-    /// The instruction a quiet reply answers.
-    pub instruction: &'a str,
-    /// The model to ask, over the one the preset names.
-    pub model: Option<String>,
-    /// The variables the prompt's macros read and write, over the ones the
-    /// chat file and the settings hold. A script run that generates hands its
-    /// own in, so a `/setvar` it made is in the prompt it then builds.
-    pub variables: Option<Variables>,
-}
-
-impl<'a> Wanted<'a> {
-    pub fn of(asked: &'a Asked) -> Self {
-        Self {
-            kind: asked.kind,
-            instruction: &asked.text,
-            model: asked.model.clone(),
-            variables: None,
-        }
     }
 }
 
@@ -337,7 +316,8 @@ pub(super) async fn prepare(
     let recalled = recall(shared, &settings, &home, chat_id, &prompted, &books).await;
     recalled.hide(&mut prompted);
     let persona = persona_of(&settings, &prompted);
-    let context = context_of(&prompted, &mut variables);
+    let mut context = context_of(&prompted, &mut variables);
+    context.summary = held(&chat).to_owned();
     let mut header = header_of(&prompted);
     let lore = Lore {
         books: &books,
@@ -350,7 +330,7 @@ pub(super) async fn prepare(
     };
     let scanned = lore.activate(&context, &mut variables, &mut header);
     let timers = scanned.as_ref().and_then(|_| lore::timers(&header));
-    let activated =
+    let mut activated =
         scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
     let automations = activated
         .as_ref()
@@ -385,6 +365,10 @@ pub(super) async fn prepare(
         .as_ref()
         .map(|party| party.depth_prompts(&context, &mut variables))
         .unwrap_or_default();
+    let summary = Summaries::read(&settings).summary(&chat);
+    if let Some(found) = activated.as_mut().filter(|_| wanted.skip_wian) {
+        found.at_depth.clear();
+    }
     let mut injections = Sources {
         note: &note,
         chara_note: chara_note.as_ref(),
@@ -396,6 +380,7 @@ pub(super) async fn prepare(
             .messages()
             .filter(|message| message.speaker().is_user())
             .count(),
+        summary: summary.as_ref(),
     }
     .gather();
     recalled.raise(&mut injections);
@@ -413,6 +398,7 @@ pub(super) async fn prepare(
                 chara_note: chara_note.as_ref(),
                 group: names.as_deref(),
                 member_depth_prompts: &member_depth_prompts,
+                summary: summary.as_ref(),
                 kind: generation,
             };
             let count = |text: &str| COUNTER.count(&model, text);
@@ -449,18 +435,15 @@ pub(super) async fn prepare(
     } else {
         Tools::default()
     };
-    let request = Request {
-        caching: caching::read(&settings),
-        tools: tools.offered(),
+    let request = chat::request(&chat::Built {
+        model: &model,
+        prompt: &prompt,
+        preset: &preset,
+        settings: &builder,
+        file: &settings,
+        tools: &tools,
         may_call: matches!(plan, Some(Plan::Append | Plan::Replace(_))),
-        ..request(&Outgoing {
-            model: &model,
-            messages: &prompt,
-            preset: &preset,
-            settings: &builder,
-            counter: &COUNTER,
-        })
-    };
+    });
     Ok(Turn {
         members: names.unwrap_or_default(),
         trimming: GroupTrimming::read(&settings),

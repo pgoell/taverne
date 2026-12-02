@@ -12,7 +12,7 @@
 
 use serde_json::Value;
 
-use super::Turn;
+use crate::api::routes::chats::reply::turn::Turn;
 use crate::provider::backend::{Caching, Lifetime};
 use crate::store::settings::file::Settings;
 

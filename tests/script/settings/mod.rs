@@ -362,6 +362,7 @@ impl Fixture {
                 chara_note: None,
                 group: None,
                 member_depth_prompts: &[],
+                summary: None,
                 kind: Kind::Normal,
             },
             &options,

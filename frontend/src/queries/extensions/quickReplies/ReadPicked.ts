@@ -1,8 +1,8 @@
 import { Query } from "@effect/ui";
 import { Effect, Schema } from "effect";
-import { Quick_replies_Picked } from "../../api/generated.ts";
-import { Taverne, withReason } from "../../api/Taverne.ts";
-import { ChatsTag, QuickRepliesTag, SettingsTag } from "../tags.ts";
+import { Quick_replies_Picked } from "../../../api/generated.ts";
+import { Taverne, withReason } from "../../../api/Taverne.ts";
+import { ChatsTag, QuickRepliesTag, SettingsTag } from "../../tags.ts";
 
 /**
  * The sets one character adds to the ones every chat shows. The route reads

@@ -269,7 +269,7 @@ function populateChatCompletion(prompts, chatCompletion, { type, messages, messa
         }
     };
 
-    for (const key of ['authorsNote']) {
+    for (const key of ['summary', 'authorsNote']) {
         if (prompts.has(key)) {
             const prompt = prompts.get(key);
             if (prompt.position) {
@@ -306,6 +306,14 @@ function preparePromptsForChatCompletion({ scenario, charPersonality, worldInfoB
         { role: 'system', content: impersonationPrompt, identifier: 'impersonate' },
         { role: 'system', content: quietPrompt, identifier: 'quietPrompt' },
     ];
+
+    const summary = st.extension_prompts['1_memory'];
+    if (summary && summary.value) systemPrompts.push({
+        role: getPromptRole(summary.role),
+        content: summary.value,
+        identifier: 'summary',
+        position: getPromptPosition(summary.position),
+    });
 
     const authorsNote = st.extension_prompts['2_floating_prompt'];
     if (authorsNote && authorsNote.value) systemPrompts.push({

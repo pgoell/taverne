@@ -10,14 +10,14 @@ import { Icon } from "../../../../components/ui/Icon.ts";
 import {
   ReadCharacterQuickReplies,
   ReadChatQuickReplies,
-} from "../../../../queries/quickReplies/ReadPicked.ts";
-import { ReadQuickReplySet } from "../../../../queries/quickReplies/ReadSet.ts";
-import { ReadQuickReplySettings } from "../../../../queries/quickReplies/ReadSettings.ts";
+} from "../../../../queries/extensions/quickReplies/ReadPicked.ts";
+import { ReadQuickReplySet } from "../../../../queries/extensions/quickReplies/ReadSet.ts";
+import { ReadQuickReplySettings } from "../../../../queries/extensions/quickReplies/ReadSettings.ts";
 import {
   type QuickReplySet,
   type Reply,
   TRANSPARENT,
-} from "../../../../queries/quickReplies/Set.ts";
+} from "../../../../queries/extensions/quickReplies/Set.ts";
 import { ChatsTag } from "../../../../queries/tags.ts";
 import { NEEDS_A_CARD } from "../../script/composing.ts";
 import { ScriptRun } from "../../script/ScriptRun.ts";

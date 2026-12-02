@@ -467,6 +467,51 @@
                     "mes": "Then we move the ledgers."
                 }
             ]
+        },
+        {
+            "label": "summary",
+            "chat": [
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "The water is up to the third step."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "How long have we got?"
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "mes": "An hour, maybe two."
+                },
+                {
+                    "name": "Zoe",
+                    "is_user": false,
+                    "is_system": true,
+                    "mes": "Hidden from the prompt."
+                },
+                {
+                    "name": "Ada",
+                    "is_user": true,
+                    "mes": "Then we move the ledgers."
+                }
+            ],
+            "extension_prompts": {
+                "1_memory": {
+                    "value": "[Summary: Ada and Zoe wait out the flood in the hall.]",
+                    "position": 0,
+                    "depth": 2,
+                    "role": 0
+                },
+                "2_floating_prompt": {
+                    "value": "Keep {{user}} guessing.",
+                    "position": 0,
+                    "depth": 4,
+                    "role": 0
+                }
+            }
         }
     ]
 }

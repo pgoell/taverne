@@ -3336,6 +3336,272 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/summary": {
+      "get": {
+        "tags": [
+          "summary"
+        ],
+        "summary": "The chat's latest summary, the one its next reply is asked with.",
+        "operationId": "showSummary",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The summary.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/summary.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "summary"
+        ],
+        "summary": "Writes the summary by hand. It goes on the message before the last, as\ntyping into SillyTavern's summary box puts it there.",
+        "operationId": "writeSummary",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/summary.Written"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The summary as the chat now holds it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/summary.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat, or it has no message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "summary"
+        ],
+        "summary": "Summarises the chat now, whatever came since the last summary and\nwhatever the settings' source, and answers once the summary is kept.",
+        "operationId": "summarize",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "The model to ask, over the one the selected preset names.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The new summary.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/summary.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No model or preset is chosen, or the summary prompt is empty.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A summary of this chat is under way, or the chat changed while it was made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "summary"
+        ],
+        "summary": "Takes the latest summary back, so the one before it goes in again.",
+        "operationId": "restoreSummary",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "The revision the chat was last read at.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The summary that goes in now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/summary.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat, or it holds no summary.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/world": {
       "put": {
         "tags": [
@@ -8048,6 +8314,66 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/stats.Shown"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/summary/settings": {
+      "get": {
+        "tags": [
+          "summary"
+        ],
+        "summary": "The summary settings, each at SillyTavern's default where `settings.json`\nholds none.",
+        "operationId": "showSummarySettings",
+        "responses": {
+          "200": {
+            "description": "Every setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/summary.Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "summary"
+        ],
+        "summary": "Changes the summary settings named, and leaves the rest. They are kept in\n`settings.json` where SillyTavern keeps them.",
+        "operationId": "changeSummarySettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/summary.Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every setting, as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/summary.Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting taverne does not know, or of the wrong type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -13663,6 +13989,154 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "summary.Settings": {
+        "type": "object",
+        "description": "The summary settings, under the names SillyTavern's\n`extension_settings.memory` gives them. An answer carries every one; a\nchange carries only the ones it changes.",
+        "properties": {
+          "SkipWIAN": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The summary prompt goes without the world info entries at a depth."
+          },
+          "depth": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "memoryFrozen": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "No new summaries, though the last one still goes in."
+          },
+          "overrideResponseLength": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The reply length the summary is asked with; 0 for the preset's."
+          },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "-1 nowhere, 0 below the main prompt, 2 above it, 1 in the chat at\n`depth`."
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The instruction, `{{words}}` in it standing for `promptWords`."
+          },
+          "promptForceWords": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many words call for a new summary; 0 never does."
+          },
+          "promptInterval": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many messages call for a new summary; 0 makes none unasked."
+          },
+          "promptWords": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long the summary should be, in words."
+          },
+          "role": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "0 system, 1 user, 2 assistant."
+          },
+          "scan": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`main` summarises with the chat's own model after a reply; `extras`,\nSillyTavern's default, and `webllm` summarise nothing here."
+          },
+          "template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The text the summary goes in at `{{summary}}`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "summary.Shown": {
+        "type": "object",
+        "description": "A chat's latest summary.",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The index of the message it is on.",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "string",
+            "description": "The chat's revision, which the next change sends."
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The summary, nothing when the chat holds none."
+          }
+        }
+      },
+      "summary.Written": {
+        "type": "object",
+        "description": "A summary written by hand.",
+        "required": [
+          "revision",
+          "text"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string",
+            "description": "The revision the chat was last read at."
+          },
+          "text": {
+            "type": "string"
           }
         }
       },

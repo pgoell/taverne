@@ -1,5 +1,6 @@
 import type { Html } from "@effect/ui/html";
 import {
+  BookOpenText,
   EllipsisVertical,
   FileJson,
   FileText,
@@ -117,6 +118,13 @@ const Folded = (h: H, options: Options) =>
       message: ChatPageMessage.ClickedNote(),
       on: options.noting,
     }),
+    options.summarizing !== null &&
+      Row(h, {
+        icon: BookOpenText,
+        label: "Summary",
+        message: ChatPageMessage.ClickedSummary(),
+        on: options.summarizing,
+      }),
     Row(h, {
       icon: Info,
       label: options.auto === null ? "About this character" : "About this group",
@@ -145,6 +153,8 @@ type Options = {
   readonly open: boolean;
   readonly inspecting: boolean;
   readonly noting: boolean;
+  /** Whether the summary is open, or null in a group's chat, which has none. */
+  readonly summarizing: boolean | null;
   readonly about: boolean;
   readonly confirmingDelete: boolean;
   /** Whether a group's auto mode runs, or null in a character's chat, which has none. */

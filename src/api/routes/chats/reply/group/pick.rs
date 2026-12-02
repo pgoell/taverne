@@ -139,6 +139,7 @@ pub(super) async fn first_turn(
             kind,
             instruction: &asked.asked.text,
             model: asked.asked.model.clone(),
+            skip_wian: false,
             variables: None,
         },
     )

@@ -226,6 +226,7 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
             instruction: &asking.instruction,
             model: None,
             variables: asking.variables.clone(),
+            skip_wian: false,
         },
     )
     .await?;

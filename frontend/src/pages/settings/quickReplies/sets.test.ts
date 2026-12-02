@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { freshReply, freshSet, type QuickReplySet } from "../../../queries/quickReplies/Set.ts";
+import {
+  freshReply,
+  freshSet,
+  type QuickReplySet,
+} from "../../../queries/extensions/quickReplies/Set.ts";
 import {
   isTaken,
   movedReply,

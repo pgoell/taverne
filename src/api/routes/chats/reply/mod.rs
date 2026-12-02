@@ -4,8 +4,8 @@
 mod group;
 mod lore;
 mod media;
-mod preset;
 mod run;
+mod summary;
 mod turn;
 
 use std::convert::Infallible;
@@ -393,9 +393,13 @@ async fn reply(
         aside: false,
         out,
     };
+    let after = summary::After::of(&reply);
     tokio::spawn(async move {
-        let _done = reply.run().await;
+        let done = reply.run().await;
         drop(slot);
+        if done.index.is_some() {
+            after.run().await;
+        }
     });
     let stream = futures_util::stream::unfold(events, |mut events| async move {
         events.recv().await.map(|event| (Ok(event), events))
@@ -512,4 +516,5 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .routes(routes!(reply, stop))
         .routes(routes!(prompt))
         .merge(group::routes())
+        .merge(summary::routes())
 }
