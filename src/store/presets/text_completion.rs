@@ -223,7 +223,20 @@ impl TextCompletion {
     /// The preset as a preset folder writes it: the keys the file carried, the
     /// fields over them, and any field the file lacked added at the end.
     pub fn to_fields(&self) -> Map<String, Value> {
-        let mut fields = self.kept.clone();
+        self.over(&self.kept)
+    }
+
+    /// The preset's settings over `held`: every setting this shape names takes
+    /// the preset's value, and every other key of `held` keeps its place and
+    /// its value. That is what selecting a preset does to
+    /// `textgenerationwebui_settings`, where the server type, its address and
+    /// its model are keys SillyTavern holds per connection rather than per
+    /// preset, and a key the preset's file carries that this shape does not
+    /// name is left out, as `setSettingByName` writes only the settings it
+    /// knows
+    /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/textgen-settings.js>).
+    pub fn over(&self, held: &Map<String, Value>) -> Map<String, Value> {
+        let mut fields = held.clone();
         for (key, value) in [
             ("temp", js_number(self.temp)),
             ("temperature_last", self.temperature_last.into()),
