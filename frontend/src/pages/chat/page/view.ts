@@ -190,7 +190,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         renaming: model.renaming,
         confirmingDelete: model.confirmingChatDelete,
         menu: model.menu,
-        summarizing: card === undefined ? null : model.summarizing,
+        summarizing: model.summarizing,
         auto,
       }),
       Body(h, chat, shown, {
@@ -235,7 +235,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         open: model.menu,
         inspecting: model.inspecting,
         noting: model.noting,
-        summarizing: card === undefined ? null : model.summarizing,
+        summarizing: model.summarizing,
         about: model.about,
         confirmingDelete: model.confirmingChatDelete,
         auto,

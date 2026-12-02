@@ -180,8 +180,11 @@ impl Turn {
         self.origins = Some(origins);
     }
 
-    /// The reply as the chat keeps it: a group member's without the lines
-    /// that open as another member's turn or with the member's own name.
+    /// The reply as `cleanUpMessage` leaves it: a group member's without the
+    /// lines that open as another member's turn or with the member's own
+    /// name, and every other one as it came. A quiet turn goes through this
+    /// too, as SillyTavern's does, so a group's summary carries no member's
+    /// name.
     pub fn kept(&self, reply: &str) -> String {
         if self.members.is_empty() {
             return reply.to_owned();

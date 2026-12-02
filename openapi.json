@@ -6455,6 +6455,273 @@
         }
       }
     },
+    "/api/groups/{group}/chats/{chat}/summary": {
+      "get": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "The group chat's latest summary, the one its next round is asked with.",
+        "operationId": "showGroupSummary",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The summary.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/summary.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group, or no such chat of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Writes the summary of a group's chat by hand. It goes on the message\nbefore the last, as typing into SillyTavern's summary box puts it there.",
+        "operationId": "writeGroupSummary",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/summary.Written"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The summary as the chat now holds it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/summary.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group or chat, or the chat has no message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Summarises the group's chat now, whatever came since the last summary and\nwhatever the settings' source, and answers once the summary is kept.",
+        "description": "The prompt is the one member's the group would hand a quiet turn to, so it\ncarries that member's card.",
+        "operationId": "summarizeGroup",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "description": "The model to ask, over the one the selected preset names.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The new summary.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/summary.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No model or preset is chosen, or the summary prompt is empty.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group or chat, or no member of the group has a card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A summary of this chat is under way, or the chat changed while it was made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "groups"
+        ],
+        "summary": "Takes the latest summary of a group's chat back, so the one before it goes\nin again.",
+        "operationId": "restoreGroupSummary",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "The revision the chat was last read at.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The summary that goes in now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/summary.Shown"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such group or chat, or the chat holds no summary.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [

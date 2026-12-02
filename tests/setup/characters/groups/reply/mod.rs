@@ -20,6 +20,7 @@ use crate::chats::{route, start};
 use crate::{Fixture, ask};
 
 mod rounds;
+mod summary;
 mod tools;
 
 pub(super) const CHAT: &str = "Tea time";
@@ -98,12 +99,17 @@ impl Party {
         )
     }
 
-    pub(super) fn path(&self, rest: &str) -> String {
+    /// A route over the group's one chat, such as `/reply` or `/summary`.
+    pub(super) fn chat_path(&self, rest: &str) -> String {
         format!(
-            "/api/groups/{}/chats/{}/reply{rest}",
+            "/api/groups/{}/chats/{}{rest}",
             self.group,
             CHAT.replace(' ', "%20")
         )
+    }
+
+    pub(super) fn path(&self, rest: &str) -> String {
+        self.chat_path(&format!("/reply{rest}"))
     }
 
     pub(super) fn file(&self) -> Chat {
