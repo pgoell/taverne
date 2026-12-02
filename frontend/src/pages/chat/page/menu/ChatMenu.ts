@@ -1,5 +1,19 @@
 import type { Html } from "@effect/ui/html";
-import { EllipsisVertical, FileJson, FileText, type IconNode, Wallpaper } from "lucide";
+import {
+  BookOpenText,
+  EllipsisVertical,
+  FileJson,
+  FileText,
+  type IconNode,
+  Info,
+  NotebookPen,
+  Pencil,
+  Plus,
+  Repeat,
+  ScrollText,
+  Trash2,
+  Wallpaper,
+} from "lucide";
 import { cn } from "../../../../components/ui/cn.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import { ChatPageMessage } from "../../actions.ts";
@@ -16,7 +30,7 @@ export const ChatMenuButton = (h: H, open: boolean) =>
   h.button
     .class(
       cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+        "flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-8 sm:rounded-md",
         open && "bg-accent text-foreground",
       ),
     )
@@ -24,7 +38,7 @@ export const ChatMenuButton = (h: H, open: boolean) =>
       type: "button",
       "aria-label": "Chat menu",
       "aria-expanded": open ? "true" : "false",
-      title: "Background and export",
+      title: "The chat's actions, its background and its export",
     })
     .on("click", ChatPageMessage.ClickedMenu())
     .children(Icon(h, EllipsisVertical, "size-4"));
@@ -48,40 +62,122 @@ const Download = (h: H, card: string, chat: string, form: Form, icon: IconNode, 
     .on("click", ChatPageMessage.ClickedExport())
     .children(Icon(h, icon, "size-4 text-muted-foreground"), label);
 
-/**
- * What the chat's menu offers: the background this chat is shown on, and the
- * chat as a file to keep. The export links carry the server's own file name,
- * which it sends as an attachment, so following one downloads and leaves the
- * page where it is.
- */
-export const ChatMenu = (
+/** One action of the chat, said in full and tapped with a thumb. */
+const Row = (
   h: H,
   options: {
-    readonly card: string;
-    readonly chat: string | undefined;
-    readonly open: boolean;
+    readonly icon: IconNode;
+    readonly label: string;
+    readonly message: ChatPageMessage;
+    readonly on?: boolean | undefined;
   },
-) => {
-  const chat = options.chat;
+) =>
+  h.button
+    .class(cn(item, options.on === true && "bg-accent"))
+    .attrs({
+      type: "button",
+      ...(options.on === undefined ? {} : { "aria-pressed": options.on ? "true" : "false" }),
+    })
+    .on("click", options.message)
+    .children(Icon(h, options.icon, "size-4 text-muted-foreground"), options.label);
+
+/**
+ * The actions the header has no room for at a phone's width: there the bar
+ * holds the portrait, the chat and this menu alone, and from `sm` the same
+ * actions are chips in the bar and this block is left out.
+ */
+const Folded = (h: H, options: Options) =>
+  h.div.class(cn("flex flex-col gap-0.5 sm:hidden")).children(
+    Row(h, { icon: Plus, label: "New chat", message: ChatPageMessage.ClickedNewChat() }),
+    Row(h, { icon: Pencil, label: "Rename chat", message: ChatPageMessage.ClickedRenameChat() }),
+    h.button
+      .class(cn(item, options.confirmingDelete && "bg-destructive/15 text-destructive"))
+      .attr("type", "button")
+      .on("click", ChatPageMessage.ClickedDeleteChat())
+      .children(
+        Icon(h, Trash2, "size-4 text-muted-foreground"),
+        options.confirmingDelete ? "Tap again to delete" : "Delete chat",
+      ),
+    options.auto !== null &&
+      Row(h, {
+        icon: Repeat,
+        label: "Auto mode",
+        message: ChatPageMessage.ClickedAuto(),
+        on: options.auto,
+      }),
+    h.div.class(cn("my-0.5 h-px bg-border")).children(),
+    Row(h, {
+      icon: ScrollText,
+      label: "Prompt",
+      message: ChatPageMessage.ClickedInspect(),
+      on: options.inspecting,
+    }),
+    Row(h, {
+      icon: NotebookPen,
+      label: "Author's note",
+      message: ChatPageMessage.ClickedNote(),
+      on: options.noting,
+    }),
+    options.summarizing !== null &&
+      Row(h, {
+        icon: BookOpenText,
+        label: "Summary",
+        message: ChatPageMessage.ClickedSummary(),
+        on: options.summarizing,
+      }),
+    Row(h, {
+      icon: Info,
+      label: options.auto === null ? "About this character" : "About this group",
+      message: ChatPageMessage.ClickedAbout(),
+      on: options.about,
+    }),
+  );
+
+/** The background and the exports, whose routes a group chat has no card for. */
+const Files = (h: H, card: string, chat: string) => [
+  h.div.class(cn("my-0.5 h-px bg-border")).children(),
+  h.button
+    .class(cn(item))
+    .attr("type", "button")
+    .on("click", ChatPageMessage.ClickedBackgrounds())
+    .children(Icon(h, Wallpaper, "size-4 text-muted-foreground"), "Background…"),
+  Download(h, card, chat, "txt", FileText, "Export as text"),
+  Download(h, card, chat, "jsonl", FileJson, "Export as JSON Lines"),
+];
+
+/** The open chat, and what each of its actions shows as. */
+type Options = {
+  /** The card the background and the export routes take, or nothing in a group's chat. */
+  readonly card: string | undefined;
+  readonly chat: string | undefined;
+  readonly open: boolean;
+  readonly inspecting: boolean;
+  readonly noting: boolean;
+  /** Whether the summary is open, or null in a group's chat, which has none. */
+  readonly summarizing: boolean | null;
+  readonly about: boolean;
+  readonly confirmingDelete: boolean;
+  /** Whether a group's auto mode runs, or null in a character's chat, which has none. */
+  readonly auto: boolean | null;
+};
+
+/**
+ * What the chat's menu offers: at a phone's width the actions the header
+ * folded in, and at every width the background this chat is shown on and the
+ * chat as a file to keep.
+ */
+export const ChatMenu = (h: H, options: Options) => {
+  const { card, chat } = options;
   if (!options.open || chat === undefined) return undefined;
   return h.div.children(
     h.div.class(cn("fixed inset-0 z-10")).on("click", ChatPageMessage.ClosedMenu()).children(),
     h.div
       .class(
         cn(
-          "absolute top-13 right-2 z-20 flex w-56 flex-col gap-0.5 rounded-xl border border-border bg-popover p-1.5 shadow-xl backdrop-blur-xl sm:right-5",
+          "absolute top-14 right-2 z-20 flex w-60 flex-col gap-0.5 rounded-xl border border-border bg-popover p-1.5 shadow-xl backdrop-blur-xl sm:top-13 sm:right-5 sm:w-56",
         ),
       )
       .attr("role", "menu")
-      .children(
-        h.button
-          .class(cn(item))
-          .attr("type", "button")
-          .on("click", ChatPageMessage.ClickedBackgrounds())
-          .children(Icon(h, Wallpaper, "size-4 text-muted-foreground"), "Background…"),
-        h.div.class(cn("my-0.5 h-px bg-border")).children(),
-        Download(h, options.card, chat, "txt", FileText, "Export as text"),
-        Download(h, options.card, chat, "jsonl", FileJson, "Export as JSON Lines"),
-      ),
+      .children(Folded(h, options), ...(card === undefined ? [] : Files(h, card, chat))),
   );
 };

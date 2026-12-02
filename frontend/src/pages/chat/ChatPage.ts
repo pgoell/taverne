@@ -56,7 +56,9 @@ import {
   lastOf,
   occupied,
   orUndefined,
+  restored,
   type State,
+  sending,
   target,
   writerOf,
 } from "./page/def.ts";
@@ -109,7 +111,12 @@ const asked = (
 const clickedImpersonate = ChatPageDef.update("ClickedImpersonate", ($) => {
   const open = target($);
   if (open === undefined || !("card" in open.owner) || occupied($, open.page)) return $.model;
-  return $.evolve({ draft: "", notice: "", impersonating: true }).run(
+  return $.evolve({
+    draft: "",
+    notice: "",
+    impersonating: true,
+    sent: { draft: $.model.draft, picture: null },
+  }).run(
     StreamReply.make({
       owner: open.owner,
       chat: open.chat,
@@ -140,12 +147,16 @@ const openChat = (owner: Owner, chat: string) =>
  * with its speaker's portrait, the composer, and the character or the
  * group's members beside them.
  */
-/** Every side panel shut, which opening one of them starts from. */
+/**
+ * Every side panel and the chat's menu shut, which opening one of the panels
+ * starts from: below `sm` the menu is where they are opened.
+ */
 const closed = {
   inspecting: () => false,
   noting: () => false,
   summarizing: () => false,
   about: () => false,
+  menu: () => false,
 };
 
 export const ChatPageNoDeps = ChatPageDef.make({
@@ -167,6 +178,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     menu: false,
     picking: false,
     picture: null,
+    sent: null,
   }),
   update: {
     UpdatedDraft: ($, { text, caret }) => $.evolve(typing(text, caret)),
@@ -189,7 +201,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const next = asked($, "send", { text: $.model.draft, member: null, auto: false });
       return next === undefined
         ? $.model
-        : $.evolve({ draft: "", notice: "", picture: null, reply: next.reply }).run(next.stream);
+        : $.evolve({ ...sending($.model), reply: next.reply }).run(next.stream);
     },
     AskedReply: ($, { kind }) => {
       const next = asked($, kind, { text: "", member: null, auto: false });
@@ -201,22 +213,22 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const next = asked($, "send", { text: $.model.draft, member, auto: false });
       return next === undefined
         ? $.model
-        : $.evolve({ draft: "", notice: "", picture: null, reply: next.reply }).run(next.stream);
+        : $.evolve({ ...sending($.model), reply: next.reply }).run(next.stream);
     },
     ClickedAuto: ($) => {
       const open = target($);
       if (open === undefined) return $.model;
-      if (streaming($.model.reply)) return $.run(StopReply.make(open));
+      if (streaming($.model.reply)) return $.evolve({ menu: false }).run(StopReply.make(open));
       const next = asked($, "send", { text: $.model.draft, member: null, auto: true });
       return next === undefined
         ? $.model
-        : $.evolve({ draft: "", notice: "", picture: null, reply: next.reply }).run(next.stream);
+        : $.evolve({ ...sending($.model), menu: false, reply: next.reply }).run(next.stream);
     },
     ClickedStop: ($) => {
       const open = target($);
       return open === undefined ? $.model : $.run(StopReply.make(open));
     },
-    ClickedNewChat: ($) => $.run(CreateChat.make({ owner: $.props.owner })),
+    ClickedNewChat: ($) => $.evolve({ menu: false }).run(CreateChat.make({ owner: $.props.owner })),
     ClickedInspect: ($) => $.evolve({ ...closed, inspecting: (on) => !on }),
     ClickedNote: ($) => $.evolve({ ...closed, noting: (on) => !on }),
     RequestedCloseNote: ($) => $.evolve({ noting: false }),
@@ -225,7 +237,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     ClickedTray: ($) => $.evolve({ tray: (open) => !open }),
     PickedChat: ($, { chat }) =>
       $.evolve({ confirmingChatDelete: false }).run(openChat($.props.owner, chat)),
-    SavedMessage: ($) => $.model,
+    SavedMessage: ($) => $.evolve({ sent: null }),
     ReceivedText: ($, { text }) =>
       $.model.impersonating
         ? $.evolve({ draft: (draft) => draft + text })
@@ -246,16 +258,23 @@ export const ChatPageNoDeps = ChatPageDef.make({
       }),
     FinishedReply: ($, { revision, error, text }) =>
       $.model.impersonating
-        ? $.evolve({ impersonating: false, draft: (draft) => text ?? draft, notice: error ?? "" })
-        : $.evolve({ reply: (reply) => ended(reply, revision), notice: error ?? "" }),
+        ? $.evolve({
+            impersonating: false,
+            draft: (draft) => text ?? draft,
+            notice: error ?? "",
+            sent: null,
+          })
+        : $.evolve({ reply: (reply) => ended(reply, revision), notice: error ?? "", sent: null }),
     EndedReply: ($, { error }) =>
       $.evolve({
         reply: (reply) => ended(reply, null),
         impersonating: false,
         notice: (notice) => error ?? notice,
+        sent: null,
       }),
-    FailedReply: ($, { reason }) => $.evolve({ reply: null, impersonating: false, notice: reason }),
-    LostReply: ($) => $.evolve({ reply: null, impersonating: false }),
+    FailedReply: ($, { reason }) =>
+      $.evolve({ ...restored($.model), reply: null, impersonating: false, notice: reason }),
+    LostReply: ($) => $.evolve({ reply: null, impersonating: false, sent: null }),
     ClickedEdit: ($, { index, text }) =>
       replying($.model.reply, orUndefined($.queries.page)) || $.model.deleting !== null
         ? $.model
@@ -369,7 +388,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     ChangedChat: ($) => $.model,
     OpenedChat: ($, { chat }) =>
       $.evolve({ confirmingChatDelete: false }).run(openChat($.props.owner, chat)),
-    ClickedRenameChat: ($) => $.evolve({ renaming: target($)?.chat ?? null }),
+    ClickedRenameChat: ($) => $.evolve({ renaming: target($)?.chat ?? null, menu: false }),
     UpdatedChatName: ($, { text }) => $.evolve({ renaming: text }),
     SubmittedChatName: ($) => {
       const open = target($);

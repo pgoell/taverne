@@ -165,7 +165,6 @@ async fn ask(
         variables: None,
     };
     let mut turn = turn::prepare(shared, &cast, chat, opened.chat, None, wanted).await?;
-    let client = turn.client(shared)?;
     turn.ready(shared).await;
     if settings.response_length > 0 {
         turn.request.sampling.max_tokens = Some(settings.response_length);
@@ -178,7 +177,6 @@ async fn ask(
         chat: chat.to_owned(),
         revision: opened.revision,
         turn,
-        client,
         stop,
         slot: slot.to_owned(),
         aside: true,
@@ -191,6 +189,12 @@ async fn ask(
         return Err(failed);
     }
     let Some(text) = done.text.filter(|text| !text.is_empty()) else {
+        warn!(
+            chat = %chat,
+            limit = settings.response_length,
+            "the summary came back empty, so the chat keeps the one it had; a model that \
+             reasons may have spent the whole reply length on thinking",
+        );
         return Ok(None);
     };
     keep(shared, &home, chat, length, &text)

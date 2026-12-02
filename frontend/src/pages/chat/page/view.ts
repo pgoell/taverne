@@ -142,12 +142,6 @@ const writtenIn = (
     group: () => ({ persona: undefined, impersonating: null }),
   });
 
-/** The header's chat menu and summary, which only a character's chat has: their routes take a card. */
-const cardOnly = (card: string | undefined, model: ChatPageModel) =>
-  card === undefined
-    ? { menu: null, summarizing: null }
-    : { menu: model.menu, summarizing: model.summarizing };
-
 export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const chats = AsyncResult.getOrElse(h.queries.chats, () => []);
   const chat = chatName(h.props.chat, chats);
@@ -170,6 +164,8 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
     group: () => undefined,
   });
   const media = { policy: policyOf(orUndefined(h.queries.media), card), card };
+  const auto =
+    who.portrait === undefined ? streaming(model.reply) && model.reply?.auto === true : null;
   const display = displayOf(h, who, persona);
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
     ...(card === undefined
@@ -193,9 +189,9 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         about: model.about,
         renaming: model.renaming,
         confirmingDelete: model.confirmingChatDelete,
-        ...cardOnly(card, model),
-        auto:
-          who.portrait === undefined ? streaming(model.reply) && model.reply?.auto === true : null,
+        menu: model.menu,
+        summarizing: card === undefined ? null : model.summarizing,
+        auto,
       }),
       Body(h, chat, shown, {
         portrait: who.portrait,
@@ -233,7 +229,17 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         tray: model.tray,
       }),
       Running(h, model, h.props.owner, chat),
-      card !== undefined && ChatMenu(h, { card, chat, open: model.menu }),
+      ChatMenu(h, {
+        card,
+        chat,
+        open: model.menu,
+        inspecting: model.inspecting,
+        noting: model.noting,
+        summarizing: card === undefined ? null : model.summarizing,
+        about: model.about,
+        confirmingDelete: model.confirmingChatDelete,
+        auto,
+      }),
     ),
     SidePanel(h, {
       card: who.portrait,

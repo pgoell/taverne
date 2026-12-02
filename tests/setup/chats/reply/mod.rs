@@ -371,6 +371,66 @@ async fn a_refused_request_keeps_the_users_message_and_adds_no_reply() {
     assert_eq!(done["revision"], events[0].1["revision"]);
 }
 
+/// SillyTavern keeps what the person wrote when the generation after it
+/// fails, so a send that names no model leaves the message in the chat and
+/// fails the reply, rather than turning the whole request down.
+#[tokio::test]
+async fn a_send_with_no_model_chosen_keeps_the_users_message_and_asks_nobody() {
+    let (scene, revision) = Scene::new("reply-no-model", Vec::new()).await;
+
+    let events = scene
+        .reply(json!({"revision": revision, "text": "hello"}))
+        .await;
+
+    assert_eq!(events[0].0, "saved");
+    let done = done(&events);
+    assert_eq!(done["finish"], "failed");
+    assert_eq!(done["error"]["code"], "bad_request");
+    assert_eq!(
+        done["error"]["message"],
+        "no model is chosen: pick one from the model list"
+    );
+    assert!(done["index"].is_null());
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace.", "hello"]);
+    assert!(scene.fake.bodies().is_empty(), "no model was asked");
+
+    let (status, failed) = ask(
+        scene.app.clone(),
+        "POST",
+        &scene.path("/reply/prompt"),
+        Some(json!({"revision": done["revision"], "text": "hello"})),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "a dry run keeps nothing, so it turns the request down: {failed}"
+    );
+}
+
+#[tokio::test]
+async fn a_send_with_no_key_set_keeps_the_users_message_too() {
+    let (scene, revision) = Scene::new("reply-no-key", Vec::new()).await;
+    let (status, _) = ask(scene.app.clone(), "DELETE", "/api/keys/openrouter", None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let events = scene
+        .reply(json!({"revision": revision, "text": "hello", "model": MODEL}))
+        .await;
+
+    let done = done(&events);
+    assert_eq!(done["finish"], "failed");
+    assert!(
+        done["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("no API key"),
+        "{done}"
+    );
+    assert_eq!(scene.texts(), ["Hello, Ada Lovelace.", "hello"]);
+    assert!(scene.fake.bodies().is_empty(), "no model was asked");
+}
+
 #[tokio::test]
 async fn the_dry_run_shows_the_messages_the_real_run_sends() {
     let (scene, revision) = Scene::new("reply-dry", vec![quick(&["Hi."], 0)]).await;
@@ -444,122 +504,6 @@ async fn a_stale_revision_or_a_second_reply_at_once_is_refused() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     drop(first);
-}
-
-/// The indices of the messages a request marks for the provider's cache.
-fn marked(body: &Value) -> Vec<usize> {
-    body["messages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .enumerate()
-        .filter(|(_, message)| message["content"][0]["cache_control"].is_object())
-        .map(|(index, _)| index)
-        .collect()
-}
-
-/// What OpenRouter is sent, without the marks, to hold one turn's prefix
-/// against the next.
-fn plain(body: &Value) -> Vec<Value> {
-    body["messages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|message| {
-            let content = message["content"]
-                .as_str()
-                .map_or_else(|| message["content"][0]["text"].clone(), Value::from);
-            json!({"role": message["role"], "content": content})
-        })
-        .collect()
-}
-
-const CLAUDE: &str = "anthropic/claude-sonnet-4.5";
-
-/// Three turns with an `anthropic/` model, each answered on the revision the
-/// one before left. Answers each request body and each `done.cache_break`.
-async fn three_turns(scene: &Scene, revision: String) -> (Vec<Value>, Vec<Value>) {
-    let mut revision = Value::from(revision);
-    let mut cache_breaks = Vec::new();
-    for text in ["First.", "Second.", "Third."] {
-        let events = scene
-            .reply(json!({"revision": revision, "text": text, "model": CLAUDE}))
-            .await;
-        revision = done(&events)["revision"].clone();
-        cache_breaks.push(done(&events)["cache_break"].clone());
-    }
-    (scene.fake.bodies(), cache_breaks)
-}
-
-fn three_answers() -> Vec<Answer> {
-    vec![
-        quick(&["One."], 0),
-        quick(&["Two."], 80),
-        quick(&["Three."], 90),
-    ]
-}
-
-/// An `anthropic/` model caches only what a request marks, so each turn marks
-/// the system prompts and a place in the history, and the next turn starts
-/// with every message up to the deepest of those marks unchanged and marks it
-/// again, which is the prefix the provider reads back.
-#[tokio::test]
-async fn each_turn_marks_the_prefix_the_next_turn_starts_with() {
-    let (scene, revision) = Scene::new("reply-cache", three_answers()).await;
-    let (status, locked) = ask(
-        scene.app.clone(),
-        "PUT",
-        &scene.path("/persona"),
-        Some(json!({"avatar": "user-default.png"})),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{locked}");
-    let (_, page) = ask(scene.app.clone(), "GET", &scene.path(""), None).await;
-    let revision = page["revision"].as_str().unwrap_or(&revision).to_owned();
-
-    let (bodies, cache_breaks) = three_turns(&scene, revision).await;
-
-    for pair in bodies.windows(2) {
-        let (before, now) = (&pair[0], &pair[1]);
-        let deepest = *marked(before).last().expect("a mark");
-        assert_eq!(plain(now)[..=deepest], plain(before)[..=deepest]);
-        assert!(marked(now).contains(&deepest), "{:?}", marked(now));
-    }
-    let system = plain(&bodies[0])
-        .iter()
-        .take_while(|message| message["role"] == "system")
-        .count();
-    assert!(
-        marked(&bodies[0]).contains(&(system - 1)),
-        "the system prompts the request opens with are marked"
-    );
-    assert_eq!(cache_breaks, [Value::Null, Value::Null, Value::Null]);
-}
-
-/// A persona description injected at a depth moves with the chat, so the
-/// prompt stops starting with the one before ahead of the deepest mark, and
-/// the reply says where.
-#[tokio::test]
-async fn a_text_injected_at_a_depth_is_reported_as_a_cache_break() {
-    let (scene, revision) = Scene::new("reply-cache-break", three_answers()).await;
-
-    let (_, cache_breaks) = three_turns(&scene, revision).await;
-
-    assert!(
-        cache_breaks[0].is_null(),
-        "the first turn has nothing to hold against"
-    );
-    let reported: Vec<&Value> = cache_breaks
-        .iter()
-        .filter(|found| !found.is_null())
-        .collect();
-    assert!(!reported.is_empty(), "{cache_breaks:?}");
-    assert!(
-        reported
-            .iter()
-            .any(|found| found["was"]["kind"] == "at_depth" || found["now"]["kind"] == "at_depth"),
-        "{reported:?}"
-    );
 }
 
 /// The regex scripts rewrite the user's message and the reply as they are

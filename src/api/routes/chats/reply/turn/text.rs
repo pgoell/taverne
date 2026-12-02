@@ -95,10 +95,7 @@ impl Server {
             .or_else(|| text(settings, &[SETTINGS, &model_key]))
             .unwrap_or_default();
         if endpoint == Endpoint::OpenRouter && model.is_empty() {
-            return Err(Error::new(
-                Code::BadRequest,
-                "no model is chosen: pick one from the model list",
-            ));
+            return Err(ProviderError::NoModel.into());
         }
         let key = match Service::from_slug(kind) {
             Some(service) => shared.key(service)?.map(|(key, _)| key),
@@ -269,26 +266,51 @@ fn samplers(settings: &TextCompletion, reply_length: usize, stop: Vec<String>) -
     }
 }
 
+/// What a turn is asked through, once the settings name everything it needs.
+enum Through<'a> {
+    Text(&'a Text),
+    Connected(Client),
+}
+
 impl Turn {
-    /// The client the turn is asked with, which a text completion turn does
-    /// not need: it carries its own server.
-    pub fn client(&self, shared: &Shared) -> Result<Option<Client>, Error> {
-        if self.text.is_some() {
-            return Ok(None);
-        }
-        Ok(Some(shared.connect(&shared.settings()?)?.client))
+    /// Whether anything names the model to ask, which a text completion turn
+    /// takes from the server it is sent to instead. A dry run needs this much
+    /// and no connection, since it sends nothing.
+    pub fn names_a_model(&self) -> bool {
+        self.text.is_some() || !self.request.model.is_empty()
     }
 
-    /// Asks the text completion server, or `client`, the provider the
-    /// connection names, for the reply.
-    pub async fn ask(&self, client: Option<&Client>) -> Result<Events, ProviderError> {
+    /// How the turn would be asked: the text completion server it names, or
+    /// the provider the connection settings name, with the key in use for it.
+    fn through(&self, shared: &Shared) -> Result<Through<'_>, Error> {
         if let Some(text) = &self.text {
-            return text.ask().await;
+            return Ok(Through::Text(text));
         }
-        client
-            .ok_or(ProviderError::NotConnected)?
-            .reply(&self.request)
-            .await
+        if !self.names_a_model() {
+            return Err(ProviderError::NoModel.into());
+        }
+        Ok(Through::Connected(
+            shared.connect(&shared.settings()?)?.client,
+        ))
+    }
+
+    /// Why the turn cannot be asked at all, which is what can be known of the
+    /// provider before anything is sent or written. A reply saves the user's
+    /// message and reports it through its stream, as it reports the
+    /// provider's own failures; a caller that keeps nothing, such as the dry
+    /// run, answers it as the request's failure. The before-generation quick
+    /// replies run only for a turn that has none.
+    pub fn unasked(&self, shared: &Shared) -> Option<Error> {
+        self.through(shared).err()
+    }
+
+    /// Asks the text completion server, or the provider the connection
+    /// names, for the reply.
+    pub async fn ask(&self, shared: &Shared) -> Result<Events, Error> {
+        match self.through(shared)? {
+            Through::Text(text) => Ok(text.ask().await?),
+            Through::Connected(client) => Ok(client.reply(&self.request).await?),
+        }
     }
 
     /// A text completion turn's prompt and the strings it stops at.

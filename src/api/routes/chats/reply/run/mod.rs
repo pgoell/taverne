@@ -22,14 +22,13 @@ use tracing::warn;
 use super::turn::Turn;
 use super::turn::cast::Home;
 use super::{CacheBreak, Done, Piece, Shared, Streamed, Used};
+use crate::api::error::Error;
 use crate::extensions::script::quick_replies::triggers;
 use crate::prompt::build::chat_completion::request::prefix::broken;
 use crate::prompt::build::reasoning::split::{Piece as Part, Split};
 use crate::prompt::build::reasoning::stored::Kind;
 use crate::prompt::regex::script::Placement;
 use crate::provider::backend::{Event, Finish, ToolCall, Usage};
-use crate::provider::chat::connect::Client;
-use crate::provider::error::ProviderError;
 use crate::store::chats::Revision;
 use crate::store::data_dir::changes::Change;
 
@@ -45,9 +44,6 @@ pub(super) struct Reply {
     /// The chat's revision once the user's message, if any, is saved.
     pub revision: Revision,
     pub turn: Turn,
-    /// The client for the provider the connection names, which a text
-    /// completion turn goes without.
-    pub client: Option<Client>,
     pub stop: Arc<Notify>,
     /// The chat's key among the replies under way.
     pub slot: String,
@@ -70,7 +66,7 @@ pub(super) struct Arrived {
     usage: Option<Usage>,
     finish: Option<Finish>,
     stopped: bool,
-    failure: Option<ProviderError>,
+    failure: Option<Error>,
     /// The tools the model calls.
     pub calls: Vec<ToolCall>,
     /// When the other readers were last sent what arrived.
@@ -173,7 +169,7 @@ impl Reply {
     async fn receive(&self, mut split: Option<Split>) -> Arrived {
         let mut arrived = Arrived::default();
         let asked = tokio::select! {
-            asked = self.turn.ask(self.client.as_ref()) => asked,
+            asked = self.turn.ask(&self.shared) => asked,
             () = self.stop.notified() => {
                 arrived.stopped = true;
                 return arrived;
@@ -200,7 +196,7 @@ impl Reply {
             match next {
                 None => break,
                 Some(Err(failure)) => {
-                    arrived.failure = Some(failure);
+                    arrived.failure = Some(failure.into());
                     break;
                 }
                 Some(Ok(event)) => self.handle(event, &mut split, &mut arrived).await,

@@ -28,6 +28,10 @@ export const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | un
 /** How far back a chat opened on one message reads, the most a page may hold. */
 const reach = 1000;
 
+/** What a send cleared from the composer, while the chat may still not hold it. */
+export const Sent = Schema.Struct({ draft: Schema.String, picture: Schema.NullOr(Picture) });
+export type Sent = typeof Sent.Type;
+
 export const ChatPageModel = Schema.Struct({
   draft: Schema.String,
   ...Composing.fields,
@@ -49,8 +53,38 @@ export const ChatPageModel = Schema.Struct({
   picking: Schema.Boolean,
   /** The picture the next message carries, once one is attached. */
   picture: Schema.NullOr(Picture),
+  /**
+   * What the send under way took out of the composer, until the chat holds
+   * the message. A send that reaches nothing puts it back.
+   */
+  sent: Schema.NullOr(Sent),
 });
 export type ChatPageModel = typeof ChatPageModel.Type;
+
+/** The composer as a send reads and leaves it. */
+type Composed = Pick<ChatPageModel, "draft" | "picture">;
+
+/**
+ * What sending leaves in the composer: an empty box, with what it held kept
+ * aside until the server answers that the message is in the chat.
+ */
+export const sending = (model: Composed) => ({
+  draft: "",
+  notice: "",
+  picture: null,
+  sent: { draft: model.draft, picture: model.picture },
+});
+
+/**
+ * What a send that left nothing in the chat gives back: the text and the
+ * picture, unless the person has written or attached something since, which
+ * is theirs and stays.
+ */
+export const restored = (model: Composed & Pick<ChatPageModel, "sent">) => ({
+  draft: model.sent !== null && model.draft === "" ? model.sent.draft : model.draft,
+  picture: model.sent !== null && model.picture === null ? model.sent.picture : model.picture,
+  sent: null,
+});
 
 export const chatName = (chat: string | undefined, chats: ReadonlyArray<Chats_Summary>) =>
   chat ?? chats[0]?.name;
@@ -137,6 +171,7 @@ export const ChatPageDef = Html.component({
     ...model,
     ...forgotten,
     reply: null,
+    sent: null,
     editing: null,
     deleting: null,
     impersonating: false,

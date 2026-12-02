@@ -20,6 +20,7 @@ use crate::prompt::build::chat_completion::message::{Message, Role, Source};
 use crate::prompt::build::chat_completion::request::{Outgoing, request};
 use crate::provider::backend::{Backend, Event, Request};
 use crate::provider::chat::connect::Client;
+use crate::provider::error::ProviderError;
 use crate::store::presets::chat_completion::Preset;
 
 /// What a bare generation is asked with.
@@ -108,7 +109,7 @@ pub(crate) fn connected(
     let fields = preset_fields(shared, &settings)?;
     let preset = Preset::from_fields(&fields);
     let builder = builder_settings(&preset, &settings);
-    let model = model_of(asked, &settings, &fields)?;
+    let model = model_of(asked, &settings, &fields).ok_or(ProviderError::NoModel)?;
     let prompt: Vec<Message> = lines
         .into_iter()
         .filter(|(_, text, _)| !text.trim().is_empty())
