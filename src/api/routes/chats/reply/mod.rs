@@ -32,6 +32,7 @@ use crate::extensions::script::quick_replies::triggers;
 use crate::format::chat::{self, Chat, NewMessage, Speaker};
 use crate::prompt::build::chat_completion::request::prefix::Break;
 use crate::provider::backend::Usage;
+use crate::provider::error::ProviderError;
 use crate::store::chats::Revision;
 use media::LeftOut;
 pub(crate) use run::ask::{Answered, Asking, generate, interrupt};
@@ -320,6 +321,10 @@ fn opened(
 /// asked; the reply when it ends, is stopped or fails, so what arrived is kept
 /// whichever way it ends. A reader that goes away stops nothing: the reply
 /// runs on, goes into the chat, and the change feed tells every device.
+///
+/// A model nothing names, and a connection with no key or none taverne can
+/// reach, end the reply the way the provider's own failures do, in `done`, so
+/// the user's message is in the chat as SillyTavern leaves it.
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/reply",
@@ -329,7 +334,7 @@ fn opened(
     request_body = Asked,
     responses(
         (status = OK, description = "The reply, as server-sent events.", content_type = "text/event-stream", body = Streamed),
-        (status = BAD_REQUEST, description = "No model or preset is chosen, the chat has no message to swipe or continue, or a quiet reply has no instruction.", body = Failure),
+        (status = BAD_REQUEST, description = "No preset is selected, the chat has no message to swipe or continue, or a quiet reply has no instruction.", body = Failure),
         (status = NOT_FOUND, description = "No such card, chat or preset.", body = Failure),
         (status = CONFLICT, description = "The chat changed since that revision, or a reply to it is under way.", body = Failure),
     ),
@@ -358,14 +363,14 @@ async fn reply(
     let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
     let mut turn =
         turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
-    turn.client(&shared)?;
     let checked = revision.clone();
-    triggers::before_generation(&shared, home.card(), &chat, &mut revision).await;
+    if turn.unasked(&shared).is_none() {
+        triggers::before_generation(&shared, home.card(), &chat, &mut revision).await;
+    }
     if revision != checked {
         let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
         turn = turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
     }
-    let client = turn.client(&shared)?;
     turn.ready(&shared).await;
     let (out, events) = mpsc::unbounded_channel();
     let mut revision = save_user(&shared, &home, &chat, turn.user.take(), revision, &out).await?;
@@ -383,7 +388,6 @@ async fn reply(
         chat,
         revision,
         turn,
-        client,
         stop,
         slot: slot.key().to_owned(),
         aside: false,
@@ -461,6 +465,9 @@ async fn prompt(
     )?;
     let mut turn =
         turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
+    if !turn.names_a_model() {
+        return Err(ProviderError::NoModel.into());
+    }
     turn.ready(&shared).await;
     Ok(Rendered(StatusCode::OK, Prompt::of(turn)))
 }

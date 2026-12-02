@@ -33,7 +33,7 @@ use crate::api::routes::chats::{CHAT, now};
 use crate::api::state::Shared;
 use crate::extensions::script::quick_replies::triggers;
 use crate::format::chat::NewMessage;
-use crate::provider::chat::connect::Client;
+use crate::provider::error::ProviderError;
 use crate::store::chats::Revision;
 
 mod pick;
@@ -108,12 +108,7 @@ impl Line {
     /// Asks for `turn`'s reply to the chat at `revision`, and answers how it
     /// ended. Each member's prompt is held under a slot of its own, so a
     /// cache break compares it with that member's last prompt.
-    async fn answer(
-        &self,
-        turn: turn::Turn,
-        client: Option<Client>,
-        revision: &Revision,
-    ) -> super::Done {
+    async fn answer(&self, turn: turn::Turn, revision: &Revision) -> super::Done {
         let slot = format!(
             "{}/{}",
             self.slot,
@@ -125,7 +120,6 @@ impl Line {
             chat: self.chat.clone(),
             revision: revision.clone(),
             turn,
-            client,
             stop: Arc::clone(&self.stop),
             slot,
             aside: false,
@@ -263,10 +257,9 @@ impl Rounds {
             Some(turn) => Ok(turn),
             None => self.prepare_triggered(stem, kind).await,
         };
-        let prepared = prepared.and_then(|turn| Ok((turn.client(&self.line.shared)?, turn)));
-        let (client, mut turn) = match prepared {
-            Ok((client, mut turn)) => match self.save_pending(turn.user.take()).await {
-                Ok(()) => (client, turn),
+        let mut turn = match prepared {
+            Ok(mut turn) => match self.save_pending(turn.user.take()).await {
+                Ok(()) => turn,
                 Err(error) => {
                     let _gone = self.line.out.send(GroupEvent::Failed(error).event());
                     return true;
@@ -293,17 +286,18 @@ impl Rounds {
             &mut self.revision,
         )
         .await;
-        let done = self.line.answer(turn, client, &self.revision).await;
+        let done = self.line.answer(turn, &self.revision).await;
         self.revision = Revision::new(done.revision.clone());
         matches!(done.finish, Ended::Stopped | Ended::Failed)
     }
 
-    /// The turn `stem` would answer with, over the chat as the file now holds it.
     /// `stem`'s turn after the before-generation quick replies, which run
     /// only once the turn is known to be one the settings can ask for.
     async fn prepare_triggered(&mut self, stem: &str, kind: Kind) -> Result<turn::Turn, Error> {
         let turn = self.prepare(stem, kind).await?;
-        turn.client(&self.line.shared)?;
+        if turn.unasked(&self.line.shared).is_some() {
+            return Ok(turn);
+        }
         let checked = self.revision.clone();
         let shared = self.line.shared.clone();
         triggers::before_generation(&shared, None, &self.chat, &mut self.revision).await;
@@ -378,7 +372,7 @@ impl Rounds {
     request_body = GroupAsked,
     responses(
         (status = OK, description = "The replies, as server-sent events.", content_type = "text/event-stream", body = GroupStreamed),
-        (status = BAD_REQUEST, description = "No model or preset is chosen, or the chat has no message to swipe or continue.", body = Failure),
+        (status = BAD_REQUEST, description = "No preset is selected, or the chat has no message to swipe or continue.", body = Failure),
         (status = NOT_FOUND, description = "No such group or chat.", body = Failure),
         (status = CONFLICT, description = "The chat changed since that revision, or a reply to it is under way.", body = Failure),
     ),
@@ -401,19 +395,17 @@ async fn reply(
     let mut revision = Revision::new(asked.asked.revision.clone());
     let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked, &revision)?;
     let mut first = first_turn(&shared, &ensemble, &chat, held, sent.clone(), &asked).await?;
-    if let Some(turn) = &first.turn {
-        turn.client(&shared)?;
-    }
+    let askable = match &first.turn {
+        Some(turn) => turn.unasked(&shared).is_none(),
+        None => false,
+    };
     let checked = revision.clone();
-    if first.turn.is_some() {
+    if askable {
         triggers::before_generation(&shared, None, &chat, &mut revision).await;
     }
     if revision != checked {
         let (held, sent) = opened(&shared, &Home::Group, &chat, &asked.asked, &revision)?;
         first = first_turn(&shared, &ensemble, &chat, held, sent, &asked).await?;
-    }
-    if let Some(turn) = &first.turn {
-        turn.client(&shared)?;
     }
     let (out, events) = mpsc::unbounded_channel();
     let mut kind = asked.asked.kind;
@@ -511,6 +503,9 @@ async fn prompt(
             "no member of the group would answer",
         ));
     };
+    if !turn.names_a_model() {
+        return Err(ProviderError::NoModel.into());
+    }
     turn.ready(&shared).await;
     Ok(Rendered(
         StatusCode::OK,

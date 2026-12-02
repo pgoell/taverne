@@ -44,17 +44,29 @@ const touchFirst = () =>
 const headerButton =
   "flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
 
+/** A chip too small for a thumb: from `sm` it is in the bar, below it in the chat's menu. */
+const folded = "max-sm:hidden";
+
+/**
+ * How wide the chat's name may grow, and how it gives that width back: it
+ * fills a phone's bar, where nothing else but the portrait and the menu is
+ * left, and from `sm` it sits at its own width and shrinks before the chips
+ * beside it are pushed out of the bar.
+ */
+const nameWidth = "min-w-0 flex-1 sm:w-72 sm:grow-0 sm:basis-auto";
+
 const ChatPicker = (
   h: Html.H<ChatPageMessage>,
   chat: string | undefined,
   chats: ReadonlyArray<Chats_Summary>,
   confirmingDelete: boolean,
 ) =>
-  h.div.class(cn("flex min-w-0 flex-1 items-center gap-1 sm:flex-none")).children(
+  h.div.class(cn("flex min-w-0 flex-1 items-center gap-1 sm:grow-0 sm:basis-auto")).children(
     h.select
       .class(
         cn(
-          "min-w-0 flex-1 truncate rounded-md border border-border bg-input px-2 py-1 text-xs text-muted-foreground sm:w-72 sm:flex-none",
+          nameWidth,
+          "h-10 truncate rounded-lg border border-border bg-input px-2 text-sm text-foreground sm:h-auto sm:rounded-md sm:py-1 sm:text-xs sm:text-muted-foreground",
         ),
       )
       .attr("aria-label", "Chat")
@@ -62,7 +74,7 @@ const ChatPicker = (
       .on("change", ({ value }) => ChatPageMessage.PickedChat({ chat: value }))
       .children(...chats.map((one) => h.option.attr("value", one.name).children(one.name))),
     h.button
-      .class(cn(headerButton))
+      .class(cn(headerButton, folded))
       .attrs({ type: "button", "aria-label": "Rename chat", title: "Rename chat" })
       .on("click", ChatPageMessage.ClickedRenameChat())
       .children(Icon(h, Pencil, "size-3.5")),
@@ -70,6 +82,7 @@ const ChatPicker = (
       .class(
         cn(
           headerButton,
+          folded,
           "hover:text-destructive",
           confirmingDelete && "bg-destructive/15 text-destructive",
         ),
@@ -88,13 +101,14 @@ const ChatPicker = (
 
 const NameForm = (h: Html.H<ChatPageMessage>, name: string) =>
   h.form
-    .class(cn("flex min-w-0 flex-1 items-center gap-1 sm:flex-none"))
+    .class(cn("flex min-w-0 flex-1 items-center gap-1 sm:grow-0 sm:basis-auto"))
     .on("submit", ChatPageMessage.SubmittedChatName())
     .children(
       h.input
         .class(
           cn(
-            "min-w-0 flex-1 rounded-md border border-primary/50 bg-input px-2 py-1 text-xs outline-none sm:w-72 sm:flex-none",
+            nameWidth,
+            "h-10 rounded-lg border border-primary/50 bg-input px-2 text-sm outline-none sm:h-auto sm:rounded-md sm:py-1 sm:text-xs",
           ),
         )
         .attr("aria-label", "Chat name")
@@ -105,7 +119,7 @@ const NameForm = (h: Html.H<ChatPageMessage>, name: string) =>
           key === "Escape" ? ChatPageMessage.CancelledChatName() : undefined,
         ),
       h.button
-        .class(cn(headerButton))
+        .class(cn(headerButton, "size-10 justify-center sm:size-auto"))
         .attrs({ type: "submit", "aria-label": "Save name", title: "Save name" })
         .children(Icon(h, Check, "size-3.5")),
     );
@@ -127,11 +141,7 @@ export const Header = (
     readonly about: boolean;
     readonly renaming: string | null;
     readonly confirmingDelete: boolean;
-    /**
-     * Whether the chat menu is open, or null in a group's chat: its
-     * background and export routes take a card, so it has no menu.
-     */
-    readonly menu: boolean | null;
+    readonly menu: boolean;
     /** Whether a group's auto mode runs, or null in a character's chat, which has none. */
     readonly auto: boolean | null;
   },
@@ -140,28 +150,32 @@ export const Header = (
     .class(cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:gap-3 sm:px-5"))
     .children(
       h.a
-        .class(cn("flex shrink-0 items-center gap-3 rounded-full hover:text-primary"))
+        .class(
+          cn(
+            "flex min-w-0 shrink-0 items-center gap-3 rounded-full hover:text-primary sm:max-w-64",
+          ),
+        )
         .attrs({ href: options.edit, title: `Edit ${options.name}` })
         .children(
           h.span
-            .class(cn("flex -space-x-3"))
+            .class(cn("flex shrink-0 -space-x-3"))
             .children(
               ...options.pictures
                 .slice(0, 4)
                 .map((card) =>
                   h.img
-                    .class(cn("size-8 rounded-full object-cover ring-2 ring-border"))
+                    .class(cn("size-10 rounded-full object-cover ring-2 ring-border sm:size-8"))
                     .attrs({ src: thumbnailUrl(card), alt: "" }),
                 ),
             ),
-          h.h1.class(cn("hidden font-semibold sm:block")).children(options.name),
+          h.h1.class(cn("hidden truncate font-semibold sm:block")).children(options.name),
         ),
       options.chats.length > 0 &&
         (options.renaming === null
           ? ChatPicker(h, options.chat, options.chats, options.confirmingDelete)
           : NameForm(h, options.renaming)),
       h.button
-        .class(cn(headerButton))
+        .class(cn(headerButton, folded))
         .attrs({ type: "button", "aria-label": "New chat", title: "New chat" })
         .on("click", ChatPageMessage.ClickedNewChat())
         .children(
@@ -170,7 +184,7 @@ export const Header = (
         ),
       options.auto !== null &&
         h.button
-          .class(cn(headerButton, options.auto && "bg-primary/20 text-foreground"))
+          .class(cn(headerButton, folded, options.auto && "bg-primary/20 text-foreground"))
           .attrs({
             type: "button",
             "aria-label": "Auto mode",
@@ -184,10 +198,7 @@ export const Header = (
           ),
       h.button
         .class(
-          cn(
-            "ml-auto flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-            options.inspecting && "bg-accent text-foreground",
-          ),
+          cn(headerButton, folded, "ml-auto", options.inspecting && "bg-accent text-foreground"),
         )
         .attrs({
           type: "button",
@@ -201,7 +212,7 @@ export const Header = (
           h.span.class(cn("hidden sm:inline")).children("Prompt"),
         ),
       h.button
-        .class(cn(headerButton, options.noting && "bg-accent text-foreground"))
+        .class(cn(headerButton, folded, options.noting && "bg-accent text-foreground"))
         .attrs({
           type: "button",
           "aria-label": "Author's note",
@@ -214,12 +225,7 @@ export const Header = (
           h.span.class(cn("hidden sm:inline")).children("Note"),
         ),
       h.button
-        .class(
-          cn(
-            "flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground xl:hidden",
-            options.about && "bg-accent text-foreground",
-          ),
-        )
+        .class(cn(headerButton, folded, "xl:hidden", options.about && "bg-accent text-foreground"))
         .attrs({
           type: "button",
           "aria-label": "About",
@@ -241,7 +247,7 @@ export const Header = (
           ),
         )
         .children(`${options.total} ${options.total === 1 ? "message" : "messages"}`),
-      options.menu !== null && ChatMenuButton(h, options.menu),
+      options.chats.length > 0 && ChatMenuButton(h, options.menu),
     );
 
 /** What the empty box says: a name too long for one line at phone width is left out. */

@@ -2,7 +2,8 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use taverne::store::data_dir::Kind;
 
-use super::super::{CLAUDE, Scene, done, marked, plain, quick, three_answers, three_turns};
+use super::super::fake::Answer;
+use super::super::{Scene, done, quick};
 use crate::ask;
 
 /// Sets the preset's `custom_prompt_post_processing`, and gives its
@@ -113,4 +114,120 @@ async fn caching_turned_off_in_the_settings_marks_nothing() {
         .await;
 
     assert_eq!(marked(&scene.fake.bodies()[0]), Vec::<usize>::new());
+}
+
+/// The indices of the messages a request marks for the provider's cache.
+fn marked(body: &Value) -> Vec<usize> {
+    body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| message["content"][0]["cache_control"].is_object())
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// What OpenRouter is sent, without the marks, to hold one turn's prefix
+/// against the next.
+fn plain(body: &Value) -> Vec<Value> {
+    body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| {
+            let content = message["content"]
+                .as_str()
+                .map_or_else(|| message["content"][0]["text"].clone(), Value::from);
+            json!({"role": message["role"], "content": content})
+        })
+        .collect()
+}
+
+const CLAUDE: &str = "anthropic/claude-sonnet-4.5";
+
+/// Three turns with an `anthropic/` model, each answered on the revision the
+/// one before left. Answers each request body and each `done.cache_break`.
+async fn three_turns(scene: &Scene, revision: String) -> (Vec<Value>, Vec<Value>) {
+    let mut revision = Value::from(revision);
+    let mut cache_breaks = Vec::new();
+    for text in ["First.", "Second.", "Third."] {
+        let events = scene
+            .reply(json!({"revision": revision, "text": text, "model": CLAUDE}))
+            .await;
+        revision = done(&events)["revision"].clone();
+        cache_breaks.push(done(&events)["cache_break"].clone());
+    }
+    (scene.fake.bodies(), cache_breaks)
+}
+
+fn three_answers() -> Vec<Answer> {
+    vec![
+        quick(&["One."], 0),
+        quick(&["Two."], 80),
+        quick(&["Three."], 90),
+    ]
+}
+
+/// An `anthropic/` model caches only what a request marks, so each turn marks
+/// the system prompts and a place in the history, and the next turn starts
+/// with every message up to the deepest of those marks unchanged and marks it
+/// again, which is the prefix the provider reads back.
+#[tokio::test]
+async fn each_turn_marks_the_prefix_the_next_turn_starts_with() {
+    let (scene, revision) = Scene::new("reply-cache", three_answers()).await;
+    let (status, locked) = ask(
+        scene.app.clone(),
+        "PUT",
+        &scene.path("/persona"),
+        Some(json!({"avatar": "user-default.png"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{locked}");
+    let (_, page) = ask(scene.app.clone(), "GET", &scene.path(""), None).await;
+    let revision = page["revision"].as_str().unwrap_or(&revision).to_owned();
+
+    let (bodies, cache_breaks) = three_turns(&scene, revision).await;
+
+    for pair in bodies.windows(2) {
+        let (before, now) = (&pair[0], &pair[1]);
+        let deepest = *marked(before).last().expect("a mark");
+        assert_eq!(plain(now)[..=deepest], plain(before)[..=deepest]);
+        assert!(marked(now).contains(&deepest), "{:?}", marked(now));
+    }
+    let system = plain(&bodies[0])
+        .iter()
+        .take_while(|message| message["role"] == "system")
+        .count();
+    assert!(
+        marked(&bodies[0]).contains(&(system - 1)),
+        "the system prompts the request opens with are marked"
+    );
+    assert_eq!(cache_breaks, [Value::Null, Value::Null, Value::Null]);
+}
+
+/// A persona description injected at a depth moves with the chat, so the
+/// prompt stops starting with the one before ahead of the deepest mark, and
+/// the reply says where.
+#[tokio::test]
+async fn a_text_injected_at_a_depth_is_reported_as_a_cache_break() {
+    let (scene, revision) = Scene::new("reply-cache-break", three_answers()).await;
+
+    let (_, cache_breaks) = three_turns(&scene, revision).await;
+
+    assert!(
+        cache_breaks[0].is_null(),
+        "the first turn has nothing to hold against"
+    );
+    let reported: Vec<&Value> = cache_breaks
+        .iter()
+        .filter(|found| !found.is_null())
+        .collect();
+    assert!(!reported.is_empty(), "{cache_breaks:?}");
+    assert!(
+        reported
+            .iter()
+            .any(|found| found["was"]["kind"] == "at_depth" || found["now"]["kind"] == "at_depth"),
+        "{reported:?}"
+    );
 }

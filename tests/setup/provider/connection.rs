@@ -9,7 +9,7 @@ use tower::ServiceExt;
 use crate::chats::reply::fake::{Answer, Fake, data, events};
 use crate::chats::reply::{posted, streamed};
 use crate::chats::{BEA, bea, route, start};
-use crate::{Fixture, ask, get, put};
+use crate::{Fixture, get, put};
 
 #[tokio::test]
 async fn reads_and_switches_the_provider_replies_come_from() {
@@ -77,16 +77,28 @@ async fn a_reply_goes_straight_to_claude_with_its_own_key() {
     .await;
     assert_eq!(status, StatusCode::OK);
 
-    let sent = json!({"revision": revision, "text": "Hi, Bea."});
-    let (status, failed) = ask(
-        app.clone(),
-        "POST",
-        &route(BEA, &chat, "/reply"),
-        Some(sent.clone()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{failed}");
-    assert!(failed.to_string().contains("claude"), "{failed}");
+    let answer = app
+        .clone()
+        .oneshot(posted(
+            &route(BEA, &chat, "/reply"),
+            &json!({"revision": revision, "text": "Hi, Bea."}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(answer.status(), StatusCode::OK);
+    let bytes = answer.into_body().collect().await.unwrap().to_bytes();
+    let failed = events(std::str::from_utf8(&bytes).unwrap());
+    assert_eq!(failed[0].0, "saved", "the user's message is kept");
+    let done = &failed.last().expect("done").1;
+    assert_eq!(done["finish"], "failed", "{done}");
+    assert!(
+        done["error"]["message"]
+            .as_str()
+            .expect("a message")
+            .contains("claude"),
+        "{done}"
+    );
+    assert!(fake.bodies().is_empty(), "nothing was asked without a key");
 
     let (status, _) = put(
         app.clone(),
@@ -95,6 +107,7 @@ async fn a_reply_goes_straight_to_claude_with_its_own_key() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    let sent = json!({"revision": done["revision"], "text": "Hi, Bea."});
     let answer = app
         .oneshot(posted(&route(BEA, &chat, "/reply"), &sent))
         .await

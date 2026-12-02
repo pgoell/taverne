@@ -164,6 +164,8 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
     group: () => undefined,
   });
   const media = { policy: policyOf(orUndefined(h.queries.media), card), card };
+  const auto =
+    who.portrait === undefined ? streaming(model.reply) && model.reply?.auto === true : null;
   const display = displayOf(h, who, persona);
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
     ...(card === undefined
@@ -187,9 +189,8 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         about: model.about,
         renaming: model.renaming,
         confirmingDelete: model.confirmingChatDelete,
-        menu: card === undefined ? null : model.menu,
-        auto:
-          who.portrait === undefined ? streaming(model.reply) && model.reply?.auto === true : null,
+        menu: model.menu,
+        auto,
       }),
       Body(h, chat, shown, {
         portrait: who.portrait,
@@ -227,7 +228,16 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         tray: model.tray,
       }),
       Running(h, model, h.props.owner, chat),
-      card !== undefined && ChatMenu(h, { card, chat, open: model.menu }),
+      ChatMenu(h, {
+        card,
+        chat,
+        open: model.menu,
+        inspecting: model.inspecting,
+        noting: model.noting,
+        about: model.about,
+        confirmingDelete: model.confirmingChatDelete,
+        auto,
+      }),
     ),
     SidePanel(h, {
       card: who.portrait,

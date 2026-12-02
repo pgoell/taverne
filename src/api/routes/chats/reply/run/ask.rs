@@ -229,7 +229,6 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         },
     )
     .await?;
-    let client = turn.client(shared)?;
     turn.ready(shared).await;
     if asking.speaker.is_some() {
         turn.avatar = Some(cast.avatar());
@@ -258,7 +257,6 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         chat: asking.chat.clone(),
         revision,
         turn,
-        client,
         stop: Arc::clone(&held.stop),
         slot: held.key().to_owned(),
         aside: held.slot.is_none(),

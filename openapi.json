@@ -2999,7 +2999,7 @@
           "chats"
         ],
         "summary": "Asks for the character's reply and streams it.",
-        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, a `tools` event (`Called`) each\ntime the model's tool calls have run and gone into the chat, then one\n`done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped or fails, so what arrived is kept\nwhichever way it ends. A reader that goes away stops nothing: the reply\nruns on, goes into the chat, and the change feed tells every device.",
+        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, a `tools` event (`Called`) each\ntime the model's tool calls have run and gone into the chat, then one\n`done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped or fails, so what arrived is kept\nwhichever way it ends. A reader that goes away stops nothing: the reply\nruns on, goes into the chat, and the change feed tells every device.\n\nA model nothing names, and a connection with no key or none taverne can\nreach, end the reply the way the provider's own failures do, in `done`, so\nthe user's message is in the chat as SillyTavern leaves it.",
         "operationId": "reply",
         "parameters": [
           {
@@ -3043,7 +3043,7 @@
             }
           },
           "400": {
-            "description": "No model or preset is chosen, the chat has no message to swipe or continue, or a quiet reply has no instruction.",
+            "description": "No preset is selected, the chat has no message to swipe or continue, or a quiet reply has no instruction.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5964,7 +5964,7 @@
             }
           },
           "400": {
-            "description": "No model or preset is chosen, or the chat has no message to swipe or continue.",
+            "description": "No preset is selected, or the chat has no message to swipe or continue.",
             "content": {
               "application/json": {
                 "schema": {

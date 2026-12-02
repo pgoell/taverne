@@ -61,12 +61,13 @@ const ACCOUNT_MODEL: &str = "OR_Website";
 
 /// The model to ask: `asked`, else the model the settings keep for the
 /// connected source, which a connection profile or the connection settings
-/// set, else the preset's for that source.
+/// set, else the preset's for that source, and nothing when none of them
+/// names one.
 pub(super) fn model_of(
     asked: Option<String>,
     settings: &Settings,
     fields: &Map<String, Value>,
-) -> Result<String, Error> {
+) -> Option<String> {
     let chosen = |model: &String| !model.is_empty() && model != ACCOUNT_MODEL;
     let source = Source::read(settings).ok();
     let key = model_key(
@@ -78,12 +79,6 @@ pub(super) fn model_of(
         .filter(chosen)
         .or_else(|| source.and_then(|source| source.model).filter(chosen))
         .or_else(|| text_of(fields, &key).filter(chosen))
-        .ok_or_else(|| {
-            Error::new(
-                Code::BadRequest,
-                "no model is chosen: pick one from the model list",
-            )
-        })
 }
 
 fn text_of(fields: &Map<String, Value>, key: &str) -> Option<String> {

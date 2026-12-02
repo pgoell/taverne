@@ -5297,6 +5297,10 @@ readonly "pickChatQuickReplies": {
 * asked; the reply when it ends, is stopped or fails, so what arrived is kept
 * whichever way it ends. A reader that goes away stops nothing: the reply
 * runs on, goes into the chat, and the change feed tells every device.
+* 
+* A model nothing names, and a connection with no key or none taverne can
+* reach, end the reply the way the provider's own failures do, in `done`, so
+* the user's message is in the chat as SillyTavern leaves it.
 */
 readonly "reply": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReplyPathParams.Encoded)["card"], chat: (typeof ReplyPathParams.Encoded)["chat"], options: { readonly payload: typeof ReplyRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"Reply400", Reply400> | TaverneApiError<"Reply404", Reply404> | TaverneApiError<"Reply409", Reply409>, R>;
@@ -5313,6 +5317,10 @@ readonly "reply": {
 * asked; the reply when it ends, is stopped or fails, so what arrived is kept
 * whichever way it ends. A reader that goes away stops nothing: the reply
 * runs on, goes into the chat, and the change feed tells every device.
+* 
+* A model nothing names, and a connection with no key or none taverne can
+* reach, end the reply the way the provider's own failures do, in `done`, so
+* the user's message is in the chat as SillyTavern leaves it.
 */
 readonly "replySse": (card: (typeof ReplyPathParams.Encoded)["card"], chat: (typeof ReplyPathParams.Encoded)["chat"], options: { readonly payload: typeof ReplyRequestJson.Encoded }) => Stream.Stream<{ readonly event: string; readonly id: string | undefined; readonly data: Reply200Sse }, E | HttpClientError.HttpClientError | SchemaError | Sse.Retry | Sse.SseError, R | typeof Reply200Sse.DecodingServices>
   /**
