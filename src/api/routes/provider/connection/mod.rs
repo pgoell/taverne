@@ -1,0 +1,9 @@
+/// The chat completion provider replies come from.
+pub mod chosen;
+/// The provider API keys, which the frontend sets and never reads back.
+pub mod keys;
+/// The model list a chat can be sent to.
+pub mod models;
+/// The connection profiles: a provider, model, preset and templates under one
+/// name.
+pub mod profiles;

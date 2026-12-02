@@ -11,6 +11,7 @@ import {
   finished,
   inkOf,
   labelOf,
+  openedChat,
   pressOf,
   RUNNING_TEXT,
   type Run,
@@ -264,5 +265,27 @@ describe("a run's events", () => {
 
   it("stops saying it is running once the run is done", () => {
     expect(ran(output("one"), done("")).running).toBe(false);
+  });
+});
+
+describe("openedChat", () => {
+  it("names the chat to report and keys it by the card and the chat", () => {
+    expect(openedChat({ card: "Ada", chat: "Ada - 2026" })).toEqual({
+      card: "Ada",
+      chat: "Ada - 2026",
+      key: "Ada/Ada - 2026",
+    });
+  });
+
+  it("keys two chats of one card apart, so each is reported on its own", () => {
+    const first = openedChat({ card: "Ada", chat: "one" })?.key;
+    expect(first).not.toBe(openedChat({ card: "Ada", chat: "two" })?.key);
+    expect(first).not.toBe(openedChat({ card: "Bea", chat: "one" })?.key);
+  });
+
+  it("reports nothing for a group chat, which has no card, or before a chat is known", () => {
+    expect(openedChat({ chat: "Crew - 2026" })).toBeUndefined();
+    expect(openedChat({ card: "Ada" })).toBeUndefined();
+    expect(openedChat({})).toBeUndefined();
   });
 });

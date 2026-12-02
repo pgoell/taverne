@@ -76,14 +76,16 @@ pub enum Change {
         text: String,
         reasoning: String,
     },
-    /// The reply to a chat ended. A `chat` change follows when it went into
-    /// the chat.
+    /// The reply to a chat ended. When it went into the chat, a `chat`
+    /// change comes too, before this one or after it.
     Replied {
         /// The card's file name without `.png`, or none for a group chat.
         card: Option<String>,
         /// The chat's file name without `.jsonl`.
         chat: String,
     },
+    /// The conversation with the assistant was saved.
+    Assistant,
     /// Changes were missed, so whatever the reader holds may be stale: read
     /// it all again.
     Resync,

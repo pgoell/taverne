@@ -176,3 +176,40 @@ async fn a_choice_taverne_knows_nothing_of_is_a_bad_request() {
     assert_eq!(body["error"]["code"], "bad_request");
     assert_eq!(overrides(&fixture), (Value::Null, Value::Null));
 }
+
+const LOOK: &str = "/api/media/look";
+
+#[tokio::test]
+async fn replies_take_the_theme_until_told_otherwise() {
+    let fixture = Fixture::new("media-look-default");
+
+    let (status, body) = get(fixture.app(), LOOK).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({"look": "theme"}));
+}
+
+#[tokio::test]
+async fn the_written_look_is_kept_in_taverne_s_own_extension_key() {
+    let fixture = Fixture::new("media-look-written");
+
+    let (status, body) = put(fixture.app(), LOOK, json!({"look": "written"})).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({"look": "written"}));
+    assert_eq!(
+        fixture.settings()["extension_settings"]["taverne"]["message_look"],
+        "written"
+    );
+    let (_, read) = get(fixture.app(), LOOK).await;
+    assert_eq!(read, json!({"look": "written"}));
+}
+
+#[tokio::test]
+async fn a_look_no_one_knows_is_refused() {
+    let fixture = Fixture::new("media-look-unknown");
+
+    let (status, _) = put(fixture.app(), LOOK, json!({"look": "neon"})).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

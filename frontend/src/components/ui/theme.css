@@ -30,6 +30,13 @@
   --ring: oklch(0.74 0.09 250);
   --dialogue: oklch(0.82 0.07 75);
   --emphasis: oklch(0.85 0.012 265);
+  --look-theme: initial;
+  --look-written: ;
+}
+
+[data-message-look="written"] {
+  --look-theme: ;
+  --look-written: initial;
 }
 
 @theme inline {
@@ -86,6 +93,7 @@
 @utility prose-chat {
   line-height: 1.7;
   overflow-wrap: anywhere;
+  contain: layout;
   & p {
     margin-block: 0 0.6em;
   }
@@ -210,12 +218,14 @@
   }
   & details {
     margin-block: 0.4em;
+  }
+  & details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details) {
     border: 1px solid var(--border);
     border-radius: 0.6em;
     background: oklch(0 0 0 / 18%);
     padding: 0.35em 0.8em;
   }
-  & details details {
+  & details details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details) {
     background: oklch(1 0 0 / 3%);
   }
   & summary {
@@ -257,5 +267,27 @@
     animation: none;
     background-color: color-mix(in oklab, var(--primary) 22%, transparent);
     box-shadow: 0 0 0 1px var(--primary);
+  }
+}
+
+@keyframes surprise-landed {
+  from {
+    transform: scale(0.94);
+    box-shadow:
+      0 0 0 1px var(--primary),
+      0 0 48px color-mix(in oklab, var(--primary) 45%, transparent);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.surprise-landed {
+  animation: surprise-landed 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surprise-landed {
+    animation: none;
   }
 }

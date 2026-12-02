@@ -24,11 +24,8 @@ use crate::api::routes::chats::answer::{Asked, Rendered};
 use crate::api::routes::chats::files::Seen;
 use crate::format::chat::Chat;
 use crate::prompt::injection::summary::{self, AT, Settings as Summaries, latest, target};
-use crate::provider::error::ProviderError;
-use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::{ChatError, Folder, Revision};
 use crate::store::settings::file::Settings;
-use crate::store::settings::secrets::Service;
 
 /// A chat's latest summary.
 #[derive(Debug, Serialize, ToSchema)]
@@ -160,11 +157,6 @@ async fn ask(
         return Ok(None);
     };
     let length = opened.chat.len();
-    let (key, _) = shared
-        .key(Service::OpenRouter)?
-        .ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
     let wanted = Wanted {
         kind: Kind::Quiet,
         instruction: &instruction,
@@ -173,11 +165,12 @@ async fn ask(
         variables: None,
     };
     let mut turn = turn::prepare(shared, &cast, chat, opened.chat, None, wanted).await?;
+    let client = turn.client(shared)?;
     turn.ready(shared).await;
     if settings.response_length > 0 {
         turn.request.sampling.max_tokens = Some(settings.response_length);
     }
-    let (out, mut events) = mpsc::channel(64);
+    let (out, mut events) = mpsc::unbounded_channel();
     let drained = tokio::spawn(async move { while events.recv().await.is_some() {} });
     let done = Reply {
         shared: shared.clone(),
@@ -185,9 +178,10 @@ async fn ask(
         chat: chat.to_owned(),
         revision: opened.revision,
         turn,
-        key,
+        client,
         stop,
         slot: slot.to_owned(),
+        aside: true,
         out,
     }
     .run()
@@ -351,7 +345,7 @@ async fn restore(
         now(),
         |held| {
             let (index, _) = latest(held).ok_or(ChatError::NoMessage(0))?;
-            if held.remove_extra(index, "memory") {
+            if held.set_extra_key(index, "memory", None) {
                 Ok(index)
             } else {
                 Err(ChatError::NoMessage(index))

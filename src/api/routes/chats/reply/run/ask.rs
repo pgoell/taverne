@@ -23,9 +23,6 @@ use crate::api::routes::chats::reply::{Done, Kind, Slot, key_of, save_user};
 use crate::api::state::Shared;
 use crate::format::chat::{NewMessage, Speaker};
 use crate::prompt::macros::context::variables::Variables;
-use crate::provider::error::ProviderError;
-use crate::provider::openrouter::client::KEY_VAR;
-use crate::store::settings::secrets::Service;
 
 /// How long a generation waits for the chat's one reply slot, which is how
 /// long SillyTavern's `/trigger` waits for `is_send_press` to clear before it
@@ -34,9 +31,6 @@ const WAIT: Duration = Duration::from_secs(10);
 
 /// How often it looks again while it waits.
 const SLICE: Duration = Duration::from_millis(100);
-
-/// How many of the reply's own events are held while the caller drains them.
-const EVENTS: usize = 64;
 
 /// What a generation outside the reply route asks for.
 pub(crate) struct Asking {
@@ -53,6 +47,16 @@ pub(crate) struct Asking {
     /// A message to put in the chat as the user's before the reply is asked
     /// for.
     pub send: Option<String>,
+    /// The last message the prompt is built from, for an answer about an
+    /// earlier message than the chat's last. The chat file itself is left
+    /// alone, so only this one prompt is shorter.
+    pub upto: Option<usize>,
+    /// Runs beside the chat's replies: the reply slot stays free, so a reply
+    /// the user asks for meanwhile is not turned down, and nothing is kept,
+    /// not even the variables or world info timers the prompt changed. Only a
+    /// quiet generation that sends nothing runs aside; `/stop` does not reach
+    /// it.
+    pub aside: bool,
     /// The tokens the reply may run to, over the preset's.
     pub length: Option<u32>,
     /// The stop strings this one request carries, besides the preset's.
@@ -72,6 +76,8 @@ impl Asking {
             instruction: String::new(),
             speaker: None,
             send: None,
+            upto: None,
+            aside: false,
             length: None,
             stop: Vec::new(),
             variables: None,
@@ -108,28 +114,46 @@ impl Answered {
     }
 }
 
-/// The chat's reply slot while one generation holds it: the signal that stops
-/// that generation, and the key the slot gives back when it is dropped.
+/// What one generation holds while it runs: the signal that stops it, and the
+/// chat's key among the replies under way.
 struct Held {
     stop: Arc<Notify>,
-    slot: Slot,
+    key: String,
+    /// The chat's reply slot, which gives itself back when this is dropped.
+    /// An aside turn took no slot, so it has none, and the chat may be
+    /// replying at the same time.
+    slot: Option<Slot>,
 }
 
 impl Held {
     /// The chat's key among the replies under way, which the reply reads the
     /// prompt it last sent under.
     fn key(&self) -> &str {
-        self.slot.key()
+        &self.key
+    }
+
+    fn aside(card: &str, chat: &str) -> Self {
+        Self {
+            stop: Arc::new(Notify::new()),
+            key: key_of(card, chat),
+            slot: None,
+        }
     }
 }
 
 /// Asks for the reply `asking` wants and waits for it.
 ///
-/// The chat is opened afresh, so the caller carries no revision. A reply
-/// already under way to the same chat is waited out for [`WAIT`], as
+/// The chat is opened afresh, so the caller carries no revision. A turn that
+/// runs aside takes no reply slot and so waits for nothing: it runs while the
+/// chat is replying. Every other turn claims the chat's one slot, which means
+/// a reply already under way to the same chat is waited out for [`WAIT`], as
 /// SillyTavern waits, and refused after that.
 pub(crate) async fn generate(shared: &Shared, asking: Asking) -> Result<Answered, Error> {
-    let held = claim(shared, &asking.card, &asking.chat).await?;
+    let held = if asking.aside && asking.send.is_none() && asking.kind == Kind::Quiet {
+        Held::aside(&asking.card, &asking.chat)
+    } else {
+        claim(shared, &asking.card, &asking.chat).await?
+    };
     let (done, variables) = asked(shared, &asking, &held).await?;
     Ok(Answered::of(done, variables))
 }
@@ -147,10 +171,11 @@ async fn claim(shared: &Shared, card: &str, chat: &str) -> Result<Held, Error> {
         if let Some(stop) = shared.replies().start(&key) {
             return Ok(Held {
                 stop,
-                slot: Slot {
+                key: key.clone(),
+                slot: Some(Slot {
                     replies: Arc::clone(shared.replies()),
                     key,
-                },
+                }),
             });
         }
         if began.elapsed() >= WAIT {
@@ -167,11 +192,6 @@ async fn claim(shared: &Shared, card: &str, chat: &str) -> Result<Held, Error> {
 /// stream, which nobody out here reads: the other devices are told over the
 /// change feed instead.
 async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, Variables), Error> {
-    let (key, _source) = shared
-        .key(Service::OpenRouter)?
-        .ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
     let home = Home::Card(asking.card.clone());
     let cast = Cast {
         speaker: asking
@@ -182,9 +202,15 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         home: Some(home.clone()),
     };
     let opened = shared.chats().open(home.folder(), &asking.chat)?;
+    let mut read = opened.chat;
+    if let Some(upto) = asking.upto {
+        while read.len() > upto.saturating_add(1) {
+            let _dropped = read.delete(read.len() - 1);
+        }
+    }
     let sent = match asking.send.as_deref() {
         Some(text) if !text.trim().is_empty() => {
-            let name = filling::user_name(&shared.settings()?, &opened.chat);
+            let name = filling::user_name(&shared.settings()?, &read);
             Some(NewMessage::new(Speaker::User(name), text.to_owned(), now()))
         }
         _ => None,
@@ -193,7 +219,7 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         shared,
         &cast,
         &asking.chat,
-        opened.chat,
+        read,
         sent,
         Wanted {
             kind: asking.kind,
@@ -204,6 +230,7 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         },
     )
     .await?;
+    let client = turn.client(shared)?;
     turn.ready(shared).await;
     if asking.speaker.is_some() {
         turn.avatar = Some(cast.avatar());
@@ -216,7 +243,7 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         .stop
         .extend(asking.stop.iter().cloned());
     let variables = turn.variables.clone();
-    let (out, mut events) = mpsc::channel(EVENTS);
+    let (out, mut events) = mpsc::unbounded_channel();
     let revision = save_user(
         shared,
         &home,
@@ -224,16 +251,18 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         turn.user.take(),
         opened.revision,
         &out,
-    )?;
+    )
+    .await?;
     let reply = Reply {
         shared: shared.clone(),
         home,
         chat: asking.chat.clone(),
         revision,
         turn,
-        key,
+        client,
         stop: Arc::clone(&held.stop),
         slot: held.key().to_owned(),
+        aside: held.slot.is_none(),
         out,
     };
     let running = tokio::spawn(reply.run());

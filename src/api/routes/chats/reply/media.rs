@@ -9,7 +9,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use super::turn::preset::Inlining;
+use super::turn::chat::preset::Inlining;
 use crate::api::state::Shared;
 use crate::format::chat::{Chat, Media, MediaKind};
 use crate::prompt::build::chat_completion::message::{Message, Source};

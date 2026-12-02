@@ -147,13 +147,28 @@ async fn lock_background(
     Path((card, chat)): Path<(String, String)>,
     Json(background): Json<Background>,
 ) -> Result<StatusCode, Error> {
-    let url = background.name.map(|name| {
+    show_on(&shared, &card, &chat, background.name.as_deref())?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Shows the chat on the background `name`, or on the shared one when it is
+/// `None`, as [`lock_background`] does. An extension that makes a background
+/// locks it through this, so one place writes the CSS `url()` SillyTavern
+/// reads.
+pub(crate) fn show_on(
+    shared: &Shared,
+    card: &str,
+    chat: &str,
+    name: Option<&str>,
+) -> Result<(), Error> {
+    let url = name.map(|name| {
         Value::from(format!(
             "url(\"backgrounds/{}\")",
-            encode_uri_component(&name)
+            encode_uri_component(name)
         ))
     });
-    written(&shared, &card, &chat, BACKGROUND, url)
+    written(shared, card, chat, BACKGROUND, url)?;
+    Ok(())
 }
 
 /// `text` as JavaScript's `encodeURIComponent` writes it, which is how

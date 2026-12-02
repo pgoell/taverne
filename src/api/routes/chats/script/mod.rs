@@ -4,27 +4,32 @@
 mod answers;
 /// The command registry a command input completes against.
 mod commands;
+/// The quick replies opening a chat runs.
+mod opened;
 
 use std::convert::Infallible;
+use std::future::Future;
+use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
 use axum::response::sse::{Event, KeepAlive, Sse};
-use futures_util::Stream;
+use futures_util::{FutureExt, Stream};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::mpsc;
+use tracing::error;
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::{CARD, CHAT};
-use crate::api::error::{Code, Error, Failure, Json};
+use crate::api::error::{Code, Error, Failure, Json, panic_reason};
 use crate::api::state::{Replies, Shared};
+use crate::extensions::script::run::effect::{self, Abort, Sink};
+use crate::extensions::script::run::error::Error as RunError;
+use crate::extensions::script::session::Session;
 use crate::format::chat;
-use crate::script::run::effect::{self, Abort, Sink};
-use crate::script::run::error::Error as RunError;
-use crate::script::session::Session;
 use crate::store::characters::Characters;
 use crate::store::chats::Folder;
 
@@ -240,7 +245,7 @@ impl Run {
                 }
             })
         };
-        let ended = self.script(sink, abort).await;
+        let ended = caught(self.script(sink, abort)).await;
         forwarding.await.ok();
         gone.abort();
         let _last = self.out.send(ended.event()).await;
@@ -260,6 +265,23 @@ impl Run {
         match ended {
             Ok(pipe) => Streamed::Done(Done { pipe: pipe.text() }),
             Err(error) => stopped(&error),
+        }
+    }
+}
+
+/// What `running` ended with, a panic in it being the `error` event the run
+/// ends with rather than an unwind out of the run's task.
+///
+/// A panic that got that far would leave the task that watches for the
+/// reader holding a sender to the stream while it waits for the reader to go
+/// away, so the stream would never end and the answer would stay open. The
+/// reason goes to the log, as it does wherever else the server catches one.
+async fn caught(running: impl Future<Output = Streamed>) -> Streamed {
+    match AssertUnwindSafe(running).catch_unwind().await {
+        Ok(ended) => ended,
+        Err(panic) => {
+            error!(reason = panic_reason(&*panic), "a script run panicked");
+            failure("the server failed to finish the run")
         }
     }
 }
@@ -294,10 +316,56 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .routes(routes!(run))
         .merge(answers::routes())
         .merge(commands::routes())
+        .merge(opened::routes())
 }
 
 /// What a chat's one script run is held under, which both the run and the
 /// answers to its effects are found by.
 fn key_of(card: &str, chat: &str) -> String {
     format!("script/{card}/{chat}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Reads the event's name and its `message`, which is all a reader needs
+    /// to tell an ended run from one that never ends.
+    fn read(ended: &Streamed) -> (&'static str, Option<String>) {
+        match ended {
+            Streamed::Done(_) => ("done", None),
+            Streamed::Error(failed) => ("error", Some(failed.message.clone())),
+            Streamed::Output(_) => ("output", None),
+            Streamed::Effect(_) => ("effect", None),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_run_that_panics_ends_with_an_error_event() {
+        let ended = caught(async {
+            panic!("a command panicked");
+        })
+        .await;
+
+        assert_eq!(
+            read(&ended),
+            (
+                "error",
+                Some("the server failed to finish the run".to_owned())
+            ),
+            "the run ends, so the stream ends, and the reason stays in the log"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_run_that_finishes_ends_with_what_it_answered() {
+        let ended = caught(async {
+            Streamed::Done(Done {
+                pipe: "6".to_owned(),
+            })
+        })
+        .await;
+
+        assert_eq!(read(&ended), ("done", None));
+    }
 }

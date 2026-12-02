@@ -1,6 +1,6 @@
-import { Component, UiSchema } from "@effect/ui";
+import { Command, Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Layer, Schema } from "effect";
+import { Effect, Layer, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { X, Zap } from "lucide";
 import type { Quick_replies_Shown } from "../../../../api/generated.ts";
@@ -18,6 +18,7 @@ import {
   type Reply,
   TRANSPARENT,
 } from "../../../../queries/extensions/quickReplies/Set.ts";
+import { ChatsTag } from "../../../../queries/tags.ts";
 import { NEEDS_A_CARD } from "../../script/composing.ts";
 import { ScriptRun } from "../../script/ScriptRun.ts";
 import {
@@ -25,6 +26,7 @@ import {
   finished,
   inkOf,
   labelOf,
+  openedChat,
   pressOf,
   QuickReplyBarMessage,
   type Row,
@@ -36,6 +38,25 @@ import {
   titleOf,
   wrote,
 } from "./bar.ts";
+
+/**
+ * Tells the server that this chat is open, which runs the quick replies of
+ * `executeOnChatChange` and, on the first chat any client opens, those of
+ * `executeOnStartup`. What one of them wrote is in the chat, so the page
+ * reads it again.
+ */
+class TellOpened extends Command.Service<TellOpened>()("quickReplies/TellOpened", {
+  args: { card: Schema.String, chat: Schema.String },
+  invalidates: () => [ChatsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ card, chat }: { readonly card: string; readonly chat: string }) =>
+        Effect.ignore(taverne.chatOpened(card, chat, undefined));
+    }),
+  );
+}
 
 const QuickReplyBarEvents = UiSchema.TaggedEnum({
   Pressed: { text: Schema.String },
@@ -251,6 +272,19 @@ export const QuickReplyBarNoDeps = QuickReplyBarDef.make({
     Failed: ($, { reason }) =>
       $.evolve({ run: failed($.model.run ?? STARTED, reason), script: null }),
     DismissedRun: ($) => $.evolve({ run: null, script: null }),
+    OpenedChat: ($) => {
+      const open = openedChat($.props);
+      return open === undefined
+        ? $.model
+        : $.run(TellOpened.make({ card: open.card, chat: open.chat }));
+    },
+  },
+  subscriptions: ($) => {
+    const open = openedChat($.props);
+    return [
+      open !== undefined &&
+        Subscription.make("opened", open.key, () => Stream.make(QuickReplyBarMessage.OpenedChat())),
+    ];
   },
   view,
 });
@@ -262,6 +296,7 @@ export const QuickReplyBar = QuickReplyBarNoDeps.pipe(
       ReadCharacterQuickReplies.layer,
       ReadChatQuickReplies.layer,
       ReadQuickReplySet.layer,
+      TellOpened.layer,
     ).pipe(Layer.provide(Taverne.layer())),
   ),
 );

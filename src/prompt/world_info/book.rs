@@ -188,6 +188,9 @@ pub struct Entry {
     /// `vectorized`: whether a vector search may activate the entry, besides
     /// its keys.
     pub vectorized: bool,
+    /// `automationId`: the name of the quick replies that run when the entry
+    /// activates, empty for none.
+    pub automation_id: String,
 }
 
 impl Default for Entry {
@@ -226,6 +229,7 @@ impl Default for Entry {
             character_filter: None,
             triggers: Vec::new(),
             vectorized: false,
+            automation_id: String::new(),
         }
     }
 }

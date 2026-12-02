@@ -28,18 +28,16 @@ use super::messages::filling;
 use super::{CARD, CHAT, now};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::{Replies, Shared};
+use crate::extensions::script::quick_replies::triggers;
 use crate::format::chat::{self, Chat, NewMessage, Speaker};
-use crate::prompt::build::chat_completion::message::{Message, Source};
 use crate::prompt::build::chat_completion::request::prefix::Break;
 use crate::provider::backend::Usage;
-use crate::provider::error::ProviderError;
-use crate::provider::openrouter::client::KEY_VAR;
 use crate::store::chats::Revision;
-use crate::store::settings::secrets::Service;
 use media::LeftOut;
 pub(crate) use run::ask::{Answered, Asking, generate, interrupt};
-pub(crate) use run::raw::{Bare, bare};
+pub(crate) use run::raw::{Bare, bare, connected};
 use turn::cast::{Cast, Home};
+use turn::shown::{Origin, Prompt};
 use turn::tools::Called;
 
 /// What the reply does.
@@ -103,118 +101,6 @@ pub struct Asked {
     pub attachments: Attached,
 }
 
-/// The prompt a reply would be asked with, as the provider would get it.
-#[derive(Debug, Serialize, ToSchema)]
-#[schema(as = reply::Prompt)]
-pub struct Prompt {
-    pub model: String,
-    pub messages: Vec<Shown>,
-    /// What the prompt costs against the preset's budget.
-    pub tokens: usize,
-    /// The preset prompt the budget ran out on, when it did. The prompt holds
-    /// what fitted before it.
-    pub exceeded: Option<String>,
-    /// The attachments the prompt goes without, and why.
-    pub left_out: Vec<LeftOut>,
-}
-
-/// One message of the prompt and what put it there.
-#[derive(Debug, Serialize, ToSchema)]
-#[schema(as = reply::Shown)]
-pub struct Shown {
-    /// `system`, `user` or `assistant`.
-    pub role: String,
-    /// The name a dialogue example carries, which the provider is not sent.
-    pub name: Option<String>,
-    pub content: String,
-    pub source: Origin,
-    pub tokens: usize,
-}
-
-/// What put a message in the prompt.
-#[derive(Debug, Serialize, ToSchema)]
-#[schema(as = reply::Origin)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Origin {
-    /// A prompt or marker of the preset, by its identifier.
-    Prompt {
-        identifier: String,
-    },
-    NewChat,
-    NewExampleChat,
-    /// One message of a block of the card's dialogue examples.
-    Example {
-        block: usize,
-        message: usize,
-    },
-    /// A message of the chat, by its index.
-    ChatMessage {
-        index: usize,
-    },
-    /// Texts injected `depth` messages from the end of the chat.
-    AtDepth {
-        depth: i64,
-        parts: Vec<String>,
-    },
-    EmptyUserMessage,
-    ContinueNudge,
-    /// The message to continue, by its index, sent last.
-    ContinuePrefill {
-        index: usize,
-    },
-    AssistantPrefill,
-    /// The instruction of a `quiet` reply.
-    QuietPrompt,
-    /// The tool calls the chat's message keeps, by its index.
-    ToolCalls {
-        index: usize,
-    },
-    /// The result of one of them.
-    ToolResult {
-        index: usize,
-    },
-}
-
-impl Origin {
-    fn of(source: &Source) -> Self {
-        match source {
-            Source::Prompt(identifier) => Self::Prompt {
-                identifier: identifier.clone(),
-            },
-            Source::NewChat => Self::NewChat,
-            Source::NewExampleChat => Self::NewExampleChat,
-            Source::Example { block, message } => Self::Example {
-                block: *block,
-                message: *message,
-            },
-            Source::ChatMessage(index) => Self::ChatMessage { index: *index },
-            Source::AtDepth { depth, parts } => Self::AtDepth {
-                depth: *depth,
-                parts: parts.clone(),
-            },
-            Source::EmptyUserMessage => Self::EmptyUserMessage,
-            Source::ContinueNudge => Self::ContinueNudge,
-            Source::ContinuePrefill(index) => Self::ContinuePrefill { index: *index },
-            Source::AssistantPrefill => Self::AssistantPrefill,
-            Source::QuietPrompt => Self::QuietPrompt,
-            Source::ToolCalls(index) => Self::ToolCalls { index: *index },
-            Source::ToolResult(index) => Self::ToolResult { index: *index },
-        }
-    }
-}
-
-impl Shown {
-    fn of(message: &Message) -> Self {
-        Self {
-            role: message.role.as_str().to_owned(),
-            name: message.name.clone(),
-            content: message.text.clone(),
-            source: Origin::of(&message.source),
-            tokens: message.tokens,
-        }
-    }
-}
-
 /// The `saved` event: the user's message is in the chat.
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = reply::Saved)]
@@ -241,7 +127,7 @@ pub enum Ended {
     Length,
     /// The provider refused the content.
     Refused,
-    /// The reply was stopped, or its reader went away.
+    /// The reply was stopped.
     Stopped,
     /// The provider failed; `error` says how.
     Failed,
@@ -381,22 +267,27 @@ fn key_of(card: &str, chat: &str) -> String {
     format!("{card}/{chat}")
 }
 
-/// The chat at the client's revision, and the user's new message when `asked`
-/// sends one.
-fn opened(
-    shared: &Shared,
-    home: &Home,
-    chat: &str,
-    asked: &Asked,
-) -> Result<(Chat, Option<NewMessage>), Error> {
+/// The chat, when the file still is at `revision`.
+fn current(shared: &Shared, home: &Home, chat: &str, revision: &Revision) -> Result<Chat, Error> {
     let opened = shared.chats().open(home.folder(), chat)?;
-    if opened.revision.as_str() != asked.revision {
+    if opened.revision != *revision {
         return Err(Error::new(
             Code::Conflict,
             "the chat changed since that revision; read it again",
         ));
     }
-    let held = opened.chat;
+    Ok(opened.chat)
+}
+
+/// The chat at `revision`, and the user's new message when `asked` sends one.
+fn opened(
+    shared: &Shared,
+    home: &Home,
+    chat: &str,
+    asked: &Asked,
+    revision: &Revision,
+) -> Result<(Chat, Option<NewMessage>), Error> {
+    let held = current(shared, home, chat, revision)?;
     if matches!(asked.kind, Kind::Quiet) && asked.text.trim().is_empty() {
         return Err(Error::new(
             Code::BadRequest,
@@ -426,8 +317,9 @@ fn opened(
 /// events (`Piece`) as the reply arrives, a `tools` event (`Called`) each
 /// time the model's tool calls have run and gone into the chat, then one
 /// `done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is
-/// asked; the reply when it ends, is stopped, fails, or loses its reader, so
-/// what arrived is kept whichever way it ends.
+/// asked; the reply when it ends, is stopped or fails, so what arrived is kept
+/// whichever way it ends. A reader that goes away stops nothing: the reply
+/// runs on, goes into the chat, and the change feed tells every device.
 #[utoipa::path(
     post,
     path = "/characters/{card}/chats/{chat}/reply",
@@ -456,39 +348,45 @@ async fn reply(
         replies: Arc::clone(shared.replies()),
         key,
     };
-    let (key, _) = shared
-        .key(Service::OpenRouter)?
-        .ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
+    let mut revision = Revision::new(asked.revision.clone());
     let cast = Cast {
         speaker: card,
         ensemble: None,
         home: None,
     };
     let home = cast.home();
-    let (held, sent) = opened(&shared, &home, &chat, &asked)?;
+    let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
     let mut turn =
         turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
+    turn.client(&shared)?;
+    let checked = revision.clone();
+    triggers::before_generation(&shared, home.card(), &chat, &mut revision).await;
+    if revision != checked {
+        let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
+        turn = turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
+    }
+    let client = turn.client(&shared)?;
     turn.ready(&shared).await;
-    let (out, events) = mpsc::channel(64);
-    let revision = save_user(
+    let (out, events) = mpsc::unbounded_channel();
+    let mut revision = save_user(&shared, &home, &chat, turn.user.take(), revision, &out).await?;
+    triggers::world_info(
         &shared,
-        &home,
+        home.card(),
         &chat,
-        turn.user.take(),
-        Revision::new(asked.revision),
-        &out,
-    )?;
+        &turn.automations,
+        &mut revision,
+    )
+    .await;
     let reply = run::Reply {
         shared,
         home,
         chat,
         revision,
         turn,
-        key,
+        client,
         stop,
         slot: slot.key().to_owned(),
+        aside: false,
         out,
     };
     let after = summary::After::of(&reply);
@@ -558,49 +456,50 @@ async fn prompt(
         ensemble: None,
         home: None,
     };
-    let (held, sent) = opened(&shared, &cast.home(), &chat, &asked)?;
+    let (held, sent) = opened(
+        &shared,
+        &cast.home(),
+        &chat,
+        &asked,
+        &Revision::new(asked.revision.clone()),
+    )?;
     let mut turn =
         turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
     turn.ready(&shared).await;
     Ok(Rendered(StatusCode::OK, Prompt::of(turn)))
 }
 
-impl Prompt {
-    fn of(turn: turn::Turn) -> Self {
-        Self {
-            model: turn.request.model.clone(),
-            tokens: turn.prompt.iter().map(|message| message.tokens).sum(),
-            messages: turn.prompt.iter().map(Shown::of).collect(),
-            exceeded: turn.exceeded,
-            left_out: turn.left_out,
-        }
-    }
-}
-
 /// Saves the user's new message, if any, against `revision`, tells the
-/// reader with a `saved` event, and answers the chat's revision after it.
-fn save_user(
+/// reader with a `saved` event, runs the quick replies of `executeOnUser`,
+/// and answers the chat's revision after it.
+///
+/// Every reply route reaches this one place with the user's message, so this
+/// is where SillyTavern's `USER_MESSAGE_RENDERED` happens: the message is in
+/// the chat and the reply is still to come.
+async fn save_user(
     shared: &Shared,
     home: &Home,
     chat: &str,
     message: Option<NewMessage>,
     revision: Revision,
-    out: &mpsc::Sender<Event>,
+    out: &mpsc::UnboundedSender<Event>,
 ) -> Result<Revision, Error> {
     let Some(message) = message else {
         return Ok(revision);
     };
-    let (index, saved) = shared
-        .chats()
-        .change(home.folder(), chat, &revision, now(), |chat| {
-            Ok(chat.append(message))
-        })?;
+    let (index, mut saved) =
+        shared
+            .chats()
+            .change(home.folder(), chat, &revision, now(), |chat| {
+                Ok(chat.append(message))
+            })?;
     let event = Streamed::Saved(Saved {
         revision: saved.to_string(),
         index,
     })
     .event();
-    let _fresh = out.try_send(event);
+    let _fresh = out.send(event);
+    triggers::user_message(shared, home.card(), chat, &mut saved).await;
     Ok(saved)
 }
 

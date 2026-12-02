@@ -12,15 +12,15 @@ use tokio::sync::mpsc;
 
 use crate::api::error::Error;
 use crate::api::routes::chats::reply::turn::COUNTER;
-use crate::api::routes::chats::reply::turn::preset::{builder_settings, model_of, preset_fields};
+use crate::api::routes::chats::reply::turn::chat::preset::{
+    builder_settings, model_of, preset_fields,
+};
 use crate::api::state::Shared;
 use crate::prompt::build::chat_completion::message::{Message, Role, Source};
 use crate::prompt::build::chat_completion::request::{Outgoing, request};
-use crate::provider::backend::{Backend, Event};
-use crate::provider::error::ProviderError;
-use crate::provider::openrouter::client::{Client, KEY_VAR};
+use crate::provider::backend::{Backend, Event, Request};
+use crate::provider::chat::connect::Client;
 use crate::store::presets::chat_completion::Preset;
-use crate::store::settings::secrets::Service;
 
 /// What a bare generation is asked with.
 #[derive(Default)]
@@ -65,29 +65,16 @@ pub(crate) async fn bare(
     asked: Bare,
     out: Option<mpsc::Sender<Delta>>,
 ) -> Result<Bared, Error> {
-    let (key, _source) = shared
-        .key(Service::OpenRouter)?
-        .ok_or_else(|| ProviderError::NoKey {
-            var: KEY_VAR.to_owned(),
-        })?;
-    let settings = shared.settings()?;
-    let fields = preset_fields(shared, &settings)?;
-    let preset = Preset::from_fields(&fields);
-    let builder = builder_settings(&preset, &settings);
-    let model = model_of(asked.model.clone(), &settings, &fields)?;
-    let prompt = prompt_of(&asked, &model);
-    let mut request = request(&Outgoing {
-        model: &model,
-        messages: &prompt,
-        preset: &preset,
-        settings: &builder,
-        counter: &COUNTER,
-    });
+    let lines = vec![
+        (Role::System, asked.system, Source::QuietPrompt),
+        (Role::User, asked.prompt, Source::QuietPrompt),
+        (Role::Assistant, asked.prefill, Source::AssistantPrefill),
+    ];
+    let (client, mut request) = connected(shared, asked.model, lines)?;
     if let Some(length) = asked.length {
         request.sampling.max_tokens = Some(length);
     }
     request.sampling.stop.extend(asked.stop);
-    let client = Client::new(key, shared.models());
     let mut events = client.reply(&request).await?;
     let mut bared = Bared::default();
     while let Some(event) = events.next().await {
@@ -107,25 +94,36 @@ pub(crate) async fn bare(
     Ok(bared)
 }
 
-/// The messages of a bare prompt. Their [`Source`] names what each one is for
-/// a prompt that is shown, which a bare generation's never is.
-fn prompt_of(asked: &Bare, model: &str) -> Vec<Message> {
-    let mut found = Vec::new();
-    let mut add = |role, text: &str, source| {
-        if !text.trim().is_empty() {
-            found.push(Message::new(
-                role,
-                text.trim().to_owned(),
-                source,
-                &COUNTER,
-                model,
-            ));
-        }
-    };
-    add(Role::System, &asked.system, Source::QuietPrompt);
-    add(Role::User, &asked.prompt, Source::QuietPrompt);
-    add(Role::Assistant, &asked.prefill, Source::AssistantPrefill);
-    found
+/// The client and the request for `lines`, each a role, its text and what it
+/// is for, on the connection a chat replies through: the provider the
+/// connection names, the model `asked` or else the one the settings and the
+/// selected preset name, and that preset's samplers. A line of blank text is
+/// left out.
+pub(crate) fn connected(
+    shared: &Shared,
+    asked: Option<String>,
+    lines: Vec<(Role, String, Source)>,
+) -> Result<(Client, Request), Error> {
+    let settings = shared.settings()?;
+    let fields = preset_fields(shared, &settings)?;
+    let preset = Preset::from_fields(&fields);
+    let builder = builder_settings(&preset, &settings);
+    let model = model_of(asked, &settings, &fields)?;
+    let prompt: Vec<Message> = lines
+        .into_iter()
+        .filter(|(_, text, _)| !text.trim().is_empty())
+        .map(|(role, text, source)| {
+            Message::new(role, text.trim().to_owned(), source, &COUNTER, &model)
+        })
+        .collect();
+    let request = request(&Outgoing {
+        model: &model,
+        messages: &prompt,
+        preset: &preset,
+        settings: &builder,
+        counter: &COUNTER,
+    });
+    Ok((shared.connect(&settings)?.client, request))
 }
 
 async fn told(out: Option<&mpsc::Sender<Delta>>, text: &str, reasoning: bool) {

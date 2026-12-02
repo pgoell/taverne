@@ -7,13 +7,13 @@ mod vars;
 
 use serde_json::{Map, Value as Json};
 use taverne::api::state::Shared;
+use taverne::extensions::script::commands::registry;
+use taverne::extensions::script::parse::Flags;
+use taverne::extensions::script::run::effect::{Abort, Event, Sink};
+use taverne::extensions::script::run::error::Error;
+use taverne::extensions::script::run::{Runtime, Setting, Site};
 use taverne::prompt::macros::context::Context;
 use taverne::prompt::macros::context::variables::Variables;
-use taverne::script::commands::registry;
-use taverne::script::parse::Flags;
-use taverne::script::run::effect::{Abort, Event, Sink};
-use taverne::script::run::error::Error;
-use taverne::script::run::{Runtime, Setting, Site};
 use taverne::store::data_dir::DataDir;
 
 /// What one run left behind: the pipe or the failure, the events it sent, and

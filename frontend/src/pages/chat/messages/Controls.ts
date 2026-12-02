@@ -19,6 +19,7 @@ import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { ChatPageMessage } from "../actions.ts";
 import { SpeakAction } from "../extensions/speech/Speak.ts";
+import { TranslateAction } from "../extensions/translate/TranslateAction.ts";
 import { type Message, shownText } from "./Message.ts";
 
 /** A message as the chat draws it, live while it streams. */
@@ -41,6 +42,12 @@ export interface Controls {
    * character's chat can: the server's fork routes take a card, not a group.
    */
   readonly forks: boolean;
+  /**
+   * The chat an action that changes a message names, with the revision it
+   * changes it at. A group's chat is none: its messages are changed through
+   * routes of their own.
+   */
+  readonly open: { readonly card: string; readonly chat: string; readonly revision: string } | null;
 }
 
 type H = Html.H<ChatPageMessage>;
@@ -68,14 +75,15 @@ export const actionable = (shown: Shown, controls: Controls) =>
   shown.stored && !controls.busy && controls.editing === null;
 
 /** The actions on one message, shown while the pointer or focus is on it. */
-export const Toolbar = (h: H, shown: Shown, controls: Controls) => {
+export const Toolbar = (h: H, shown: Shown, controls: Controls, className = "justify-end") => {
   const { index, message } = shown;
   const hidden = message.is_system === true;
   const last = index === controls.last;
   return h.div
     .class(
       cn(
-        "flex flex-wrap items-center justify-end gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
+        "flex flex-wrap items-center gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
+        className,
       ),
     )
     .children(
@@ -86,6 +94,16 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls) => {
       IconButton(h, Pencil, "Edit", ChatPageMessage.ClickedEdit({ index, text: message.mes })),
       IconButton(h, Copy, "Copy", ChatPageMessage.ClickedCopy({ text: shownText(message) })),
       SpeakAction(h, shown.key, message),
+      controls.open !== null &&
+        TranslateAction(h, {
+          key: String(index),
+          props: {
+            ...controls.open,
+            index,
+            translated: message.extra?.display_text !== undefined,
+          },
+          onEmit: { Failed: ({ reason }) => ChatPageMessage.FailedChange({ reason }) },
+        }),
       controls.forks &&
         IconButton(h, GitBranch, "Branch from here", ChatPageMessage.ClickedBranch({ index })),
       controls.forks &&
@@ -191,7 +209,7 @@ export const Swipes = (h: H, shown: Shown, controls: Controls) => {
   const grows = index === controls.last;
   if (count < 2 && !(grows && live)) return undefined;
   return h.div
-    .class(cn("mt-1.5 flex items-center justify-end gap-1 text-xs text-muted-foreground"))
+    .class(cn("flex h-8 shrink-0 items-center gap-1 text-xs text-muted-foreground"))
     .children(
       h.button
         .class(swipeButton)

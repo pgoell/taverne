@@ -15,11 +15,20 @@ type Body = Pin<Box<dyn Stream<Item = Result<Vec<u8>, reqwest::Error>> + Send>>;
 /// the body, so this is all a caller chooses.
 pub(crate) type Deltas = fn(&Value, &mut VecDeque<Event>);
 
+/// Reads the JSON chunks of one provider's stream into events.
+pub(crate) trait Reader: Send + 'static {
+    /// Reads one chunk. A chunk with an `error` object never reaches it.
+    fn chunk(&mut self, chunk: &Value, ready: &mut VecDeque<Event>) -> Result<(), ProviderError>;
+
+    /// Hands out what only the end of the reply makes whole.
+    fn end(&mut self, ready: &mut VecDeque<Event>);
+}
+
 /// Turns the body of a streamed reply into events. Dropping the stream drops
 /// the body with it, which stops the request.
 pub(crate) fn events(
     body: impl Stream<Item = Result<Vec<u8>, reqwest::Error>> + Send + 'static,
-    deltas: Deltas,
+    reader: impl Reader,
     model: String,
     key: Key,
 ) -> impl Stream<Item = Result<Event, ProviderError>> + Send {
@@ -27,11 +36,11 @@ pub(crate) fn events(
         body: Box::pin(body),
         lines: Lines::new(),
         ready: VecDeque::new(),
-        calls: Vec::new(),
-        deltas,
+        reader,
         model,
         key,
         done: false,
+        ended: false,
     };
     futures_util::stream::unfold(reply, |mut reply| async move {
         let event = reply.pop().await?;
@@ -47,30 +56,34 @@ pub(crate) fn text(delta: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
-struct Reply {
+struct Reply<R> {
     body: Body,
     lines: Lines,
     ready: VecDeque<Event>,
-    /// The tool calls so far, each as the deltas have built it up.
-    calls: Vec<Value>,
-    deltas: Deltas,
+    reader: R,
     model: String,
     key: Key,
     done: bool,
+    ended: bool,
 }
 
-impl Reply {
+impl<R: Reader> Reply<R> {
     async fn pop(&mut self) -> Option<Result<Event, ProviderError>> {
         loop {
             if let Some(event) = self.ready.pop_front() {
                 return Some(Ok(event));
             }
             if self.done {
-                return (!self.calls.is_empty())
-                    .then(|| Ok(Event::ToolCalls(self.calls.drain(..).map(call).collect())));
+                if self.ended {
+                    return None;
+                }
+                self.ended = true;
+                self.reader.end(&mut self.ready);
+                continue;
             }
             if let Err(error) = self.step().await {
                 self.done = true;
+                self.ended = true;
                 return Some(Err(error));
             }
         }
@@ -103,7 +116,8 @@ impl Reply {
     }
 
     /// Reads one chunk of the reply. A failure that arrives once the reply is
-    /// under way comes as an `error` object inside a chunk.
+    /// under way comes as an `error` object inside a chunk, from every
+    /// provider taverne speaks to.
     /// <https://openrouter.ai/docs/api-reference/streaming>
     fn chunk(&mut self, data: &str) -> Result<(), ProviderError> {
         let chunk: Value = serde_json::from_str(data).map_err(|error| ProviderError::Protocol {
@@ -112,8 +126,31 @@ impl Reply {
         if !chunk["error"].is_null() {
             return Err(ProviderError::from_api(None, data, &self.model, &self.key));
         }
+        self.reader.chunk(&chunk, &mut self.ready)
+    }
+}
+
+/// The chunks of a chat or text completion, which carry the reply in
+/// `choices`.
+pub(crate) struct Choices {
+    deltas: Deltas,
+    /// The tool calls so far, each as the deltas have built it up.
+    calls: Vec<Value>,
+}
+
+impl Choices {
+    pub(crate) fn new(deltas: Deltas) -> Self {
+        Self {
+            deltas,
+            calls: Vec::new(),
+        }
+    }
+}
+
+impl Reader for Choices {
+    fn chunk(&mut self, chunk: &Value, ready: &mut VecDeque<Event>) -> Result<(), ProviderError> {
         let choice = &chunk["choices"][0];
-        (self.deltas)(choice, &mut self.ready);
+        (self.deltas)(choice, ready);
         if let Some(deltas) = choice["delta"]["tool_calls"].as_array() {
             for (position, delta) in deltas.iter().enumerate() {
                 let index = delta["index"]
@@ -130,19 +167,26 @@ impl Reply {
             }
         }
         if let Some(reason) = choice["finish_reason"].as_str() {
-            self.ready.push_back(Event::Finish(finish(reason)));
+            ready.push_back(Event::Finish(finish(reason)));
         }
-        if let Some(usage) = usage(&chunk["usage"]) {
-            self.ready.push_back(Event::Usage(usage));
+        // Groq puts the usage under `x_groq`: <https://console.groq.com/docs/openai>
+        if let Some(usage) = usage(&chunk["usage"]).or_else(|| usage(&chunk["x_groq"]["usage"])) {
+            ready.push_back(Event::Usage(usage));
         }
         Ok(())
+    }
+
+    fn end(&mut self, ready: &mut VecDeque<Event>) {
+        if !self.calls.is_empty() {
+            ready.push_back(Event::ToolCalls(self.calls.drain(..).map(call).collect()));
+        }
     }
 }
 
 /// How many tool calls one reply may make, so that an index a server writes
 /// cannot make the list grow without end. A delta for a call past it is
 /// dropped.
-const MAX_CALLS: usize = 128;
+pub(crate) const MAX_CALLS: usize = 128;
 
 /// `applyToolCallDelta` of SillyTavern's `public/scripts/tool-calling.js`
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/tool-calling.js>):
@@ -185,13 +229,16 @@ fn call(built: Value) -> ToolCall {
 }
 
 /// The `usage` object the last chunk carries, with the cached part of the
-/// prompt under `prompt_tokens_details`.
+/// prompt under `prompt_tokens_details`, or under `prompt_cache_hit_tokens`
+/// from DeepSeek.
 /// <https://openrouter.ai/docs/use-cases/usage-accounting>
+/// <https://api-docs.deepseek.com/guides/kv_cache>
 fn usage(field: &Value) -> Option<Usage> {
     field.is_object().then(|| Usage {
         prompt: field["prompt_tokens"].as_u64().unwrap_or_default(),
         cached: field["prompt_tokens_details"]["cached_tokens"]
             .as_u64()
+            .or_else(|| field["prompt_cache_hit_tokens"].as_u64())
             .unwrap_or_default(),
         completion: field["completion_tokens"].as_u64().unwrap_or_default(),
     })

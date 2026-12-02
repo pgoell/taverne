@@ -12,8 +12,10 @@ import { ReadChat } from "../../queries/chats/ReadChat.ts";
 import { ReadPrompt } from "../../queries/chats/ReadPrompt.ts";
 import { RemoteReply } from "../../queries/chats/RemoteReply.ts";
 import { ListPersonas } from "../../queries/settings/ListPersonas.ts";
-import { ReadExternalMedia } from "../../queries/settings/ReadExternalMedia.ts";
+import { ListDisplayScripts } from "../../queries/settings/media/ListDisplayScripts.ts";
+import { ReadExternalMedia } from "../../queries/settings/media/ReadExternalMedia.ts";
 import { AppRoute, chatRoute } from "../../routes.ts";
+import { ReadCaptionSettings } from "../settings/extensions/caption/queries.ts";
 import {
   type AskedKind,
   BranchChat,
@@ -32,6 +34,12 @@ import {
   StreamReply,
   WaitForUndo,
 } from "./actions.ts";
+import {
+  AttachPicture,
+  CaptionPicture,
+  drafted,
+  stillAttached,
+} from "./extensions/caption/PictureRow.ts";
 import { nextSwipe } from "./messages/Controls.ts";
 import type { Message } from "./messages/Message.ts";
 import {
@@ -85,6 +93,10 @@ const asked = (
     text: kind === "send" ? options.text.trim() : "",
     member: options.member,
     auto: options.auto,
+    media:
+      kind === "send" && $.model.picture !== null
+        ? [{ url: $.model.picture.url, type: $.model.picture.kind }]
+        : [],
   });
   return { reply, stream };
 };
@@ -106,6 +118,7 @@ const clickedImpersonate = ChatPageDef.update("ClickedImpersonate", ($) => {
       text: "",
       member: null,
       auto: false,
+      media: [],
     }),
   );
 });
@@ -114,6 +127,10 @@ const growStreamed =
   (grow: (message: Message) => Message) =>
   (reply: Reply | null): Reply | null =>
     reply === null ? null : { ...reply, streamed: grow(reply.streamed) };
+
+/** The card whose macros a caption's template reads, which a group chat has none of. */
+const cardOf = (owner: Owner) =>
+  byOwner<string | null>(owner, { card: (card) => card, group: () => null });
 
 const openChat = (owner: Owner, chat: string) =>
   Router.push(AppRoute, chatRoute(owner, chat)).pipe(Command.asNoop);
@@ -144,10 +161,12 @@ export const ChatPageNoDeps = ChatPageDef.make({
     summarizing: false,
     impersonating: false,
     about: false,
+    tray: false,
     renaming: null,
     confirmingChatDelete: false,
     menu: false,
     picking: false,
+    picture: null,
   }),
   update: {
     UpdatedDraft: ($, { text, caret }) => $.evolve(typing(text, caret)),
@@ -170,7 +189,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const next = asked($, "send", { text: $.model.draft, member: null, auto: false });
       return next === undefined
         ? $.model
-        : $.evolve({ draft: "", notice: "", reply: next.reply }).run(next.stream);
+        : $.evolve({ draft: "", notice: "", picture: null, reply: next.reply }).run(next.stream);
     },
     AskedReply: ($, { kind }) => {
       const next = asked($, kind, { text: "", member: null, auto: false });
@@ -182,7 +201,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const next = asked($, "send", { text: $.model.draft, member, auto: false });
       return next === undefined
         ? $.model
-        : $.evolve({ draft: "", notice: "", reply: next.reply }).run(next.stream);
+        : $.evolve({ draft: "", notice: "", picture: null, reply: next.reply }).run(next.stream);
     },
     ClickedAuto: ($) => {
       const open = target($);
@@ -191,7 +210,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const next = asked($, "send", { text: $.model.draft, member: null, auto: true });
       return next === undefined
         ? $.model
-        : $.evolve({ draft: "", notice: "", reply: next.reply }).run(next.stream);
+        : $.evolve({ draft: "", notice: "", picture: null, reply: next.reply }).run(next.stream);
     },
     ClickedStop: ($) => {
       const open = target($);
@@ -203,6 +222,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     RequestedCloseNote: ($) => $.evolve({ noting: false }),
     ClickedSummary: ($) => $.evolve({ ...closed, summarizing: (on) => !on }),
     ClickedAbout: ($) => $.evolve({ ...closed, about: (on) => !on }),
+    ClickedTray: ($) => $.evolve({ tray: (open) => !open }),
     PickedChat: ($, { chat }) =>
       $.evolve({ confirmingChatDelete: false }).run(openChat($.props.owner, chat)),
     SavedMessage: ($) => $.model,
@@ -235,6 +255,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
         notice: (notice) => error ?? notice,
       }),
     FailedReply: ($, { reason }) => $.evolve({ reply: null, impersonating: false, notice: reason }),
+    LostReply: ($) => $.evolve({ reply: null, impersonating: false }),
     ClickedEdit: ($, { index, text }) =>
       replying($.model.reply, orUndefined($.queries.page)) || $.model.deleting !== null
         ? $.model
@@ -263,6 +284,46 @@ export const ChatPageNoDeps = ChatPageDef.make({
         return $.model;
       return $.run(CheckpointChat.make({ ...open, owner: open.owner, index }));
     },
+    ChosePicture: ($, { files }) => {
+      const file = files[0];
+      const folder = byOwner<string>($.props.owner, {
+        card: (card) => card,
+        group: (group) => group,
+      });
+      return file === undefined
+        ? $.model
+        : $.evolve({ notice: "" }).run(AttachPicture.make({ folder, file }));
+    },
+    AttachedPicture: ($, { url, kind }) => {
+      const auto = orUndefined($.queries.captioning)?.auto_mode === true;
+      const attached = $.evolve({ picture: { url, kind, captioning: auto }, notice: "" });
+      return auto
+        ? attached.run(CaptionPicture.make({ card: cardOf($.props.owner), url }))
+        : attached;
+    },
+    ClickedCaption: ($) => {
+      const picture = $.model.picture;
+      return picture === null
+        ? $.model
+        : $.evolve({ picture: { ...picture, captioning: true }, notice: "" }).run(
+            CaptionPicture.make({ card: cardOf($.props.owner), url: picture.url }),
+          );
+    },
+    ClickedDropPicture: ($) => $.evolve({ picture: null }),
+    ReceivedCaption: ($, { url, text }) =>
+      stillAttached($.model.picture?.url, url)
+        ? $.evolve({
+            draft: (draft) => drafted(draft, text),
+            picture: (picture) => (picture === null ? null : { ...picture, captioning: false }),
+          })
+        : $.model,
+    FailedCaption: ($, { url, reason }) =>
+      stillAttached($.model.picture?.url, url)
+        ? $.evolve({
+            notice: reason,
+            picture: (picture) => (picture === null ? null : { ...picture, captioning: false }),
+          })
+        : $.model,
     ClickedAllowMedia: ($) => {
       const owner = $.props.owner;
       if (!("card" in owner)) return $.model;
@@ -374,6 +435,7 @@ export const ChatPage = ChatPageNoDeps.pipe(
       ListChats.layer,
       ListPersonas.layer,
       ReadExternalMedia.layer,
+      ListDisplayScripts.layer,
       ReadCharacter.layer,
       ReadGroup.layer,
       ListCharacters.layer,
@@ -395,6 +457,9 @@ export const ChatPage = ChatPageNoDeps.pipe(
       CopyText.layer,
       RemoteReply.layer,
       SettleExternalMedia.layer,
+      ReadCaptionSettings.layer,
+      AttachPicture.layer,
+      CaptionPicture.layer,
     ).pipe(Layer.provide(Layer.merge(Taverne.layer(), Changes.layer))),
   ),
 );

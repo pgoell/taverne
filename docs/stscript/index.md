@@ -33,8 +33,8 @@ the preset, and `extension_settings.quickReplyV2` sits in `settings.json`. The
 process that reads those files should be the one that runs them.
 
 Most commands act on server state. Of the 293 commands SillyTavern 1.19.0
-registers, 182 read or write a chat, a store or the settings, and 43 more need
-nothing but the runtime itself. Running those 182 from a browser would mean one
+registers, 183 read or write a chat, a store or the settings, and 43 more need
+nothing but the runtime itself. Running those 183 from a browser would mean one
 HTTP call per command, with no way to keep a `/while` loop consistent.
 
 The variables are already there. `/setvar` writes `chat_metadata.variables` and
@@ -54,10 +54,10 @@ Every command sits in exactly one group.
 
 | Group | Count | What it means |
 | --- | --- | --- |
-| `server` | 182 | taverne's server runs it. It reads or writes a chat, a message, a variable, a store, the settings, or it generates. |
+| `server` | 183 | taverne's server runs it. It reads or writes a chat, a message, a variable, a store, the settings, or it generates. |
 | `language` | 43 | The runtime answers it alone. Grammar, flow, scope variables, and the arithmetic, string and list operations that touch nothing outside the runtime. |
 | `client` | 34 | It needs the browser. A dialog, a toast, a panel, the input box, the clipboard, the theme, or navigation. |
-| `later` | 18 | Worth having, but it waits on a taverne feature that does not exist. Each row names the feature. |
+| `later` | 17 | Worth having, but it waits on a taverne feature that does not exist. Each row names the feature. |
 | `skip` | 16 | Left out. Each row says why. |
 
 A pure operation such as `/add` or `/substr` could run anywhere, so `language`
@@ -134,9 +134,9 @@ SillyTavern would hold.
 
 ### 3. Generation commands
 
-The 10 commands that ask the model. `/gen`, `/genraw`, `/ask`, `/sysgen`,
-`/trigger`, `/continue`, `/impersonate`, `/regenerate`, `/stop` and
-`/profile-genstream`.
+The 11 commands that ask the model. `/gen`, `/genraw`, `/ask`, `/sysgen`,
+`/trigger`, `/continue`, `/impersonate`, `/regenerate`, `/stop`,
+`/profile-genstream` and `/imagine`.
 
 **Done when** `/gen` returns text down the pipe, `/trigger` adds a reply to the
 chat, `/stop` ends a generation under way and keeps what arrived, and a script

@@ -1,0 +1,223 @@
+//! Cache breakpoints in the request body, and the cached tokens the reply
+//! reports.
+
+use serde_json::{Value, json};
+
+use taverne::provider::backend::{Caching, Event, Finish, Lifetime, Message, Request, Role, Usage};
+use taverne::provider::chat::openrouter::client::{BASE, Client, KEY_VAR};
+use taverne::provider::key::Key;
+
+use crate::fake::{Answer, Fake, data, drain};
+
+const DONE: &str = "data: [DONE]\n\n";
+
+fn message(role: Role, content: &str) -> Message {
+    Message::text(role, content)
+}
+
+/// A system prompt of two messages and a history that ends on a reply the
+/// model is to go on from.
+fn conversation() -> Vec<Message> {
+    vec![
+        message(Role::System, "You are Zoe."),
+        message(Role::System, "[Start a new Chat]"),
+        message(Role::User, "u0"),
+        message(Role::Assistant, "a0"),
+        message(Role::User, "u1"),
+        message(Role::Assistant, "a1"),
+        message(Role::User, "u2"),
+        message(Role::Assistant, "a2 so far"),
+    ]
+}
+
+async fn sent_messages(model: &str, caching: Caching) -> Value {
+    let fake = Fake::start(Answer::Stream(vec![DONE.to_owned()])).await;
+    let mut request = Request::new(model, conversation());
+    request.caching = caching;
+    drain(&fake.client(), &request).await.expect("a reply");
+    let body: Value = serde_json::from_str(&fake.body()).expect("a JSON body");
+    body["messages"].clone()
+}
+
+fn marked(text: &str, ttl: &str) -> Value {
+    json!([{"type": "text", "text": text, "cache_control": {"type": "ephemeral", "ttl": ttl}}])
+}
+
+/// Depth 1 skips the reply the prompt ends on and counts runs of one role
+/// back from `u2`: it marks `a1` and, two runs further, `a0`. The system
+/// prompt's mark goes on the last of the system messages it opens with.
+#[tokio::test]
+async fn marks_the_system_prompt_and_the_history_at_a_depth() {
+    let messages = sent_messages(
+        "anthropic/claude-sonnet-4.5",
+        Caching {
+            at_depth: Some(1),
+            system_prompt: true,
+            lifetime: Lifetime::OneHour,
+        },
+    )
+    .await;
+
+    assert_eq!(
+        messages,
+        json!([
+            {"role": "system", "content": "You are Zoe."},
+            {"role": "system", "content": marked("[Start a new Chat]", "1h")},
+            {"role": "user", "content": "u0"},
+            {"role": "assistant", "content": marked("a0", "1h")},
+            {"role": "user", "content": "u1"},
+            {"role": "assistant", "content": marked("a1", "1h")},
+            {"role": "user", "content": "u2"},
+            {"role": "assistant", "content": "a2 so far"},
+        ])
+    );
+}
+
+/// Depth 0 is the newest message that is not the trailing reply.
+#[tokio::test]
+async fn depth_zero_marks_the_last_turn_of_the_user() {
+    let messages = sent_messages(
+        "anthropic/claude-sonnet-4.5",
+        Caching {
+            at_depth: Some(0),
+            ..Caching::default()
+        },
+    )
+    .await;
+
+    assert_eq!(messages[6]["content"], marked("u2", "5m"));
+    assert_eq!(messages[4]["content"], marked("u1", "5m"));
+    let plain = [0, 1, 2, 3, 5, 7];
+    for index in plain {
+        assert!(messages[index]["content"].is_string(), "{index} is marked");
+    }
+}
+
+/// A model OpenRouter does not pass `cache_control` on to gets the messages as
+/// plain text, whatever the settings say.
+#[tokio::test]
+async fn leaves_the_marks_out_for_a_model_that_does_not_take_them() {
+    let messages = sent_messages(
+        "openai/gpt-4o-mini",
+        Caching {
+            at_depth: Some(1),
+            system_prompt: true,
+            lifetime: Lifetime::FiveMinutes,
+        },
+    )
+    .await;
+
+    assert!(
+        messages
+            .as_array()
+            .expect("messages")
+            .iter()
+            .all(|message| message["content"].is_string()),
+        "{messages}"
+    );
+}
+
+/// The last chunk carries the usage, the cached part of the prompt apart.
+#[tokio::test]
+async fn reports_the_cached_and_the_uncached_prompt_tokens() {
+    let pieces = vec![
+        data(json!({"choices": [{"delta": {"content": "Hi"}, "finish_reason": "stop"}]})),
+        data(json!({
+            "choices": [],
+            "usage": {
+                "prompt_tokens": 5000,
+                "completion_tokens": 12,
+                "total_tokens": 5012,
+                "prompt_tokens_details": {"cached_tokens": 4800},
+            },
+        })),
+        DONE.to_owned(),
+    ];
+    let fake = Fake::start(Answer::Stream(pieces)).await;
+
+    let events = drain(
+        &fake.client(),
+        &Request::new("anthropic/claude-sonnet-4.5", conversation()),
+    )
+    .await
+    .expect("a reply");
+
+    let usage = Usage {
+        prompt: 5000,
+        cached: 4800,
+        completion: 12,
+    };
+    assert_eq!(
+        events,
+        vec![
+            Event::Text("Hi".to_owned()),
+            Event::Finish(Finish::Stop),
+            Event::Usage(usage),
+        ]
+    );
+    assert_eq!(usage.uncached(), 200);
+    let body: Value = serde_json::from_str(&fake.body()).expect("a JSON body");
+    assert_eq!(body["usage"], json!({"include": true}));
+}
+
+/// Three turns against the real API on a model that caches only what is
+/// marked. The system prompt is long enough for its cache's minimum, so from
+/// the second turn on part of the prompt is read from the cache:
+///
+/// ```sh
+/// OPENROUTER_API_KEY=sk-or-... cargo nextest run --run-ignored all -E 'test(caches_the_prefix_on_the_real_api)' --no-capture
+/// ```
+#[tokio::test]
+#[ignore = "needs OPENROUTER_API_KEY and spends a few cents"]
+async fn caches_the_prefix_on_the_real_api() {
+    let client = Client::new(Key::from_env(KEY_VAR).expect("a key"), BASE);
+    let lore = "The harbour town of Wend keeps its lanterns lit from dusk to dawn, and every ship that docks pays one copper to the lamplighters' guild. "
+        .repeat(250);
+    let mut messages = vec![message(
+        Role::System,
+        &format!("You are Zoe, a lamplighter of Wend.\n\n{lore}"),
+    )];
+    for (turn, line) in ["Hello, Zoe.", "What do the coppers pay for?", "Goodnight."]
+        .into_iter()
+        .enumerate()
+    {
+        messages.push(message(Role::User, line));
+        let mut request = Request::new("anthropic/claude-haiku-4.5", messages.clone());
+        request.sampling.max_tokens = Some(32);
+        request.caching = Caching {
+            at_depth: Some(0),
+            system_prompt: true,
+            lifetime: Lifetime::FiveMinutes,
+        };
+        let events = drain(&client, &request).await.expect("a reply");
+        let usage = events
+            .iter()
+            .find_map(|event| match event {
+                Event::Usage(usage) => Some(*usage),
+                _ => None,
+            })
+            .expect("the usage");
+        println!(
+            "turn {}: {} prompt tokens, {} cached, {} uncached",
+            turn + 1,
+            usage.prompt,
+            usage.cached,
+            usage.uncached()
+        );
+        if turn > 0 {
+            assert!(
+                usage.cached > 0,
+                "turn {} read nothing from the cache",
+                turn + 1
+            );
+        }
+        let reply: String = events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Text(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        messages.push(message(Role::Assistant, &reply));
+    }
+}

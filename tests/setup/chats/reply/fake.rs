@@ -21,7 +21,6 @@ pub enum Answer {
 #[derive(Default)]
 struct Log {
     bodies: Vec<Value>,
-    gone: bool,
 }
 
 /// OpenRouter's stand-in: answers each request with the next of its answers
@@ -54,17 +53,6 @@ impl Fake {
     /// The bodies of the requests so far, oldest first.
     pub fn bodies(&self) -> Vec<Value> {
         self.log.lock().expect("the log").bodies.clone()
-    }
-
-    /// Whether a client closed its connection before its answer was over.
-    pub async fn client_left(&self) -> bool {
-        for _ in 0..400 {
-            if self.log.lock().expect("the log").gone {
-                return true;
-            }
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        false
     }
 }
 
@@ -105,34 +93,30 @@ async fn serve(mut socket: TcpStream, answer: Option<Answer>, log: &Mutex<Log>) 
             );
             drop(socket.write_all(response.as_bytes()).await);
         }
-        Some(Answer::Stream { pieces, pause }) => {
-            if !stream(&mut socket, pieces, pause).await {
-                log.lock().expect("the log").gone = true;
-            }
-        }
+        Some(Answer::Stream { pieces, pause }) => stream(&mut socket, pieces, pause).await,
         None => panic!("the fake was asked more often than the test said"),
     }
     drop(socket.shutdown().await);
 }
 
-/// Writes the pieces, and answers `false` when the client went away first.
-async fn stream(socket: &mut TcpStream, pieces: Vec<String>, pause: Duration) -> bool {
+/// Writes the pieces, until the client goes away.
+async fn stream(socket: &mut TcpStream, pieces: Vec<String>, pause: Duration) {
     let head =
         "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n";
     if socket.write_all(head.as_bytes()).await.is_err() {
-        return false;
+        return;
     }
     for piece in pieces {
         tokio::time::sleep(pause).await;
         if left(socket) {
-            return false;
+            return;
         }
         let chunk = format!("{:x}\r\n{piece}\r\n", piece.len());
         if socket.write_all(chunk.as_bytes()).await.is_err() {
-            return false;
+            return;
         }
     }
-    socket.write_all(b"0\r\n\r\n").await.is_ok()
+    drop(socket.write_all(b"0\r\n\r\n").await);
 }
 
 /// Whether the client is gone. It sends nothing after its request, so anything

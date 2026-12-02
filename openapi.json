@@ -7,9 +7,173 @@
       "name": "AGPL-3.0-only",
       "identifier": "AGPL-3.0-only"
     },
-    "version": "0.6.0"
+    "version": "0.12.1"
   },
   "paths": {
+    "/api/assistant": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Asks the assistant, which answers with the model and connection a chat\nreplies through.",
+        "description": "The stream is `text/event-stream`. `text` events carry the answer as it\narrives, `tool` events the calls it makes to read the app, and a\n`proposal` event a change it proposes, which nothing writes until the user\napplies it through `POST /api/assistant/apply`. The stream ends with one\n`done` event, or one `error` event. Closing the stream stops the answer.",
+        "operationId": "askAssistant",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/assistant.Asked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, as server-sent events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/assistant.Streamed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No key, no model or no preset to answer with.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/apply": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Writes the fields of a proposal the user chose.",
+        "description": "Each field must still hold the `before` it carries; one that changed since\nrefuses the whole change with 409, so a proposal never undoes an edit made\nafter it. A proposal of something new, such as a character or a lorebook entry, makes it.",
+        "operationId": "applyAssistantChange",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/assistant.Chosen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What was written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/assistant.Applied"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field the area does not have.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "What the change is made to is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A field changed since the proposal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistant/conversation": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "The conversation as it was saved last.",
+        "operationId": "readAssistantConversation",
+        "responses": {
+          "200": {
+            "description": "The conversation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/assistant.Conversation"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Saves the conversation, unless another device saved one since the page\nread `base`: then it answers 409, and the page reads the newer one.",
+        "operationId": "saveAssistantConversation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/assistant.Saved"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The conversation as saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/assistant.Conversation"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another save came first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/backgrounds": {
       "get": {
         "tags": [
@@ -280,6 +444,119 @@
           },
           "404": {
             "description": "No such background.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/caption": {
+      "post": {
+        "tags": [
+          "caption"
+        ],
+        "summary": "Asks a model what an uploaded picture holds.",
+        "description": "The picture goes to `multimodal_model` on the connected provider as one\nuser message of the prompt and the picture itself, which is how SillyTavern's\n`caption-image` endpoint sends it. The answer carries the caption and the\nmessage the caption makes, so the caller sends that message with the\npicture attached.",
+        "operationId": "captionPicture",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/caption.Asked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the picture holds, and the message for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/caption.Captioned"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No model set, a URL this server keeps no picture at, or a model that takes no picture.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider turned the request down or answered nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/caption/settings": {
+      "get": {
+        "tags": [
+          "caption"
+        ],
+        "summary": "The captioning settings, each at SillyTavern's default where\n`settings.json` holds none.",
+        "operationId": "showCaptionSettings",
+        "responses": {
+          "200": {
+            "description": "Every setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/caption.Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "caption"
+        ],
+        "summary": "Changes the captioning settings named, and leaves the rest.",
+        "description": "They are kept in `settings.json` where SillyTavern keeps them, so both\nread the same.",
+        "operationId": "changeCaptionSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/caption.Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every setting, as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/caption.Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting taverne does not know, or of the wrong type.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1275,6 +1552,78 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/expression": {
+      "post": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "What the chat's last message, or the message `index` names, classifies as.",
+        "description": "The `llm` classifier runs: a quiet generation of the chat, as the reply\nroute's `kind: quiet` builds one, asked with\n`extension_settings.expressions.llmPrompt` and the labels the character\nhas sprites for, or all 28 default labels and the user's own. The chat\nkeeps neither the question nor the answer.",
+        "operationId": "classifyExpression",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/expressions.Asked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The label the message classifies as.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/expressions.Classified"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No classifier taverne runs is switched on, or no model or preset is chosen.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card, chat or preset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/group": {
       "post": {
         "tags": [
@@ -1316,6 +1665,88 @@
           },
           "404": {
             "description": "No such card, or no such chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/image": {
+      "post": {
+        "tags": [
+          "images"
+        ],
+        "summary": "Draws a picture for the chat and puts it in.",
+        "description": "Except for `free` and `raw_last`, the prompt is written by the model: a\nquiet generation with the mode's template from\n`extension_settings.sd.prompts`, run aside: it leaves the chat's reply\nslot free and keeps nothing, so a reply can run while a picture is drawn.\nThe settings' prefix, the character's own prefix and the negative prompt are\nthen applied as SillyTavern applies them.\n\nThe picture is saved under `user/images/<card>/` and added to the chat as a\nmessage from the character, carrying it in `extra.media[0]` with the prompt\nas its `title`, in SillyTavern's own shape. A `background` picture goes into\nthe backgrounds folder and the chat is shown on it instead.\n\nDrawing is slow: the request answers once the picture is in the chat.",
+        "operationId": "drawImage",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/sd.Asked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The picture, and the message it went into.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/sd.Drawn"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No image model is chosen, a free prompt is empty, the chat has no message to draw, or the model wrote no prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card or chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider failed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1415,7 +1846,7 @@
           "chats"
         ],
         "summary": "Replaces a message's text, and the text of the swipe it shows.",
-        "description": "The new text has its macros resolved, as SillyTavern's edit resolves them.",
+        "description": "The new text has its macros resolved, as SillyTavern's edit resolves them.\nA translation the message carried in `extra.display_text` goes, because it\ntranslates text the message no longer holds, and the chat would show it\ninstead of the edit; SillyTavern's own `translateMessageEdit` drops it the\nsame way.",
         "operationId": "editMessage",
         "parameters": [
           {
@@ -2018,6 +2449,186 @@
         }
       }
     },
+    "/api/characters/{card}/chats/{chat}/messages/{index}/translation": {
+      "post": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "Translates one message of a chat and writes the translation into it.",
+        "description": "The translation goes to `extra.display_text`, and the translation of the\nmessage's reasoning to `extra.reasoning_display_text`, which is where\nSillyTavern keeps them and reads them from, so a chat translated here\nreads the same in SillyTavern. A message with no reasoning left loses the\ntranslation of the reasoning it once had, rather than showing one that\nbelongs to text that is gone.",
+        "operationId": "translateMessage",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The message's index, counted from 0 after the header.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/translate.Wished"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The message holds its translation, or the settings asked for none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Translated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The provider has no backend here, or its key or URL is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The service turned the request down or could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "Takes a message's translation out, so it shows its own text again.",
+        "operationId": "clearMessageTranslation",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "The message's index, counted from 0 after the header.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "The revision the chat was last read at.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The message shows its own text.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Translated"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such chat or message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats/{chat}/name": {
       "put": {
         "tags": [
@@ -2160,6 +2771,58 @@
           },
           "409": {
             "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/chats/{chat}/opened": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Tells the server that a client opened this chat, and runs what that asks\nfor.",
+        "description": "A client calls this each time it opens a chat. It runs the quick replies\nof `executeOnChatChange`, which is what SillyTavern's `CHAT_CHANGED`\nstands for, and before them, on the first chat any client opens, those of\n`executeOnStartup`: a server has no chat of its own to run a startup\nscript in, and most of what one does needs a chat.\n\nA run has no client, so its output is dropped and a command that would\nask the client for something reads empty rather than waiting. `ran` names\nthe quick replies that had a script to run.",
+        "operationId": "chatOpened",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The quick replies that ran.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/script.Opened"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card or chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2336,7 +2999,7 @@
           "chats"
         ],
         "summary": "Asks for the character's reply and streams it.",
-        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, a `tools` event (`Called`) each\ntime the model's tool calls have run and gone into the chat, then one\n`done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped, fails, or loses its reader, so\nwhat arrived is kept whichever way it ends.",
+        "description": "The stream is `text/event-stream`. A `saved` event (`Saved`) comes first\nwhen the user's message went into the chat, then `text` and `reasoning`\nevents (`Piece`) as the reply arrives, a `tools` event (`Called`) each\ntime the model's tool calls have run and gone into the chat, then one\n`done` event (`Done`) once the reply is in the chat. The user's message is saved before the model is\nasked; the reply when it ends, is stopped or fails, so what arrived is kept\nwhichever way it ends. A reader that goes away stops nothing: the reply\nruns on, goes into the chat, and the change feed tells every device.",
         "operationId": "reply",
         "parameters": [
           {
@@ -3619,6 +4282,293 @@
         }
       }
     },
+    "/api/characters/{card}/sprites": {
+      "get": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "Every expression sprite of a character, sorted by file name.",
+        "description": "They are the picture files of the character's own folder,\n`characters/<card>/`, where SillyTavern's `expressions` extension keeps\nthem. A character that was given none has none.",
+        "operationId": "listSprites",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sprites.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/expressions.Sprite"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "Keeps every picture of a zip as a sprite, as SillyTavern's sprite pack\nupload does: each is named after the file it came from, a sprite of that\nname is replaced, and anything in the zip that is no picture is skipped.",
+        "operationId": "uploadSpritePack",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/zip": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sprites the zip held.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/expressions.Sprite"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is no zip, or holds no picture.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/sprites/{sprite}": {
+      "get": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "One sprite's picture, as its own media type.",
+        "operationId": "readSprite",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sprite",
+            "in": "path",
+            "description": "The sprite's file name without its extension, such as `joy` or `joy-1`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card or sprite.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "Puts a picture in the character's folder as the sprite `sprite`.",
+        "description": "The extension comes from the picture itself, and a sprite of that name\nalready there is replaced, whatever its extension was. A picture that is\nno PNG, JPEG, GIF, WebP, AVIF or BMP is turned down, because a browser\nwould not show it or could run what it carries.",
+        "operationId": "uploadSprite",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sprite",
+            "in": "path",
+            "description": "The sprite's file name without its extension, such as `joy` or `joy-1`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sprite as the folder now holds it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/expressions.Sprite"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is no picture taverne shows, or is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "Removes a sprite from the character's folder, whatever its extension.",
+        "operationId": "deleteSprite",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sprite",
+            "in": "path",
+            "description": "The sprite's file name without its extension, such as `joy` or `joy-1`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The sprite is gone."
+          },
+          "404": {
+            "description": "No such card or sprite.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/thumbnail": {
       "get": {
         "tags": [
@@ -3846,6 +4796,76 @@
         }
       }
     },
+    "/api/connection": {
+      "get": {
+        "tags": [
+          "connection"
+        ],
+        "summary": "The provider replies come from.",
+        "operationId": "readConnection",
+        "responses": {
+          "200": {
+            "description": "The connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connection.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The settings name a source taverne does not send to.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "connection"
+        ],
+        "summary": "Sends replies to another provider, as SillyTavern's API picker does: the\nsettings' `chat_completion_source` and the model kept for it.",
+        "operationId": "chooseConnection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/connection.Chosen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The connection as kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connection.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such chat completion provider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/data-bank": {
       "get": {
         "tags": [
@@ -3999,6 +5019,67 @@
               "text/event-stream": {
                 "schema": {
                   "$ref": "#/components/schemas/Change"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/expressions/settings": {
+      "get": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "The expression settings, each at SillyTavern's default where\n`settings.json` holds none.",
+        "operationId": "showExpressionSettings",
+        "responses": {
+          "200": {
+            "description": "Every setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/expressions.Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "expressions"
+        ],
+        "summary": "Changes the expression settings named, and leaves the rest.",
+        "description": "They are kept in `settings.json` where SillyTavern keeps them, so both\nread the same.",
+        "operationId": "changeExpressionSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/expressions.Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every setting, as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/expressions.Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting taverne does not know, or of the wrong type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -4538,6 +5619,7 @@
           "groups"
         ],
         "summary": "Replaces the text of a message in a group's chat, and the text of the\nswipe it shows.",
+        "description": "A translation the message carried in `extra.display_text` goes with the\ntext it translated, as it does for a character's chat.",
         "operationId": "editGroupMessage",
         "parameters": [
           {
@@ -5104,7 +6186,7 @@
           "groups"
         ],
         "summary": "Asks the group's members for their replies and streams them.",
-        "description": "The stream is `text/event-stream`. A `saved` event comes first when the\nuser's message went into the chat. Then, for each member the group's\nstrategy picks, a `speaker` event (`Speaker`) names the member, and\n`text`, `reasoning` and `done` events follow as for a character's reply.\nA `round` event (`Round`) ends each round. With `auto`, the next round\nstarts the group's `auto_mode_delay` seconds later, until the reply is\nstopped or its reader goes away. A stop ends the round, and auto mode,\nwhere it is; what arrived is saved.",
+        "description": "The stream is `text/event-stream`. A `saved` event comes first when the\nuser's message went into the chat. Then, for each member the group's\nstrategy picks, a `speaker` event (`Speaker`) names the member, and\n`text`, `reasoning` and `done` events follow as for a character's reply.\nA `round` event (`Round`) ends each round. With `auto`, the next round\nstarts the group's `auto_mode_delay` seconds later, until the reply is\nstopped or its reader goes away. A stop ends the round, and auto mode,\nwhere it is; what arrived is saved. A reader that goes away ends no\nround: its members all answer, and only no new round starts.",
         "operationId": "groupReply",
         "parameters": [
           {
@@ -5318,6 +6400,99 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/images/models": {
+      "get": {
+        "tags": [
+          "images"
+        ],
+        "summary": "The OpenRouter models that answer with pictures, by id.",
+        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A server with no API key answers\n[`crate::api::error::Code::Internal`] saying where to set one.",
+        "operationId": "listImageModels",
+        "responses": {
+          "200": {
+            "description": "The models.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/sd.DrawingModels"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/images/settings": {
+      "get": {
+        "tags": [
+          "images"
+        ],
+        "summary": "The image generation settings, each at SillyTavern's default where\n`settings.json` holds none.",
+        "operationId": "showImageSettings",
+        "responses": {
+          "200": {
+            "description": "Every setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/sd.Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "images"
+        ],
+        "summary": "Changes the image generation settings named, and leaves the rest.",
+        "description": "They are kept in `settings.json` where SillyTavern keeps them, so both\nread the same. The maps in it (`prompts`, `character_prompts`,\n`character_negative_prompts`) merge entry by entry: an entry left out is\nkept, and one set to `\"\"` is emptied.",
+        "operationId": "changeImageSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/sd.Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every setting, as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/sd.Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting taverne does not know, or of the wrong type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -5699,13 +6874,73 @@
         }
       }
     },
+    "/api/media/look": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "How replies drawn in HTML look: in taverne's theme, or as written.",
+        "operationId": "showMessageLook",
+        "responses": {
+          "200": {
+            "description": "The look replies take.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/media.Look"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Sets how replies drawn in HTML look, for every device.",
+        "operationId": "changeMessageLook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/media.Look"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The look as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/media.Look"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such look.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/models": {
       "get": {
         "tags": [
           "models"
         ],
-        "summary": "The models OpenRouter offers, in the order it lists them.",
-        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A provider that fails or turns the request down\nanswers [`crate::api::error::Code::Upstream`], and a server with no API key,\nset through `PUT /api/keys/openrouter` or in its environment, answers\n[`crate::api::error::Code::Internal`] saying where to set one.",
+        "summary": "The models the connected provider offers, in the order it lists them.",
+        "description": "The list comes from the provider on every request, because it changes\nwithout taverne being told. A provider that fails or turns the request down\nanswers [`crate::api::error::Code::Upstream`], and a server with no API key\nfor it, set through `PUT /api/keys/{provider}` or in its environment, answers\n[`crate::api::error::Code::Internal`] saying where to set one.",
         "operationId": "listModels",
         "responses": {
           "200": {
@@ -6925,6 +8160,38 @@
         }
       }
     },
+    "/api/regex/display": {
+      "get": {
+        "tags": [
+          "regex"
+        ],
+        "summary": "The regex scripts that change how a chat's messages are shown: the\nsettings' own, the selected chat completion preset's and the card's, each\nonce the settings allow it, less the disabled ones.",
+        "operationId": "listDisplayScripts",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "query",
+            "description": "The card's file name without `.png`. Left out, only the settings' and\nthe preset's scripts are listed, as for a group chat.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The display scripts, in the order they run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/display.Scripts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/script/commands": {
       "get": {
         "tags": [
@@ -7385,6 +8652,243 @@
           },
           "404": {
             "description": "No tag has that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/translate": {
+      "post": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "Translates a text with the backend the settings name.",
+        "description": "The answer is the text SillyTavern would write to `extra.display_text`, so\nthe same translation can be stored on a message or shown in the composer.",
+        "operationId": "translateText",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/translate.Wanted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The translation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Text"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The provider has no backend here, or its key or URL is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The service turned the request down or could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/translate/keys": {
+      "get": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "Whether the DeepL and LibreTranslate keys are set, and which\nLibreTranslate server is used.",
+        "operationId": "showTranslateKeys",
+        "responses": {
+          "200": {
+            "description": "The keys, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Keys"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/translate/keys/{secret}": {
+      "put": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "Keeps a translation key, or the LibreTranslate URL, in `secrets.json`.",
+        "description": "It goes in under SillyTavern's own secret name, as the active entry beside\nthe ones kept before, so SillyTavern reads it too, and no answer carries it\nback.",
+        "operationId": "setTranslateKey",
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "description": "`deepl`, `libre` or `libre_url`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/translate.Given"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The keys, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Keys"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The value is empty.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "Takes a translation key, or the LibreTranslate URL, out of `secrets.json`.",
+        "operationId": "clearTranslateKey",
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "description": "`deepl`, `libre` or `libre_url`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The keys left, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Keys"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/translate/settings": {
+      "get": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "The translation settings, each at SillyTavern's default where\n`settings.json` holds none.",
+        "operationId": "showTranslateSettings",
+        "responses": {
+          "200": {
+            "description": "Every setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "translate"
+        ],
+        "summary": "Changes the translation settings named, and leaves the rest.",
+        "description": "They are kept in `settings.json` where SillyTavern keeps them, under\n`extension_settings.translate`, so both read the same and a key taverne\ndoes not know stays as it was.",
+        "operationId": "changeTranslateSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/translate.Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every setting, as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/translate.Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A setting taverne does not know, or of the wrong type.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8146,7 +9650,7 @@
           },
           {
             "type": "object",
-            "description": "The reply to a chat ended. A `chat` change follows when it went into\nthe chat.",
+            "description": "The reply to a chat ended. When it went into the chat, a `chat`\nchange comes too, before this one or after it.",
             "required": [
               "chat",
               "kind"
@@ -8167,6 +9671,21 @@
                 "type": "string",
                 "enum": [
                   "replied"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The conversation with the assistant was saved.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "assistant"
                 ]
               }
             }
@@ -8247,6 +9766,520 @@
         "enum": [
           "ok"
         ]
+      },
+      "assistant.Applied": {
+        "type": "object",
+        "description": "What applying wrote.",
+        "required": [
+          "target"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "What was written, such as the card id of the character, new or not."
+          }
+        }
+      },
+      "assistant.Asked": {
+        "type": "object",
+        "description": "What the assistant is asked.",
+        "required": [
+          "messages"
+        ],
+        "properties": {
+          "card": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The card id of the character the user has open, which \"this\ncharacter\" means."
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/assistant.Said"
+            },
+            "description": "The conversation, oldest first, ending in the user's message."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model to ask, over the one the chat replies with."
+          }
+        },
+        "additionalProperties": false
+      },
+      "assistant.Called": {
+        "type": "object",
+        "description": "A `tool` event: a call the assistant made.",
+        "required": [
+          "name",
+          "shown"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed, when it did. The model was told and may try again."
+          },
+          "name": {
+            "type": "string"
+          },
+          "shown": {
+            "type": "string",
+            "description": "What it did, for the user, such as \"Read Bea\"."
+          }
+        }
+      },
+      "assistant.Chosen": {
+        "type": "object",
+        "description": "The part of a proposal the user keeps.",
+        "required": [
+          "target",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/assistant.Field"
+            },
+            "description": "The fields to write, each with the `before` the proposal carried."
+          },
+          "target": {
+            "$ref": "#/components/schemas/assistant.Target"
+          }
+        },
+        "additionalProperties": false
+      },
+      "assistant.Conversation": {
+        "type": "object",
+        "description": "The conversation as it was saved last.",
+        "required": [
+          "turns",
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string",
+            "description": "What the next save names as `base`; empty before anything was saved."
+          },
+          "turns": {
+            "type": "array",
+            "items": {},
+            "description": "The turns as the page wrote them, oldest first. The server keeps\nthem as they are; empty before anything was saved."
+          }
+        }
+      },
+      "assistant.Failed": {
+        "type": "object",
+        "description": "The `error` event, which ends the stream.",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "assistant.Field": {
+        "type": "object",
+        "description": "One field a proposal changes: what it held when the assistant proposed the\nchange, and what it would hold.",
+        "required": [
+          "key",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "after": {},
+          "before": {},
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "assistant.Proposal": {
+        "type": "object",
+        "description": "A `proposal` event: a change the assistant asks the user to look at.\nNothing is written until the user applies it.",
+        "required": [
+          "id",
+          "target",
+          "title",
+          "summary",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/assistant.Field"
+            }
+          },
+          "id": {
+            "type": "string",
+            "description": "Unique to this proposal, so that the page can tell every proposal of a\nconversation apart: providers repeat tool-call ids across answers."
+          },
+          "summary": {
+            "type": "string",
+            "description": "What the change does, in the assistant's words."
+          },
+          "target": {
+            "$ref": "#/components/schemas/assistant.Target"
+          },
+          "title": {
+            "type": "string",
+            "description": "What the change is made to, such as the character's name."
+          }
+        }
+      },
+      "assistant.Said": {
+        "type": "object",
+        "description": "One message of the conversation so far.",
+        "required": [
+          "role",
+          "text"
+        ],
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/assistant.Speaker"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "assistant.Saved": {
+        "type": "object",
+        "description": "A conversation to save over the one of revision `base`.",
+        "required": [
+          "turns",
+          "base"
+        ],
+        "properties": {
+          "base": {
+            "type": "string",
+            "description": "The revision the page read last, empty when it read none."
+          },
+          "turns": {
+            "type": "array",
+            "items": {}
+          }
+        },
+        "additionalProperties": false
+      },
+      "assistant.Speaker": {
+        "type": "string",
+        "description": "Who wrote a message of the conversation.",
+        "enum": [
+          "user",
+          "assistant"
+        ]
+      },
+      "assistant.Streamed": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/assistant.Text"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "text"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/assistant.Text",
+                "description": "The model's reasoning, apart from its answer."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "reasoning"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The model's reasoning, apart from its answer."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/assistant.Called"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "tool"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/assistant.Proposal"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "proposal"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "done"
+                ]
+              }
+            }
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/assistant.Failed"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "error"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "One event of an answer. The stream ends with one `done` or one `error`.\nIts `type` is the event's name, so a client that reads only the data can\ntell one from another."
+      },
+      "assistant.Target": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A character's card, or a new character when `card` is left out.",
+            "required": [
+              "area"
+            ],
+            "properties": {
+              "area": {
+                "type": "string",
+                "enum": [
+                  "character"
+                ]
+              },
+              "card": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An entry of a lorebook, or a new entry when `uid` is left out.",
+            "required": [
+              "lorebook",
+              "area"
+            ],
+            "properties": {
+              "area": {
+                "type": "string",
+                "enum": [
+                  "lorebook_entry"
+                ]
+              },
+              "lorebook": {
+                "type": "string"
+              },
+              "uid": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A prompt of a chat completion preset, or a new prompt when\n`identifier` is left out.",
+            "required": [
+              "preset",
+              "area"
+            ],
+            "properties": {
+              "area": {
+                "type": "string",
+                "enum": [
+                  "prompt"
+                ]
+              },
+              "identifier": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "preset": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The samplers and lengths of a chat completion preset.",
+            "required": [
+              "preset",
+              "area"
+            ],
+            "properties": {
+              "area": {
+                "type": "string",
+                "enum": [
+                  "preset"
+                ]
+              },
+              "preset": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A global regex script, or a new one when `id` is left out.",
+            "required": [
+              "area"
+            ],
+            "properties": {
+              "area": {
+                "type": "string",
+                "enum": [
+                  "regex"
+                ]
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A reply of a quick reply set, or a new reply when `id` is left out.",
+            "required": [
+              "set",
+              "area"
+            ],
+            "properties": {
+              "area": {
+                "type": "string",
+                "enum": [
+                  "quick_reply"
+                ]
+              },
+              "id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "set": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One of the user's personas.",
+            "required": [
+              "avatar",
+              "area"
+            ],
+            "properties": {
+              "area": {
+                "type": "string",
+                "enum": [
+                  "persona"
+                ]
+              },
+              "avatar": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "What a proposal changes. Each area of the app the assistant writes is one\nvariant."
+      },
+      "assistant.Text": {
+        "type": "object",
+        "description": "A `text` event: the next piece of the assistant's answer.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
       },
       "attachments.Attached": {
         "type": "object",
@@ -8334,6 +10367,122 @@
             "type": "string"
           }
         }
+      },
+      "caption.Asked": {
+        "type": "object",
+        "description": "What the caption of a picture is asked for.",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "card": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The character the picture is sent to, whose card `{{char}}` and its\nsiblings in the template read. Left out, they resolve to nothing."
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to ask the model about the picture, instead of the settings'\n`prompt`. Its macros are resolved."
+          },
+          "url": {
+            "type": "string",
+            "description": "The picture, at the URL its upload answered with, under\n`/user/images/`. A URL this server keeps no attachment at names\nnothing."
+          }
+        },
+        "additionalProperties": false
+      },
+      "caption.Captioned": {
+        "type": "object",
+        "description": "A caption, and the message it goes into.",
+        "required": [
+          "caption",
+          "text"
+        ],
+        "properties": {
+          "caption": {
+            "type": "string",
+            "description": "What the model said the picture holds."
+          },
+          "text": {
+            "type": "string",
+            "description": "The message to send with the picture: the settings' `template` with the\ncaption in it and its macros resolved."
+          }
+        }
+      },
+      "caption.Settings": {
+        "type": "object",
+        "description": "The captioning settings, under the names SillyTavern's\n`extension_settings.caption` gives them. An answer carries every one; a\nchange carries only the ones it changes.",
+        "properties": {
+          "auto_mode": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a picture is captioned as soon as it is attached."
+          },
+          "multimodal_api": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which service the multimodal model is on, as SillyTavern names it.\ntaverne always asks the connected provider and reads this only to\nleave a SillyTavern setup as it was."
+          },
+          "multimodal_model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The connected provider's model that looks at the picture, as\n`PUT /api/connection` names the provider. It must take `image` input,\nwhich `GET /api/models` says of each."
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the model is asked about a picture."
+          },
+          "prompt_ask": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the prompt is asked for each time."
+          },
+          "refine_mode": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the message is put up for editing before it is sent."
+          },
+          "show_in_chat": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the picture is shown in the chat beside its caption."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the caption comes from. SillyTavern's `local`, `extras` and\n`horde` run a model in its own server, so taverne offers `multimodal`\nalone and reads this only to leave a SillyTavern setup as it was."
+          },
+          "template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The message the caption goes into, at `{{caption}}`."
+          }
+        },
+        "additionalProperties": false
       },
       "characters.Doomed": {
         "type": "object",
@@ -8962,6 +11111,85 @@
           }
         }
       },
+      "connection.Chosen": {
+        "type": "object",
+        "description": "The provider to send replies to from now on.",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model to keep for it. Left out, the model it kept before stays."
+          },
+          "provider": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A custom server's URL. Left out, the URL kept before stays."
+          }
+        }
+      },
+      "connection.Offered": {
+        "type": "object",
+        "description": "A provider replies can come from.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The name requests and keys go by."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name to show a person."
+          }
+        }
+      },
+      "connection.Shown": {
+        "type": "object",
+        "description": "The chat completion provider replies come from, and the model kept for it.",
+        "required": [
+          "provider",
+          "providers"
+        ],
+        "properties": {
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model the settings keep for the provider, if any."
+          },
+          "provider": {
+            "type": "string",
+            "description": "The provider, as SillyTavern's `chat_completion_source` names it:\n`openrouter`, `claude`, `makersuite` ..."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/connection.Offered"
+            },
+            "description": "Every provider replies can come from, in the order to offer them."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A custom server's URL, for the `custom` provider."
+          }
+        }
+      },
       "data_bank.File": {
         "type": "object",
         "description": "A file of the Data Bank, as SillyTavern lists it and as\n`POST /api/user/files` answers it.",
@@ -9024,6 +11252,199 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "display.Script": {
+        "type": "object",
+        "description": "A regex script that only changes how a message is shown, which the\nfrontend runs over a message before it renders it, as SillyTavern's\n`messageFormatting` runs `getRegexedString` with `isMarkdown`.",
+        "required": [
+          "find",
+          "replace",
+          "trim",
+          "placement",
+          "substitute"
+        ],
+        "properties": {
+          "find": {
+            "type": "string",
+            "description": "The pattern, as `/body/flags` or a bare body, in JavaScript syntax."
+          },
+          "max_depth": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The deepest message it runs on."
+          },
+          "min_depth": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The shallowest message it runs on, counted from the newest, which is 0."
+          },
+          "placement": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The places it runs at: 1 for what the user writes, 2 for what the\nmodel answers, 6 for reasoning."
+          },
+          "replace": {
+            "type": "string",
+            "description": "What a match becomes: `$1`, `$<name>` and `{{match}}` stand for what\nwas matched."
+          },
+          "substitute": {
+            "$ref": "#/components/schemas/display.Substitution"
+          },
+          "trim": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Strings taken out of each group before it goes into the replacement."
+          }
+        }
+      },
+      "display.Scripts": {
+        "type": "object",
+        "description": "The display scripts a chat runs, in the order they run.",
+        "required": [
+          "scripts"
+        ],
+        "properties": {
+          "scripts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/display.Script"
+            }
+          }
+        }
+      },
+      "display.Substitution": {
+        "type": "string",
+        "description": "How a script's find pattern takes the macros in it.",
+        "enum": [
+          "none",
+          "raw",
+          "escaped"
+        ]
+      },
+      "expressions.Asked": {
+        "type": "object",
+        "description": "Which message to classify.",
+        "properties": {
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The message the expression is wanted for. The chat is read as if it\nended there, so an older message is classified on its own story.\nLeft out, the chat's last message is classified.",
+            "default": null,
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "expressions.Classified": {
+        "type": "object",
+        "description": "What a chat's message was classified as.",
+        "properties": {
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The label the classifier named, or `fallback_expression` where it\nnamed none; nothing at all when no fallback is set."
+          }
+        }
+      },
+      "expressions.Settings": {
+        "type": "object",
+        "description": "The expression settings, under the names SillyTavern's\n`extension_settings.expressions` gives them. An answer carries every one;\na change carries only the ones it changes.",
+        "properties": {
+          "allowMultiple": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a label with several sprites shows one of them at random."
+          },
+          "api": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Which classifier runs: 2 for `llm`, a quiet generation of the chat, or\n99 for none. SillyTavern's `local`, `extras` and `webllm` classifiers\nrun a model inside its own processes or in the browser, so taverne\noffers neither and turns a request to classify with one down."
+          },
+          "custom": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of the user's own, besides the 28 built-in ones."
+          },
+          "fallback_expression": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The label an answer that names none falls back to, or empty for no\nsprite at all."
+          },
+          "filterAvailable": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the classifier may answer only with labels the character has\na sprite for."
+          },
+          "llmPrompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The instruction the classifier answers, with `{{labels}}` where the\nlabels it may answer with go."
+          },
+          "rerollIfSame": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether that draw never shows the sprite that is already up."
+          }
+        },
+        "additionalProperties": false
+      },
+      "expressions.Sprite": {
+        "type": "object",
+        "description": "One sprite file of a character.",
+        "required": [
+          "label",
+          "name",
+          "version"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "The expression it is shown for: the file name, lower case, cut at the\nfirst `-` or `.`, so that `joy`, `joy-1` and `joy.expressive` all\nanswer for `joy`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The file's name without its extension, which names it in a route."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the file was last written, in milliseconds since the Unix epoch.\nA reader that asks for the sprite under this number is never shown a\nreplaced sprite from its cache.",
+            "minimum": 0
           }
         }
       },
@@ -9317,6 +11738,27 @@
             "description": "The cards whose chats load none whatever `forbid` says."
           }
         }
+      },
+      "media.Look": {
+        "type": "object",
+        "description": "How replies drawn in HTML look, on every device.",
+        "required": [
+          "look"
+        ],
+        "properties": {
+          "look": {
+            "$ref": "#/components/schemas/media.LookKind"
+          }
+        },
+        "additionalProperties": false
+      },
+      "media.LookKind": {
+        "type": "string",
+        "description": "How the HTML a reply draws, such as a phone or a call screen, looks.",
+        "enum": [
+          "theme",
+          "written"
+        ]
       },
       "media.Settling": {
         "type": "object",
@@ -10141,7 +12583,7 @@
             "properties": {
               "auto": {
                 "type": "boolean",
-                "description": "Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,\nuntil the reply is stopped or its reader goes away."
+                "description": "Keeps asking for rounds, the group's `auto_mode_delay` seconds apart,\nuntil the reply is stopped, or its reader goes away and the round\nunder way ends."
               },
               "member": {
                 "type": [
@@ -10548,6 +12990,7 @@
         "description": "The prompt a reply would be asked with, as the provider would get it.",
         "required": [
           "model",
+          "stops",
           "messages",
           "tokens",
           "left_out"
@@ -10575,6 +13018,20 @@
           },
           "model": {
             "type": "string"
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The strings a text completion stops at."
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The prompt of a text completion turn, as one string. `messages` is\nempty then."
           },
           "tokens": {
             "type": "integer",
@@ -10974,6 +13431,22 @@
           }
         }
       },
+      "script.Opened": {
+        "type": "object",
+        "description": "What opening a chat ran.",
+        "required": [
+          "ran"
+        ],
+        "properties": {
+          "ran": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The quick replies that ran, each as `Set.Label`."
+          }
+        }
+      },
       "script.Output": {
         "type": "object",
         "description": "An `output` event: text a command wrote for the client to show.",
@@ -11074,6 +13547,224 @@
           }
         ],
         "description": "One event of a script run, as the event's data. Its `type` is the event's\nname, so a client that reads only the data can tell `done` from `error`."
+      },
+      "sd.Asked": {
+        "type": "object",
+        "description": "A picture to draw.",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/sd.Mode"
+          },
+          "text": {
+            "type": "string",
+            "description": "The prompt, for `free`; the message to draw, for `raw_last`. Every\nother mode has the model write the prompt and ignores it."
+          }
+        }
+      },
+      "sd.Drawing": {
+        "type": "object",
+        "description": "One model that answers with pictures.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id a request names the model by."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "sd.DrawingModels": {
+        "type": "object",
+        "description": "The models that draw pictures.",
+        "required": [
+          "models"
+        ],
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/sd.Drawing"
+            }
+          }
+        }
+      },
+      "sd.Drawn": {
+        "type": "object",
+        "description": "The picture that was drawn.",
+        "required": [
+          "prompt",
+          "sent",
+          "negative",
+          "url",
+          "revision"
+        ],
+        "properties": {
+          "background": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The background file the chat now shows, for `background`."
+          },
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The index of the message it went into, nothing for a background.",
+            "minimum": 0
+          },
+          "message": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The message as the chat file now holds it, nothing for a background."
+          },
+          "negative": {
+            "type": "string",
+            "description": "What was asked to be kept out. OpenRouter's image generation takes no\nnegative prompt, so it is kept beside the picture rather than sent."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "The prompt the picture is of, which the message carries as its\n`title`, as SillyTavern's own does."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The chat's revision now."
+          },
+          "sent": {
+            "type": "string",
+            "description": "That prompt with the prefixes round it, which is what was sent."
+          },
+          "url": {
+            "type": "string",
+            "description": "Where the picture is served: `/api` and this is the file."
+          }
+        }
+      },
+      "sd.Mode": {
+        "type": "string",
+        "description": "What a picture is of, by the trigger word SillyTavern's `/sd` takes.",
+        "enum": [
+          "free",
+          "you",
+          "face",
+          "me",
+          "scene",
+          "last",
+          "raw_last",
+          "background"
+        ]
+      },
+      "sd.Settings": {
+        "type": "object",
+        "description": "The image generation settings, under the names SillyTavern's\n`extension_settings.sd` gives them. An answer carries every one taverne\nreads; a change carries only the ones it changes, and every other key of\nthe file, the backends out of scope among them, is left where it is.",
+        "properties": {
+          "character_negative_prompts": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "What to keep out of one character's pictures, by card file name."
+          },
+          "character_prompts": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "What goes before the prompt for one character, by card file name."
+          },
+          "command_visible": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The same for one drawn with `/sd`."
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "interactive_mode": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a message that asks for a picture draws one by itself. taverne\ndoes not read messages for that, so it is kept for SillyTavern's sake."
+          },
+          "minimal_prompt_processing": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the model's prompt is left as it wrote it, bar the whitespace,\nrather than cut down to a comma-separated list."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The OpenRouter model that draws, one of `GET /api/images/models`."
+          },
+          "negative_prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to keep out of every picture. OpenRouter's image generation takes\nno negative prompt, so it is kept beside the picture rather than sent."
+          },
+          "prompt_prefix": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What goes before every prompt. `{prompt}` in it is where the prompt\ngoes instead of after it."
+          },
+          "prompts": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The instruction each mode asks the model with, by the number\nSillyTavern's `generationMode` gives the mode, and `-1` for the text of\nthe message a picture goes into."
+          },
+          "snap": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the size is snapped to one the model knows. Kept for\nSillyTavern's sake; OpenRouter is sent a ratio, so it changes nothing."
+          },
+          "wand_visible": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a picture drawn from the composer menu is shown in the chat\nrather than hidden from the prompt."
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The width the aspect ratio is worked out from. OpenRouter takes a\nratio rather than a size, so the pixels themselves are the model's to\nchoose.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
       },
       "speech.Settings": {
         "type": "object",
@@ -11613,6 +14304,160 @@
           }
         }
       },
+      "translate.Given": {
+        "type": "object",
+        "description": "A value to keep in `secrets.json` from now on.",
+        "required": [
+          "value"
+        ],
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "translate.Keys": {
+        "type": "object",
+        "description": "What the backends are reached with, each key masked as SillyTavern shows\nit, never a key itself.",
+        "properties": {
+          "deepl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The DeepL key, masked, or nothing when there is none."
+          },
+          "libre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The LibreTranslate key, masked, or nothing when the server asks for\nnone."
+          },
+          "libre_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The LibreTranslate server's URL, which is no secret and shows whole."
+          }
+        }
+      },
+      "translate.Settings": {
+        "type": "object",
+        "description": "The translation settings, under the names SillyTavern's\n`extension_settings.translate` gives them. An answer carries every one; a\nchange carries only the ones it changes.",
+        "properties": {
+          "auto_mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is translated without being asked: `none`, `responses`, `inputs`\nor `both`."
+          },
+          "deepl_endpoint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which DeepL API answers: `free` or `pro`."
+          },
+          "internal_language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the user's own text is translated into before the model sees it."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who translates: `google`, `libre` or `deepl`. SillyTavern's other\nproviders are kept in the file and answer `bad_request` when a\ntranslation is asked for."
+          },
+          "target_language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What a message is translated into."
+          }
+        },
+        "additionalProperties": false
+      },
+      "translate.Text": {
+        "type": "object",
+        "description": "A translation.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "translate.Translated": {
+        "type": "object",
+        "description": "What a message's translation left behind.",
+        "required": [
+          "revision",
+          "translated"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string",
+            "description": "The chat's revision, which the next change names: the one it already\nhad when nothing was written."
+          },
+          "translated": {
+            "type": "boolean",
+            "description": "Whether the message holds a translation now."
+          }
+        }
+      },
+      "translate.Wanted": {
+        "type": "object",
+        "description": "A text to translate.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language the text is in, or nothing to leave it to the service."
+          },
+          "text": {
+            "type": "string"
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language to translate into, `target_language` when left out."
+          }
+        }
+      },
+      "translate.Wished": {
+        "type": "object",
+        "description": "What a message's translation is made against.",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "auto": {
+            "type": "boolean",
+            "description": "Whether this is the translation a new message gets on its own, which\nhappens only when `auto_mode` asks for one and the message is a reply\nwith no translation yet. Such a request answers `translated: false`\nand changes nothing when the settings do not ask for it, so every\ndevice may send it after each reply."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The revision the chat was last read at."
+          }
+        }
+      },
       "vectors.Settings": {
         "type": "object",
         "description": "The vector storage settings, under the names SillyTavern's\n`extension_settings.vectors` gives them. An answer carries every one; a\nchange carries only the ones it changes.",
@@ -11951,6 +14796,10 @@
       "description": "The lorebooks, and what each is linked to."
     },
     {
+      "name": "connection",
+      "description": "The chat completion provider replies come from."
+    },
+    {
       "name": "models",
       "description": "The models a chat can be sent to."
     },
@@ -11965,6 +14814,22 @@
     {
       "name": "speech",
       "description": "Speech: which voice reads a message aloud and how the text is shaped first. The browser speaks and listens, so only the settings are here."
+    },
+    {
+      "name": "translate",
+      "description": "Translation: its settings and keys, a text, and a message's translation in `extra.display_text`."
+    },
+    {
+      "name": "caption",
+      "description": "Captioning: what an uploaded picture holds, said by a model that can see it, so that the model answering the chat knows."
+    },
+    {
+      "name": "expressions",
+      "description": "Character expressions: the sprites of each character, the settings, and what a message classifies as."
+    },
+    {
+      "name": "images",
+      "description": "Image generation: its settings, the models that draw, and drawing a picture into a chat."
     }
   ]
 }

@@ -19,6 +19,9 @@ export const BackgroundsTag = Query.Tag("backgrounds");
 /** Every query that reads quick reply sets: a change to one refetches them. */
 export const QuickRepliesTag = Query.Tag("quick-replies");
 
+/** The conversation with the assistant. */
+export const AssistantTag = Query.Tag("assistant");
+
 /** The tags of every query a change from the server can make stale. */
 export const tagsOf = (change: Change): ReadonlyArray<Query.Tag> => {
   switch (change.kind) {
@@ -36,9 +39,19 @@ export const tagsOf = (change: Change): ReadonlyArray<Query.Tag> => {
     case "settings":
       return [SettingsTag];
     case "resync":
-      return [ChatsTag, CharactersTag, WorldsTag, SettingsTag, BackgroundsTag, QuickRepliesTag];
+      return [
+        ChatsTag,
+        CharactersTag,
+        WorldsTag,
+        SettingsTag,
+        BackgroundsTag,
+        QuickRepliesTag,
+        AssistantTag,
+      ];
     case "background":
       return [BackgroundsTag];
+    case "assistant":
+      return [AssistantTag];
     case "replying":
     case "replied":
       return [];

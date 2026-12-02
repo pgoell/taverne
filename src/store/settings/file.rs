@@ -8,8 +8,8 @@ use serde::Serialize;
 use serde_json::ser::{PrettyFormatter, Serializer};
 use serde_json::{Map, Value};
 
+use crate::extensions::script::parse::Flags;
 use crate::prompt::macros::context::Rules;
-use crate::script::parse::Flags;
 use crate::store::data_dir::{DataDir, DataDirError};
 
 /// SillyTavern writes the file as `JSON.stringify(settings, null, 4)` in
@@ -202,6 +202,47 @@ impl Settings {
     /// one.
     pub fn set(&mut self, path: &[&str], value: Value) {
         put(&mut self.keys, path, value);
+    }
+
+    /// Puts the fields of `changed` into the object `path` names, keeping
+    /// every key it does not name and the order the keys are in, which is how
+    /// an extension's settings route writes the keys it was sent. A field
+    /// whose new value and held value are both objects is merged a key
+    /// deeper, so a change under one provider's own key leaves the other keys
+    /// under it alone; anything else takes the held value's place whole.
+    ///
+    /// ```
+    /// use serde_json::{Map, Value, json};
+    /// use taverne::store::settings::file::Settings;
+    ///
+    /// let mut settings = Settings::parse(
+    ///     r#"{"extension_settings": {"tts": {"enabled": false, "System": {"rate": 1.0, "pitch": 1.0}}}}"#,
+    /// )
+    /// .expect("the settings parse");
+    /// let changed = json!({"enabled": true, "System": {"rate": 1.4}});
+    /// let Value::Object(changed) = changed else { unreachable!() };
+    ///
+    /// settings.merge_at(&["extension_settings", "tts"], changed);
+    ///
+    /// assert_eq!(settings.at(&["extension_settings", "tts", "enabled"]), Some(&json!(true)));
+    /// assert_eq!(settings.at(&["extension_settings", "tts", "System", "rate"]), Some(&json!(1.4)));
+    /// assert_eq!(settings.at(&["extension_settings", "tts", "System", "pitch"]), Some(&json!(1.0)));
+    /// ```
+    pub fn merge_at(&mut self, path: &[&str], changed: Map<String, Value>) {
+        let mut held = self
+            .at(path)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        for (key, value) in changed {
+            match (held.get_mut(&key), value) {
+                (Some(Value::Object(inner)), Value::Object(value)) => inner.extend(value),
+                (_, value) => {
+                    held.insert(key, value);
+                }
+            }
+        }
+        self.set(path, Value::Object(held));
     }
 
     /// Takes the key `path` names out and answers what was there, or `None`

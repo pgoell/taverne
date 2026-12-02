@@ -153,9 +153,81 @@ async fn settle(
     shown(&shared)
 }
 
-/// The routes over the external media policy.
+/// Where `settings.json` keeps the look. SillyTavern has no such setting, so
+/// it sits under taverne's own extension key, which SillyTavern leaves alone.
+const LOOK: [&str; 3] = ["extension_settings", "taverne", "message_look"];
+
+/// How the HTML a reply draws, such as a phone or a call screen, looks.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, ToSchema, PartialEq, Eq)]
+#[schema(as = media::LookKind)]
+#[serde(rename_all = "snake_case")]
+pub enum LookKind {
+    /// Its colours and fonts follow taverne's theme; its layout stays.
+    #[default]
+    Theme,
+    /// It looks the way the reply wrote it, as in SillyTavern.
+    Written,
+}
+
+/// How replies drawn in HTML look, on every device.
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[schema(as = media::Look)]
+#[serde(deny_unknown_fields)]
+pub struct Look {
+    pub look: LookKind,
+}
+
+fn look_of(settings: &Settings) -> Look {
+    let look = match settings.at(&LOOK).and_then(serde_json::Value::as_str) {
+        Some("written") => LookKind::Written,
+        _ => LookKind::Theme,
+    };
+    Look { look }
+}
+
+/// How replies drawn in HTML look: in taverne's theme, or as written.
+#[utoipa::path(
+    get,
+    path = "/media/look",
+    operation_id = "showMessageLook",
+    tag = "media",
+    responses((status = OK, description = "The look replies take.", body = Look)),
+)]
+async fn show_look(State(shared): State<Shared>) -> Result<axum::Json<Look>, Error> {
+    Ok(axum::Json(look_of(&shared.settings()?)))
+}
+
+/// Sets how replies drawn in HTML look, for every device.
+#[utoipa::path(
+    put,
+    path = "/media/look",
+    operation_id = "changeMessageLook",
+    tag = "media",
+    request_body = Look,
+    responses(
+        (status = OK, description = "The look as it now stands.", body = Look),
+        (status = BAD_REQUEST, description = "No such look.", body = Failure),
+    ),
+)]
+async fn change_look(
+    State(shared): State<Shared>,
+    Json(look): Json<Look>,
+) -> Result<axum::Json<Look>, Error> {
+    let name = match look.look {
+        LookKind::Theme => "theme",
+        LookKind::Written => "written",
+    };
+    Settings::change::<_, Error>(shared.data(), |settings| {
+        settings.set(&LOOK, serde_json::Value::from(name));
+        Ok(())
+    })?;
+    Ok(axum::Json(look_of(&shared.settings()?)))
+}
+
+/// The routes over the external media policy and the look of replies.
 pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(show, switch))
         .routes(routes!(settle))
+        .routes(routes!(show_look, change_look))
 }

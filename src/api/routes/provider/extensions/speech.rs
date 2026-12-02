@@ -241,16 +241,7 @@ async fn change(
         _ => Map::new(),
     };
     Settings::change::<_, Error>(shared.data(), |settings| {
-        let mut held = self::held(settings);
-        for (key, value) in changed {
-            match (held.get_mut(&key), value) {
-                (Some(Value::Object(inner)), Value::Object(value)) => inner.extend(value),
-                (_, value) => {
-                    held.insert(key, value);
-                }
-            }
-        }
-        settings.set(&AT, Value::Object(held));
+        settings.merge_at(&AT, changed);
         Ok(())
     })?;
     shown(&shared)

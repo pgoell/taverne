@@ -14,7 +14,7 @@ use taverne::prompt::injection::prompts::Prompts;
 use taverne::prompt::macros::context::Clock;
 use taverne::prompt::tokens::TokenCounter;
 use taverne::provider::backend::{self, Caching};
-use taverne::provider::openrouter::cache::breakpoints;
+use taverne::provider::chat::openrouter::cache::breakpoints;
 use taverne::store::presets::chat_completion::{ORDER_CHARACTER, Preset};
 use taverne::store::settings::personas::Position;
 

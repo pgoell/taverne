@@ -10,6 +10,7 @@ use crate::format::picture::PictureError;
 use crate::provider::error::ProviderError;
 use crate::store::characters::CharacterError;
 use crate::store::characters::sites::SiteError;
+use crate::store::characters::sprites::SpriteError;
 use crate::store::characters::stats::StatsError;
 use crate::store::chats::{ChatError, GroupError};
 use crate::store::data_dir::DataDirError;
@@ -80,6 +81,17 @@ impl Error {
             message: message.into(),
         }
     }
+}
+
+/// What a panic says, for the log line that stands in for its answer: the
+/// text it carried, or `no message` for a payload of another type. Like every
+/// reason of the server's own, it goes to the log and not to the client.
+pub(crate) fn panic_reason(panic: &(dyn std::any::Any + Send)) -> &str {
+    panic
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| panic.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("no message")
 }
 
 /// The answer to a failure of the server's own: the reason goes to the log,
@@ -199,6 +211,23 @@ impl From<CharacterError> for Error {
     }
 }
 
+impl From<SpriteError> for Error {
+    fn from(error: SpriteError) -> Self {
+        match error {
+            SpriteError::NoCard(_) | SpriteError::Missing { .. } => {
+                Self::new(Code::NotFound, error.to_string())
+            }
+            SpriteError::TooLarge { .. }
+            | SpriteError::PackTooLarge { .. }
+            | SpriteError::NotAPicture
+            | SpriteError::NotAPack(_)
+            | SpriteError::EmptyPack => Self::new(Code::BadRequest, error.to_string()),
+            SpriteError::Data(inside) => inside.into(),
+            SpriteError::Io { .. } => failed(&error),
+        }
+    }
+}
+
 impl From<AlbumError> for Error {
     fn from(error: AlbumError) -> Self {
         match error {
@@ -245,7 +274,9 @@ impl From<ProviderError> for Error {
     /// has the key taken out of it already.
     fn from(error: ProviderError) -> Self {
         match error {
-            ProviderError::NoKey { .. } => Self::new(Code::Internal, error.to_string()),
+            ProviderError::NoKey { .. }
+            | ProviderError::NoProviderKey { .. }
+            | ProviderError::NotConnected => Self::new(Code::Internal, error.to_string()),
             _ => Self::new(Code::Upstream, error.to_string()),
         }
     }

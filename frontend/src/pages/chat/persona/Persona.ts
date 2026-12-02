@@ -210,7 +210,7 @@ const view = PersonaPickerDef.fragment((h, model: PersonaPickerModel) => {
         h.div
           .class(
             cn(
-              "absolute bottom-full left-0 z-10 mb-2 flex max-h-44 max-w-[min(22rem,80vw)] flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-border bg-background/95 p-2 shadow-2xl shadow-black/60 backdrop-blur-xl",
+              "absolute bottom-full left-0 z-10 mb-2 flex max-h-44 w-max max-w-[min(22rem,80vw)] flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-border bg-background/95 p-2 shadow-2xl shadow-black/60 backdrop-blur-xl",
             ),
           )
           .attr("aria-label", "Personas")

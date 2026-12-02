@@ -18,7 +18,7 @@ use utoipa::{OpenApi, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::error::{Code, Error, Failure};
+use crate::api::error::{Code, Error, Failure, panic_reason};
 use crate::api::guard::{self, Hosts};
 use crate::api::routes;
 use crate::api::state::Shared;
@@ -147,12 +147,21 @@ fn event(note: &Note) -> Event {
             A run streams what it does, and suspends on an effect that returns a value \
             until the client answers it."),
         (name = "worlds", description = "The lorebooks, and what each is linked to."),
+        (name = "connection", description = "The chat completion provider replies come from."),
         (name = "models", description = "The models a chat can be sent to."),
         (name = "keys", description = "The provider API key, set and never read back."),
         (name = "vectors", description = "Vector storage: its settings, and the Data Bank files \
             whose chunks chats draw on."),
         (name = "speech", description = "Speech: which voice reads a message aloud and how the \
             text is shaped first. The browser speaks and listens, so only the settings are here."),
+        (name = "translate", description = "Translation: its settings and keys, a text, and a \
+            message's translation in `extra.display_text`."),
+        (name = "caption", description = "Captioning: what an uploaded picture holds, said by a model \
+            that can see it, so that the model answering the chat knows."),
+        (name = "expressions", description = "Character expressions: the sprites of each \
+            character, the settings, and what a message classifies as."),
+        (name = "images", description = "Image generation: its settings, the models that draw, \
+            and drawing a picture into a chat."),
     ),
 )]
 struct Description;
@@ -179,12 +188,13 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::worlds::routes())
         .merge(routes::chats::routes())
         .merge(routes::backgrounds::routes())
-        .merge(routes::provider::models::routes())
-        .merge(routes::provider::keys::routes())
+        .merge(routes::provider::connection::chosen::routes())
+        .merge(routes::provider::connection::models::routes())
+        .merge(routes::provider::connection::keys::routes())
         .merge(routes::provider::vectors::routes())
         .merge(routes::provider::data_bank::routes())
-        .merge(routes::provider::profiles::routes())
-        .merge(routes::provider::extensions::speech::routes())
+        .merge(routes::provider::connection::profiles::routes())
+        .merge(routes::provider::extensions::routes())
 }
 
 static DOCUMENT: LazyLock<String> = LazyLock::new(|| {
@@ -213,12 +223,7 @@ async fn unknown() -> Error {
 }
 
 fn panicked(panic: Box<dyn Any + Send + 'static>) -> Response {
-    let reason = panic
-        .downcast_ref::<&str>()
-        .copied()
-        .or_else(|| panic.downcast_ref::<String>().map(String::as_str))
-        .unwrap_or("no message");
-    error!(reason, "a route panicked");
+    error!(reason = panic_reason(&*panic), "a route panicked");
     Error::new(Code::Internal, "the server failed to answer").into_response()
 }
 

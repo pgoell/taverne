@@ -305,17 +305,28 @@ impl Chat {
         true
     }
 
-    /// Takes `key` out of a message's `extra`. Returns `false` when there is
-    /// no such message.
+    /// Puts `value` in a message's `extra` under `key`, or takes the key out
+    /// when `value` is `None`, the way SillyTavern deletes a key it no longer
+    /// holds anything for, such as `extra.display_text` of a message whose
+    /// translation is dropped. Returns `false` when there is no such message.
     #[must_use]
-    pub fn remove_extra(&mut self, index: usize, key: &str) -> bool {
-        let Some(message) = self.fields_mut(index) else {
-            return false;
-        };
-        if let Some(extra) = message.get_mut("extra").and_then(Value::as_object_mut) {
-            extra.remove(key);
+    pub fn set_extra_key(&mut self, index: usize, key: &str, value: Option<Value>) -> bool {
+        match value {
+            Some(value) => {
+                let mut one = Map::new();
+                one.insert(key.to_owned(), value);
+                self.set_extra(index, one)
+            }
+            None => {
+                let Some(message) = self.fields_mut(index) else {
+                    return false;
+                };
+                if let Some(extra) = message.get_mut("extra").and_then(Value::as_object_mut) {
+                    extra.shift_remove(key);
+                }
+                true
+            }
         }
-        true
     }
 
     /// Puts `variables` in `chat_metadata.variables`, where SillyTavern saves

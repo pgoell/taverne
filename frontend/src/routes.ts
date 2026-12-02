@@ -10,8 +10,12 @@ export const SettingsSection = Schema.Literals([
   "profiles",
   "personas",
   "speech",
+  "translate",
   "quick-replies",
   "media",
+  "caption",
+  "expressions",
+  "images",
 ]);
 export type SettingsSection = typeof SettingsSection.Type;
 
@@ -37,6 +41,7 @@ export const AppRoute = Route.union({
   Character: Route.make("/characters/:card", { params: { card: Schema.String } }),
   NewGroup: Route.make("/groups/new"),
   Group: Route.make("/groups/:group", { params: { group: Schema.String } }),
+  Assistant: Route.make("/assistant", { search: { card: Schema.optional(Schema.String) } }),
   Worlds: Route.make("/worlds", { search: { name: Schema.optional(Schema.String) } }),
   Settings: Route.make("/settings", { search: { section: Schema.optional(SettingsSection) } }),
   NotFound: Route.make("/*"),
@@ -68,3 +73,7 @@ export const chatRoute = (owner: Owner, chat: string): AppRoute =>
     card: (card) => AppRoute.Chat({ params: { card }, search: { chat } }),
     group: (group) => AppRoute.GroupChat({ params: { group }, search: { chat } }),
   });
+
+/** The link to the assistant, opened on the character `card` when it names one. */
+export const assistantUrl = (card?: string): string =>
+  AppRoute.print(AppRoute.Assistant({ search: card === undefined ? {} : { card } }));

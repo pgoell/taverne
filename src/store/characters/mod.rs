@@ -1,6 +1,8 @@
 mod import;
 /// Card sites a character is imported from by its URL.
 pub mod sites;
+/// The expression sprites in a character's own folder.
+pub mod sprites;
 /// How much each character was chatted with, as SillyTavern keeps it in
 /// `stats.json`, and working it out again from the chats.
 pub mod stats;
