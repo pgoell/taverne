@@ -123,7 +123,17 @@ describe("trackers written as plain Markdown", () => {
 
   it("stay folded while the next section's heading streams in", () => {
     const two = "Hi.\n\n---\n\n**BONDS**\n- a\n\n**QUESTS**\n- b\n\n";
-    for (const tail of ["**NPC", "**NPC TH**", "**NPC THOUGHTS**", "-", "- ", "1."]) {
+    for (const tail of [
+      "**NPC",
+      "**NPC TH**",
+      "**NPC THOUGHTS**",
+      "-",
+      "- ",
+      "1.",
+      "**NPC THOUGHTS**\n-",
+      "**NPC THOUGHTS**\n- ",
+      "**NPC THOUGHTS**\n1.",
+    ]) {
       const text = foldTrackers(two + tail);
       expect(text).toContain("<internal_states>");
       expect(text.endsWith(tail)).toBe(true);
