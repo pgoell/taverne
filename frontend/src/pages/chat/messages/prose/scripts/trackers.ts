@@ -70,22 +70,41 @@ export const foldTrackers = (text: string): string => {
 const KEPT = 1000;
 const folded = new Map<string, string>();
 
-/** A last line that may be a section's heading still arriving, as a reply streams in. */
-const arriving = /^ {0,3}(?:#|\*\*)/;
+/**
+ * A last line that may still be arriving as a reply streams in: a heading
+ * whose words or closing `**` are still to come, or a bullet with no text
+ * yet. A finished line of story, such as `**She smiled.** Then she left.`, is
+ * none of these.
+ */
+const arriving =
+  /^ {0,3}(?:#{1,6}(?:[ \t].*)?|\*\*[^*]*(?:\*\*:?[ \t]*)?|(?:[-*+•]|\d{1,3}[.)]?)[ \t]*)$/;
+
+/**
+ * The sections the text ends in, holding back the lines still arriving: at
+ * most a heading and the first bullet under it, as `**NPC THOUGHTS**\n-`.
+ */
+const settling = (lines: ReadonlyArray<string>, end: number, held = 0): Settled | undefined => {
+  const found = trailing(lines, end);
+  if (found !== undefined || held === 2 || !arriving.test(lines[end - 1] ?? "")) {
+    return found === undefined ? undefined : { ...found, end };
+  }
+  return settling(lines, storyEnd(lines, end - 1), held + 1);
+};
+
+interface Settled {
+  readonly sections: ReadonlyArray<Section>;
+  readonly start: number;
+  readonly end: number;
+}
 
 const foldAnew = (text: string): string => {
   if (/<internal_states\b|<details\b/i.test(text)) return text;
   const lines = text.split("\n");
   const whole = storyEnd(lines, lines.length);
-  const settled = trailing(lines, whole);
-  const end =
-    settled === undefined && arriving.test(lines[whole - 1] ?? "")
-      ? storyEnd(lines, whole - 1)
-      : whole;
-  const found = end === whole ? settled : trailing(lines, end);
+  const found = settling(lines, whole);
   if (found === undefined || found.sections.length < 2) return text;
   const before = breakBefore(lines, found.start);
-  const tail = end === whole ? [] : ["", ...lines.slice(end, whole)];
+  const tail = found.end === whole ? [] : ["", ...lines.slice(found.end, whole)];
   return [...lines.slice(0, before), "", drawn(found.sections), ...tail]
     .join("\n")
     .replace(/^\n+/, "");

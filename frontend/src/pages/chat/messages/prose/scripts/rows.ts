@@ -42,7 +42,11 @@ const pieces: ReadonlyArray<readonly [RegExp, (inner: string) => Detail]> = [
     /^\(([^)]*)\)/,
     (inner) =>
       inner.includes(":")
-        ? { badges: inner.split(",").map((pair) => chip("meta", markdownInline(pair.trim()))) }
+        ? {
+            badges: inner
+              .split(/,[ \t]*(?=[^,:]{1,30}:)/)
+              .map((pair) => chip("meta", markdownInline(pair.trim()))),
+          }
         : { badges: [], note: inner },
   ],
   [
