@@ -176,6 +176,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     renaming: null,
     confirmingChatDelete: false,
     menu: false,
+    more: null,
     picking: false,
     picture: null,
     sent: null,
@@ -290,18 +291,20 @@ export const ChatPageNoDeps = ChatPageDef.make({
       );
     },
     CancelledEdit: ($) => $.evolve({ editing: null }),
-    ClickedCopy: ($, { text }) => $.run(CopyText.make({ text })),
+    ClickedCopy: ($, { text }) => $.evolve({ more: null }).run(CopyText.make({ text })),
     ClickedBranch: ($, { index }) => {
       const open = target($);
       if (open === undefined || $.model.deleting !== null || !("card" in open.owner))
         return $.model;
-      return $.run(BranchChat.make({ ...open, owner: open.owner, index }));
+      return $.evolve({ more: null }).run(BranchChat.make({ ...open, owner: open.owner, index }));
     },
     ClickedCheckpoint: ($, { index }) => {
       const open = target($);
       if (open === undefined || $.model.deleting !== null || !("card" in open.owner))
         return $.model;
-      return $.run(CheckpointChat.make({ ...open, owner: open.owner, index }));
+      return $.evolve({ more: null }).run(
+        CheckpointChat.make({ ...open, owner: open.owner, index }),
+      );
     },
     ChosePicture: ($, { files }) => {
       const file = files[0];
@@ -350,6 +353,8 @@ export const ChatPageNoDeps = ChatPageDef.make({
     },
     ClickedMenu: ($) => $.evolve({ menu: (open) => !open }),
     ClosedMenu: ($) => $.evolve({ menu: false }),
+    ToggledMore: ($, { index, open }) =>
+      $.evolve({ more: (more) => (open ? index : more === index ? null : more) }),
     ClickedExport: ($) => $.evolve({ menu: false }),
     ClickedBackgrounds: ($) => $.evolve({ menu: false, picking: true }),
     ClosedBackgrounds: ($) => $.evolve({ picking: false }),
@@ -357,14 +362,16 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const open = target($);
       return open === undefined || $.model.deleting !== null
         ? $.model
-        : $.run(HideMessage.make({ ...open, index, hidden }));
+        : $.evolve({ more: null }).run(HideMessage.make({ ...open, index, hidden }));
     },
     ClickedDelete: ($, { index }) => {
       const open = target($);
       if (open === undefined || replying($.model.reply, open.page) || $.model.deleting !== null)
         return $.model;
       const token = Date.now();
-      return $.evolve({ deleting: { index, token } }).run(WaitForUndo.make({ index, token }));
+      return $.evolve({ deleting: { index, token }, more: null }).run(
+        WaitForUndo.make({ index, token }),
+      );
     },
     ClickedUndo: ($) => $.evolve({ deleting: null }),
     ClickedDeleteNow: ($) => {

@@ -61,6 +61,7 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ClickedCopy: { text: Schema.String },
   ClickedBranch: { index: Schema.Number },
   ClickedCheckpoint: { index: Schema.Number },
+  ToggledMore: { index: Schema.Number, open: Schema.Boolean },
   ClickedMenu: {},
   ClosedMenu: {},
   ClickedExport: {},

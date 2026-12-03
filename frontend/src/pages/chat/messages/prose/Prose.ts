@@ -51,6 +51,12 @@ markdown.core.ruler.push("dialogue", (state) => {
 });
 
 /**
+ * `text` as the HTML Markdown makes of it, on one line, so it can stand inside
+ * an HTML block of a message without a blank line ending that block.
+ */
+export const markdownLine = (text: string) => markdown.render(text).replaceAll("\n", "");
+
+/**
  * markdown-it reads a tag name as letters, digits and `-` only, as CommonMark
  * says (https://spec.commonmark.org/0.31.2/#tag-name), so it would show
  * `<internal_states>` or `<orange:shout>` as text where SillyTavern's showdown

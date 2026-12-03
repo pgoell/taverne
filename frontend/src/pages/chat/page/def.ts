@@ -50,6 +50,8 @@ export const ChatPageModel = Schema.Struct({
   renaming: Schema.NullOr(Schema.String),
   confirmingChatDelete: Schema.Boolean,
   menu: Schema.Boolean,
+  /** The message whose menu of rarer actions is open. */
+  more: Schema.NullOr(Schema.Number),
   picking: Schema.Boolean,
   /** The picture the next message carries, once one is attached. */
   picture: Schema.NullOr(Picture),
@@ -178,6 +180,7 @@ export const ChatPageDef = Html.component({
     renaming: null,
     confirmingChatDelete: false,
     menu: false,
+    more: null,
     picking: false,
   }),
 });
