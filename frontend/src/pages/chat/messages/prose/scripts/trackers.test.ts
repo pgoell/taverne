@@ -121,6 +121,15 @@ describe("trackers written as plain Markdown", () => {
     expect(foldTrackers(own)).toBe(own);
   });
 
+  it("stay folded while the next section's heading streams in", () => {
+    const two = "Hi.\n\n---\n\n**BONDS**\n- a\n\n**QUESTS**\n- b\n\n";
+    for (const tail of ["**NPC", "**NPC TH**", "**NPC THOUGHTS**"]) {
+      const text = foldTrackers(two + tail);
+      expect(text).toContain("<internal_states>");
+      expect(text.endsWith(tail)).toBe(true);
+    }
+  });
+
   it("fold a block that streams in as soon as it has two sections", () => {
     expect(foldTrackers("Hi.\n\n---\n\n**BONDS**\n- a\n\n**QUE")).not.toContain(
       "<internal_states>",

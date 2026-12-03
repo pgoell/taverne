@@ -295,13 +295,13 @@ export const ChatPageNoDeps = ChatPageDef.make({
     ClickedBranch: ($, { index }) => {
       const open = target($);
       if (open === undefined || $.model.deleting !== null || !("card" in open.owner))
-        return $.model;
+        return $.evolve({ more: null });
       return $.evolve({ more: null }).run(BranchChat.make({ ...open, owner: open.owner, index }));
     },
     ClickedCheckpoint: ($, { index }) => {
       const open = target($);
       if (open === undefined || $.model.deleting !== null || !("card" in open.owner))
-        return $.model;
+        return $.evolve({ more: null });
       return $.evolve({ more: null }).run(
         CheckpointChat.make({ ...open, owner: open.owner, index }),
       );
@@ -361,13 +361,13 @@ export const ChatPageNoDeps = ChatPageDef.make({
     ClickedHide: ($, { index, hidden }) => {
       const open = target($);
       return open === undefined || $.model.deleting !== null
-        ? $.model
+        ? $.evolve({ more: null })
         : $.evolve({ more: null }).run(HideMessage.make({ ...open, index, hidden }));
     },
     ClickedDelete: ($, { index }) => {
       const open = target($);
       if (open === undefined || replying($.model.reply, open.page) || $.model.deleting !== null)
-        return $.model;
+        return $.evolve({ more: null });
       const token = Date.now();
       return $.evolve({ deleting: { index, token }, more: null }).run(
         WaitForUndo.make({ index, token }),

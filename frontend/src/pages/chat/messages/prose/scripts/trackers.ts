@@ -58,13 +58,37 @@ const drawn = (sections: ReadonlyArray<Section>) =>
  * already holds `<internal_states>` or a `<details>` is left as it is.
  */
 export const foldTrackers = (text: string): string => {
+  const known = folded.get(text);
+  if (known !== undefined) return known;
+  const fresh = foldAnew(text);
+  folded.set(text, fresh);
+  if (folded.size > KEPT) folded.delete(folded.keys().next().value ?? text);
+  return fresh;
+};
+
+/** As many texts as `render` keeps rendered, for the same reason: every view of the chat folds each message again. */
+const KEPT = 1000;
+const folded = new Map<string, string>();
+
+/** A last line that may be a section's heading still arriving, as a reply streams in. */
+const arriving = /^ {0,3}(?:#|\*\*)/;
+
+const foldAnew = (text: string): string => {
   if (/<internal_states\b|<details\b/i.test(text)) return text;
   const lines = text.split("\n");
-  const end = storyEnd(lines, lines.length);
-  const found = trailing(lines, end);
+  const whole = storyEnd(lines, lines.length);
+  const settled = trailing(lines, whole);
+  const end =
+    settled === undefined && arriving.test(lines[whole - 1] ?? "")
+      ? storyEnd(lines, whole - 1)
+      : whole;
+  const found = end === whole ? settled : trailing(lines, end);
   if (found === undefined || found.sections.length < 2) return text;
   const before = breakBefore(lines, found.start);
-  return [...lines.slice(0, before), "", drawn(found.sections)].join("\n").replace(/^\n+/, "");
+  const tail = end === whole ? [] : ["", ...lines.slice(end, whole)];
+  return [...lines.slice(0, before), "", drawn(found.sections), ...tail]
+    .join("\n")
+    .replace(/^\n+/, "");
 };
 
 const spare = (line: string | undefined) =>

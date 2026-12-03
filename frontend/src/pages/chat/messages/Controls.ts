@@ -98,7 +98,7 @@ const Row = (h: H, icon: IconNode, label: string, message: ChatPageMessage, clas
 const More = (h: H, shown: Shown, controls: Controls) => {
   const { index, message } = shown;
   const hidden = message.is_system === true;
-  const id = `message-more-${shown.key}`;
+  const id = `message-more-${index}`;
   const anchor = `--message-more-${index}`;
   return [
     h.button
