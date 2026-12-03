@@ -70,8 +70,14 @@ export const foldTrackers = (text: string): string => {
 const KEPT = 1000;
 const folded = new Map<string, string>();
 
-/** A last line that may be a section's heading still arriving, as a reply streams in. */
-const arriving = /^ {0,3}(?:#|\*\*)/;
+/**
+ * A last line that may still be arriving as a reply streams in: a heading
+ * whose words or closing `**` are still to come, or a bullet with no text
+ * yet. A finished line of story, such as `**She smiled.** Then she left.`, is
+ * none of these.
+ */
+const arriving =
+  /^ {0,3}(?:#{1,6}(?:[ \t].*)?|\*\*[^*]*(?:\*\*:?[ \t]*)?|(?:[-*+•]|\d{1,3}[.)]?)[ \t]*)$/;
 
 const foldAnew = (text: string): string => {
   if (/<internal_states\b|<details\b/i.test(text)) return text;
