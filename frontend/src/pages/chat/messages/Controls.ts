@@ -123,7 +123,7 @@ const More = (h: H, shown: Shown, controls: Controls) => {
       .class(
         cn(
           "inset-auto my-1 w-52 flex-col gap-0.5 rounded-xl border border-border bg-popover p-1.5 text-foreground shadow-xl backdrop-blur-xl open:flex",
-          "[position-anchor:var(--anchor)] [position-area:block-end_span-inline-start] [position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline]",
+          "[position-anchor:var(--anchor)] [position-area:block-end_span-inline-end] [position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline]",
         ),
       )
       .attrs({ id, role: "menu" })
