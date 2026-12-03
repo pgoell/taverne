@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Ellipsis,
   Eye,
   EyeOff,
   FastForward,
@@ -48,6 +49,8 @@ export interface Controls {
    * routes of their own.
    */
   readonly open: { readonly card: string; readonly chat: string; readonly revision: string } | null;
+  /** The message whose menu of rarer actions is open. */
+  readonly more: number | null;
 }
 
 type H = Html.H<ChatPageMessage>;
@@ -74,15 +77,95 @@ const IconButton = (
 export const actionable = (shown: Shown, controls: Controls) =>
   shown.stored && !controls.busy && controls.editing === null;
 
-/** The actions on one message, shown while the pointer or focus is on it. */
-export const Toolbar = (h: H, shown: Shown, controls: Controls, className = "justify-end") => {
+const row = cn(
+  "flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-foreground transition-colors hover:bg-accent",
+);
+
+const Row = (h: H, icon: IconNode, label: string, message: ChatPageMessage, className?: string) =>
+  h.button
+    .class(cn(row, className))
+    .attrs({ type: "button", role: "menuitem" })
+    .on("click", message)
+    .children(Icon(h, icon, "size-4 text-muted-foreground"), label);
+
+/**
+ * The actions a message needs now and then, behind one button so a phone's
+ * row under the message stays one row. The popover sits in the top layer, so
+ * the chat's scrolling box cannot clip it, and is placed under its button
+ * with CSS anchor positioning, above it where the screen ends; a browser
+ * without anchor positioning shows it where it would stand in the page.
+ */
+const More = (h: H, shown: Shown, controls: Controls) => {
   const { index, message } = shown;
   const hidden = message.is_system === true;
+  const id = `message-more-${index}`;
+  const anchor = `--message-more-${index}`;
+  return [
+    h.button
+      .class(
+        cn(
+          "flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+          "[anchor-name:var(--anchor)]",
+          controls.more === index && "bg-accent text-foreground",
+        ),
+      )
+      .attrs({
+        type: "button",
+        "aria-label": "More actions",
+        title: "More actions",
+        "aria-haspopup": "menu",
+        "aria-expanded": controls.more === index ? "true" : "false",
+        popovertarget: id,
+      })
+      .style({ "--anchor": anchor })
+      .children(Icon(h, Ellipsis, "size-4")),
+    h.div
+      .class(
+        cn(
+          "inset-auto my-1 w-52 flex-col gap-0.5 rounded-xl border border-border bg-popover p-1.5 text-foreground shadow-xl backdrop-blur-xl open:flex",
+          "[position-anchor:var(--anchor)] [position-area:block-end_span-inline-end] [position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline]",
+        ),
+      )
+      .attrs({ id, role: "menu" })
+      .style({ "--anchor": anchor })
+      .popover("auto", controls.more === index)
+      .on("toggle", ({ open }) => ChatPageMessage.ToggledMore({ index, open }))
+      .children(
+        Row(h, Copy, "Copy", ChatPageMessage.ClickedCopy({ text: shownText(message) })),
+        controls.forks &&
+          Row(h, GitBranch, "Branch from here", ChatPageMessage.ClickedBranch({ index })),
+        controls.forks &&
+          Row(h, BookmarkPlus, "Checkpoint here", ChatPageMessage.ClickedCheckpoint({ index })),
+        Row(
+          h,
+          hidden ? Eye : EyeOff,
+          hidden ? "Show to the model" : "Hide from the model",
+          ChatPageMessage.ClickedHide({ index, hidden: !hidden }),
+        ),
+        Row(
+          h,
+          Trash2,
+          "Delete",
+          ChatPageMessage.ClickedDelete({ index }),
+          "text-destructive hover:bg-destructive/15",
+        ),
+      ),
+  ];
+};
+
+/**
+ * The actions on one message, shown while the pointer or focus is on it: the
+ * ones a reader reaches for on every reply in a row that fits a phone, the
+ * rest in [`More`].
+ */
+export const Toolbar = (h: H, shown: Shown, controls: Controls, className = "justify-end") => {
+  const { index, message } = shown;
   const last = index === controls.last;
   return h.div
     .class(
       cn(
-        "flex flex-wrap items-center gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
+        "flex items-center gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
+        controls.more === index && "pointer-fine:opacity-100",
         className,
       ),
     )
@@ -92,7 +175,6 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls, className = "jus
       last &&
         IconButton(h, FastForward, "Continue", ChatPageMessage.AskedReply({ kind: "continue" })),
       IconButton(h, Pencil, "Edit", ChatPageMessage.ClickedEdit({ index, text: message.mes })),
-      IconButton(h, Copy, "Copy", ChatPageMessage.ClickedCopy({ text: shownText(message) })),
       SpeakAction(h, shown.key, message),
       controls.open !== null &&
         TranslateAction(h, {
@@ -104,28 +186,7 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls, className = "jus
           },
           onEmit: { Failed: ({ reason }) => ChatPageMessage.FailedChange({ reason }) },
         }),
-      controls.forks &&
-        IconButton(h, GitBranch, "Branch from here", ChatPageMessage.ClickedBranch({ index })),
-      controls.forks &&
-        IconButton(
-          h,
-          BookmarkPlus,
-          "Checkpoint here",
-          ChatPageMessage.ClickedCheckpoint({ index }),
-        ),
-      IconButton(
-        h,
-        hidden ? Eye : EyeOff,
-        hidden ? "Show to the model" : "Hide from the model",
-        ChatPageMessage.ClickedHide({ index, hidden: !hidden }),
-      ),
-      IconButton(
-        h,
-        Trash2,
-        "Delete",
-        ChatPageMessage.ClickedDelete({ index }),
-        "hover:text-destructive",
-      ),
+      ...More(h, shown, controls),
     );
 };
 

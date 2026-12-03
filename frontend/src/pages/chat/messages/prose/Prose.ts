@@ -50,6 +50,9 @@ markdown.core.ruler.push("dialogue", (state) => {
   markDialogue(state);
 });
 
+/** `text` as the HTML Markdown makes of one line of it, with no paragraph around it. */
+export const markdownInline = (text: string) => markdown.renderInline(text);
+
 /**
  * markdown-it reads a tag name as letters, digits and `-` only, as CommonMark
  * says (https://spec.commonmark.org/0.31.2/#tag-name), so it would show

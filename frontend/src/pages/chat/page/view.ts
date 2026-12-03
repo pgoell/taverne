@@ -35,6 +35,7 @@ const controlsOf = (
   last: (page?.total ?? 0) - 1,
   editing: model.editing,
   forks: card !== undefined,
+  more: model.more,
   open:
     card === undefined || chat === undefined || page === undefined
       ? null

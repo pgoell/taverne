@@ -16,6 +16,7 @@ import { messageAttribute, ScrollToMessage } from "./jump.ts";
 import { authorOf, type Message, sentAt, shownReasoning, shownText } from "./Message.ts";
 import { Prose, render } from "./prose/Prose.ts";
 import { type Display, depthsOf, display, type Placement } from "./prose/scripts/display.ts";
+import { foldTrackers } from "./prose/scripts/trackers.ts";
 
 type H = Html.H<ChatPageMessage>;
 
@@ -149,7 +150,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const { message, streaming } = shown;
   const card = authorOf(message) ?? options.portrait;
   const text = shownText(message);
-  const prose = render(shownAs(text, options, 2, message.name), media.policy);
+  const prose = render(shownAs(foldTrackers(text), options, 2, message.name), media.policy);
   const edited = editingText(shown, controls);
   const hidden = message.is_system === true;
   return h.article

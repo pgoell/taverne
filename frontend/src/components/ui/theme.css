@@ -240,6 +240,93 @@
   & details[open] > summary {
     margin-bottom: 0.3em;
   }
+  & .custom-tracker-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55em;
+    padding-block: 0.15em 0.35em;
+    font-size: 0.93em;
+    line-height: 1.5;
+  }
+  & .custom-tracker-rows > * + * {
+    border-top: 1px solid var(--border);
+    padding-top: 0.55em;
+  }
+  & :is(.custom-tracker-row, .custom-tracker-item, .custom-tracker-thought) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3em;
+  }
+  & .custom-tracker-head {
+    font-weight: 600;
+  }
+  & .custom-tracker-head em {
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+  & .custom-tracker-note {
+    color: var(--muted-foreground);
+  }
+  & .custom-tracker-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3em;
+  }
+  & .custom-tracker-chips:empty {
+    display: none;
+  }
+  & .custom-tracker-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.35em;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: oklch(1 0 0 / 5%);
+    padding: 0.05em 0.65em;
+    font-size: 0.82em;
+    color: var(--muted-foreground);
+  }
+  & .custom-tracker-chip b {
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  & .custom-tracker-up {
+    border-color: color-mix(in oklab, var(--primary) 35%, transparent);
+    background: color-mix(in oklab, var(--primary) 12%, transparent);
+  }
+  & .custom-tracker-up b {
+    color: var(--primary);
+  }
+  & .custom-tracker-down {
+    border-color: color-mix(in oklab, var(--destructive) 35%, transparent);
+    background: color-mix(in oklab, var(--destructive) 12%, transparent);
+  }
+  & .custom-tracker-down b {
+    color: var(--destructive);
+  }
+  & .custom-tracker-secret {
+    border-style: dashed;
+    font-style: italic;
+  }
+  & .custom-tracker-status {
+    border-color: color-mix(in oklab, var(--dialogue) 40%, transparent);
+    background: color-mix(in oklab, var(--dialogue) 12%, transparent);
+    color: var(--dialogue);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+  & .custom-tracker-quote {
+    border-left: 2px solid color-mix(in oklab, var(--primary) 45%, transparent);
+    border-radius: 0 0.5em 0.5em 0;
+    background: oklch(1 0 0 / 3%);
+    padding: 0.35em 0.75em;
+    font-family: var(--font-serif);
+    font-style: italic;
+    color: var(--emphasis);
+  }
+  & .custom-tracker-quote em {
+    font-style: inherit;
+  }
 }
 
 @utility mask-fade-left {
