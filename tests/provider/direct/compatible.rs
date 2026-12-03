@@ -153,6 +153,51 @@ async fn a_grok_4_model_takes_no_penalties_or_stop_strings() {
 }
 
 #[tokio::test]
+async fn subq_gets_no_temperature_four_stops_and_never_an_effort_of_none() {
+    let mut request = sampled("subq-savant-1.4");
+    request.sampling.stop = (1..=5).map(|n| format!("stop {n}")).collect();
+    request.reasoning = Some(Reasoning {
+        include: false,
+        effort: Some(Effort::None),
+    });
+
+    let (body, head) = sent(Dialect::SubQ, &request).await;
+
+    assert!(head.starts_with("POST /api/v1/chat/completions "), "{head}");
+    assert!(body.get("temperature").is_none() && body.get("reasoning_effort").is_none());
+    assert_eq!(body["stop"].as_array().map(Vec::len), Some(4));
+    assert_eq!(body["max_tokens"], 500);
+    assert_eq!(body["stream_options"], json!({"include_usage": true}));
+
+    request.reasoning = Some(Reasoning {
+        include: false,
+        effort: Some(Effort::High),
+    });
+    let (body, _) = sent(Dialect::SubQ, &request).await;
+    assert_eq!(body["reasoning_effort"], "high");
+}
+
+#[tokio::test]
+async fn subq_s_encrypted_reasoning_is_not_shown() {
+    let fake = Fake::start(Answer::Stream(vec![
+        data(json!({"choices": [{"delta": {"reasoning": "rt1.0.c2VjcmV0"}}]})),
+        data(json!({"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]})),
+        DONE.to_owned(),
+    ]))
+    .await;
+    let request = Request::new("subq-savant-1.4", vec![Message::text(Role::User, "hi")]);
+
+    let events = drain(&client(&fake, Dialect::SubQ, KEY), &request)
+        .await
+        .expect("a reply");
+
+    assert_eq!(
+        events,
+        vec![Event::Text("ok".to_owned()), Event::Finish(Finish::Stop)]
+    );
+}
+
+#[tokio::test]
 async fn a_custom_server_without_a_key_is_sent_none() {
     let fake = Fake::start(Answer::Stream(stop())).await;
 

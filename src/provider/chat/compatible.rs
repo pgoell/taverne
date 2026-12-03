@@ -30,6 +30,9 @@ pub enum Dialect {
     /// Cohere's compatibility API.
     /// <https://docs.cohere.com/docs/compatibility-api>
     Cohere,
+    /// Subquadratic's SubQ API.
+    /// <https://docs.subq.ai/endpoints/chat-completions-api/>
+    SubQ,
     /// A server of the user's choosing, at the URL they give.
     Custom,
 }
@@ -45,6 +48,7 @@ impl Dialect {
             Self::XAi => "https://api.x.ai/v1",
             Self::Perplexity => "https://api.perplexity.ai",
             Self::Cohere => "https://api.cohere.ai/compatibility/v1",
+            Self::SubQ => "https://api.subq.ai/v1",
             Self::Custom => "",
         }
     }
@@ -55,8 +59,15 @@ impl Dialect {
     fn asks_usage(self) -> bool {
         matches!(
             self,
-            Self::OpenAi | Self::Groq | Self::DeepSeek | Self::XAi | Self::Custom
+            Self::OpenAi | Self::Groq | Self::DeepSeek | Self::XAi | Self::SubQ | Self::Custom
         )
+    }
+
+    /// Whether `delta.reasoning` is text to show. SubQ's is an encrypted
+    /// blob, which its documentation tells a client not to read as the reply.
+    /// <https://docs.subq.ai/endpoints/chat-completions-api/>
+    fn shows_reasoning(self) -> bool {
+        self != Self::SubQ
     }
 
     /// Whether a reply the prompt ends on is continued, through the `prefix`
@@ -134,7 +145,11 @@ impl Backend for Client {
             .map(|chunk| chunk.map(|bytes| bytes.to_vec()));
         Ok(Events::new(stream::events(
             body,
-            stream::Choices::new(deltas),
+            stream::Choices::new(if self.dialect.shows_reasoning() {
+                deltas
+            } else {
+                answer
+            }),
             request.model.clone(),
             self.key.clone(),
         )))
@@ -224,6 +239,13 @@ fn deltas(choice: &Value, ready: &mut VecDeque<Event>) {
         ready.push_back(Event::Reasoning(text));
     }
     if let Some(text) = stream::text(&delta["content"]) {
+        ready.push_back(Event::Text(text));
+    }
+}
+
+/// The reply in `delta.content` alone, for an API whose reasoning is not text.
+fn answer(choice: &Value, ready: &mut VecDeque<Event>) {
+    if let Some(text) = stream::text(&choice["delta"]["content"]) {
         ready.push_back(Event::Text(text));
     }
 }
@@ -340,6 +362,7 @@ pub(crate) fn body(dialect: Dialect, request: &Request) -> Value {
             put_some(&mut body, "reasoning_effort", effort);
         }
         Dialect::Cohere => cohere(&mut body),
+        Dialect::SubQ => subq(&mut body, effort),
     }
     Value::Object(body)
 }
@@ -409,6 +432,21 @@ fn xai(body: &mut Map<String, Value>, model: &str, effort: Option<Value>) {
         };
         body.insert("reasoning_effort".into(), json!(level));
     }
+}
+
+/// SubQ turns down a `temperature` other than 1, more than four stop strings
+/// and a `reasoning_effort` of `none`, since its models always reason.
+/// <https://docs.subq.ai/endpoints/chat-completions-api/>
+fn subq(body: &mut Map<String, Value>, effort: Option<Value>) {
+    body.remove("temperature");
+    if let Some(Value::Array(stops)) = body.get_mut("stop") {
+        stops.truncate(4);
+    }
+    put_some(
+        body,
+        "reasoning_effort",
+        effort.filter(|effort| effort != &json!("none")),
+    );
 }
 
 /// Cohere takes `top_p` between 0.01 and 0.99, penalties between 0 and 1, and

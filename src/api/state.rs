@@ -280,6 +280,7 @@ fn api_of(service: Service) -> Api {
         Service::Groq => Api::Compatible(Dialect::Groq),
         Service::DeepSeek => Api::Compatible(Dialect::DeepSeek),
         Service::XAi => Api::Compatible(Dialect::XAi),
+        Service::SubQ => Api::Compatible(Dialect::SubQ),
         Service::Custom => Api::Compatible(Dialect::Custom),
         Service::OpenRouter | Service::Vllm | Service::NovelAi | Service::Horde => Api::OpenRouter,
     }

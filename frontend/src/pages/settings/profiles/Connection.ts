@@ -122,6 +122,7 @@ const keyHelp: Record<string, { where: string; looks: string }> = {
   groq: { where: "console.groq.com/keys", looks: "gsk_…" },
   deepseek: { where: "platform.deepseek.com/api_keys", looks: "sk-…" },
   xai: { where: "console.x.ai", looks: "xai-…" },
+  subq: { where: "console.subq.ai/api-keys", looks: "sk-…" },
 };
 
 const nameOf = (connection: Connection_Shown | undefined, id: string) =>

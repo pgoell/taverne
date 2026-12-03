@@ -63,6 +63,7 @@ fn display(service: Service) -> &'static str {
         Service::Groq => "Groq",
         Service::DeepSeek => "DeepSeek",
         Service::XAi => "xAI",
+        Service::SubQ => "SubQ",
         Service::Custom => "Custom (OpenAI-compatible)",
         Service::Vllm => "vLLM",
         Service::NovelAi => "NovelAI",
