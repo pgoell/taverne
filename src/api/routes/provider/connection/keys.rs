@@ -133,7 +133,7 @@ async fn list(State(shared): State<Shared>) -> Result<axum::Json<Vec<Provider>>,
     path = "/keys/{provider}",
     tag = "keys",
     operation_id = "showKeys",
-    params(("provider" = String, Path, description = "The provider as SillyTavern names it: `openrouter`, `openai`, `claude`, `makersuite`, `mistralai`, `cohere`, `perplexity`, `groq`, `deepseek`, `xai`, `custom`, `vllm`, `novel` or `horde`.")),
+    params(("provider" = String, Path, description = "The provider as SillyTavern names it: `openrouter`, `openai`, `claude`, `makersuite`, `mistralai`, `cohere`, `perplexity`, `groq`, `deepseek`, `xai`, `subq`, `custom`, `vllm`, `novel` or `horde`.")),
     responses(
         (status = OK, description = "The keys, masked.", body = Shown),
         (status = NOT_FOUND, description = "No such provider.", body = Failure),

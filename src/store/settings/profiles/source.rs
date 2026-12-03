@@ -8,7 +8,7 @@ const CUSTOM_URL: [&str; 2] = ["oai_settings", "custom_url"];
 
 /// The chat completion providers taverne speaks to directly. The rest of
 /// [`Service`] are text completion servers.
-pub const CHAT: [Service; 11] = [
+pub const CHAT: [Service; 12] = [
     Service::OpenRouter,
     Service::OpenAi,
     Service::Claude,
@@ -19,6 +19,7 @@ pub const CHAT: [Service; 11] = [
     Service::Groq,
     Service::DeepSeek,
     Service::XAi,
+    Service::SubQ,
     Service::Custom,
 ];
 

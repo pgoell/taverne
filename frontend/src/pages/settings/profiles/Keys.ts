@@ -42,6 +42,7 @@ const names: Readonly<Record<string, string>> = {
   groq: "Groq",
   deepseek: "DeepSeek",
   xai: "xAI",
+  subq: "SubQ",
   custom: "Custom (OpenAI-compatible)",
   vllm: "vLLM",
   novel: "NovelAI",

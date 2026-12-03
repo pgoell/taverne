@@ -11,7 +11,8 @@ use crate::store::settings::file::{Settings, SettingsError};
 pub const OPENROUTER: &str = "api_key_openrouter";
 
 /// A provider `secrets.json` keeps keys for, by the name SillyTavern's
-/// `SECRET_KEYS` in `src/endpoints/secrets.js` gives it.
+/// `SECRET_KEYS` in `src/endpoints/secrets.js` gives it. SubQ is taverne's
+/// own: SillyTavern has no such source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Service {
     OpenRouter,
@@ -25,6 +26,7 @@ pub enum Service {
     Groq,
     DeepSeek,
     XAi,
+    SubQ,
     /// A chat completion server of the user's own choosing.
     Custom,
     Vllm,
@@ -33,7 +35,7 @@ pub enum Service {
 }
 
 impl Service {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::OpenRouter,
         Self::OpenAi,
         Self::Claude,
@@ -44,6 +46,7 @@ impl Service {
         Self::Groq,
         Self::DeepSeek,
         Self::XAi,
+        Self::SubQ,
         Self::Custom,
         Self::Vllm,
         Self::NovelAi,
@@ -64,6 +67,7 @@ impl Service {
             Self::Groq => "groq",
             Self::DeepSeek => "deepseek",
             Self::XAi => "xai",
+            Self::SubQ => "subq",
             Self::Custom => "custom",
             Self::Vllm => "vllm",
             Self::NovelAi => "novel",

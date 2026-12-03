@@ -6882,7 +6882,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "The provider as SillyTavern names it: `openrouter`, `openai`, `claude`, `makersuite`, `mistralai`, `cohere`, `perplexity`, `groq`, `deepseek`, `xai`, `custom`, `vllm`, `novel` or `horde`.",
+            "description": "The provider as SillyTavern names it: `openrouter`, `openai`, `claude`, `makersuite`, `mistralai`, `cohere`, `perplexity`, `groq`, `deepseek`, `xai`, `subq`, `custom`, `vllm`, `novel` or `horde`.",
             "required": true,
             "schema": {
               "type": "string"
