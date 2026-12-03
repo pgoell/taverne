@@ -46,8 +46,10 @@ describe("trackers written as plain Markdown", () => {
       "CHEKHOV GUN",
       "NPC THOUGHTS",
     ]);
-    expect(sections[0]?.querySelectorAll("li")).toHaveLength(2);
-    expect(sections[2]?.querySelector("li em")?.textContent).toContain("How much did he read?");
+    expect(sections[0]?.querySelectorAll(".custom-tracker-row")).toHaveLength(2);
+    expect(sections[2]?.querySelector(".custom-tracker-quote")?.textContent).toContain(
+      "How much did he read?",
+    );
   });
 
   it("keep the story and its first break, and drop the break before the trackers", () => {
@@ -72,7 +74,36 @@ describe("trackers written as plain Markdown", () => {
     );
     const root = shown(text);
     expect(root.querySelectorAll(".custom-gfx > details > details")).toHaveLength(3);
-    expect(root.querySelector(".custom-gfx li strong")?.textContent).toBe("Marilyn");
+    expect(root.querySelector(".custom-gfx .custom-tracker-head strong")?.textContent).toBe(
+      "Marilyn",
+    );
+  });
+
+  it("show each number as a chip coloured by its sign", () => {
+    const row = shown(foldTrackers(reply)).querySelector(".custom-tracker-row");
+    const chips = [...(row?.querySelectorAll(".custom-tracker-chip") ?? [])];
+    expect(chips.map((chip) => chip.textContent)).toEqual(["BOND +6", "Sparks +12", "Grudge 0"]);
+    expect(chips.map((chip) => chip.className)).toEqual([
+      "custom-tracker-chip custom-tracker-up",
+      "custom-tracker-chip custom-tracker-up",
+      "custom-tracker-chip custom-tracker-even",
+    ]);
+    expect(row?.querySelector(".custom-tracker-head")?.textContent).toBe("Marilyn ↔ David");
+  });
+
+  it("set a labelled entry's details apart as badges", () => {
+    const items = [...shown(foldTrackers(reply)).querySelectorAll(".custom-tracker-item")];
+    const fired = items[0];
+    expect(fired?.querySelector(".custom-tracker-head")?.textContent).toBe("Marilyn's phone diary");
+    expect(fired?.querySelector(".custom-tracker-status")?.textContent).toBe("FIRED");
+    expect(fired?.querySelector(".custom-tracker-note")?.textContent).toBe(
+      "David discovered the diary",
+    );
+    const slip = items[1];
+    expect(
+      [...(slip?.querySelectorAll(".custom-tracker-chip") ?? [])].map((c) => c.textContent),
+    ).toEqual(["weight: 2", "age: 1/12", "secret", "depends: Ryan alone with Marilyn"]);
+    expect(slip?.querySelector(".custom-tracker-secret")?.textContent).toBe("secret");
   });
 
   it("leave a text alone that ends in story", () => {

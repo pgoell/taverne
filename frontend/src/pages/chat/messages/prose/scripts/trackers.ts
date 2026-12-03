@@ -1,4 +1,5 @@
-import { markdownLine } from "../Prose.ts";
+import { markdownInline } from "../Prose.ts";
+import { trackerRows } from "./rows.ts";
 
 const rule = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 const blank = /^[ \t]*$/;
@@ -41,9 +42,7 @@ const drawn = (sections: ReadonlyArray<Section>) =>
     "<summary>Internal states</summary>",
     ...sections.map(
       ({ title, body }) =>
-        `<details><summary>${markdownLine(title)
-          .replace(/^<p>|<\/p>$/g, "")
-          .trim()}</summary>${markdownLine(body.join("\n"))}</details>`,
+        `<details><summary>${markdownInline(title)}</summary>${trackerRows(body)}</details>`,
     ),
     "</details>",
     "</internal_states>",

@@ -50,11 +50,8 @@ markdown.core.ruler.push("dialogue", (state) => {
   markDialogue(state);
 });
 
-/**
- * `text` as the HTML Markdown makes of it, on one line, so it can stand inside
- * an HTML block of a message without a blank line ending that block.
- */
-export const markdownLine = (text: string) => markdown.render(text).replaceAll("\n", "");
+/** `text` as the HTML Markdown makes of one line of it, with no paragraph around it. */
+export const markdownInline = (text: string) => markdown.renderInline(text);
 
 /**
  * markdown-it reads a tag name as letters, digits and `-` only, as CommonMark
