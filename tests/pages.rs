@@ -151,3 +151,32 @@ async fn an_unchanged_asset_answers_not_modified_and_is_kept_for_a_year() {
         "public, max-age=31536000, immutable"
     );
 }
+
+#[tokio::test]
+async fn a_missing_asset_the_browser_holds_is_still_asked_for_again() {
+    let app = app("missing-held");
+    let first = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/assets/gone-1234.js")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let changed = first.headers()[header::LAST_MODIFIED].clone();
+
+    let again = app
+        .oneshot(
+            Request::builder()
+                .uri("/assets/gone-1234.js")
+                .header(header::IF_MODIFIED_SINCE, changed)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(again.headers()[header::CACHE_CONTROL], "no-cache");
+}

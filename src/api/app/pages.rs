@@ -9,7 +9,7 @@ use tower_http::services::{ServeDir, ServeFile};
 use crate::api::error::{Code, Error};
 
 const INDEX: &str = "index.html";
-const HASHED: &str = "/assets/";
+const HASHED: &str = "assets/";
 
 /// The folder holds no built frontend.
 #[derive(Debug, thiserror::Error)]
@@ -28,6 +28,7 @@ pub struct PagesError(PathBuf);
 #[derive(Clone, Debug)]
 pub struct Pages {
     files: ServeDir<ServeFile>,
+    hashed: PathBuf,
 }
 
 impl Pages {
@@ -39,21 +40,18 @@ impl Pages {
         }
         Ok(Self {
             files: ServeDir::new(folder).fallback(ServeFile::new(index)),
+            hashed: folder.join(HASHED),
         })
     }
 
     pub(crate) async fn answer(mut self, request: Request) -> Response {
-        let hashed = request.uri().path().starts_with(HASHED);
+        let hashed = self.is_hashed(request.uri().path());
         match self.files.try_call(request).await {
             Ok(answer) => {
                 let mut answer = answer.map(Body::new);
-                let fell_back = answer
-                    .headers()
-                    .get(header::CONTENT_TYPE)
-                    .is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
                 let kept =
                     answer.status().is_success() || answer.status() == StatusCode::NOT_MODIFIED;
-                let keep = if hashed && kept && !fell_back {
+                let keep = if hashed && kept {
                     "public, max-age=31536000, immutable"
                 } else {
                     "no-cache"
@@ -67,5 +65,18 @@ impl Pages {
                 Error::new(Code::Internal, "the server failed to read a page").into_response()
             }
         }
+    }
+
+    /// Whether `path` names a file of the build's `assets/` folder itself, and
+    /// not a missing one that the fallback answers with `index.html`.
+    fn is_hashed(&self, path: &str) -> bool {
+        path.strip_prefix('/')
+            .and_then(|path| path.strip_prefix(HASHED))
+            .is_some_and(|name| {
+                !name.is_empty()
+                    && !name.contains(['/', '\\', '%'])
+                    && name != ".."
+                    && self.hashed.join(name).is_file()
+            })
     }
 }
