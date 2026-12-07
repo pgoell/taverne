@@ -1,6 +1,6 @@
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, State};
-use axum::http::StatusCode;
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -8,9 +8,9 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::error::{Error, Failure, Json};
-use crate::api::routes::characters::pictures::{LARGEST_PICTURE, shown};
+use crate::api::routes::characters::pictures::{LARGEST_PICTURE, Pinned, shown};
 use crate::api::state::Shared;
-use crate::store::pictures::{Album, Pictures};
+use crate::store::pictures::{Album, Pictures, Size};
 
 /// The file name a background is stored under.
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
@@ -37,17 +37,28 @@ async fn list(State(shared): State<Shared>) -> Result<axum::Json<Vec<String>>, E
     path = "/backgrounds/{name}",
     operation_id = "readBackground",
     tag = "backgrounds",
-    params(("name" = String, Path, description = "The background's file name.")),
+    params(("name" = String, Path, description = "The background's file name."), Pinned),
     responses(
         (status = OK, description = "The picture, of the media type its extension names.", body = Vec<u8>, content_type = "image/jpeg"),
+        (status = NOT_MODIFIED, description = "The browser's copy is this version."),
         (status = NOT_FOUND, description = "No such background.", body = Failure),
     ),
 )]
 async fn picture(
     State(shared): State<Shared>,
     Path(name): Path<String>,
+    Query(pinned): Query<Pinned>,
+    asked: HeaderMap,
 ) -> Result<Response, Error> {
-    Ok(shown(album(&shared).read(Album::Backgrounds, &name)?))
+    shown(
+        &shared,
+        Album::Backgrounds,
+        name,
+        Size::Whole,
+        pinned,
+        &asked,
+    )
+    .await
 }
 
 /// Uploads a background, over the one of that name if there is one.
@@ -133,17 +144,28 @@ async fn delete(
     path = "/backgrounds/{name}/thumbnail",
     operation_id = "readBackgroundThumbnail",
     tag = "backgrounds",
-    params(("name" = String, Path, description = "The background's file name.")),
+    params(("name" = String, Path, description = "The background's file name."), Pinned),
     responses(
         (status = OK, description = "The thumbnail.", body = Vec<u8>, content_type = "image/jpeg"),
+        (status = NOT_MODIFIED, description = "The browser's copy is this version."),
         (status = NOT_FOUND, description = "No such background.", body = Failure),
     ),
 )]
 async fn thumbnail(
     State(shared): State<Shared>,
     Path(name): Path<String>,
+    Query(pinned): Query<Pinned>,
+    asked: HeaderMap,
 ) -> Result<Response, Error> {
-    Ok(shown(album(&shared).thumbnail(Album::Backgrounds, &name)?))
+    shown(
+        &shared,
+        Album::Backgrounds,
+        name,
+        Size::Thumbnail,
+        pinned,
+        &asked,
+    )
+    .await
 }
 
 fn album(shared: &Shared) -> Pictures {

@@ -68,13 +68,23 @@ async fn the_root_and_a_page_of_the_app_answer_the_index() {
 }
 
 #[tokio::test]
-async fn a_file_of_the_build_answers_itself() {
+async fn a_file_of_the_build_answers_itself_and_is_kept_for_a_year() {
     let (status, kind, cache, body) = get(app("file"), "/assets/app.js").await;
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(kind, "text/javascript");
-    assert_eq!(cache, "no-cache");
+    assert_eq!(cache, "public, max-age=31536000, immutable");
     assert_eq!(body, "export {};");
+}
+
+#[tokio::test]
+async fn a_missing_asset_answers_the_index_and_is_asked_for_again() {
+    let (status, kind, cache, body) = get(app("missing"), "/assets/gone-1234.js").await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(kind, "text/html");
+    assert_eq!(cache, "no-cache");
+    assert_eq!(body, INDEX);
 }
 
 #[tokio::test]

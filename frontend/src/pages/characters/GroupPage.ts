@@ -249,7 +249,7 @@ const Members = (
           .children(
             h.img
               .class(cn("size-7 rounded-full object-cover"))
-              .attrs({ src: thumbnailUrl(character.stem), alt: "", loading: "lazy" }),
+              .attrs({ loading: "lazy", src: thumbnailUrl(character.stem), alt: "" }),
             character.name,
             Icon(h, Plus, "size-3.5 text-muted-foreground"),
           ),

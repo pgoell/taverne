@@ -6,6 +6,8 @@ use std::time::SystemTime;
 use crate::format::picture::{self, Shape};
 use crate::store::data_dir::{DataDir, DataDirError, Kind};
 
+const PORTRAITS: &str = "portrait";
+
 /// A folder of pictures, each with its thumbnails in a folder of its own, as
 /// SillyTavern's `src/endpoints/thumbnails.js` pairs them
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/thumbnails.js#L32>).
@@ -43,6 +45,19 @@ impl Album {
             Self::Characters | Self::Personas => Shape::Portrait,
         }
     }
+}
+
+/// Which copy of a picture to hand out.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Size {
+    /// The file itself.
+    Whole,
+    /// SillyTavern's small thumbnail (see [`Pictures::thumbnail`]).
+    Thumbnail,
+    /// A 512 by 768 JPEG for a portrait shown large, kept in `thumbnails/portrait`
+    /// beside SillyTavern's thumbnails. A background has none and answers its
+    /// thumbnail.
+    Portrait,
 }
 
 /// Why an operation on an album turned out wrong.
@@ -149,6 +164,37 @@ impl Pictures {
         self.forget_thumbnail(album, name)
     }
 
+    /// The copy of the picture `name` that `size` names.
+    pub fn sized(&self, album: Album, name: &str, size: Size) -> Result<Picture, AlbumError> {
+        match (size, album) {
+            (Size::Whole, _) => self.read(album, name),
+            (Size::Thumbnail, _) | (Size::Portrait, Album::Backgrounds) => {
+                self.thumbnail(album, name)
+            }
+            (Size::Portrait, Album::Characters | Album::Personas) => {
+                let kept = self.portrait_of(album, name)?;
+                self.kept(album, name, &kept, Shape::Card)
+            }
+        }
+    }
+
+    /// What names this state of the picture `name`, its length and when it
+    /// last changed, read without reading the picture: two reads that answer
+    /// the same are of the same bytes, and of the same copies of them.
+    pub fn version(&self, album: Album, name: &str) -> Result<String, AlbumError> {
+        let path = self.data.file(album.folder(), &[name])?;
+        let found = fs::metadata(&path).map_err(|source| match source.kind() {
+            io::ErrorKind::NotFound => missing(name),
+            _ => io_error(&path, source),
+        })?;
+        let changed = found
+            .modified()
+            .map_err(|source| io_error(&path, source))?
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default();
+        Ok(format!("{:x}-{:x}", found.len(), changed.as_nanos()))
+    }
+
     /// The thumbnail of the picture `name`, kept in the album's thumbnail
     /// folder under the picture's own file name, as SillyTavern's
     /// `generateThumbnail` keeps it. A kept thumbnail is handed out until the
@@ -156,10 +202,20 @@ impl Pictures {
     /// cannot read, is handed out whole, as SillyTavern serves the original
     /// when it makes no thumbnail.
     pub fn thumbnail(&self, album: Album, name: &str) -> Result<Picture, AlbumError> {
+        let kept = self.data.file(album.thumbnails(), &[name])?;
+        self.kept(album, name, &kept, album.shape())
+    }
+
+    fn kept(
+        &self,
+        album: Album,
+        name: &str,
+        kept: &Path,
+        shape: Shape,
+    ) -> Result<Picture, AlbumError> {
         let source = self.data.file(album.folder(), &[name])?;
         let changed = changed(&source, name)?;
-        let kept = self.data.file(album.thumbnails(), &[name])?;
-        if let Some(bytes) = fresh(&kept, changed) {
+        if let Some(bytes) = fresh(kept, changed) {
             let media_type = picture::thumbnail_type(&bytes);
             return Ok(Picture { bytes, media_type });
         }
@@ -167,25 +223,38 @@ impl Pictures {
         if whole.media_type == "image/gif" {
             return Ok(whole);
         }
-        let Ok(bytes) = picture::thumbnail(&whole.bytes, album.shape()) else {
+        let Ok(bytes) = picture::thumbnail(&whole.bytes, shape) else {
             return Ok(whole);
         };
-        self.data.write(&kept, &mut &bytes[..])?;
+        self.data.write(kept, &mut &bytes[..])?;
         Ok(Picture {
             bytes,
             media_type: "image/jpeg",
         })
     }
 
-    /// Removes the kept thumbnail of the picture `name`, as SillyTavern's
+    /// Removes the kept thumbnail and portrait of the picture `name`, as SillyTavern's
     /// `invalidateThumbnail` does, so a picture that takes the name later
     /// starts without it.
     pub fn forget_thumbnail(&self, album: Album, name: &str) -> Result<(), AlbumError> {
-        let kept = self.data.file(album.thumbnails(), &[name])?;
-        match fs::remove_file(&kept) {
-            Err(source) if source.kind() != io::ErrorKind::NotFound => Err(io_error(&kept, source)),
-            _ => Ok(()),
+        let thumbnail = self.data.file(album.thumbnails(), &[name])?;
+        let portrait = self.portrait_of(album, name)?;
+        for kept in [thumbnail, portrait] {
+            match fs::remove_file(&kept) {
+                Err(source) if source.kind() != io::ErrorKind::NotFound => {
+                    return Err(io_error(&kept, source));
+                }
+                _ => {}
+            }
         }
+        Ok(())
+    }
+
+    fn portrait_of(&self, album: Album, name: &str) -> Result<PathBuf, AlbumError> {
+        Ok(self.data.file(
+            Kind::Thumbnails,
+            &[PORTRAITS, album.folder().folder(), name],
+        )?)
     }
 
     fn named(&self, album: Album, name: &str) -> Result<PathBuf, AlbumError> {

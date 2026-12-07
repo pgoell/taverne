@@ -1,7 +1,7 @@
 use axum::body::Bytes;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -9,11 +9,11 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::error::{Code, Error, Failure, Json};
-use crate::api::routes::characters::pictures::{Cropping, LARGEST_PICTURE, shown};
+use crate::api::routes::characters::pictures::{Cropping, LARGEST_PICTURE, Pinned, shown};
 use crate::api::state::Shared;
 use crate::format::picture::as_png;
 use crate::store::data_dir::Kind;
-use crate::store::pictures::{Album, Pictures};
+use crate::store::pictures::{Album, Pictures, Size};
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona, Position, Role};
 
@@ -245,17 +245,28 @@ async fn pictures(State(shared): State<Shared>) -> Result<axum::Json<Vec<String>
     path = "/personas/{avatar}/picture",
     operation_id = "readPersonaPicture",
     tag = "personas",
-    params(("avatar" = String, Path, description = "The persona's picture file name.")),
+    params(("avatar" = String, Path, description = "The persona's picture file name."), Pinned),
     responses(
         (status = OK, description = "The picture.", body = Vec<u8>, content_type = "image/png"),
+        (status = NOT_MODIFIED, description = "The browser's copy is this version."),
         (status = NOT_FOUND, description = "No picture of that name.", body = Failure),
     ),
 )]
 async fn picture(
     State(shared): State<Shared>,
     Path(avatar): Path<String>,
+    Query(pinned): Query<Pinned>,
+    asked: HeaderMap,
 ) -> Result<Response, Error> {
-    Ok(shown(album(&shared).read(Album::Personas, &avatar)?))
+    shown(
+        &shared,
+        Album::Personas,
+        avatar,
+        Size::Whole,
+        pinned,
+        &asked,
+    )
+    .await
 }
 
 /// Writes a persona's picture, over the one of that name if there is one.
@@ -320,17 +331,28 @@ async fn delete_picture(
     path = "/personas/{avatar}/thumbnail",
     operation_id = "readPersonaThumbnail",
     tag = "personas",
-    params(("avatar" = String, Path, description = "The persona's picture file name.")),
+    params(("avatar" = String, Path, description = "The persona's picture file name."), Pinned),
     responses(
         (status = OK, description = "The thumbnail.", body = Vec<u8>, content_type = "image/jpeg"),
+        (status = NOT_MODIFIED, description = "The browser's copy is this version."),
         (status = NOT_FOUND, description = "No picture of that name.", body = Failure),
     ),
 )]
 async fn thumbnail(
     State(shared): State<Shared>,
     Path(avatar): Path<String>,
+    Query(pinned): Query<Pinned>,
+    asked: HeaderMap,
 ) -> Result<Response, Error> {
-    Ok(shown(album(&shared).thumbnail(Album::Personas, &avatar)?))
+    shown(
+        &shared,
+        Album::Personas,
+        avatar,
+        Size::Thumbnail,
+        pinned,
+        &asked,
+    )
+    .await
 }
 
 fn album(shared: &Shared) -> Pictures {

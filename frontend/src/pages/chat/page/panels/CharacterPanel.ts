@@ -1,6 +1,6 @@
 import type { Html } from "@effect/ui/html";
 import { Pencil, X } from "lucide";
-import { pictureUrl } from "../../../../api/Taverne.ts";
+import { portraitUrl } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { glass } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
@@ -82,7 +82,7 @@ export const CharacterPanel = (
             "relative mx-auto aspect-[2/3] h-[45dvh] shrink-0 overflow-hidden rounded-lg xl:h-auto xl:w-full bg-muted bg-cover bg-center bg-(image:--picture) shadow-2xl shadow-black/50",
           ),
         )
-        .style({ "--picture": `url("${pictureUrl(options.card)}")` })
+        .style({ "--picture": `url("${portraitUrl(options.card)}")` })
         .children(
           h.div
             .class(

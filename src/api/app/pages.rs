@@ -9,6 +9,7 @@ use tower_http::services::{ServeDir, ServeFile};
 use crate::api::error::{Code, Error};
 
 const INDEX: &str = "index.html";
+const HASHED: &str = "/assets/";
 
 /// The folder holds no built frontend.
 #[derive(Debug, thiserror::Error)]
@@ -22,7 +23,8 @@ pub struct PagesError(PathBuf);
 /// answers `index.html`, because the frontend routes by path in the browser:
 /// `/chat/Ada` is a page of the app and no file. Every answer tells the
 /// browser to ask again before it reuses its copy, so a new release shows on
-/// the next load.
+/// the next load, but for those under `assets/`: Vite names each of those by
+/// a hash of its bytes, so a URL there never changes what it answers.
 #[derive(Clone, Debug)]
 pub struct Pages {
     files: ServeDir<ServeFile>,
@@ -41,12 +43,22 @@ impl Pages {
     }
 
     pub(crate) async fn answer(mut self, request: Request) -> Response {
+        let hashed = request.uri().path().starts_with(HASHED);
         match self.files.try_call(request).await {
             Ok(answer) => {
                 let mut answer = answer.map(Body::new);
+                let fell_back = answer
+                    .headers()
+                    .get(header::CONTENT_TYPE)
+                    .is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
+                let keep = if hashed && answer.status().is_success() && !fell_back {
+                    "public, max-age=31536000, immutable"
+                } else {
+                    "no-cache"
+                };
                 answer
                     .headers_mut()
-                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+                    .insert(header::CACHE_CONTROL, HeaderValue::from_static(keep));
                 answer
             }
             Err(_) => {

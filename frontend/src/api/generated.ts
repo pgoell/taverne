@@ -697,6 +697,10 @@ export type ListBackgrounds200 = globalThis.ReadonlyArray<string>
 
 export const ListBackgrounds200 = Schema.Array(Schema.String)
 
+export type ReadBackgroundParams = { readonly "v"?: string }
+
+export const ReadBackgroundParams = Schema.Struct({ "v": Schema.optionalKey(Schema.String) })
+
 export type ReadBackgroundPathParams = { readonly "name": string }
 
 export const ReadBackgroundPathParams = Schema.Struct({ "name": Schema.String })
@@ -748,6 +752,10 @@ export const RenameBackground404 = Failure
 export type RenameBackground409 = Failure
 
 export const RenameBackground409 = Failure
+
+export type ReadBackgroundThumbnailParams = { readonly "v"?: string }
+
+export const ReadBackgroundThumbnailParams = Schema.Struct({ "v": Schema.optionalKey(Schema.String) })
 
 export type ReadBackgroundThumbnailPathParams = { readonly "name": string }
 
@@ -1657,6 +1665,10 @@ export type ImportChat404 = Failure
 
 export const ImportChat404 = Failure
 
+export type ReadPictureParams = { readonly "v"?: string }
+
+export const ReadPictureParams = Schema.Struct({ "v": Schema.optionalKey(Schema.String) })
+
 export type ReadPicturePathParams = { readonly "card": string }
 
 export const ReadPicturePathParams = Schema.Struct({ "card": Schema.String })
@@ -1680,6 +1692,18 @@ export const ReplacePicture400 = Failure
 export type ReplacePicture404 = Failure
 
 export const ReplacePicture404 = Failure
+
+export type ReadPortraitParams = { readonly "v"?: string }
+
+export const ReadPortraitParams = Schema.Struct({ "v": Schema.optionalKey(Schema.String) })
+
+export type ReadPortraitPathParams = { readonly "card": string }
+
+export const ReadPortraitPathParams = Schema.Struct({ "card": Schema.String })
+
+export type ReadPortrait404 = Failure
+
+export const ReadPortrait404 = Failure
 
 export type ReadCharacterQuickRepliesPathParams = { readonly "card": string }
 
@@ -1776,6 +1800,10 @@ export const DeleteSpritePathParams = Schema.Struct({ "card": Schema.String, "sp
 export type DeleteSprite404 = Failure
 
 export const DeleteSprite404 = Failure
+
+export type ReadThumbnailParams = { readonly "v"?: string }
+
+export const ReadThumbnailParams = Schema.Struct({ "v": Schema.optionalKey(Schema.String) })
 
 export type ReadThumbnailPathParams = { readonly "card": string }
 
@@ -2533,6 +2561,10 @@ export type DeletePersona404 = Failure
 
 export const DeletePersona404 = Failure
 
+export type ReadPersonaPictureParams = { readonly "v"?: string }
+
+export const ReadPersonaPictureParams = Schema.Struct({ "v": Schema.optionalKey(Schema.String) })
+
 export type ReadPersonaPicturePathParams = { readonly "avatar": string }
 
 export const ReadPersonaPicturePathParams = Schema.Struct({ "avatar": Schema.String })
@@ -2560,6 +2592,10 @@ export const DeletePersonaPicturePathParams = Schema.Struct({ "avatar": Schema.S
 export type DeletePersonaPicture404 = Failure
 
 export const DeletePersonaPicture404 = Failure
+
+export type ReadPersonaThumbnailParams = { readonly "v"?: string }
+
+export const ReadPersonaThumbnailParams = Schema.Struct({ "v": Schema.optionalKey(Schema.String) })
 
 export type ReadPersonaThumbnailPathParams = { readonly "avatar": string }
 
@@ -3294,15 +3330,18 @@ export const make = <E, R>(
     ),
     "readBackground": (name, options: Parameters<TaverneApi["readBackground"]>[1]) => __makePathRequest(HttpClientRequest.get, [name], () => "/api/backgrounds/" + __encodePathParam("name", name, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "v": options?.params?.["v"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
-      "2xx": decodeBinary,
+      "200": decodeBinary,
       "404": decodeError("ReadBackground404", ReadBackground404),
+      "304": () => Effect.void,
       orElse: unexpectedStatus
     }))
     ))
   ),
-    "readBackgroundStream": (name) => Stream.unwrap(__makePathRequest(HttpClientRequest.get, [name], () => "/api/backgrounds/" + __encodePathParam("name", name, "simple", false) + "").pipe(
+    "readBackgroundStream": (name, options) => Stream.unwrap(__makePathRequest(HttpClientRequest.get, [name], () => "/api/backgrounds/" + __encodePathParam("name", name, "simple", false) + "").pipe(
     Effect.map((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "v": options?.params?.["v"] as any }),
       binaryRequest
     ))
   )),
@@ -3338,15 +3377,18 @@ export const make = <E, R>(
   ),
     "readBackgroundThumbnail": (name, options: Parameters<TaverneApi["readBackgroundThumbnail"]>[1]) => __makePathRequest(HttpClientRequest.get, [name], () => "/api/backgrounds/" + __encodePathParam("name", name, "simple", false) + "/thumbnail").pipe(
     Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "v": options?.params?.["v"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
-      "2xx": decodeBinary,
+      "200": decodeBinary,
       "404": decodeError("ReadBackgroundThumbnail404", ReadBackgroundThumbnail404),
+      "304": () => Effect.void,
       orElse: unexpectedStatus
     }))
     ))
   ),
-    "readBackgroundThumbnailStream": (name) => Stream.unwrap(__makePathRequest(HttpClientRequest.get, [name], () => "/api/backgrounds/" + __encodePathParam("name", name, "simple", false) + "/thumbnail").pipe(
+    "readBackgroundThumbnailStream": (name, options) => Stream.unwrap(__makePathRequest(HttpClientRequest.get, [name], () => "/api/backgrounds/" + __encodePathParam("name", name, "simple", false) + "/thumbnail").pipe(
     Effect.map((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "v": options?.params?.["v"] as any }),
       binaryRequest
     ))
   )),
@@ -3933,15 +3975,18 @@ export const make = <E, R>(
   ),
     "readPicture": (card, options: Parameters<TaverneApi["readPicture"]>[1]) => __makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/picture").pipe(
     Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "v": options?.params?.["v"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
-      "2xx": decodeBinary,
+      "200": decodeBinary,
       "404": decodeError("ReadPicture404", ReadPicture404),
+      "304": () => Effect.void,
       orElse: unexpectedStatus
     }))
     ))
   ),
-    "readPictureStream": (card) => Stream.unwrap(__makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/picture").pipe(
+    "readPictureStream": (card, options) => Stream.unwrap(__makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/picture").pipe(
     Effect.map((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "v": options?.params?.["v"] as any }),
       binaryRequest
     ))
   )),
@@ -3956,6 +4001,23 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "readPortrait": (card, options: Parameters<TaverneApi["readPortrait"]>[1]) => __makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/portrait").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "v": options?.params?.["v"] as any }),
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "200": decodeBinary,
+      "404": decodeError("ReadPortrait404", ReadPortrait404),
+      "304": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "readPortraitStream": (card, options) => Stream.unwrap(__makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/portrait").pipe(
+    Effect.map((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "v": options?.params?.["v"] as any }),
+      binaryRequest
+    ))
+  )),
     "readCharacterQuickReplies": (card, options: Parameters<TaverneApi["readCharacterQuickReplies"]>[1]) => __makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/quick-replies").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -4038,15 +4100,18 @@ export const make = <E, R>(
   ),
     "readThumbnail": (card, options: Parameters<TaverneApi["readThumbnail"]>[1]) => __makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/thumbnail").pipe(
     Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "v": options?.params?.["v"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
-      "2xx": decodeBinary,
+      "200": decodeBinary,
       "404": decodeError("ReadThumbnail404", ReadThumbnail404),
+      "304": () => Effect.void,
       orElse: unexpectedStatus
     }))
     ))
   ),
-    "readThumbnailStream": (card) => Stream.unwrap(__makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/thumbnail").pipe(
+    "readThumbnailStream": (card, options) => Stream.unwrap(__makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/thumbnail").pipe(
     Effect.map((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "v": options?.params?.["v"] as any }),
       binaryRequest
     ))
   )),
@@ -4594,15 +4659,18 @@ export const make = <E, R>(
   ),
     "readPersonaPicture": (avatar, options: Parameters<TaverneApi["readPersonaPicture"]>[1]) => __makePathRequest(HttpClientRequest.get, [avatar], () => "/api/personas/" + __encodePathParam("avatar", avatar, "simple", false) + "/picture").pipe(
     Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "v": options?.params?.["v"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
-      "2xx": decodeBinary,
+      "200": decodeBinary,
       "404": decodeError("ReadPersonaPicture404", ReadPersonaPicture404),
+      "304": () => Effect.void,
       orElse: unexpectedStatus
     }))
     ))
   ),
-    "readPersonaPictureStream": (avatar) => Stream.unwrap(__makePathRequest(HttpClientRequest.get, [avatar], () => "/api/personas/" + __encodePathParam("avatar", avatar, "simple", false) + "/picture").pipe(
+    "readPersonaPictureStream": (avatar, options) => Stream.unwrap(__makePathRequest(HttpClientRequest.get, [avatar], () => "/api/personas/" + __encodePathParam("avatar", avatar, "simple", false) + "/picture").pipe(
     Effect.map((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "v": options?.params?.["v"] as any }),
       binaryRequest
     ))
   )),
@@ -4627,15 +4695,18 @@ export const make = <E, R>(
   ),
     "readPersonaThumbnail": (avatar, options: Parameters<TaverneApi["readPersonaThumbnail"]>[1]) => __makePathRequest(HttpClientRequest.get, [avatar], () => "/api/personas/" + __encodePathParam("avatar", avatar, "simple", false) + "/thumbnail").pipe(
     Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "v": options?.params?.["v"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
-      "2xx": decodeBinary,
+      "200": decodeBinary,
       "404": decodeError("ReadPersonaThumbnail404", ReadPersonaThumbnail404),
+      "304": () => Effect.void,
       orElse: unexpectedStatus
     }))
     ))
   ),
-    "readPersonaThumbnailStream": (avatar) => Stream.unwrap(__makePathRequest(HttpClientRequest.get, [avatar], () => "/api/personas/" + __encodePathParam("avatar", avatar, "simple", false) + "/thumbnail").pipe(
+    "readPersonaThumbnailStream": (avatar, options) => Stream.unwrap(__makePathRequest(HttpClientRequest.get, [avatar], () => "/api/personas/" + __encodePathParam("avatar", avatar, "simple", false) + "/thumbnail").pipe(
     Effect.map((request) => request.pipe(
+      HttpClientRequest.setUrlParams({ "v": options?.params?.["v"] as any }),
       binaryRequest
     ))
   )),
@@ -5154,13 +5225,13 @@ readonly "listBackgrounds": {
 * A background in full size.
 */
 readonly "readBackground": {
-    <Config extends OperationConfig | undefined = undefined>(name: (typeof ReadBackgroundPathParams.Encoded)["name"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadBackground404", ReadBackground404>, R>;
-    <Config extends OperationConfig | undefined = undefined>(name: (typeof ReadBackgroundPathParams.Encoded)["name"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadBackground404", ReadBackground404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof ReadBackgroundPathParams.Encoded)["name"], options: { readonly params?: typeof ReadBackgroundParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array | void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadBackground404", ReadBackground404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof ReadBackgroundPathParams.Encoded)["name"], options: { readonly params?: typeof ReadBackgroundParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array | void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadBackground404", ReadBackground404>, R>;
   }
   /**
 * A background in full size.
 */
-readonly "readBackgroundStream": (name: (typeof ReadBackgroundPathParams.Encoded)["name"]) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
+readonly "readBackgroundStream": (name: (typeof ReadBackgroundPathParams.Encoded)["name"], options: { readonly params?: typeof ReadBackgroundParams.Encoded | undefined } | undefined) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
   /**
 * Uploads a background, over the one of that name if there is one.
 * 
@@ -5197,8 +5268,8 @@ readonly "renameBackground": {
 * comes back whole.
 */
 readonly "readBackgroundThumbnail": {
-    <Config extends OperationConfig | undefined = undefined>(name: (typeof ReadBackgroundThumbnailPathParams.Encoded)["name"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadBackgroundThumbnail404", ReadBackgroundThumbnail404>, R>;
-    <Config extends OperationConfig | undefined = undefined>(name: (typeof ReadBackgroundThumbnailPathParams.Encoded)["name"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadBackgroundThumbnail404", ReadBackgroundThumbnail404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof ReadBackgroundThumbnailPathParams.Encoded)["name"], options: { readonly params?: typeof ReadBackgroundThumbnailParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array | void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadBackgroundThumbnail404", ReadBackgroundThumbnail404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof ReadBackgroundThumbnailPathParams.Encoded)["name"], options: { readonly params?: typeof ReadBackgroundThumbnailParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array | void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadBackgroundThumbnail404", ReadBackgroundThumbnail404>, R>;
   }
   /**
 * A background as a small thumbnail, as many pixels as 160 by 90 in the
@@ -5208,7 +5279,7 @@ readonly "readBackgroundThumbnail": {
 * the background changes after it. A GIF, or a picture taverne cannot read,
 * comes back whole.
 */
-readonly "readBackgroundThumbnailStream": (name: (typeof ReadBackgroundThumbnailPathParams.Encoded)["name"]) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
+readonly "readBackgroundThumbnailStream": (name: (typeof ReadBackgroundThumbnailPathParams.Encoded)["name"], options: { readonly params?: typeof ReadBackgroundThumbnailParams.Encoded | undefined } | undefined) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
   /**
 * Asks a model what an uploaded picture holds.
 * 
@@ -5833,13 +5904,13 @@ readonly "importChat": {
 * A character's picture in full size, the PNG with its card in it.
 */
 readonly "readPicture": {
-    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadPicturePathParams.Encoded)["card"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadPicture404", ReadPicture404>, R>;
-    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadPicturePathParams.Encoded)["card"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadPicture404", ReadPicture404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadPicturePathParams.Encoded)["card"], options: { readonly params?: typeof ReadPictureParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array | void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadPicture404", ReadPicture404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadPicturePathParams.Encoded)["card"], options: { readonly params?: typeof ReadPictureParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array | void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadPicture404", ReadPicture404>, R>;
   }
   /**
 * A character's picture in full size, the PNG with its card in it.
 */
-readonly "readPictureStream": (card: (typeof ReadPicturePathParams.Encoded)["card"]) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
+readonly "readPictureStream": (card: (typeof ReadPicturePathParams.Encoded)["card"], options: { readonly params?: typeof ReadPictureParams.Encoded | undefined } | undefined) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
   /**
 * Puts a character's card into a new picture, under the same file name.
 * 
@@ -5851,6 +5922,23 @@ readonly "replacePicture": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReplacePicturePathParams.Encoded)["card"], options: { readonly params?: typeof ReplacePictureParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReplacePicture400", ReplacePicture400> | TaverneApiError<"ReplacePicture404", ReplacePicture404>, R>;
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ReplacePicturePathParams.Encoded)["card"], options: { readonly params?: typeof ReplacePictureParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReplacePicture400", ReplacePicture400> | TaverneApiError<"ReplacePicture404", ReplacePicture404>, R>;
   }
+  /**
+* A character's picture to show large, a 512 by 768 JPEG cropped from it:
+* the card's own size, at a small part of the PNG's bytes, and without the
+* card. Kept in `thumbnails/portrait/characters`, and made again once the
+* card changes after it.
+*/
+readonly "readPortrait": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadPortraitPathParams.Encoded)["card"], options: { readonly params?: typeof ReadPortraitParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array | void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadPortrait404", ReadPortrait404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadPortraitPathParams.Encoded)["card"], options: { readonly params?: typeof ReadPortraitParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array | void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadPortrait404", ReadPortrait404>, R>;
+  }
+  /**
+* A character's picture to show large, a 512 by 768 JPEG cropped from it:
+* the card's own size, at a small part of the PNG's bytes, and without the
+* card. Kept in `thumbnails/portrait/characters`, and made again once the
+* card changes after it.
+*/
+readonly "readPortraitStream": (card: (typeof ReadPortraitPathParams.Encoded)["card"], options: { readonly params?: typeof ReadPortraitParams.Encoded | undefined } | undefined) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
   /**
 * The sets one character shows on top of the ones every chat shows.
 */
@@ -5936,8 +6024,8 @@ readonly "deleteSprite": {
 * with its `thumbnails.format` set to `png`.
 */
 readonly "readThumbnail": {
-    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadThumbnailPathParams.Encoded)["card"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadThumbnail404", ReadThumbnail404>, R>;
-    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadThumbnailPathParams.Encoded)["card"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadThumbnail404", ReadThumbnail404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadThumbnailPathParams.Encoded)["card"], options: { readonly params?: typeof ReadThumbnailParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array | void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadThumbnail404", ReadThumbnail404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ReadThumbnailPathParams.Encoded)["card"], options: { readonly params?: typeof ReadThumbnailParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array | void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadThumbnail404", ReadThumbnail404>, R>;
   }
   /**
 * A character's picture as a small thumbnail, cropped to 96 by 144.
@@ -5946,7 +6034,7 @@ readonly "readThumbnail": {
 * the card changes after it. It is a JPEG, or a PNG when SillyTavern made it
 * with its `thumbnails.format` set to `png`.
 */
-readonly "readThumbnailStream": (card: (typeof ReadThumbnailPathParams.Encoded)["card"]) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
+readonly "readThumbnailStream": (card: (typeof ReadThumbnailPathParams.Encoded)["card"], options: { readonly params?: typeof ReadThumbnailParams.Encoded | undefined } | undefined) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
   /**
 * Links a lorebook to a card, as the card's `extensions.world`.
 * 
@@ -6529,13 +6617,13 @@ readonly "deletePersona": {
 * A persona's picture in full size.
 */
 readonly "readPersonaPicture": {
-    <Config extends OperationConfig | undefined = undefined>(avatar: (typeof ReadPersonaPicturePathParams.Encoded)["avatar"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadPersonaPicture404", ReadPersonaPicture404>, R>;
-    <Config extends OperationConfig | undefined = undefined>(avatar: (typeof ReadPersonaPicturePathParams.Encoded)["avatar"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadPersonaPicture404", ReadPersonaPicture404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(avatar: (typeof ReadPersonaPicturePathParams.Encoded)["avatar"], options: { readonly params?: typeof ReadPersonaPictureParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array | void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadPersonaPicture404", ReadPersonaPicture404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(avatar: (typeof ReadPersonaPicturePathParams.Encoded)["avatar"], options: { readonly params?: typeof ReadPersonaPictureParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array | void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadPersonaPicture404", ReadPersonaPicture404>, R>;
   }
   /**
 * A persona's picture in full size.
 */
-readonly "readPersonaPictureStream": (avatar: (typeof ReadPersonaPicturePathParams.Encoded)["avatar"]) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
+readonly "readPersonaPictureStream": (avatar: (typeof ReadPersonaPicturePathParams.Encoded)["avatar"], options: { readonly params?: typeof ReadPersonaPictureParams.Encoded | undefined } | undefined) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
   /**
 * Writes a persona's picture, over the one of that name if there is one.
 * 
@@ -6563,8 +6651,8 @@ readonly "deletePersonaPicture": {
 * the picture changes after it.
 */
 readonly "readPersonaThumbnail": {
-    <Config extends OperationConfig | undefined = undefined>(avatar: (typeof ReadPersonaThumbnailPathParams.Encoded)["avatar"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadPersonaThumbnail404", ReadPersonaThumbnail404>, R>;
-    <Config extends OperationConfig | undefined = undefined>(avatar: (typeof ReadPersonaThumbnailPathParams.Encoded)["avatar"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadPersonaThumbnail404", ReadPersonaThumbnail404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(avatar: (typeof ReadPersonaThumbnailPathParams.Encoded)["avatar"], options: { readonly params?: typeof ReadPersonaThumbnailParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array | void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadPersonaThumbnail404", ReadPersonaThumbnail404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(avatar: (typeof ReadPersonaThumbnailPathParams.Encoded)["avatar"], options: { readonly params?: typeof ReadPersonaThumbnailParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array | void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadPersonaThumbnail404", ReadPersonaThumbnail404>, R>;
   }
   /**
 * A persona's picture as a small thumbnail, cropped to 96 by 144.
@@ -6572,7 +6660,7 @@ readonly "readPersonaThumbnail": {
 * The thumbnail is kept where SillyTavern keeps its own, and made again once
 * the picture changes after it.
 */
-readonly "readPersonaThumbnailStream": (avatar: (typeof ReadPersonaThumbnailPathParams.Encoded)["avatar"]) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
+readonly "readPersonaThumbnailStream": (avatar: (typeof ReadPersonaThumbnailPathParams.Encoded)["avatar"], options: { readonly params?: typeof ReadPersonaThumbnailParams.Encoded | undefined } | undefined) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
   /**
 * Every chat completion preset of the `OpenAI Settings` folder.
 */
