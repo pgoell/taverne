@@ -18,7 +18,6 @@ import {
   type Reply,
   TRANSPARENT,
 } from "../../../../queries/extensions/quickReplies/Set.ts";
-import { ChatsTag } from "../../../../queries/tags.ts";
 import { NEEDS_A_CARD } from "../../script/composing.ts";
 import { ScriptRun } from "../../script/ScriptRun.ts";
 import {
@@ -42,12 +41,12 @@ import {
 /**
  * Tells the server that this chat is open, which runs the quick replies of
  * `executeOnChatChange` and, on the first chat any client opens, those of
- * `executeOnStartup`. What one of them wrote is in the chat, so the page
- * reads it again.
+ * `executeOnStartup`. What one of them writes lands in the chat file, and the
+ * change feed has the page read it again; most opens run nothing, so the page
+ * does not read the whole chat a second time on its own.
  */
 class TellOpened extends Command.Service<TellOpened>()("quickReplies/TellOpened", {
   args: { card: Schema.String, chat: Schema.String },
-  invalidates: () => [ChatsTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
