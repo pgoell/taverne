@@ -118,3 +118,36 @@ fn a_folder_without_an_index_is_refused_and_named() {
 
     assert!(refused.to_string().contains(folder.to_str().unwrap()));
 }
+
+#[tokio::test]
+async fn an_unchanged_asset_answers_not_modified_and_is_kept_for_a_year() {
+    let app = app("revalidate");
+    let first = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/assets/app.js")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let changed = first.headers()[header::LAST_MODIFIED].clone();
+
+    let again = app
+        .oneshot(
+            Request::builder()
+                .uri("/assets/app.js")
+                .header(header::IF_MODIFIED_SINCE, changed)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(again.status(), StatusCode::NOT_MODIFIED);
+    assert_eq!(
+        again.headers()[header::CACHE_CONTROL],
+        "public, max-age=31536000, immutable"
+    );
+}

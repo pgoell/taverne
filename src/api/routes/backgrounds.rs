@@ -7,8 +7,9 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::api::app::pictures::{Pinned, shown};
 use crate::api::error::{Error, Failure, Json};
-use crate::api::routes::characters::pictures::{LARGEST_PICTURE, Pinned, shown};
+use crate::api::routes::characters::pictures::LARGEST_PICTURE;
 use crate::api::state::Shared;
 use crate::store::pictures::{Album, Pictures, Size};
 

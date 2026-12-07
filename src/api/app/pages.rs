@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::{HeaderValue, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use tower_http::services::{ServeDir, ServeFile};
 
@@ -51,7 +51,9 @@ impl Pages {
                     .headers()
                     .get(header::CONTENT_TYPE)
                     .is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
-                let keep = if hashed && answer.status().is_success() && !fell_back {
+                let kept =
+                    answer.status().is_success() || answer.status() == StatusCode::NOT_MODIFIED;
+                let keep = if hashed && kept && !fell_back {
                     "public, max-age=31536000, immutable"
                 } else {
                     "no-cache"
