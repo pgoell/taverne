@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Copy, Download, ImageUp, MessageCircle, Star, Trash2, WandSparkles } from "lucide";
-import { pictureUrl, Taverne } from "../../api/Taverne.ts";
+import { portraitUrl, Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
@@ -92,7 +92,7 @@ const Portrait = (h: H, card: string | null, picture: number) =>
       card !== null &&
         h.div
           .class(cn("absolute inset-0 bg-cover bg-center bg-(image:--picture)"))
-          .style({ "--picture": `url("${pictureUrl(card)}?v=${picture}")` }),
+          .style({ "--picture": `url("${portraitUrl(card, picture)}")` }),
       card === null
         ? h.p
             .class(

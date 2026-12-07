@@ -1,7 +1,7 @@
 import type { Html } from "@effect/ui/html";
 import { MicOff, Pencil, X } from "lucide";
 import type { Characters_Entry } from "../../../../api/generated.ts";
-import { pictureUrl, thumbnailUrl } from "../../../../api/Taverne.ts";
+import { portraitUrl, thumbnailUrl } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { glass } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
@@ -148,7 +148,7 @@ export const MembersPanel = (
             .map((member) =>
               h.div
                 .class(cn("bg-muted bg-cover bg-[center_20%] bg-(image:--picture)"))
-                .style({ "--picture": `url("${pictureUrl(member.card)}")` }),
+                .style({ "--picture": `url("${portraitUrl(member.card)}")` }),
             ),
         ),
       h.div.class(cn("flex items-start justify-between gap-2")).children(

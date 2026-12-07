@@ -27,7 +27,7 @@ export const Pictures = <M>(h: Html.H<M>, message: Message) => {
           .class(
             cn("max-h-[60vh] w-full rounded-lg border border-border object-contain sm:max-w-md"),
           )
-          .attrs({ src: `/api${picture.url}`, alt: picture.title, loading: "lazy" }),
+          .attrs({ loading: "lazy", src: `/api${picture.url}`, alt: picture.title }),
       ),
       prompt !== "" &&
         h.details

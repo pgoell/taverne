@@ -26,6 +26,7 @@ use crate::store::data_dir::changes::{Change, Note};
 
 /// The built frontend, served beside the API when a folder holds it.
 pub mod pages;
+pub(crate) mod pictures;
 
 use pages::Pages;
 

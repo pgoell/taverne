@@ -55,7 +55,7 @@ const CharacterHit = (h: H, character: Characters_Entry) =>
     .children(
       h.img
         .class(cn("size-10 rounded-full object-cover ring-2 ring-border"))
-        .attrs({ src: thumbnailUrl(character.stem), alt: "", loading: "lazy" }),
+        .attrs({ loading: "lazy", src: thumbnailUrl(character.stem), alt: "" }),
       h.span
         .class(cn("min-w-0"))
         .children(
@@ -77,7 +77,7 @@ const MessageHit = (h: H, found: Chats_Found, term: string) => {
           ? Icon(h, MessageSquare, "size-4")
           : h.img
               .class(cn("size-5 rounded-full object-cover"))
-              .attrs({ src: thumbnailUrl(card), alt: "", loading: "lazy" }),
+              .attrs({ loading: "lazy", src: thumbnailUrl(card), alt: "" }),
         h.span.class(cn("truncate")).children(`${found.chat} · #${found.message}`),
       ),
     h.span

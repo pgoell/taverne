@@ -37,7 +37,7 @@ const Portrait = <M>(h: Html.H<M>, card: string, active: boolean) =>
     .children(
       h.img
         .class(cn("size-full object-cover"))
-        .attrs({ src: thumbnailUrl(card), alt: "", loading: "lazy" }),
+        .attrs({ loading: "lazy", src: thumbnailUrl(card), alt: "" }),
     );
 
 const recentCards = (chats: ReadonlyArray<{ readonly card: string }>): ReadonlyArray<string> =>

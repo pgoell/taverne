@@ -3,7 +3,7 @@ import { Html, HtmlHead } from "@effect/ui/html";
 import { Effect, Layer, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Changes } from "./api/Changes.ts";
-import { pictureUrl, Taverne } from "./api/Taverne.ts";
+import { portraitUrl, Taverne } from "./api/Taverne.ts";
 import { Rail } from "./components/Rail.ts";
 import { cn } from "./components/ui/cn.ts";
 import { glass } from "./components/ui/glass.ts";
@@ -51,7 +51,7 @@ const changedData = Subscription.make(
 
 const sceneOf = (route: AppRoute, recent: ReadonlyArray<{ readonly card: string }>) => {
   const card = route._tag === "Chat" ? route.params.card : recent[0]?.card;
-  return card === undefined ? undefined : pictureUrl(card);
+  return card === undefined ? undefined : portraitUrl(card);
 };
 
 /**

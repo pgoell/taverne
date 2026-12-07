@@ -1,7 +1,7 @@
 use axum::body::Bytes;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -9,11 +9,12 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::cards::cards;
+use crate::api::app::pictures::{Pinned, shown};
 use crate::api::error::{Code, Error, Failure};
 use crate::api::state::Shared;
 use crate::format::card::encode_uri;
 use crate::format::picture::{Crop, as_png};
-use crate::store::pictures::{Album, Picture, Pictures};
+use crate::store::pictures::{Album, Size};
 
 /// The largest picture or card a request may carry. Cards with a big picture
 /// pass axum's default of 2 MB often enough.
@@ -62,10 +63,6 @@ impl Cropping {
     }
 }
 
-/// `picture` as an answer, with its media type.
-pub(crate) fn shown(picture: Picture) -> Response {
-    ([(header::CONTENT_TYPE, picture.media_type)], picture.bytes).into_response()
-}
 const JSON: &str = "application/json";
 
 /// A character's picture in full size, the PNG with its card in it.
@@ -74,17 +71,29 @@ const JSON: &str = "application/json";
     path = "/characters/{card}/picture",
     operation_id = "readPicture",
     tag = "characters",
-    params(("card" = String, Path, description = "The card's file name without `.png`.")),
+    params(("card" = String, Path, description = "The card's file name without `.png`."), Pinned),
     responses(
         (status = OK, description = "The PNG.", body = Vec<u8>, content_type = "image/png"),
+        (status = NOT_MODIFIED, description = "The browser's copy is this version."),
         (status = NOT_FOUND, description = "No such card.", body = Failure),
     ),
 )]
 async fn picture(
     State(shared): State<Shared>,
     Path(card): Path<String>,
-) -> Result<impl IntoResponse, Error> {
-    Ok(([(header::CONTENT_TYPE, PNG)], cards(&shared).png(&card)?))
+    Query(pinned): Query<Pinned>,
+    asked: HeaderMap,
+) -> Result<Response, Error> {
+    let named = format!("{card}.png");
+    shown(
+        &shared,
+        Album::Characters,
+        named,
+        Size::Whole,
+        pinned,
+        &asked,
+    )
+    .await
 }
 
 /// Puts a character's card into a new picture, under the same file name.
@@ -129,19 +138,63 @@ async fn replace(
     path = "/characters/{card}/thumbnail",
     operation_id = "readThumbnail",
     tag = "characters",
-    params(("card" = String, Path, description = "The card's file name without `.png`.")),
+    params(("card" = String, Path, description = "The card's file name without `.png`."), Pinned),
     responses(
         (status = OK, description = "The thumbnail.", body = Vec<u8>, content_type = "image/jpeg"),
+        (status = NOT_MODIFIED, description = "The browser's copy is this version."),
         (status = NOT_FOUND, description = "No such card.", body = Failure),
     ),
 )]
 async fn thumbnail(
     State(shared): State<Shared>,
     Path(card): Path<String>,
+    Query(pinned): Query<Pinned>,
+    asked: HeaderMap,
 ) -> Result<Response, Error> {
     let named = format!("{card}.png");
-    let pictures = Pictures::new(shared.data().clone());
-    Ok(shown(pictures.thumbnail(Album::Characters, &named)?))
+    shown(
+        &shared,
+        Album::Characters,
+        named,
+        Size::Thumbnail,
+        pinned,
+        &asked,
+    )
+    .await
+}
+
+/// A character's picture to show large, a 512 by 768 JPEG cropped from it:
+/// the card's own size, at a small part of the PNG's bytes, and without the
+/// card. Kept in `thumbnails/portrait/characters`, and made again once the
+/// card changes after it.
+#[utoipa::path(
+    get,
+    path = "/characters/{card}/portrait",
+    operation_id = "readPortrait",
+    tag = "characters",
+    params(("card" = String, Path, description = "The card's file name without `.png`."), Pinned),
+    responses(
+        (status = OK, description = "The portrait.", body = Vec<u8>, content_type = "image/jpeg"),
+        (status = NOT_MODIFIED, description = "The browser's copy is this version."),
+        (status = NOT_FOUND, description = "No such card.", body = Failure),
+    ),
+)]
+async fn portrait(
+    State(shared): State<Shared>,
+    Path(card): Path<String>,
+    Query(pinned): Query<Pinned>,
+    asked: HeaderMap,
+) -> Result<Response, Error> {
+    let named = format!("{card}.png");
+    shown(
+        &shared,
+        Album::Characters,
+        named,
+        Size::Portrait,
+        pinned,
+        &asked,
+    )
+    .await
 }
 
 /// What [`export`] hands out.
@@ -217,6 +270,7 @@ pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(picture, replace))
         .routes(routes!(thumbnail))
+        .routes(routes!(portrait))
         .routes(routes!(export))
         .layer(DefaultBodyLimit::max(LARGEST_PICTURE))
 }

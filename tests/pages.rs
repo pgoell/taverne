@@ -68,13 +68,23 @@ async fn the_root_and_a_page_of_the_app_answer_the_index() {
 }
 
 #[tokio::test]
-async fn a_file_of_the_build_answers_itself() {
+async fn a_file_of_the_build_answers_itself_and_is_kept_for_a_year() {
     let (status, kind, cache, body) = get(app("file"), "/assets/app.js").await;
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(kind, "text/javascript");
-    assert_eq!(cache, "no-cache");
+    assert_eq!(cache, "public, max-age=31536000, immutable");
     assert_eq!(body, "export {};");
+}
+
+#[tokio::test]
+async fn a_missing_asset_answers_the_index_and_is_asked_for_again() {
+    let (status, kind, cache, body) = get(app("missing"), "/assets/gone-1234.js").await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(kind, "text/html");
+    assert_eq!(cache, "no-cache");
+    assert_eq!(body, INDEX);
 }
 
 #[tokio::test]
@@ -107,4 +117,66 @@ fn a_folder_without_an_index_is_refused_and_named() {
     let refused = Pages::open(&folder).expect_err("no index, no pages");
 
     assert!(refused.to_string().contains(folder.to_str().unwrap()));
+}
+
+#[tokio::test]
+async fn an_unchanged_asset_answers_not_modified_and_is_kept_for_a_year() {
+    let app = app("revalidate");
+    let first = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/assets/app.js")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let changed = first.headers()[header::LAST_MODIFIED].clone();
+
+    let again = app
+        .oneshot(
+            Request::builder()
+                .uri("/assets/app.js")
+                .header(header::IF_MODIFIED_SINCE, changed)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(again.status(), StatusCode::NOT_MODIFIED);
+    assert_eq!(
+        again.headers()[header::CACHE_CONTROL],
+        "public, max-age=31536000, immutable"
+    );
+}
+
+#[tokio::test]
+async fn a_missing_asset_the_browser_holds_is_still_asked_for_again() {
+    let app = app("missing-held");
+    let first = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/assets/gone-1234.js")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let changed = first.headers()[header::LAST_MODIFIED].clone();
+
+    let again = app
+        .oneshot(
+            Request::builder()
+                .uri("/assets/gone-1234.js")
+                .header(header::IF_MODIFIED_SINCE, changed)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(again.headers()[header::CACHE_CONTROL], "no-cache");
 }

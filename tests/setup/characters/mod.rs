@@ -11,6 +11,7 @@ use crate::{CARD, Fixture, ask, delete, fetch, get, named, picture, send, size};
 
 mod groups;
 mod imports;
+mod portraits;
 mod sites;
 
 /// A PNG card another tool wrote: a V3 card with keys taverne does not know,

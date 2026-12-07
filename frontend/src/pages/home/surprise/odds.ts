@@ -44,12 +44,12 @@ export const weightOf = (candidate: Candidate, now: number): number => {
  * The character a roll in [0, 1) lands on, by `weightOf`, leaving out the
  * recent picks in `drawn` while anyone else is left.
  */
-export const draw = (
-  candidates: ReadonlyArray<Candidate>,
+export const draw = <C extends Candidate>(
+  candidates: ReadonlyArray<C>,
   drawn: ReadonlyArray<string>,
   roll: number,
   now: number,
-): Candidate | undefined => {
+): C | undefined => {
   const fresh = candidates.filter(({ stem }) => !drawn.includes(stem));
   const pool = fresh.length > 0 ? fresh : candidates;
   const weights = pool.map((candidate) => weightOf(candidate, now));

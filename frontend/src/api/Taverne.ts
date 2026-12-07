@@ -164,8 +164,13 @@ export const withReason = <A, E, R>(call: Effect.Effect<A, E, R>): Effect.Effect
 
 const characterPath = (card: string) => `/api/characters/${encodeURIComponent(card)}`;
 
-/** The URL of a character's full picture, the PNG that holds its card. */
-export const pictureUrl = (card: string): string => `${characterPath(card)}/picture`;
+/**
+ * The URL of a character's 512 by 768 portrait, the picture to show large.
+ * Give `version`, such as the list's `modified`, and the browser keeps the
+ * portrait without asking again until the version changes.
+ */
+export const portraitUrl = (card: string, version?: number): string =>
+  `${characterPath(card)}/portrait${version === undefined ? "" : `?v=${version}`}`;
 
 /** The URL of a character's 96 by 144 thumbnail. */
 export const thumbnailUrl = (card: string): string => `${characterPath(card)}/thumbnail`;

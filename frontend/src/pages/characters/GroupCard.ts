@@ -1,6 +1,6 @@
 import type { Html } from "@effect/ui/html";
 import { Pencil, Users } from "lucide";
-import { pictureUrl } from "../../api/Taverne.ts";
+import { portraitUrl } from "../../api/Taverne.ts";
 import { ago } from "../../components/ago.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
@@ -8,7 +8,7 @@ import type { Group } from "../../queries/characters/ListGroups.ts";
 import { stemOf } from "../../queries/chats/Owner.ts";
 import { AppRoute, groupChatUrl } from "../../routes.ts";
 
-const picture = (card: string) => ({ "--picture": `url("${pictureUrl(card)}")` });
+const picture = (card: string) => ({ "--picture": `url("${portraitUrl(card)}")` });
 
 /** A group in the gallery: its members' portraits tiled, opening its chat on a click. */
 export const GroupCard = <M>(h: Html.H<M>, group: Group) =>

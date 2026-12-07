@@ -20,6 +20,12 @@ const PORTRAIT: (u32, u32) = (96, 144);
 const WIDE: (u32, u32) = (160, 90);
 const QUALITY: u8 = 95;
 
+/// The size and JPEG quality of a portrait, the picture the gallery and the
+/// chat show in place of the whole card: a card's own 512 by 768, so it loses
+/// no pixel, at a quality that keeps it near a fortieth of the PNG.
+const CARD: (u32, u32) = (CARD_WIDTH, CARD_HEIGHT);
+const PORTRAIT_QUALITY: u8 = 85;
+
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// Why a picture could not be made into another.
@@ -48,6 +54,9 @@ pub struct Crop {
 pub enum Shape {
     /// Cropped to fill 96 by 144, for characters and personas.
     Portrait,
+    /// Cropped to fill 512 by 768 at a lower quality, for a portrait shown
+    /// large. SillyTavern has no such size.
+    Card,
     /// Scaled to hold as many pixels as 160 by 90, in the picture's own
     /// proportions, for backgrounds.
     Wide,
@@ -91,15 +100,25 @@ pub fn as_png(picture: &[u8], crop: Option<Crop>) -> Result<Cow<'_, [u8]>, Pictu
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/thumbnails.js#L196>).
 pub fn thumbnail(picture: &[u8], shape: Shape) -> Result<Vec<u8>, ImageError> {
     let read = image::load_from_memory(picture)?;
-    let small = match shape {
-        Shape::Portrait => read.resize_to_fill(PORTRAIT.0, PORTRAIT.1, FilterType::Triangle),
+    let (small, quality) = match shape {
+        Shape::Portrait => (
+            read.resize_to_fill(PORTRAIT.0, PORTRAIT.1, FilterType::Triangle),
+            QUALITY,
+        ),
+        Shape::Card => (
+            read.resize_to_fill(CARD.0, CARD.1, FilterType::Triangle),
+            PORTRAIT_QUALITY,
+        ),
         Shape::Wide => {
             let (width, height) = same_area(read.width(), read.height());
-            read.resize_exact(width, height, FilterType::Triangle)
+            (
+                read.resize_exact(width, height, FilterType::Triangle),
+                QUALITY,
+            )
         }
     };
     let mut out = Cursor::new(Vec::new());
-    JpegEncoder::new_with_quality(&mut out, QUALITY).encode_image(&small.to_rgb8())?;
+    JpegEncoder::new_with_quality(&mut out, quality).encode_image(&small.to_rgb8())?;
     Ok(out.into_inner())
 }
 

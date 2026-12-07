@@ -9,7 +9,7 @@ import type {
   Connection_Shown,
   Keys_Provider,
 } from "../../api/generated.ts";
-import { pictureUrl, Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
+import { portraitUrl, Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
 import { ago, timeOf } from "../../components/ago.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
@@ -96,7 +96,7 @@ const HomeModel = Schema.Struct({
 });
 type HomeModel = typeof HomeModel.Type;
 
-const picture = (card: string) => ({ "--picture": `url("${pictureUrl(card)}")` });
+const picture = (card: string) => ({ "--picture": `url("${portraitUrl(card)}")` });
 
 const button = cn(
   "inline-flex h-9 items-center gap-2 rounded-md px-4 text-sm font-semibold transition-colors",
@@ -153,11 +153,16 @@ const CharacterCard = <M>(
   h.div
     .class(
       cn(
-        "group relative aspect-[2/3] overflow-hidden rounded-xl border border-border bg-muted bg-cover bg-center bg-(image:--picture) transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-xl hover:shadow-black/40",
+        "group relative aspect-[2/3] overflow-hidden rounded-xl border border-border bg-muted transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-xl hover:shadow-black/40",
       ),
     )
-    .style(picture(character.stem))
     .children(
+      h.img.class(cn("absolute inset-0 size-full object-cover")).attrs({
+        loading: "lazy",
+        decoding: "async",
+        src: portraitUrl(character.stem, character.modified),
+        alt: "",
+      }),
       h.a
         .class(cn("absolute inset-0"))
         .attrs({ href: chatUrl(character.stem), "aria-label": `Chat with ${character.name}` }),
@@ -392,10 +397,11 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
                 .children(Icon(h, Plus, "size-3.5"), "New"),
               Surprise(h, {
                 props: {
-                  candidates: shown.map(({ stem, name, fav }) => ({
+                  candidates: shown.map(({ stem, name, fav, modified }) => ({
                     stem,
                     name,
                     fav,
+                    modified,
                     last: last.get(stem) ?? null,
                   })),
                 },

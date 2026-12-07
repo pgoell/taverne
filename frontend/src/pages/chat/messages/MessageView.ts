@@ -3,7 +3,7 @@ import type { Html } from "@effect/ui/html";
 import { Effect, Equal, Schema, Stream } from "effect";
 import { EyeOff, ImageOff } from "lucide";
 import type { Personas_Shown } from "../../../api/generated.ts";
-import { pictureUrl, thumbnailUrl } from "../../../api/Taverne.ts";
+import { portraitUrl, thumbnailUrl } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import type { ChatMedia, MediaPolicy } from "../../../queries/settings/media/ReadExternalMedia.ts";
@@ -192,7 +192,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
                   "mask-fade-left pointer-events-none absolute inset-y-0 right-0 w-44 bg-cover bg-[center_20%] bg-(image:--picture) opacity-25 sm:w-72 sm:opacity-95",
                 ),
               )
-              .style({ "--picture": `url("${pictureUrl(card)}")` }),
+              .style({ "--picture": `url("${portraitUrl(card)}")` }),
           h.div
             .class(cn("relative"))
             .children(

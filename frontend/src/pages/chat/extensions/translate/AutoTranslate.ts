@@ -2,7 +2,6 @@ import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { Taverne, withReason } from "../../../../api/Taverne.ts";
-import { ChatsTag } from "../../../../queries/tags.ts";
 import { ChatPageMessage } from "../../actions.ts";
 import type { Controls, Shown } from "../../messages/Controls.ts";
 
@@ -25,12 +24,13 @@ const AutoTranslateProps = Schema.Struct({
 /**
  * Asks the server to translate the reply. The server translates it only when
  * `auto_mode` asks for one, so the setting is read in one place and every
- * device behaves the same.
+ * device behaves the same. A translation it writes reaches the page through
+ * the change feed; with `auto_mode` off it writes nothing, and the page has
+ * no reason to read the chat again.
  */
 class TranslateReply extends Command.Service<TranslateReply>()("translate/TranslateReply", {
   args: AutoTranslateProps,
   success: AutoTranslateMessage,
-  invalidates: () => [ChatsTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {

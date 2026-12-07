@@ -214,6 +214,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "description": "Any text that changes when the picture does, such as a character's\n`modified`. With it the browser keeps the answer for a year and never\nasks again for that URL; without it, it asks each time and an\nunchanged picture answers 304.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -231,6 +240,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The browser's copy is this version."
           },
           "404": {
             "description": "No such background.",
@@ -424,6 +436,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "description": "Any text that changes when the picture does, such as a character's\n`modified`. With it the browser keeps the answer for a year and never\nasks again for that URL; without it, it asks each time and an\nunchanged picture answers 304.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -441,6 +462,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The browser's copy is this version."
           },
           "404": {
             "description": "No such background.",
@@ -4010,6 +4034,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "description": "Any text that changes when the picture does, such as a character's\n`modified`. With it the browser keeps the answer for a year and never\nasks again for that URL; without it, it asks each time and an\nunchanged picture answers 304.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4027,6 +4060,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The browser's copy is this version."
           },
           "404": {
             "description": "No such card.",
@@ -4139,6 +4175,65 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "No such card.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/portrait": {
+      "get": {
+        "tags": [
+          "characters"
+        ],
+        "summary": "A character's picture to show large, a 512 by 768 JPEG cropped from it:\nthe card's own size, at a small part of the PNG's bytes, and without the\ncard. Kept in `thumbnails/portrait/characters`, and made again once the\ncard changes after it.",
+        "operationId": "readPortrait",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "description": "Any text that changes when the picture does, such as a character's\n`modified`. With it the browser keeps the answer for a year and never\nasks again for that URL; without it, it asks each time and an\nunchanged picture answers 304.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The portrait.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The browser's copy is this version."
           },
           "404": {
             "description": "No such card.",
@@ -4586,6 +4681,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "description": "Any text that changes when the picture does, such as a character's\n`modified`. With it the browser keeps the answer for a year and never\nasks again for that URL; without it, it asks each time and an\nunchanged picture answers 304.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4603,6 +4707,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The browser's copy is this version."
           },
           "404": {
             "description": "No such card.",
@@ -7506,6 +7613,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "description": "Any text that changes when the picture does, such as a character's\n`modified`. With it the browser keeps the answer for a year and never\nasks again for that URL; without it, it asks each time and an\nunchanged picture answers 304.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7523,6 +7639,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The browser's copy is this version."
           },
           "404": {
             "description": "No picture of that name.",
@@ -7689,6 +7808,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "description": "Any text that changes when the picture does, such as a character's\n`modified`. With it the browser keeps the answer for a year and never\nasks again for that URL; without it, it asks each time and an\nunchanged picture answers 304.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7706,6 +7834,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "The browser's copy is this version."
           },
           "404": {
             "description": "No picture of that name.",

@@ -117,7 +117,7 @@ const Tile = (h: H, name: string, locked: string | null, removing: string | null
       .children(
         h.img
           .class(cn("size-full object-cover"))
-          .attrs({ src: thumbnailUrl(name), alt: "", loading: "lazy", decoding: "async" }),
+          .attrs({ loading: "lazy", decoding: "async", src: thumbnailUrl(name), alt: "" }),
         Caption(h, name),
       ),
     name === locked && Badge(h),
