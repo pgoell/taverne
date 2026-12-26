@@ -20,7 +20,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.5.7",
     "@effect/openapi-generator": "4.1.7",
-    "@effect/vitest": "^4.1.7",
+    "@effect/vitest": "^4.2.0",
     "@shadcn/lint": "^0.2.5",
     "@tailwindcss/vite": "^4.3.5",
     "@types/markdown-it": "^14.2.0",
