@@ -6,12 +6,12 @@ import type { StateCore, Token } from "markdown-it";
 import MarkdownIt from "markdown-it";
 import { cn } from "../../../../components/ui/cn.ts";
 import type { MediaPolicy } from "../../../../queries/settings/media/ReadExternalMedia.ts";
-import { keepBlocksWhole } from "./blocks.ts";
+import { keepBlocksWhole, renderHtmlBlockMarkdown } from "./blocks.ts";
 import { hold } from "./media.ts";
 import { tidyStyles } from "./styles/tidy.ts";
 import { colourMadeUpTags, keepMadeUpTags } from "./tags/tags.ts";
 
-const quotes = /("|“|”)/;
+const quotes = /((?<!\d)"|“|”)/;
 
 const html = (state: StateCore, content: string) => {
   const token = new state.Token("html_inline", "", 0);
@@ -19,10 +19,21 @@ const html = (state: StateCore, content: string) => {
   return token;
 };
 
+const structuralOpen =
+  /^<(?:div|details|summary|table|tr|td|th|section|article|aside|header|footer|nav|ul|ol|li|pre|code|style|svg)\b/i;
+const structuralClose =
+  /^<\/(?:div|details|summary|table|tr|td|th|section|article|aside|header|footer|nav|ul|ol|li|pre|code|style|svg)\s*>/i;
+
 const markLine = (state: StateCore, children: ReadonlyArray<Token>) => {
   let open = false;
+  let htmlDepth = 0;
   const marked = children.flatMap((child) => {
-    if (child.type !== "text") return [child];
+    if (child.type === "html_inline") {
+      if (structuralOpen.test(child.content) && !child.content.endsWith("/>")) htmlDepth++;
+      else if (structuralClose.test(child.content) && htmlDepth > 0) htmlDepth--;
+      return [child];
+    }
+    if (child.type !== "text" || htmlDepth > 0) return [child];
     return child.content
       .split(quotes)
       .filter((part) => part !== "")
@@ -75,12 +86,10 @@ const respellTags = (html: string) =>
 
 /**
  * What a message may hold: the tags Markdown makes, the ones a preset writes
- * by hand to draw a status panel, a phone or a call screen, and the media
- * SillyTavern renders in a message. `object`, `embed`, `iframe`, `svg`, `form`
- * and `script` are not among them, so neither a plugin surface nor a script
- * can be written into a reply. A `<style>` stays, scoped by [`tidyStyles`]. A
- * tag no one has heard of is kept by [`keepMadeUpTags`] instead, which cannot
- * reach a known tag this list leaves out.
+ * by hand to draw a status panel, a phone or a call screen, safe vector icons
+ * (`svg` geometry without scripts or foreign objects), and the media
+ * SillyTavern renders in a message. `object`, `embed`, `iframe`, `form` and
+ * `script` are not among them. A `<style>` stays, scoped by [`tidyStyles`].
  */
 const tags = [
   "a",
@@ -157,74 +166,123 @@ const tags = [
   "img",
   "source",
   "video",
+  "svg",
+  "g",
+  "path",
+  "circle",
+  "ellipse",
+  "rect",
+  "line",
+  "polyline",
+  "polygon",
+  "defs",
+  "lineargradient",
+  "radialgradient",
+  "stop",
 ];
 
 /**
  * The attributes that survive. `srcset` and `poster` are left out rather than
- * weighed, because each one is a second way to name a URL; a URL in `style` is
- * weighed by [`tidyStyles`] like any other media.
+ * weighed, because each one is a second way to name a URL; `id`, `for` and
+ * `<input name>` are namespaced per message by [`keepMadeUpTags`] so pure-CSS
+ * tabs work without colliding with app ids or sibling messages.
  */
 const attributes = [
   "align",
   "alt",
   "checked",
   "class",
+  "clip-rule",
   "color",
   "colspan",
   "controls",
+  "cx",
+  "cy",
+  "d",
   "datetime",
   "dir",
   "disabled",
   "face",
+  "fill",
+  "fill-rule",
+  "for",
   "height",
   "high",
   "href",
+  "id",
   "loop",
   "low",
   "max",
   "min",
   "muted",
   "name",
+  "offset",
+  "opacity",
   "open",
   "optimum",
   "placeholder",
+  "points",
+  "preserveaspectratio",
+  "r",
   "readonly",
   "rowspan",
+  "rx",
+  "ry",
   "size",
   "src",
+  "stop-color",
+  "stop-opacity",
+  "stroke",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-width",
   "style",
   "title",
+  "transform",
   "type",
   "value",
+  "viewbox",
   "width",
+  "x",
+  "x1",
+  "x2",
+  "xmlns",
+  "y",
+  "y1",
+  "y2",
 ];
 
+let activeScope = "";
 const purify = DOMPurify(globalThis.window);
-keepMadeUpTags(purify);
+keepMadeUpTags(purify, () => activeScope);
 
 /** A message's Markdown, ready to put in the document. */
 export interface Rendered {
   readonly html: string;
   /** Whether anything in it was kept from loading. */
   readonly blocked: boolean;
+  /** Whether the message holds structured template widgets (HTML cards, tables, trackers or scene bars). */
+  readonly rich: boolean;
+  /** The per-message CSS scope attribute value, or empty when unscoped. */
+  readonly scope: string;
 }
 
 /**
  * A message's Markdown and HTML as safe HTML, as SillyTavern shows it:
- * scripts, handlers and comments go, `<details>`, `<font>` and made-up tags
- * stay, `"speech"` is wrapped in `<q>` so the theme can colour it, styles
- * stay inside the message, and its pictures, sound and video are kept out when
- * `policy` blocks them, each with a note left where it was.
+ * scripts, handlers and comments go, `<details>`, `<font>`, safe `<svg>` and
+ * made-up tags stay, `"speech"` is wrapped in `<q>` so the theme can colour
+ * it, styles stay inside that message, and its pictures, sound and video are
+ * kept out when `policy` blocks them, each with a note left where it was.
  */
-export const render = (text: string, policy: MediaPolicy): Rendered => {
-  const key = `${policy}:${text}`;
+export const render = (text: string, policy: MediaPolicy, scope = ""): Rendered => {
+  const key = `${policy}:${scope}:${text}`;
   const known = rendered.get(key);
   if (known !== undefined) {
     rendered.delete(key);
     rendered.set(key, known);
     return known;
   }
-  const fresh = renderAnew(text, policy);
+  const fresh = renderAnew(text, policy, scope);
   rendered.set(key, fresh);
   if (rendered.size > KEPT) rendered.delete(rendered.keys().next().value ?? key);
   return fresh;
@@ -243,7 +301,53 @@ const KEPT = 1000;
  */
 const rendered = new Map<string, Rendered>();
 
-const renderAnew = (text: string, policy: MediaPolicy): Rendered => {
+const sceneBarPattern = /^\[\s*([^\n[\]]+)\s*\]$/;
+
+/**
+ * Turns a leading bracketed status strip (`[ 🕰️ 2:14 PM | 📍 Apartment | ☀️ 28°C ]`)
+ * into a clean flex chip bar separated from story prose.
+ */
+const promoteSceneBar = (fragment: DocumentFragment) => {
+  const first = fragment.firstElementChild;
+  if (first === null || first.tagName !== "P" || first.children.length > 0) return false;
+  const raw = first.textContent?.trim() ?? "";
+  if (raw.length > 260) return false;
+  const inner = sceneBarPattern.exec(raw)?.[1];
+  if (inner === undefined) return false;
+  const parts = inner
+    .split(/\s*\|\s*/)
+    .map((part) => part.trim())
+    .filter((part) => part !== "");
+  if (parts.length < 2) return false;
+  const document = fragment.ownerDocument;
+  const bar = document.createElement("div");
+  bar.className = "prose-scene-bar";
+  for (const part of parts) {
+    const item = document.createElement("span");
+    item.className = "prose-scene-item";
+    item.textContent = part;
+    bar.append(item);
+  }
+  first.replaceWith(bar);
+  return true;
+};
+
+const wrapTables = (fragment: DocumentFragment) => {
+  const document = fragment.ownerDocument;
+  for (const table of fragment.querySelectorAll("table")) {
+    if (table.parentElement?.classList.contains("prose-table")) continue;
+    const wrapper = document.createElement("div");
+    wrapper.className = "prose-table";
+    table.before(wrapper);
+    wrapper.append(table);
+  }
+};
+
+const richSelector =
+  "style, table, details, internal_states, svg, .prose-scene-bar, div[style], div[class], section[style], section[class]";
+
+const renderAnew = (text: string, policy: MediaPolicy, scope: string): Rendered => {
+  activeScope = scope;
   const fragment = purify.sanitize(respellTags(markdown.render(spellTags(keepBlocksWhole(text)))), {
     ALLOWED_TAGS: tags,
     ALLOWED_ATTR: attributes,
@@ -251,11 +355,59 @@ const renderAnew = (text: string, policy: MediaPolicy): Rendered => {
     RETURN_DOM_FRAGMENT: true,
     FORCE_BODY: true,
   });
-  const blocked = [hold(fragment, policy), tidyStyles(fragment, policy)].includes(true);
+  activeScope = "";
+  const blocked = [hold(fragment, policy), tidyStyles(fragment, policy, scope)].includes(true);
+  renderHtmlBlockMarkdown(fragment);
   colourMadeUpTags(fragment);
+  promoteSceneBar(fragment);
+  wrapTables(fragment);
+  const rich = fragment.querySelector(richSelector) !== null;
   const held = window.document.createElement("div");
   held.append(fragment);
-  return { html: held.innerHTML, blocked };
+  return { html: held.innerHTML, blocked, rich, scope };
+};
+
+const detailsKey = (element: HTMLDetailsElement, counts: Map<string, number>) => {
+  const label = (element.querySelector(":scope > summary")?.textContent ?? "")
+    .replace(/\s+/g, " ")
+    .replace(/\s+\d+(?:\s+updating…)?$/, "")
+    .trim();
+  const seen = counts.get(label) ?? 0;
+  counts.set(label, seen + 1);
+  return `${label}#${seen}`;
+};
+
+const snapshotInteractive = (node: HTMLElement) => {
+  const openDetails = new Map<string, boolean>();
+  const counts = new Map<string, number>();
+  for (const details of node.querySelectorAll("details")) {
+    openDetails.set(detailsKey(details, counts), details.open);
+  }
+  const checkedInputs = new Map<string, boolean>();
+  for (const input of node.querySelectorAll<HTMLInputElement>(
+    'input[id][type="radio"], input[id][type="checkbox"]',
+  )) {
+    checkedInputs.set(input.id, input.checked);
+  }
+  return { openDetails, checkedInputs };
+};
+
+const applyHtmlPreservingState = (node: HTMLElement, html: string) => {
+  const hadContent = node.childNodes.length > 0;
+  const snapshot = hadContent ? snapshotInteractive(node) : undefined;
+  node.innerHTML = html;
+  if (snapshot === undefined) return;
+  const counts = new Map<string, number>();
+  for (const details of node.querySelectorAll("details")) {
+    const wasOpen = snapshot.openDetails.get(detailsKey(details, counts));
+    if (wasOpen !== undefined) details.open = wasOpen;
+  }
+  for (const input of node.querySelectorAll<HTMLInputElement>(
+    'input[id][type="radio"], input[id][type="checkbox"]',
+  )) {
+    const wasChecked = snapshot.checkedInputs.get(input.id);
+    if (wasChecked !== undefined) input.checked = wasChecked;
+  }
 };
 
 const RenderProse = Mount.make(
@@ -263,12 +415,12 @@ const RenderProse = Mount.make(
   { args: { html: Schema.String } },
   (node: HTMLElement, args, changes) =>
     Effect.sync(() => {
-      node.innerHTML = args.html;
+      applyHtmlPreservingState(node, args.html);
     }).pipe(
       Effect.andThen(
         Stream.runForEach(changes, ({ html }) =>
           Effect.sync(() => {
-            node.innerHTML = html;
+            applyHtmlPreservingState(node, html);
           }),
         ),
       ),
@@ -277,6 +429,10 @@ const RenderProse = Mount.make(
     ),
 );
 
-/** A block of roleplay prose from Markdown. */
-export const Prose = <M>(h: Html.H<M>, rendered: Rendered, className?: string) =>
-  h.div.class(cn("prose-chat", className)).onMount(RenderProse({ html: rendered.html }));
+/** A block of roleplay prose and rendered template HTML from Markdown. */
+export const Prose = <M>(h: Html.H<M>, rendered: Rendered, className?: string) => {
+  const base = h.div
+    .class(cn("prose-chat", className))
+    .onMount(RenderProse({ html: rendered.html }));
+  return rendered.scope === "" ? base : base.attr("data-prose-scope", rendered.scope);
+};

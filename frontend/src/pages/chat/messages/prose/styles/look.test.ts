@@ -24,16 +24,34 @@ describe("the theme look of a reply", () => {
     expect(declaration(style, "color")).toContain("var(--look-theme, var(--primary-foreground))");
   });
 
-  it("turns a dark grey bubble into glass, with light text", () => {
+  it("turns a dark grey bubble into a raised glass surface, with light text", () => {
     const style = styleOf('<div style="background: #3a3a3c; color: #fff">hi</div>', "hi");
-    expect(declaration(style, "background-color")).toContain("oklch(0 0 0 / 30%)");
+    expect(declaration(style, "background-color")).toContain("oklch(1 0 0 / 9%)");
     expect(declaration(style, "color")).toContain("var(--look-theme, inherit)");
+  });
+
+  it("keeps distinct dark elevation tiers for bezel, screen and bubble", () => {
+    const bezel = styleOf('<div style="background: #111">bezel</div>', "bezel");
+    const screen = styleOf('<div style="background: #1c1c1e">screen</div>', "screen");
+    const bubble = styleOf('<div style="background: #3a3a3c">bubble</div>', "bubble");
+    expect(declaration(bezel, "background-color")).toContain("oklch(0 0 0 / 48%)");
+    expect(declaration(screen, "background-color")).toContain("oklch(0 0 0 / 28%)");
+    expect(declaration(bubble, "background-color")).toContain("oklch(1 0 0 / 9%)");
   });
 
   it("turns dark text on a light surface into the theme's light text", () => {
     const style = styleOf('<div style="background: #ece5dd; color: #111">hi</div>', "hi");
-    expect(declaration(style, "background-color")).toContain("oklch(1 0 0 / 9%)");
+    expect(declaration(style, "background-color")).toContain("oklch(1 0 0 / 13%)");
     expect(declaration(style, "color")).toContain("var(--look-theme, inherit)");
+  });
+
+  it("keeps green positive and purple violet distinct from primary blue", () => {
+    expect(styleOf('<button style="background: #34c759">Accept</button>', "Accept")).toContain(
+      "var(--look-theme, var(--positive))",
+    );
+    expect(styleOf('<button style="background: #a855f7">Magic</button>', "Magic")).toContain(
+      "var(--look-theme, var(--accent-violet))",
+    );
   });
 
   it("keeps a decline button red and a name label coloured", () => {
@@ -67,7 +85,7 @@ describe("the theme look of a reply", () => {
 
   it("reads a deep purple backdrop as a dark surface, not a coloured one", () => {
     const style = styleOf('<div style="background: #3b2a5a; color: #fff">x</div>', "x");
-    expect(declaration(style, "background-color")).toContain("oklch(0 0 0 / 30%)");
+    expect(declaration(style, "background-color")).toContain("oklch(1 0 0 / 9%)");
     expect(declaration(style, "color")).not.toContain("--primary-foreground");
   });
 
@@ -77,7 +95,7 @@ describe("the theme look of a reply", () => {
       "x",
     );
     expect(declaration(style, "background-image")).toMatch(
-      /var\(--look-theme, linear-gradient\(160deg, .+ 0%, oklch\(0 0 0 \/ 30%\) 100%\)\)/,
+      /var\(--look-theme, linear-gradient\(160deg, .+ 0%, oklch\(0 0 0 \/ 48%\) 100%\)\)/,
     );
   });
 
@@ -101,7 +119,9 @@ describe("the theme look of a reply", () => {
   it("themes a style sheet too", () => {
     const root = document.createElement("div");
     root.innerHTML = render("<style>.a { background: #34c759; }</style>", "allowed").html;
-    expect(root.querySelector("style")?.textContent).toContain("var(--look-theme, var(--primary))");
+    expect(root.querySelector("style")?.textContent).toContain(
+      "var(--look-theme, var(--positive))",
+    );
   });
 
   it("leaves a colour word or hex in an image URL alone", () => {

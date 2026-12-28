@@ -381,4 +381,15 @@ async fn picks_the_system_prompt_and_the_sampler_preset() {
         1.35,
         "a preset that is not there changes nothing"
     );
+
+    let (status, template) = get(
+        app.clone(),
+        "/api/connection/text/templates/sysprompt/Roleplay%20-%20Detailed",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(template["content"], "Write one reply as {{char}}.");
+
+    let (status, _) = get(app, "/api/connection/text/templates/unknown/Roleplay").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }

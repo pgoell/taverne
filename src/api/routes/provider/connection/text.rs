@@ -4,9 +4,9 @@
 //! samplers it is asked with, which is what SillyTavern's API connections
 //! panel and its Advanced Formatting panel set.
 
-use axum::extract::State;
+use axum::extract::{Path, State};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -317,7 +317,43 @@ async fn choose(
     Ok(axum::Json(kept))
 }
 
+/// Reads one instruct, context or system prompt template as JSON fields.
+#[utoipa::path(
+    get,
+    path = "/connection/text/templates/{kind}/{name}",
+    operation_id = "readTextTemplate",
+    tag = "connection",
+    params(
+        ("kind" = String, Path, description = "`instruct`, `context` or `sysprompt`."),
+        ("name" = String, Path, description = "The template's name."),
+    ),
+    responses(
+        (status = OK, description = "The template's fields.", body = HashMap<String, Value>),
+        (status = BAD_REQUEST, description = "No such template kind.", body = Failure),
+        (status = NOT_FOUND, description = "No template of that name.", body = Failure),
+    ),
+)]
+async fn read_template(
+    State(shared): State<Shared>,
+    Path((kind, name)): Path<(String, String)>,
+) -> Result<axum::Json<Map<String, Value>>, Error> {
+    let folder = match kind.as_str() {
+        "instruct" => Kind::Instruct,
+        "context" => Kind::Context,
+        "sysprompt" => Kind::Sysprompt,
+        _ => {
+            return Err(Error::new(
+                Code::BadRequest,
+                format!("unknown template kind {kind:?}"),
+            ));
+        }
+    };
+    Ok(axum::Json(Folder::new(shared.data(), folder).read(&name)?))
+}
+
 /// The routes over the text completion connection.
 pub fn routes() -> OpenApiRouter<Shared> {
-    OpenApiRouter::new().routes(routes!(read, choose))
+    OpenApiRouter::new()
+        .routes(routes!(read, choose))
+        .routes(routes!(read_template))
 }

@@ -1,7 +1,17 @@
-import type { Display_Script } from "../../../../../api/generated.ts";
+import type { Display_Substitution } from "../../../../../api/generated.ts";
 
 /** A regex script that changes how a message is shown and nothing it stores. */
-export type DisplayScript = Display_Script;
+export interface DisplayScript {
+  readonly id?: string | undefined;
+  readonly name?: string | undefined;
+  readonly find: string;
+  readonly replace: string;
+  readonly trim: ReadonlyArray<string>;
+  readonly placement: ReadonlyArray<number>;
+  readonly min_depth?: number | null | undefined;
+  readonly max_depth?: number | null | undefined;
+  readonly substitute: Display_Substitution;
+}
 
 /**
  * Where a text is shown, as SillyTavern's `regex_placement` numbers it: what
@@ -70,6 +80,24 @@ const patternOf = (source: string): RegExp | undefined => {
     return new RegExp(body, flags);
   } catch {
     return undefined;
+  }
+};
+
+/** Returns a human-readable error if `source` does not compile as a JS regex, else undefined. */
+export const regexProblem = (source: string): string | undefined => {
+  if (source.trim() === "") return "Empty pattern";
+  try {
+    const parts = source.match(/(\/?)(.+)\1([a-z]*)/i);
+    if (parts === null) return "Invalid pattern";
+    const [, , body = "", flags = ""] = parts;
+    if (flags !== "" && !/^(?!.*?(.).*?\1)[gmixXsuUAJ]+$/.test(flags)) {
+      new RegExp(source);
+      return undefined;
+    }
+    new RegExp(body, flags);
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : "Invalid regular expression";
   }
 };
 

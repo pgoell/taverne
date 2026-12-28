@@ -6,7 +6,7 @@ use taverne::store::data_dir::Kind;
 use taverne::store::presets::chat_completion::{ORDER_CHARACTER, Preset};
 use taverne::store::presets::folder::Folder;
 
-use crate::{Fixture, delete, get, named, preset, put};
+use crate::{Fixture, ask, delete, get, named, preset, put};
 
 const LIST: &str = "/api/presets/chat-completion";
 const DEFAULT: &str = "/api/presets/chat-completion/Default";
@@ -247,4 +247,50 @@ async fn a_preset_the_api_changed_still_reads_as_the_shipped_one_did() {
     assert_eq!(after.openai_max_context, before.openai_max_context);
     assert_eq!(after.unknown, before.unknown);
     assert_eq!(after.keys, before.keys);
+}
+
+#[tokio::test]
+async fn creates_and_deletes_a_custom_prompt_and_protects_markers() {
+    let fixture = Fixture::new("presets-create-delete");
+
+    let (status, created) = ask(
+        fixture.app(),
+        "POST",
+        "/api/presets/chat-completion/Default/prompts",
+        json!({
+            "name": "Style guide",
+            "role": "system",
+            "content": "Keep prose vivid.",
+            "forbid_overrides": true,
+        })
+        .into(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let identifier = created["identifier"]
+        .as_str()
+        .expect("a generated identifier")
+        .to_owned();
+    let preset = read_preset(&fixture, "Default");
+    let added = preset.prompt(&identifier).expect("the created prompt");
+    assert_eq!(added.name, "Style guide");
+    assert!(added.forbid_overrides);
+    assert!(preset.is_enabled(&identifier));
+
+    let (status, _) = delete(
+        fixture.app(),
+        "/api/presets/chat-completion/Default/prompts/chatHistory",
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = delete(
+        fixture.app(),
+        &format!("/api/presets/chat-completion/Default/prompts/{identifier}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let after = read_preset(&fixture, "Default");
+    assert!(after.prompt(&identifier).is_none());
+    assert!(!after.is_enabled(&identifier));
 }

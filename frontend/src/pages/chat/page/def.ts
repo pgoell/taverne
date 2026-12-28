@@ -13,6 +13,7 @@ import { RemoteReply } from "../../../queries/chats/RemoteReply.ts";
 import { ListPersonas } from "../../../queries/settings/ListPersonas.ts";
 import { ListDisplayScripts } from "../../../queries/settings/media/ListDisplayScripts.ts";
 import { ReadExternalMedia } from "../../../queries/settings/media/ReadExternalMedia.ts";
+import { ReadMessageLook } from "../../../queries/settings/media/ReadMessageLook.ts";
 import { ReadCaptionSettings } from "../../settings/extensions/caption/queries.ts";
 import { ChatPageMessage } from "../actions.ts";
 import { Picture } from "../extensions/caption/PictureRow.ts";
@@ -52,6 +53,8 @@ export const ChatPageModel = Schema.Struct({
   menu: Schema.Boolean,
   /** The message whose menu of rarer actions is open. */
   more: Schema.NullOr(Schema.Number),
+  /** The message whose raw and post-regex source is shown inline. */
+  source: Schema.NullOr(Schema.Number),
   picking: Schema.Boolean,
   /** The picture the next message carries, once one is attached. */
   picture: Schema.NullOr(Picture),
@@ -130,6 +133,7 @@ export const ChatPageDef = Html.component({
     },
     personas: { query: ListPersonas, args: () => ({}) },
     media: { query: ReadExternalMedia, args: () => ({}) },
+    look: { query: ReadMessageLook, args: () => ({}) },
     display: {
       query: ListDisplayScripts,
       args: ({ props }) => ("card" in props.owner ? { card: props.owner.card } : {}),
@@ -181,6 +185,7 @@ export const ChatPageDef = Html.component({
     confirmingChatDelete: false,
     menu: false,
     more: null,
+    source: null,
     picking: false,
   }),
 });

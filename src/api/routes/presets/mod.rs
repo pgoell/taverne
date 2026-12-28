@@ -86,6 +86,13 @@ impl Default for Changed {
     }
 }
 
+/// The identifier of a prompt created in a preset.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = presets::Created)]
+pub struct Created {
+    pub identifier: String,
+}
+
 /// Every chat completion preset of the `OpenAI Settings` folder.
 #[utoipa::path(
     get,
@@ -243,6 +250,117 @@ async fn change_prompt(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Creates a prompt in a chat completion preset and appends it to the order.
+#[utoipa::path(
+    post,
+    path = "/presets/chat-completion/{name}/prompts",
+    operation_id = "createPresetPrompt",
+    tag = "presets",
+    params(("name" = String, Path, description = "The preset's name.")),
+    request_body = Changed,
+    responses(
+        (status = CREATED, description = "The prompt is created.", body = Created),
+        (status = BAD_REQUEST, description = "The prompt has no name.", body = Failure),
+        (status = NOT_FOUND, description = "No such preset.", body = Failure),
+    ),
+)]
+async fn create_prompt(
+    State(shared): State<Shared>,
+    Path(name): Path<String>,
+    Json(changed): Json<Changed>,
+) -> Result<(StatusCode, axum::Json<Created>), Error> {
+    if changed.name.trim().is_empty() {
+        return Err(Error::new(Code::BadRequest, "a prompt needs a name"));
+    }
+    let folder = folder(&shared);
+    let mut preset = Preset::from_fields(&folder.read(&name)?);
+    let identifier = fresh_identifier(&preset);
+    preset.prompts.push(Prompt {
+        identifier: identifier.clone(),
+        name: changed.name,
+        role: changed.role,
+        content: changed.content,
+        injection_position: changed.injection_position,
+        injection_depth: changed.injection_depth,
+        injection_order: changed.injection_order,
+        forbid_overrides: changed.forbid_overrides,
+        ..Prompt::default()
+    });
+    let entry = OrderEntry {
+        identifier: identifier.clone(),
+        enabled: true,
+    };
+    match preset
+        .prompt_order
+        .iter_mut()
+        .find(|list| list.character_id == ORDER_CHARACTER)
+    {
+        Some(list) => list.order.push(entry),
+        None => preset.prompt_order.push(PromptOrder {
+            character_id: ORDER_CHARACTER,
+            order: vec![entry],
+        }),
+    }
+    folder.save(&name, &preset.to_fields())?;
+    Ok((StatusCode::CREATED, axum::Json(Created { identifier })))
+}
+
+/// Removes a non-marker prompt from a chat completion preset and its order.
+#[utoipa::path(
+    delete,
+    path = "/presets/chat-completion/{name}/prompts/{identifier}",
+    operation_id = "deletePresetPrompt",
+    tag = "presets",
+    params(
+        ("name" = String, Path, description = "The preset's name."),
+        ("identifier" = String, Path, description = "The prompt's identifier."),
+    ),
+    responses(
+        (status = NO_CONTENT, description = "The prompt is deleted."),
+        (status = BAD_REQUEST, description = "A marker prompt cannot be deleted.", body = Failure),
+        (status = NOT_FOUND, description = "No such preset or prompt.", body = Failure),
+    ),
+)]
+async fn delete_prompt(
+    State(shared): State<Shared>,
+    Path((name, identifier)): Path<(String, String)>,
+) -> Result<StatusCode, Error> {
+    let folder = folder(&shared);
+    let mut preset = Preset::from_fields(&folder.read(&name)?);
+    let Some(found) = preset.prompt(&identifier) else {
+        return Err(Error::new(
+            Code::NotFound,
+            format!("no prompt {identifier:?}"),
+        ));
+    };
+    if found.marker {
+        return Err(Error::new(
+            Code::BadRequest,
+            "a marker prompt cannot be deleted",
+        ));
+    }
+    preset
+        .prompts
+        .retain(|prompt| prompt.identifier != identifier);
+    for list in &mut preset.prompt_order {
+        list.order.retain(|entry| entry.identifier != identifier);
+    }
+    folder.save(&name, &preset.to_fields())?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn fresh_identifier(preset: &Preset) -> String {
+    let mut bytes = [0u8; 8];
+    loop {
+        getrandom::getrandom(&mut bytes).expect("the system has a random source");
+        let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        let candidate = format!("taverne-{hex}");
+        if preset.prompt(&candidate).is_none() {
+            return candidate;
+        }
+    }
+}
+
 /// Sets the order the prompts of a chat completion preset go into the request
 /// in, and which of them are on.
 ///
@@ -300,6 +418,7 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .routes(routes!(list))
         .routes(routes!(pick_active))
         .routes(routes!(read, save, delete))
-        .routes(routes!(change_prompt))
+        .routes(routes!(create_prompt))
+        .routes(routes!(change_prompt, delete_prompt))
         .routes(routes!(set_order))
 }

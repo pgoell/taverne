@@ -18,6 +18,8 @@
   --popover-foreground: oklch(0.935 0.008 270);
   --primary: oklch(0.74 0.09 250);
   --primary-foreground: oklch(0.155 0.012 275);
+  --positive: oklch(0.76 0.14 150);
+  --accent-violet: oklch(0.75 0.12 295);
   --secondary: oklch(1 0 0 / 7%);
   --secondary-foreground: oklch(0.935 0.008 270);
   --muted: oklch(1 0 0 / 7%);
@@ -56,6 +58,8 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-positive: var(--positive);
+  --color-accent-violet: var(--accent-violet);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -92,7 +96,7 @@
 
 @utility prose-chat {
   line-height: 1.7;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   contain: layout;
   & p {
     margin-block: 0 0.6em;
@@ -111,9 +115,12 @@
     quotes: none;
     color: var(--dialogue);
   }
-  & h1,
-  & h2,
-  & h3 {
+  &
+    :is(h1, h2, h3):not(
+      [style],
+      [class^="custom-"],
+      :is([style], [class^="custom-"]) :is(h1, h2, h3)
+    ) {
     border-left: 3px solid var(--primary);
     padding-left: 0.6em;
     margin-block: 0.2em 0.6em;
@@ -173,6 +180,27 @@
     max-width: 22rem;
     margin-block: 0.4em;
   }
+  & .prose-scene-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35em;
+    margin-bottom: 0.85em;
+    padding-bottom: 0.65em;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.8em;
+    line-height: 1.4;
+    color: var(--muted-foreground);
+  }
+  & .prose-scene-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: oklch(1 0 0 / 5%);
+    padding: 0.15em 0.65em;
+  }
   & .media-blocked {
     display: inline-flex;
     align-items: center;
@@ -197,17 +225,25 @@
     opacity: 0.7;
   }
   & table {
-    display: block;
     max-width: 100%;
-    overflow-x: auto;
     border-collapse: collapse;
     margin-bottom: 0.6em;
+  }
+  & .prose-table {
+    max-width: 100%;
+    overflow-x: auto;
+    margin-bottom: 0.6em;
+  }
+  & .prose-table > table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 0;
   }
   & th,
   & td {
     overflow-wrap: normal;
     border: 1px solid var(--border);
-    padding: 0.3em 0.6em;
+    padding: 0.35em 0.65em;
   }
   & :is(img, video, iframe) {
     max-width: 100%;
@@ -217,34 +253,98 @@
     color: inherit;
   }
   & details {
-    margin-block: 0.4em;
+    margin-block: 0.5em;
   }
   & details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details) {
     border: 1px solid var(--border);
-    border-radius: 0.6em;
-    background: oklch(0 0 0 / 18%);
-    padding: 0.35em 0.8em;
+    border-radius: 0.7em;
+    background: oklch(0 0 0 / 22%);
+    overflow: hidden;
   }
-  & details details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details) {
-    background: oklch(1 0 0 / 3%);
-  }
-  & summary {
+  & details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details) > summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
     cursor: pointer;
+    list-style: none;
+    padding: 0.55em 0.85em;
+    font-size: 0.9em;
     font-weight: 600;
     color: var(--primary);
-    list-style-position: inside;
+    transition: background-color 140ms ease;
+    user-select: none;
+  }
+  &
+    details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > summary::-webkit-details-marker {
+    display: none;
+  }
+  &
+    details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > summary::before {
+    content: "▸";
+    font-size: 0.85em;
+    color: var(--muted-foreground);
+    transition: transform 160ms ease;
+  }
+  &
+    details[open]:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > summary::before {
+    transform: rotate(90deg);
+  }
+  & details details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details) {
+    margin: 0.45em 0.65em;
+    border-radius: 0.5em;
+    background: oklch(1 0 0 / 3%);
+    padding-inline: 0;
+  }
+  &
+    details
+    details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > summary {
+    padding: 0.42em 0.7em;
+    font-size: 0.84em;
+    color: var(--foreground);
+  }
+  &
+    details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > summary:hover {
+    background: oklch(1 0 0 / 5%);
+  }
+  &
+    details[open]:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > summary {
+    border-bottom: 1px solid var(--border);
+  }
+  &
+    details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > :not(summary) {
+    padding-inline: 0.85em;
   }
   & summary + br {
     display: none;
   }
-  & details[open] > summary {
-    margin-bottom: 0.3em;
+  & .custom-tracker-count {
+    margin-left: auto;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: oklch(1 0 0 / 6%);
+    padding: 0.05em 0.55em;
+    font-size: 0.78em;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  & .custom-tracker-updating {
+    font-size: 0.78em;
+    font-weight: 400;
+    color: var(--muted-foreground);
   }
   & .custom-tracker-rows {
     display: flex;
     flex-direction: column;
     gap: 0.55em;
-    padding-block: 0.15em 0.35em;
+    padding-block: 0.45em 0.55em;
     font-size: 0.93em;
     line-height: 1.5;
   }
@@ -291,11 +391,11 @@
     font-variant-numeric: tabular-nums;
   }
   & .custom-tracker-up {
-    border-color: color-mix(in oklab, var(--primary) 35%, transparent);
-    background: color-mix(in oklab, var(--primary) 12%, transparent);
+    border-color: color-mix(in oklab, var(--positive) 35%, transparent);
+    background: color-mix(in oklab, var(--positive) 12%, transparent);
   }
   & .custom-tracker-up b {
-    color: var(--primary);
+    color: var(--positive);
   }
   & .custom-tracker-down {
     border-color: color-mix(in oklab, var(--destructive) 35%, transparent);
@@ -331,6 +431,10 @@
 
 @utility mask-fade-left {
   mask-image: linear-gradient(to right, transparent, #000 55%);
+}
+
+@utility mask-fade-corner {
+  mask-image: radial-gradient(ellipse at top right, #000 0%, transparent 75%);
 }
 
 @keyframes message-found {

@@ -50,13 +50,33 @@ describe("a colour tag with a variant", () => {
     );
   });
 
-  it("keeps the rest of the reply as it was", () => {
-    const paragraphs = [...tree(frankie).querySelectorAll("p")].map((p) => p.textContent);
-    expect(paragraphs[0]).toBe(
-      "[ 🕰 2:00 AM | 🗓 Day 2 - Sunday, July 13, 2025 AD | 📍 I-75 Southbound - Tour Bus Rear Lounge | 🌙 Clear, 24°C ]",
+  it("promotes the leading status strip into a scene bar and keeps the rest of the reply", () => {
+    const root = tree(frankie);
+    const items = [...root.querySelectorAll(".prose-scene-bar .prose-scene-item")].map(
+      (item) => item.textContent,
     );
+    expect(items).toEqual([
+      "🕰 2:00 AM",
+      "🗓 Day 2 - Sunday, July 13, 2025 AD",
+      "📍 I-75 Southbound - Tour Bus Rear Lounge",
+      "🌙 Clear, 24°C",
+    ]);
+    const paragraphs = [...root.querySelectorAll("p")].map((p) => p.textContent);
     expect(paragraphs).toContain("She lets the word sit.");
-    expect(paragraphs).toHaveLength(7);
+    expect(paragraphs).toHaveLength(6);
+  });
+
+  it("lifts dark named speaker colours for contrast on dark glass", () => {
+    const root = tree(
+      '<blue>"Hi"</blue> <purple:thought>"Hmm"</purple:thought> <orange:radio>"Copy"</orange:radio>',
+    );
+    expect(spoken(root, "blue")[0]?.getAttribute("style")).toBe(
+      "color: color-mix(in oklab, blue 58%, white)",
+    );
+    expect(spoken(root, "purple:thought")[0]?.getAttribute("style")).toContain(
+      "font-style: italic",
+    );
+    expect(spoken(root, "orange:radio")[0]?.getAttribute("style")).toContain("font-family:");
   });
 
   it("keeps the colour the preset gave, not the theme's", () => {

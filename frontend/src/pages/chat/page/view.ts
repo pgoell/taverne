@@ -1,6 +1,9 @@
 import { AsyncResult } from "effect/reactivity";
+import { Sparkles } from "lucide";
+import type { Display_Unallowed } from "../../../api/generated.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { glass } from "../../../components/ui/glass.ts";
+import { Icon } from "../../../components/ui/Icon.ts";
 import type { Group } from "../../../queries/characters/ListGroups.ts";
 import type { Character } from "../../../queries/characters/ReadCharacter.ts";
 import { byOwner, type Owner } from "../../../queries/chats/Owner.ts";
@@ -36,6 +39,7 @@ const controlsOf = (
   editing: model.editing,
   forks: card !== undefined,
   more: model.more,
+  source: model.source,
   open:
     card === undefined || chat === undefined || page === undefined
       ? null
@@ -115,6 +119,47 @@ const Body = (
   return MessageList(h, shown, drawn);
 };
 
+const UnallowedScripts = (h: ViewH, items: ReadonlyArray<Display_Unallowed>) =>
+  items.length > 0 &&
+  h.div
+    .class(
+      cn(
+        "mx-3 mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-primary/25 bg-primary/10 px-3 py-2 text-xs text-foreground sm:mx-7",
+      ),
+    )
+    .attr("role", "status")
+    .children(
+      Icon(h, Sparkles, "size-4 shrink-0 text-primary"),
+      h.span
+        .class(cn("min-w-0 flex-1 text-muted-foreground"))
+        .children(
+          items
+            .map(
+              (item) =>
+                `${item.kind === "preset" ? "Preset" : "Character"} "${item.name}" bundles ${item.count} display ${item.count === 1 ? "script" : "scripts"}`,
+            )
+            .join(" · "),
+        ),
+      ...items.map((item) =>
+        h.button
+          .class(
+            cn(
+              "inline-flex h-7 shrink-0 items-center rounded-md bg-primary px-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90",
+            ),
+          )
+          .attr("type", "button")
+          .on(
+            "click",
+            ChatPageMessage.ClickedAllowScripts({
+              kind: item.kind,
+              api: item.api ?? null,
+              name: item.name,
+            }),
+          )
+          .children(`Enable for ${item.name}`),
+      ),
+    );
+
 /** The chat's display scripts, with the names its macros fill in. */
 const displayOf = (h: ViewH, who: Who, persona: { readonly name?: string } | undefined) => ({
   scripts: orUndefined(h.queries.display)?.scripts ?? [],
@@ -168,6 +213,8 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const auto =
     who.portrait === undefined ? streaming(model.reply) && model.reply?.auto === true : null;
   const display = displayOf(h, who, persona);
+  const unallowed = orUndefined(h.queries.display)?.unallowed ?? [];
+  const look = orUndefined(h.queries.look)?.look ?? "theme";
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
     ...(card === undefined
       ? []
@@ -194,6 +241,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         summarizing: model.summarizing,
         auto,
       }),
+      UnallowedScripts(h, unallowed),
       Body(h, chat, shown, {
         portrait: who.portrait,
         controls: controlsOf(model, page, card, chat),
@@ -240,6 +288,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         about: model.about,
         confirmingDelete: model.confirmingChatDelete,
         auto,
+        look,
       }),
     ),
     SidePanel(h, {

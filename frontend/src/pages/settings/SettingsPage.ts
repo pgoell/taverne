@@ -1,11 +1,11 @@
 import type { Html } from "@effect/ui/html";
 import {
   type IconNode,
-  ImageOff,
   ImagePlus,
   KeyRound,
   Languages,
   ListOrdered,
+  Palette,
   PlugZap,
   ScanText,
   SlidersHorizontal,
@@ -46,7 +46,7 @@ const sections: ReadonlyArray<{
   { section: "expressions", label: "Expressions", icon: Smile },
   { section: "images", label: "Images", icon: ImagePlus },
   { section: "quick-replies", label: "Quick Replies", icon: Zap },
-  { section: "media", label: "Media", icon: ImageOff },
+  { section: "media", label: "Display & media", icon: Palette },
   { section: "caption", label: "Captioning", icon: ScanText },
 ];
 

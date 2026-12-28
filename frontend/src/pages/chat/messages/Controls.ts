@@ -5,6 +5,7 @@ import {
   BookmarkPlus,
   ChevronLeft,
   ChevronRight,
+  Code2,
   Copy,
   Ellipsis,
   Eye,
@@ -51,6 +52,8 @@ export interface Controls {
   readonly open: { readonly card: string; readonly chat: string; readonly revision: string } | null;
   /** The message whose menu of rarer actions is open. */
   readonly more: number | null;
+  /** The message whose raw and post-regex source is expanded. */
+  readonly source: number | null;
 }
 
 type H = Html.H<ChatPageMessage>;
@@ -132,6 +135,12 @@ const More = (h: H, shown: Shown, controls: Controls) => {
       .on("toggle", ({ open }) => ChatPageMessage.ToggledMore({ index, open }))
       .children(
         Row(h, Copy, "Copy", ChatPageMessage.ClickedCopy({ text: shownText(message) })),
+        Row(
+          h,
+          Code2,
+          controls.source === index ? "Hide source" : "View source",
+          ChatPageMessage.ClickedToggleSource({ index }),
+        ),
         controls.forks &&
           Row(h, GitBranch, "Branch from here", ChatPageMessage.ClickedBranch({ index })),
         controls.forks &&

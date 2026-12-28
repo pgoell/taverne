@@ -25,6 +25,41 @@ const namedColours = new Set(
     .split(" "),
 );
 
+/**
+ * Named colours whose raw luminance is too low to read cleanly on Taverne's
+ * dark glass background, lifted towards white while keeping their hue.
+ */
+const darkNamedColours = new Set([
+  "black",
+  "blue",
+  "brown",
+  "darkblue",
+  "darkcyan",
+  "darkgreen",
+  "darkmagenta",
+  "darkolivegreen",
+  "darkred",
+  "darkslateblue",
+  "darkslategray",
+  "darkslategrey",
+  "darkviolet",
+  "dimgray",
+  "dimgrey",
+  "firebrick",
+  "forestgreen",
+  "green",
+  "indigo",
+  "maroon",
+  "mediumblue",
+  "midnightblue",
+  "navy",
+  "purple",
+  "rebeccapurple",
+  "saddlebrown",
+  "sienna",
+  "teal",
+]);
+
 const unknown = (node: Node): node is HTMLUnknownElement =>
   Object.prototype.toString.call(node) === "[object HTMLUnknownElement]";
 
@@ -35,6 +70,16 @@ const unknown = (node: Node): node is HTMLUnknownElement =>
  */
 export const customClass = (name: string) =>
   name.startsWith("language-") ? name : `custom-${name}`;
+
+/**
+ * The id, `for` target or radio group `name` an author writes, prefixed by
+ * message scope so pure-CSS tabs and toggles work independently per message
+ * without colliding with app DOM ids.
+ */
+export const customId = (name: string, scope: string) => {
+  const prefix = scope === "" ? "custom-" : `custom-${scope}-`;
+  return name.startsWith(prefix) ? name : `${prefix}${name.replace(/^custom-/, "")}`;
+};
 
 const trimEdges = (element: Element) => {
   const first = element.firstChild;
@@ -85,30 +130,30 @@ const breakLines = (element: Element) => {
 
 /**
  * Teaches a sanitizer the tags a model or preset makes up, such as
- * `<internal_states>` or `<salmon>`.
- *
- * SillyTavern drops such a tag and keeps its text, after turning its line
- * breaks into `<br>` (`addDOMPurifyHooks` in its `public/scripts/chats.js`).
- * This keeps the line breaks the same way, less those beside a block such as
- * `<summary>` or after a `<br>`, where they only add an empty line, and keeps
- * the element, so a theme or regex script can style it and
- * [`colourMadeUpTags`] can colour it. Like SillyTavern it renames each class an author writes to `custom-<name>`, so a message cannot
- * pick up the app's own utility classes and cover the page.
+ * `<internal_states>` or `<salmon>`, renames classes to `custom-<name>`, and
+ * scopes `id`, `for`, and `<input name>` via `scopeOf` so pure-CSS tabs work
+ * per message without colliding with app ids or sibling messages.
  */
-export const keepMadeUpTags = (purify: DOMPurify) => {
+export const keepMadeUpTags = (purify: DOMPurify, scopeOf: () => string) => {
   purify.addHook("uponSanitizeElement", (node, data) => {
     if (!unknown(node)) return;
     trimEdges(node);
     breakLines(node);
     data.allowedTags[data.tagName] = true;
   });
-  purify.addHook("uponSanitizeAttribute", (_node, data) => {
+  purify.addHook("uponSanitizeAttribute", (node, data) => {
     if (data.attrName === "class") {
       data.attrValue = data.attrValue
         .split(/[\t\n\f\r ]+/)
         .filter((name) => name !== "")
         .map(customClass)
         .join(" ");
+    } else if (data.attrName === "id" || data.attrName === "for") {
+      const trimmed = data.attrValue.trim();
+      if (trimmed !== "") data.attrValue = customId(trimmed, scopeOf());
+    } else if (data.attrName === "name" && node.nodeName === "INPUT") {
+      const trimmed = data.attrValue.trim();
+      if (trimmed !== "") data.attrValue = customId(trimmed, scopeOf());
     }
   });
 };
@@ -117,25 +162,31 @@ export const keepMadeUpTags = (purify: DOMPurify) => {
 const voices: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(shout|yell|scream|roar|angry|loud)/, "font-weight: 700"],
   [/^(whisper|murmur|quiet|soft|mutter)/, "font-style: italic; opacity: 0.85"],
+  [/^(thought|think|internal|mind)/, "font-style: italic; opacity: 0.88"],
+  [/^(radio|phone|text|comms|static)/, "font-family: ui-monospace, monospace; font-size: 0.94em"],
 ];
 
 const voiceOf = (variant: string | undefined) =>
   voices.find(([pattern]) => variant !== undefined && pattern.test(variant))?.[1];
 
+const readableColour = (colour: string) =>
+  darkNamedColours.has(colour) ? `color-mix(in oklab, ${colour} 58%, white)` : colour;
+
 /**
  * Colours the text of each made-up tag named after a CSS colour, which presets
- * rely on for dialogue, and gives a variant such as `<orange:shout>` a voice:
- * bold for a shout, italic for a whisper. It runs after the styles are tidied,
- * so the theme keeps the colour a preset gave each speaker.
+ * rely on for dialogue, lifts very dark named colours for contrast on dark
+ * glass, and gives variants such as `<orange:shout>` or `<orange:radio>` a
+ * matching voice. Runs after `tidyStyles`, so speaker colours stay distinct.
  */
 export const colourMadeUpTags = (fragment: DocumentFragment) => {
   for (const element of fragment.querySelectorAll("*")) {
     const [colour = "", variant] = element.localName.split(":");
     if (!unknown(element) || !namedColours.has(colour)) continue;
     const voice = voiceOf(variant);
+    const paint = readableColour(colour);
     element.setAttribute(
       "style",
-      voice === undefined ? `color: ${colour}` : `color: ${colour}; ${voice}`,
+      voice === undefined ? `color: ${paint}` : `color: ${paint}; ${voice}`,
     );
   }
 };

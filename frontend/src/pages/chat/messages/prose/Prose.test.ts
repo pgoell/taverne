@@ -111,6 +111,54 @@ describe("render", () => {
     }
   });
 
+  it("scopes styles, ids, labels and radio groups strictly to each message scope", () => {
+    const tabs = `<style>#t1:checked ~ .p1 { display: block; }</style>
+<input type="radio" id="t1" name="tabs" checked>
+<label for="t1">Tab 1</label>
+<div class="p1">Body</div>`;
+    const rendered = render(tabs, "allowed", "m-4");
+    const root = document.createElement("div");
+    root.innerHTML = rendered.html;
+    expect(rendered.rich).toBe(true);
+    expect(rendered.scope).toBe("m-4");
+    expect(root.querySelector("style")?.textContent).toContain(
+      '@scope (.prose-chat[data-prose-scope="m-4"])',
+    );
+    expect(root.querySelector("style")?.textContent).toContain(
+      "#custom-m-4-t1:checked ~ .custom-p1",
+    );
+    expect(root.querySelector("input")?.id).toBe("custom-m-4-t1");
+    expect(root.querySelector("input")?.getAttribute("name")).toBe("custom-m-4-tabs");
+    expect(root.querySelector("label")?.getAttribute("for")).toBe("custom-m-4-t1");
+  });
+
+  it("renders inline Markdown inside HTML blocks and keeps indented details whole", () => {
+    const html = `<details>
+  <summary>Notes</summary>
+
+    - **Hana** *nods* \`ok\`
+</details>`;
+    const root = tree(html);
+    expect(root.querySelector("pre")).toBeNull();
+    expect(root.querySelector("details strong")?.textContent).toBe("Hana");
+    expect(root.querySelector("details em")?.textContent).toBe("nods");
+    expect(root.querySelector("details code")?.textContent).toBe("ok");
+  });
+
+  it("keeps safe inline SVG icons while stripping SVG scripts", () => {
+    const root = tree(
+      '<svg viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/><script>alert(1)</script></svg>',
+    );
+    expect(root.querySelector("svg path")?.getAttribute("d")).toBe("M0 0h24v24H0z");
+    expect(root.querySelector("script")).toBeNull();
+  });
+
+  it("wraps tables in a scroll container and leaves measurement quotes unwrapped", () => {
+    const root = tree("| A | B |\n| - | - |\n| 1 | 2 |\n\nHeight: 5'10\" tall.");
+    expect(root.querySelector(".prose-table > table")).not.toBeNull();
+    expect(root.querySelector("q")).toBeNull();
+  });
+
   it("hides HTML comments", () => {
     expect(tree(tracker).innerHTML).not.toContain("GFX_START");
   });
