@@ -160,14 +160,21 @@ impl Scripts {
         )
     }
 
+    /// How many enabled display (`markdown_only`) scripts a stored
+    /// `regex_scripts` list holds.
+    #[must_use]
+    pub fn display_count(raw: Option<&Value>) -> usize {
+        Script::list(raw)
+            .iter()
+            .filter(|script| script.is_active_display())
+            .count()
+    }
+
     /// How many enabled display (`markdown_only`) scripts a preset's
     /// `extensions` object carries.
     #[must_use]
     pub fn preset_display_count(extensions: Option<&Value>) -> usize {
-        Script::list(extensions.and_then(|found| found.get(REGEX_SCRIPTS)))
-            .iter()
-            .filter(|script| script.markdown_only && !script.disabled)
-            .count()
+        Self::display_count(extensions.and_then(|found| found.get(REGEX_SCRIPTS)))
     }
 
     /// Bundled preset or card sources that carry enabled display scripts which
@@ -196,10 +203,7 @@ impl Scripts {
         if let Some(character) = &sources.character
             && !Self::card_allowed(sources.settings, character.avatar)
         {
-            let count = Script::list(character.card.extensions.unknown.get(REGEX_SCRIPTS))
-                .iter()
-                .filter(|script| script.markdown_only && !script.disabled)
-                .count();
+            let count = Self::display_count(character.card.extensions.unknown.get(REGEX_SCRIPTS));
             if count > 0 {
                 unallowed.push(UnallowedDisplay {
                     kind: BundledKind::Card,

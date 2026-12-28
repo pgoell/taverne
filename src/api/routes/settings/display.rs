@@ -263,7 +263,7 @@ async fn list(
         scripts: scripts
             .scripts()
             .iter()
-            .filter(|script| script.markdown_only && !script.disabled)
+            .filter(|script| script.is_active_display())
             .map(DisplayScript::from)
             .collect(),
         unallowed,

@@ -82,9 +82,9 @@ const inBlock = (tag: string, depth: number, pre: number): State =>
   depth > 0 ? { kind: "block", tag, depth, pre } : text;
 
 const openingTag = (line: string): string | undefined => {
-  if (line.trimEnd().endsWith("/>")) return undefined;
   const known = blockStart.exec(line)?.[1]?.toLowerCase();
   if (known !== undefined) return known;
+  if (line.trimEnd().endsWith("/>")) return undefined;
   const custom = standaloneCustom.exec(line)?.[1]?.toLowerCase();
   return custom !== undefined && !nonBlockTags.has(custom) ? custom : undefined;
 };

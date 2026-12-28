@@ -145,6 +145,14 @@ describe("render", () => {
     expect(root.querySelector("p em")?.textContent).toBe("Later");
   });
 
+  it("keeps a block whole when its opening line ends with a self-closing child", () => {
+    const root = tree(
+      '<div class="phone"><img src="/a.png" />\n\n    <div class="screen">hi</div>\n</div>',
+    );
+    expect(root.querySelector("pre")).toBeNull();
+    expect(root.querySelector(".custom-phone .custom-screen")?.textContent).toBe("hi");
+  });
+
   it("renders inline Markdown inside HTML blocks and keeps indented details whole", () => {
     const html = `<details>
   <summary>Notes</summary>
