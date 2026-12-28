@@ -8265,7 +8265,7 @@
         "tags": [
           "presets"
         ],
-        "summary": "Removes a non-marker prompt from a chat completion preset and its order.",
+        "summary": "Removes a custom prompt from a chat completion preset and its order.",
         "operationId": "deletePresetPrompt",
         "parameters": [
           {
@@ -8292,7 +8292,7 @@
             "description": "The prompt is deleted."
           },
           "400": {
-            "description": "A marker prompt cannot be deleted.",
+            "description": "A marker or system prompt cannot be deleted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13998,7 +13998,7 @@
           },
           "max_context": {
             "type": "integer",
-            "description": "The context budget in tokens for this turn.",
+            "description": "The prompt budget in tokens for this turn (context window minus reply length).",
             "minimum": 0
           },
           "messages": {

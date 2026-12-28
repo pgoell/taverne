@@ -11,7 +11,7 @@ import { hold } from "./media.ts";
 import { tidyStyles } from "./styles/tidy.ts";
 import { colourMadeUpTags, keepMadeUpTags } from "./tags/tags.ts";
 
-const quotes = /((?<!\d)"|“|”)/;
+const quotes = /("|“|”)/;
 
 const html = (state: StateCore, content: string) => {
   const token = new state.Token("html_inline", "", 0);
@@ -27,6 +27,7 @@ const structuralClose =
 const markLine = (state: StateCore, children: ReadonlyArray<Token>) => {
   let open = false;
   let htmlDepth = 0;
+  let prevChar = "";
   const marked = children.flatMap((child) => {
     if (child.type === "html_inline") {
       if (structuralOpen.test(child.content) && !child.content.endsWith("/>")) htmlDepth++;
@@ -40,7 +41,9 @@ const markLine = (state: StateCore, children: ReadonlyArray<Token>) => {
       .flatMap((part) => {
         const text = new state.Token("text", "", 0);
         text.content = part;
-        if (!quotes.test(part)) return [text];
+        const afterDigit = /\d$/.test(prevChar);
+        prevChar = part.slice(-1);
+        if (!quotes.test(part) || (!open && part === '"' && afterDigit)) return [text];
         open = !open;
         return open ? [html(state, "<q>"), text] : [text, html(state, "</q>")];
       });
@@ -176,8 +179,8 @@ const tags = [
   "polyline",
   "polygon",
   "defs",
-  "lineargradient",
-  "radialgradient",
+  "linearGradient",
+  "radialGradient",
   "stop",
 ];
 
@@ -222,7 +225,7 @@ const attributes = [
   "optimum",
   "placeholder",
   "points",
-  "preserveaspectratio",
+  "preserveAspectRatio",
   "r",
   "readonly",
   "rowspan",
@@ -241,7 +244,7 @@ const attributes = [
   "transform",
   "type",
   "value",
-  "viewbox",
+  "viewBox",
   "width",
   "x",
   "x1",

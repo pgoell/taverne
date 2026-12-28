@@ -286,6 +286,13 @@ async fn creates_and_deletes_a_custom_prompt_and_protects_markers() {
 
     let (status, _) = delete(
         fixture.app(),
+        "/api/presets/chat-completion/Default/prompts/main",
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = delete(
+        fixture.app(),
         &format!("/api/presets/chat-completion/Default/prompts/{identifier}"),
     )
     .await;

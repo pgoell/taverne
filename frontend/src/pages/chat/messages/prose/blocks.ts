@@ -7,27 +7,36 @@
 const blockStart =
   /^ {0,3}<(address|article|aside|blockquote|details|div|dl|figure|footer|form|h[1-6]|header|hgroup|main|nav|ol|p|section|style|summary|table|ul)\b/i;
 
-const inlineOnly = new Set([
+/** HTML void and inline-only tags that never open a multi-line container block. */
+const nonBlockTags = new Set([
   "a",
   "abbr",
+  "area",
   "audio",
   "b",
+  "base",
   "big",
   "br",
   "button",
   "cite",
   "code",
+  "col",
   "del",
   "em",
+  "embed",
   "font",
+  "hr",
   "i",
   "img",
   "input",
   "ins",
   "kbd",
   "label",
+  "link",
   "mark",
+  "meta",
   "meter",
+  "param",
   "progress",
   "q",
   "s",
@@ -38,6 +47,7 @@ const inlineOnly = new Set([
   "sub",
   "sup",
   "time",
+  "track",
   "u",
   "video",
   "wbr",
@@ -72,10 +82,11 @@ const inBlock = (tag: string, depth: number, pre: number): State =>
   depth > 0 ? { kind: "block", tag, depth, pre } : text;
 
 const openingTag = (line: string): string | undefined => {
+  if (line.trimEnd().endsWith("/>")) return undefined;
   const known = blockStart.exec(line)?.[1]?.toLowerCase();
   if (known !== undefined) return known;
   const custom = standaloneCustom.exec(line)?.[1]?.toLowerCase();
-  return custom !== undefined && !inlineOnly.has(custom) ? custom : undefined;
+  return custom !== undefined && !nonBlockTags.has(custom) ? custom : undefined;
 };
 
 const step = (state: State, line: string): readonly [State, string | undefined] => {
@@ -106,11 +117,8 @@ const step = (state: State, line: string): readonly [State, string | undefined] 
 /**
  * Drops the blank lines inside each balanced block element, such as a `<div>`
  * that draws a phone or a `<details>` tracker, so markdown-it reads it as one
- * HTML block as showdown does. Otherwise a blank line ends the block, and the
- * indented markup after it reads as a code block
- * (https://spec.commonmark.org/0.31.2/#html-blocks). An element still open at
- * the end stays open, so a reply that is still streaming does not flicker into
- * code.
+ * HTML block as showdown does. Void elements such as `<hr>` and self-closing
+ * tags are left alone so they never swallow following paragraphs.
  */
 export const keepBlocksWhole = (markdown: string): string => {
   let state: State = text;
@@ -123,8 +131,10 @@ export const keepBlocksWhole = (markdown: string): string => {
   return lines.join("\n");
 };
 
-const skipInlineMarkdown = "pre, code, style, svg, summary, p, h1, h2, h3, h4, h5, h6";
-const inlineMarkdown = /(\*\*([^*\n]+?)\*\*|\*([^*\n]+?)\*|`([^`\n]+?)`)/g;
+const skipInlineMarkdown =
+  "pre, code, style, svg, summary, p, li, td, th, caption, dt, dd, blockquote, a, h1, h2, h3, h4, h5, h6";
+const inlineMarkdown =
+  /(\*\*(?!\s)([^*\n]+?)(?<!\s)\*\*|\*(?!\s)([^*\n]+?)(?<!\s)\*|`([^`\n]+?)`)/g;
 
 const inlineNodes = (document: Document, raw: string): ReadonlyArray<Node> => {
   const nodes: Array<Node> = [];
@@ -145,8 +155,9 @@ const inlineNodes = (document: Document, raw: string): ReadonlyArray<Node> => {
 /**
  * Renders unambiguous inline Markdown (`**bold**`, `*italic*`, `` `code` ``)
  * left raw inside HTML blocks such as `<details>` or `<div class="card">`
- * because CommonMark treats HTML blocks as opaque. Creates safe text-only DOM
- * elements directly, never reparsing HTML.
+ * because CommonMark treats HTML blocks as opaque. Skips elements markdown-it
+ * already parsed (`p`, `li`, `td`, `th`, headings, etc.) and builds text-only
+ * DOM elements directly, never reparsing HTML.
  */
 export const renderHtmlBlockMarkdown = (fragment: DocumentFragment) => {
   const document = fragment.ownerDocument;

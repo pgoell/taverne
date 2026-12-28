@@ -24,7 +24,7 @@ pub struct Prompt {
     pub messages: Vec<Shown>,
     /// What the prompt costs against the preset's budget.
     pub tokens: usize,
-    /// The context budget in tokens for this turn.
+    /// The prompt budget in tokens for this turn (context window minus reply length).
     pub max_context: usize,
     /// The preset prompt the budget ran out on, when it did. The prompt holds
     /// what fitted before it.
@@ -135,7 +135,10 @@ impl Prompt {
         let (text, stops) = turn.text_prompt();
         Self {
             tokens: turn.tokens(),
-            max_context: turn.context.max_context,
+            max_context: turn
+                .context
+                .max_context
+                .saturating_sub(turn.context.max_response),
             text,
             stops,
             model: turn.request.model.clone(),

@@ -165,4 +165,15 @@ async fn manages_display_script_toggles_and_allowlists() {
     let (_, after) = get(fixture.app(), SCRIPTS).await;
     assert_eq!(finds(&after), ["/tc/g"]);
     assert_eq!(after["unallowed"], json!([]));
+
+    change(&fixture, |settings| {
+        settings.set(
+            &["extension_settings", "disabledExtensions"],
+            json!(["regex"]),
+        );
+        settings.set(&["extension_settings", "preset_allowed_regex"], json!({}));
+    });
+    let (_, disabled) = get(fixture.app(), SCRIPTS).await;
+    assert_eq!(finds(&disabled), Vec::<&str>::new());
+    assert_eq!(disabled["unallowed"], json!([]));
 }

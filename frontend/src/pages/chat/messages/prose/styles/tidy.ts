@@ -25,16 +25,11 @@ const widthLimits = new Set(["min-width", "max-width", "min-inline-size", "max-i
 /** A number with a unit other than `%`, which may not fit the message. */
 const unitLength = /\d[a-z]/i;
 
-const customName = (name: string, scope: string) => {
-  const prefix = scope === "" ? "custom-" : `custom-${scope}-`;
-  return name.startsWith(prefix) ? name : `${prefix}${name.replace(/^custom-/, "")}`;
-};
-
-const animationNames = (value: string, scope: string) =>
+const animationNames = (value: string) =>
   value
     .split(",")
     .map((name) => name.trim())
-    .map((name) => (name === "none" ? name : customName(name, scope)))
+    .map((name) => (name === "none" ? name : customId(name, "")))
     .join(", ");
 
 /**
@@ -58,7 +53,7 @@ const fit = (style: CSSStyleDeclaration) => {
  * names the keyframes a message defines, which [`scopeSheet`] renames. Says
  * whether a URL was held back.
  */
-const tidy = (style: CSSStyleDeclaration, policy: MediaPolicy, scope: string): boolean => {
+const tidy = (style: CSSStyleDeclaration, policy: MediaPolicy): boolean => {
   let held = false;
   for (const name of Array.from(style)) {
     const value = style.getPropertyValue(name);
@@ -70,7 +65,7 @@ const tidy = (style: CSSStyleDeclaration, policy: MediaPolicy, scope: string): b
     } else if (widthLimits.has(name) && unitLength.test(value)) {
       style.setProperty(name, `min(${value}, 100%)`, priority);
     } else if (name === "animation-name") {
-      style.setProperty(name, animationNames(value, scope), priority);
+      style.setProperty(name, animationNames(value), priority);
     }
   }
   fit(style);
@@ -80,7 +75,7 @@ const tidy = (style: CSSStyleDeclaration, policy: MediaPolicy, scope: string): b
 
 const selectorParts = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|([.#])(-?[_a-zA-Z][\w-]*)/g;
 
-/** Renames each class and id selector to match the sanitized DOM attributes. */
+/** Renames each class and per-message id selector to match the sanitized DOM attributes. */
 const renameSelectors = (selector: string, scope: string) =>
   selector.replace(
     selectorParts,
@@ -101,14 +96,14 @@ const nested = (rule: CSSRule): rule is CSSRule & { readonly style: CSSStyleDecl
 
 const tidyStyleRule = (rule: CSSStyleRule, policy: MediaPolicy, scope: string): boolean => {
   rule.selectorText = renameSelectors(rule.selectorText, scope);
-  const held = tidy(rule.style, policy, scope);
+  const held = tidy(rule.style, policy);
   return ("cssRules" in rule && tidyRules(rule as Rules, policy, scope)) || held;
 };
 
-const tidyKeyframes = (rule: CSSKeyframesRule, policy: MediaPolicy, scope: string): boolean => {
-  rule.name = customName(rule.name, scope);
+const tidyKeyframes = (rule: CSSKeyframesRule, policy: MediaPolicy): boolean => {
+  rule.name = customId(rule.name, "");
   return [...rule.cssRules]
-    .map((frame) => frame instanceof CSSKeyframeRule && tidy(frame.style, policy, scope))
+    .map((frame) => frame instanceof CSSKeyframeRule && tidy(frame.style, policy))
     .includes(true);
 };
 
@@ -120,9 +115,9 @@ const tidyKeyframes = (rule: CSSKeyframesRule, policy: MediaPolicy, scope: strin
  */
 const tidyRule = (rule: CSSRule, policy: MediaPolicy, scope: string): boolean | undefined => {
   if (rule instanceof CSSStyleRule) return tidyStyleRule(rule, policy, scope);
-  if (rule instanceof CSSKeyframesRule) return tidyKeyframes(rule, policy, scope);
+  if (rule instanceof CSSKeyframesRule) return tidyKeyframes(rule, policy);
   if (rule instanceof CSSConditionRule) return tidyRules(rule, policy, scope);
-  if (nested(rule)) return tidy(rule.style, policy, scope);
+  if (nested(rule)) return tidy(rule.style, policy);
   return undefined;
 };
 
@@ -139,10 +134,10 @@ function tidyRules(rules: Rules, policy: MediaPolicy, scope: string): boolean {
 }
 
 /**
- * A message's style sheet, scoped strictly to that message when `scope` is
- * given (`.prose-chat[data-prose-scope="<scope>"]`), or to `.prose-chat` when
- * omitted. `@scope` keeps every selector inside its root; keyframes stay
- * outside under scoped `custom-` names.
+ * A message's style sheet, scoped to `.prose-chat` as SillyTavern scopes it
+ * to `.mes_text` so a greeting's class rules and `@keyframes` still style
+ * later messages, while `#id` selectors are prefixed per message via
+ * [`customId`] so pure-CSS tabs stay isolated per message.
  */
 const scopeSheet = (css: string, policy: MediaPolicy, scope: string) => {
   const sheet = new CSSStyleSheet();
@@ -151,11 +146,10 @@ const scopeSheet = (css: string, policy: MediaPolicy, scope: string) => {
   const rules = [...sheet.cssRules];
   const keyframes = rules.filter((rule) => rule instanceof CSSKeyframesRule);
   const scoped = rules.filter((rule) => !(rule instanceof CSSKeyframesRule));
-  const root = scope === "" ? ".prose-chat" : `.prose-chat[data-prose-scope="${scope}"]`;
   const text = [
     ...keyframes.map((rule) => rule.cssText),
     ...(scoped.length > 0
-      ? [`@scope (${root}) {\n${scoped.map((rule) => rule.cssText).join("\n")}\n}`]
+      ? [`@scope (.prose-chat) {\n${scoped.map((rule) => rule.cssText).join("\n")}\n}`]
       : []),
   ].join("\n");
   return { css: text, held };
@@ -173,7 +167,7 @@ export const tidyStyles = (
 ): boolean => {
   let held = false;
   for (const element of fragment.querySelectorAll<HTMLElement>("[style]")) {
-    held = tidy(element.style, policy, scope) || held;
+    held = tidy(element.style, policy) || held;
     if (element.style.length === 0) element.removeAttribute("style");
   }
   for (const element of fragment.querySelectorAll("style")) {

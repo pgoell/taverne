@@ -8,7 +8,7 @@ use utoipa_axum::routes;
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::prompt::regex::script::{Script, Substitute};
-use crate::prompt::regex::scripts::{Character, Preset, Scripts, Sources};
+use crate::prompt::regex::scripts::{BundledKind, Character, Preset, Scripts, Sources};
 use crate::store::characters::Characters;
 use crate::store::data_dir::Kind as Folder;
 use crate::store::presets::folder::Folder as Presets;
@@ -20,7 +20,6 @@ use crate::store::settings::tags;
 const GLOBAL_REGEX: [&str; 2] = ["extension_settings", "regex"];
 const PRESET_ALLOWED: [&str; 2] = ["extension_settings", "preset_allowed_regex"];
 const CARD_ALLOWED: [&str; 2] = ["extension_settings", "character_allowed_regex"];
-const REGEX_SCRIPTS: &str = "regex_scripts";
 
 /// How a script's find pattern takes the macros in it.
 #[derive(Clone, Copy, Debug, Serialize, ToSchema)]
@@ -208,31 +207,6 @@ fn active_preset(shared: &Shared, settings: &Settings) -> ActivePreset {
     ActivePreset { api, name, fields }
 }
 
-fn listed(list: Option<&Value>, name: &str) -> bool {
-    list.and_then(Value::as_array)
-        .is_some_and(|items| items.iter().any(|item| item.as_str() == Some(name)))
-}
-
-fn preset_allowed(settings: &Settings, api: &str, name: &str) -> bool {
-    listed(
-        settings
-            .at(&PRESET_ALLOWED)
-            .and_then(|by_api| by_api.get(api)),
-        name,
-    )
-}
-
-fn card_allowed(settings: &Settings, avatar: &str) -> bool {
-    listed(settings.at(&CARD_ALLOWED), avatar)
-}
-
-fn count_display_scripts(raw: Option<&Value>) -> usize {
-    Script::list(raw)
-        .iter()
-        .filter(|script| script.markdown_only && !script.disabled)
-        .count()
-}
-
 /// The regex scripts that change how a chat's messages are shown: the
 /// settings' own, the selected preset's and the card's, each once the settings
 /// allow it, less the disabled ones, plus any bundled display scripts waiting
@@ -257,12 +231,12 @@ async fn list(
         .map(|stem| {
             Characters::new(shared.data().clone())
                 .read(stem)
-                .map(|character| (stem.to_owned(), format!("{stem}.png"), character))
+                .map(|character| (format!("{stem}.png"), character))
         })
         .transpose()?;
-    let scripts = Scripts::gather(&Sources {
+    let sources = Sources {
         settings: &settings,
-        character: card.as_ref().map(|(_, avatar, character)| Character {
+        character: card.as_ref().map(|(avatar, character)| Character {
             avatar,
             card: &character.card,
         }),
@@ -271,37 +245,20 @@ async fn list(
             name: &active.name,
             extensions: active.fields.get("extensions"),
         }),
-    });
-    let mut unallowed = Vec::new();
-    let preset_count = count_display_scripts(
-        active
-            .fields
-            .get("extensions")
-            .and_then(|found| found.get(REGEX_SCRIPTS)),
-    );
-    if !active.name.is_empty()
-        && preset_count > 0
-        && !preset_allowed(&settings, active.api, &active.name)
-    {
-        unallowed.push(Unallowed {
-            kind: SourceKind::Preset,
-            api: Some(active.api.to_owned()),
-            name: active.name,
-            count: preset_count,
-        });
-    }
-    if let Some((stem, avatar, character)) = &card {
-        let card_count =
-            count_display_scripts(character.card.extensions.unknown.get(REGEX_SCRIPTS));
-        if card_count > 0 && !card_allowed(&settings, avatar) {
-            unallowed.push(Unallowed {
-                kind: SourceKind::Card,
-                api: None,
-                name: stem.clone(),
-                count: card_count,
-            });
-        }
-    }
+    };
+    let scripts = Scripts::gather(&sources);
+    let unallowed = Scripts::unallowed_display(&sources)
+        .into_iter()
+        .map(|item| Unallowed {
+            kind: match item.kind {
+                BundledKind::Preset => SourceKind::Preset,
+                BundledKind::Card => SourceKind::Card,
+            },
+            api: item.api,
+            name: item.name,
+            count: item.count,
+        })
+        .collect();
     Ok(axum::Json(DisplayScripts {
         scripts: scripts
             .scripts()
@@ -327,16 +284,11 @@ fn build_overview(shared: &Shared, settings: &Settings) -> Overview {
         .collect();
     let active = active_preset(shared, settings);
     let active_preset = (!active.name.is_empty()).then(|| {
-        let display_count = count_display_scripts(
-            active
-                .fields
-                .get("extensions")
-                .and_then(|found| found.get(REGEX_SCRIPTS)),
-        );
+        let display_count = Scripts::preset_display_count(active.fields.get("extensions"));
         SourceSummary {
             kind: SourceKind::Preset,
             api: Some(active.api.to_owned()),
-            allowed: preset_allowed(settings, active.api, &active.name),
+            allowed: Scripts::preset_allowed(settings, active.api, &active.name),
             name: active.name,
             display_count,
         }

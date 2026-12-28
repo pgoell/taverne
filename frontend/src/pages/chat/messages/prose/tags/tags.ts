@@ -128,11 +128,47 @@ const breakLines = (element: Element) => {
   }
 };
 
+const fragmentUrl = /url\(\s*(['"]?)#([^)'"\s]+)\1\s*\)/gi;
+
+const rewriteFragmentUrls = (value: string, scope: string) =>
+  value.replace(
+    fragmentUrl,
+    (_whole, quote: string, id: string) => `url(${quote}#${customId(id, scope)}${quote})`,
+  );
+
+const urlAttributes = new Set(["fill", "stroke", "style"]);
+
+const scopedNonEmpty = (value: string, scope: string) => {
+  const trimmed = value.trim();
+  return trimmed === "" ? value : customId(trimmed, scope);
+};
+
+const rewriteClasses = (value: string) =>
+  value
+    .split(/[\t\n\f\r ]+/)
+    .filter((name) => name !== "")
+    .map(customClass)
+    .join(" ");
+
+const rewriteAttribute = (node: Element, name: string, value: string, scope: string): string => {
+  if (name === "class") return rewriteClasses(value);
+  if (name === "id" || name === "for") return scopedNonEmpty(value, scope);
+  if (name === "name" && node.nodeName === "INPUT") return scopedNonEmpty(value, scope);
+  if (urlAttributes.has(name) && value.includes("#")) return rewriteFragmentUrls(value, scope);
+  if (name === "href") {
+    const trimmed = value.trim();
+    if (trimmed.startsWith("#") && trimmed.length > 1)
+      return `#${customId(trimmed.slice(1), scope)}`;
+  }
+  return value;
+};
+
 /**
  * Teaches a sanitizer the tags a model or preset makes up, such as
  * `<internal_states>` or `<salmon>`, renames classes to `custom-<name>`, and
- * scopes `id`, `for`, and `<input name>` via `scopeOf` so pure-CSS tabs work
- * per message without colliding with app ids or sibling messages.
+ * scopes `id`, `for`, `<input name>`, fragment `href`, and `url(#id)`
+ * references via `scopeOf` so pure-CSS tabs and SVG gradients work per message
+ * without colliding with app ids or sibling messages.
  */
 export const keepMadeUpTags = (purify: DOMPurify, scopeOf: () => string) => {
   purify.addHook("uponSanitizeElement", (node, data) => {
@@ -142,19 +178,7 @@ export const keepMadeUpTags = (purify: DOMPurify, scopeOf: () => string) => {
     data.allowedTags[data.tagName] = true;
   });
   purify.addHook("uponSanitizeAttribute", (node, data) => {
-    if (data.attrName === "class") {
-      data.attrValue = data.attrValue
-        .split(/[\t\n\f\r ]+/)
-        .filter((name) => name !== "")
-        .map(customClass)
-        .join(" ");
-    } else if (data.attrName === "id" || data.attrName === "for") {
-      const trimmed = data.attrValue.trim();
-      if (trimmed !== "") data.attrValue = customId(trimmed, scopeOf());
-    } else if (data.attrName === "name" && node.nodeName === "INPUT") {
-      const trimmed = data.attrValue.trim();
-      if (trimmed !== "") data.attrValue = customId(trimmed, scopeOf());
-    }
+    data.attrValue = rewriteAttribute(node, data.attrName, data.attrValue, scopeOf());
   });
 };
 

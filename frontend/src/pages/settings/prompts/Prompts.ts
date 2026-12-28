@@ -197,6 +197,7 @@ const Row = (
         .on("click", PromptsMessage.ClickedEdit({ identifier: prompt.identifier }))
         .children(Icon(h, Pencil, "size-4")),
       !prompt.marker &&
+        !prompt.system_prompt &&
         h.button
           .class(
             cn(
@@ -362,7 +363,8 @@ const withField = (draft: Draft, field: DraftField, value: string): Draft => {
   return { ...draft, [field]: value };
 };
 
-const PromptsNoDepsInner = PromptsDef.make({
+/** The settings tab that orders, turns on and off, adds, deletes and edits the prompts of a preset. */
+export const PromptsNoDeps = PromptsDef.make({
   init: () => ({
     order: null,
     saving: 0,
@@ -475,9 +477,6 @@ const PromptsNoDepsInner = PromptsDef.make({
   },
   view,
 });
-
-/** The settings tab that orders, turns on and off, adds, deletes and edits the prompts of a preset. */
-export const PromptsNoDeps = PromptsNoDepsInner;
 
 export const Prompts = PromptsNoDeps.pipe(
   Component.provide(

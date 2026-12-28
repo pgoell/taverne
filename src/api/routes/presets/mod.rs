@@ -305,7 +305,7 @@ async fn create_prompt(
     Ok((StatusCode::CREATED, axum::Json(Created { identifier })))
 }
 
-/// Removes a non-marker prompt from a chat completion preset and its order.
+/// Removes a custom prompt from a chat completion preset and its order.
 #[utoipa::path(
     delete,
     path = "/presets/chat-completion/{name}/prompts/{identifier}",
@@ -317,7 +317,7 @@ async fn create_prompt(
     ),
     responses(
         (status = NO_CONTENT, description = "The prompt is deleted."),
-        (status = BAD_REQUEST, description = "A marker prompt cannot be deleted.", body = Failure),
+        (status = BAD_REQUEST, description = "A marker or system prompt cannot be deleted.", body = Failure),
         (status = NOT_FOUND, description = "No such preset or prompt.", body = Failure),
     ),
 )]
@@ -333,10 +333,10 @@ async fn delete_prompt(
             format!("no prompt {identifier:?}"),
         ));
     };
-    if found.marker {
+    if found.marker || found.system_prompt {
         return Err(Error::new(
             Code::BadRequest,
-            "a marker prompt cannot be deleted",
+            "a marker or system prompt cannot be deleted",
         ));
     }
     preset
