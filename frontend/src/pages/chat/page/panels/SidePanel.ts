@@ -44,7 +44,8 @@ export const SidePanel = (
     readonly media: MediaPolicy;
   },
 ) => {
-  if (options.inspecting) return PromptPanel(h, options.prompt, options.messages);
+  if (options.inspecting)
+    return PromptPanel(h, options.prompt, options.messages, ChatPageMessage.ClickedInspect());
   const { chat, page } = options;
   if (options.noting && chat !== undefined && page !== undefined)
     return NotePanel(h, {

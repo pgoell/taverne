@@ -6,6 +6,7 @@ export interface Prompt {
   readonly name: string;
   readonly role: string;
   readonly content: string;
+  readonly system_prompt: boolean;
   readonly marker: boolean;
   readonly injection_position: number;
   readonly injection_depth: number;
@@ -43,6 +44,7 @@ const promptOf = (value: unknown): Prompt | undefined => {
     name: text(fields.name, identifier),
     role: text(fields.role, "system"),
     content: text(fields.content),
+    system_prompt: fields.system_prompt === true,
     marker: fields.marker === true,
     injection_position: number(fields.injection_position),
     injection_depth: number(fields.injection_depth, 4),

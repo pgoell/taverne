@@ -1,10 +1,59 @@
 /**
  * The tags whose balanced element showdown, SillyTavern's Markdown converter,
- * passes through whole (`blockTags` in its `hashHTMLBlocks`), less those
- * markdown-it already reads to their end and those a message cannot keep.
+ * passes through whole (`blockTags` in its `hashHTMLBlocks`), plus `<details>`,
+ * `<summary>`, `<main>`, `<style>` and standalone custom block tags such as
+ * `<internal_states>`.
  */
 const blockStart =
-  /^ {0,3}<(address|article|aside|blockquote|div|dl|figure|footer|h[1-6]|header|hgroup|nav|ol|p|section|table|ul)\b/i;
+  /^ {0,3}<(address|article|aside|blockquote|details|div|dl|figure|footer|form|h[1-6]|header|hgroup|main|nav|ol|p|section|style|summary|table|ul)\b/i;
+
+/** HTML void and inline-only tags that never open a multi-line container block. */
+const nonBlockTags = new Set([
+  "a",
+  "abbr",
+  "area",
+  "audio",
+  "b",
+  "base",
+  "big",
+  "br",
+  "button",
+  "cite",
+  "code",
+  "col",
+  "del",
+  "em",
+  "embed",
+  "font",
+  "hr",
+  "i",
+  "img",
+  "input",
+  "ins",
+  "kbd",
+  "label",
+  "link",
+  "mark",
+  "meta",
+  "meter",
+  "param",
+  "progress",
+  "q",
+  "s",
+  "small",
+  "source",
+  "span",
+  "strong",
+  "sub",
+  "sup",
+  "time",
+  "track",
+  "u",
+  "video",
+  "wbr",
+]);
+
+const standaloneCustom = /^ {0,3}<([a-z][\w:-]*)(?:\s[^>]*)?>[ \t]*$/i;
 
 const fenceStart = /^ {0,3}(`{3,}|~{3,})/;
 
@@ -20,13 +69,25 @@ type State =
 
 const text: State = { kind: "text" };
 
+const escapePattern = (value: string) => value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const count = (line: string, pattern: string) => line.match(new RegExp(pattern, "gi"))?.length ?? 0;
 
-const nesting = (line: string, tag: string) =>
-  count(line, `<${tag}\\b`) - count(line, `</${tag}\\s*>`);
+const nesting = (line: string, tag: string) => {
+  const safe = escapePattern(tag);
+  return count(line, `<${safe}(?=[\\s/>])`) - count(line, `</${safe}\\s*>`);
+};
 
 const inBlock = (tag: string, depth: number, pre: number): State =>
   depth > 0 ? { kind: "block", tag, depth, pre } : text;
+
+const openingTag = (line: string): string | undefined => {
+  const known = blockStart.exec(line)?.[1]?.toLowerCase();
+  if (known !== undefined) return known;
+  if (line.trimEnd().endsWith("/>")) return undefined;
+  const custom = standaloneCustom.exec(line)?.[1]?.toLowerCase();
+  return custom !== undefined && !nonBlockTags.has(custom) ? custom : undefined;
+};
 
 const step = (state: State, line: string): readonly [State, string | undefined] => {
   switch (state.kind) {
@@ -46,7 +107,7 @@ const step = (state: State, line: string): readonly [State, string | undefined] 
           line,
         ];
       }
-      const tag = blockStart.exec(line)?.[1]?.toLowerCase();
+      const tag = openingTag(line);
       if (tag === undefined) return [text, line];
       return [inBlock(tag, nesting(line, tag), nesting(line, "pre")), line];
     }
@@ -55,11 +116,9 @@ const step = (state: State, line: string): readonly [State, string | undefined] 
 
 /**
  * Drops the blank lines inside each balanced block element, such as a `<div>`
- * that draws a phone, so markdown-it reads it as one HTML block as showdown
- * does. Otherwise a blank line ends the block, and the indented markup after
- * it reads as a code block (https://spec.commonmark.org/0.31.2/#html-blocks).
- * An element still open at the end stays open, so a reply that is still
- * streaming does not flicker into code.
+ * that draws a phone or a `<details>` tracker, so markdown-it reads it as one
+ * HTML block as showdown does. Void elements such as `<hr>` and self-closing
+ * tags are left alone so they never swallow following paragraphs.
  */
 export const keepBlocksWhole = (markdown: string): string => {
   let state: State = text;
@@ -70,4 +129,53 @@ export const keepBlocksWhole = (markdown: string): string => {
     state = next;
   }
   return lines.join("\n");
+};
+
+const skipInlineMarkdown =
+  "pre, code, style, svg, summary, p, li, td, th, caption, dt, dd, blockquote, a, h1, h2, h3, h4, h5, h6";
+const inlineMarkdown =
+  /(\*\*(?!\s)([^*\n]+?)(?<!\s)\*\*|\*(?!\s)([^*\n]+?)(?<!\s)\*|`([^`\n]+?)`)/g;
+
+const inlineNodes = (document: Document, raw: string): ReadonlyArray<Node> => {
+  const nodes: Array<Node> = [];
+  let cursor = 0;
+  for (const match of raw.matchAll(inlineMarkdown)) {
+    const at = match.index ?? 0;
+    if (at > cursor) nodes.push(document.createTextNode(raw.slice(cursor, at)));
+    const tag = match[2] !== undefined ? "strong" : match[3] !== undefined ? "em" : "code";
+    const element = document.createElement(tag);
+    element.textContent = match[2] ?? match[3] ?? match[4] ?? "";
+    nodes.push(element);
+    cursor = at + match[0].length;
+  }
+  if (cursor < raw.length) nodes.push(document.createTextNode(raw.slice(cursor)));
+  return nodes;
+};
+
+/**
+ * Renders unambiguous inline Markdown (`**bold**`, `*italic*`, `` `code` ``)
+ * left raw inside HTML blocks such as `<details>` or `<div class="card">`
+ * because CommonMark treats HTML blocks as opaque. Skips elements markdown-it
+ * already parsed (`p`, `li`, `td`, `th`, headings, etc.) and builds text-only
+ * DOM elements directly, never reparsing HTML.
+ */
+export const renderHtmlBlockMarkdown = (fragment: DocumentFragment) => {
+  const document = fragment.ownerDocument;
+  const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
+  const targets: Array<Text> = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    const parent = node.parentElement;
+    if (
+      parent !== null &&
+      parent.closest(skipInlineMarkdown) === null &&
+      inlineMarkdown.test(node.data)
+    ) {
+      targets.push(node);
+    }
+    inlineMarkdown.lastIndex = 0;
+  }
+  for (const node of targets) {
+    node.replaceWith(...inlineNodes(document, node.data));
+  }
 };

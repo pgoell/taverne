@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
 import { render } from "../Prose.ts";
-import { type DisplayScript, depthsOf, display as through } from "./display.ts";
+import { type DisplayScript, depthsOf, regexProblem, display as through } from "./display.ts";
 
 interface Shown {
   readonly placement: 1 | 2 | 6;
@@ -100,6 +100,12 @@ describe("display scripts", () => {
 
   it("leave the text alone when a pattern does not compile", () => {
     expect(display("text", [script("/(/g", "x")], answer)).toBe("text");
+  });
+
+  it("reports a problem when a display script regex does not compile", () => {
+    expect(regexProblem("/(/g")).toBeDefined();
+    expect(regexProblem("")).toBe("Empty pattern");
+    expect(regexProblem("/hello/g")).toBeUndefined();
   });
 
   it("read a bare pattern and one whose flags are not flags as the whole text", () => {

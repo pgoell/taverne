@@ -39,7 +39,7 @@ describe("trackers written as plain Markdown", () => {
   it("fold into one internal states block under the story", () => {
     const root = shown(foldTrackers(reply));
     const outer = root.querySelector("internal_states > details");
-    expect(outer?.querySelector(":scope > summary")?.textContent).toBe("Internal states");
+    expect(outer?.querySelector(":scope > summary")?.textContent).toBe("Internal states 3");
     const sections = [...(outer?.querySelectorAll(":scope > details") ?? [])];
     expect(sections.map((section) => section.querySelector("summary")?.textContent)).toEqual([
       "BONDS",
@@ -153,6 +153,20 @@ describe("trackers written as plain Markdown", () => {
       "depends: Ryan, alone with her",
       "weight: 2",
     ]);
+  });
+
+  it("tucks arriving streaming lines into an updating indicator instead of flickering raw text", () => {
+    const two = "Hi.\n\n---\n\n**BONDS**\n- a\n\n**QUESTS**\n- b\n\n";
+    const text = foldTrackers(`${two}**NPC THOUGHTS**\n- `, true);
+    expect(text).toContain("<internal_states>");
+    expect(text).toContain("tracker-updating");
+    expect(text).not.toContain("**NPC THOUGHTS**");
+  });
+
+  it("folds sections that use key-value metadata lines alongside bullets", () => {
+    const text =
+      "Story.\n\n---\n\n**STATUS**\nTurn: 19\nLocation: Hallway\n\n**BONDS**\n- A ↔ B | BOND: +2";
+    expect(foldTrackers(text)).toContain("<internal_states>");
   });
 
   it("fold a block that streams in as soon as it has two sections", () => {

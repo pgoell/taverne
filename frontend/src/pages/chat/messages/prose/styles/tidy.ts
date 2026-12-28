@@ -1,6 +1,6 @@
 import type { MediaPolicy } from "../../../../../queries/settings/media/ReadExternalMedia.ts";
 import { judge, type Verdict } from "../media.ts";
-import { customClass } from "../tags/tags.ts";
+import { customClass, customId } from "../tags/tags.ts";
 import { theme } from "./look.ts";
 
 const urls = /url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^)\s]*))\s*\)/gi;
@@ -25,13 +25,11 @@ const widthLimits = new Set(["min-width", "max-width", "min-inline-size", "max-i
 /** A number with a unit other than `%`, which may not fit the message. */
 const unitLength = /\d[a-z]/i;
 
-const customName = (name: string) => (name.startsWith("custom-") ? name : `custom-${name}`);
-
 const animationNames = (value: string) =>
   value
     .split(",")
     .map((name) => name.trim())
-    .map((name) => (name === "none" ? name : customName(name)))
+    .map((name) => (name === "none" ? name : customId(name, "")))
     .join(", ");
 
 /**
@@ -51,8 +49,9 @@ const fit = (style: CSSStyleDeclaration) => {
 
 /**
  * Tidies one block of declarations: a URL the policy keeps out goes, widths
- * fit the message, colours and fonts can follow the theme, and an animation names the keyframes a message defines,
- * which [`scopeSheet`] renames. Says whether a URL was held back.
+ * fit the message, colours and fonts can follow the theme, and an animation
+ * names the keyframes a message defines, which [`scopeSheet`] renames. Says
+ * whether a URL was held back.
  */
 const tidy = (style: CSSStyleDeclaration, policy: MediaPolicy): boolean => {
   let held = false;
@@ -74,14 +73,17 @@ const tidy = (style: CSSStyleDeclaration, policy: MediaPolicy): boolean => {
   return held;
 };
 
-const selectorParts = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\.(-?[_a-zA-Z][\w-]*)/g;
+const selectorParts = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|([.#])(-?[_a-zA-Z][\w-]*)/g;
 
-/** Renames each class a selector names as the author's classes are renamed. */
-const renameClasses = (selector: string) =>
-  selector.replace(selectorParts, (part, quoted: string | undefined, name: string | undefined) =>
-    quoted !== undefined || name === undefined || name.startsWith("custom-")
-      ? part
-      : `.${customClass(name)}`,
+/** Renames each class and per-message id selector to match the sanitized DOM attributes. */
+const renameSelectors = (selector: string, scope: string) =>
+  selector.replace(
+    selectorParts,
+    (part, quoted: string | undefined, sigil: string | undefined, name: string | undefined) => {
+      if (quoted !== undefined || sigil === undefined || name === undefined) return part;
+      if (sigil === ".") return name.startsWith("custom-") ? part : `.${customClass(name)}`;
+      return `#${customId(name, scope)}`;
+    },
   );
 
 interface Rules {
@@ -92,14 +94,14 @@ interface Rules {
 const nested = (rule: CSSRule): rule is CSSRule & { readonly style: CSSStyleDeclaration } =>
   "CSSNestedDeclarations" in globalThis && rule instanceof CSSNestedDeclarations;
 
-const tidyStyleRule = (rule: CSSStyleRule, policy: MediaPolicy): boolean => {
-  rule.selectorText = renameClasses(rule.selectorText);
+const tidyStyleRule = (rule: CSSStyleRule, policy: MediaPolicy, scope: string): boolean => {
+  rule.selectorText = renameSelectors(rule.selectorText, scope);
   const held = tidy(rule.style, policy);
-  return ("cssRules" in rule && tidyRules(rule as Rules, policy)) || held;
+  return ("cssRules" in rule && tidyRules(rule as Rules, policy, scope)) || held;
 };
 
 const tidyKeyframes = (rule: CSSKeyframesRule, policy: MediaPolicy): boolean => {
-  rule.name = customName(rule.name);
+  rule.name = customId(rule.name, "");
   return [...rule.cssRules]
     .map((frame) => frame instanceof CSSKeyframeRule && tidy(frame.style, policy))
     .includes(true);
@@ -111,20 +113,20 @@ const tidyKeyframes = (rule: CSSKeyframesRule, policy: MediaPolicy): boolean => 
  * `@font-face`, `@property` or `@layer`, reaches past the message and gets
  * `undefined`, to be deleted.
  */
-const tidyRule = (rule: CSSRule, policy: MediaPolicy): boolean | undefined => {
-  if (rule instanceof CSSStyleRule) return tidyStyleRule(rule, policy);
+const tidyRule = (rule: CSSRule, policy: MediaPolicy, scope: string): boolean | undefined => {
+  if (rule instanceof CSSStyleRule) return tidyStyleRule(rule, policy, scope);
   if (rule instanceof CSSKeyframesRule) return tidyKeyframes(rule, policy);
-  if (rule instanceof CSSConditionRule) return tidyRules(rule, policy);
+  if (rule instanceof CSSConditionRule) return tidyRules(rule, policy, scope);
   if (nested(rule)) return tidy(rule.style, policy);
   return undefined;
 };
 
 /** Tidies each rule in `rules`, deleting those [`tidyRule`] refuses. */
-function tidyRules(rules: Rules, policy: MediaPolicy): boolean {
+function tidyRules(rules: Rules, policy: MediaPolicy, scope: string): boolean {
   let held = false;
   for (let index = rules.cssRules.length - 1; index >= 0; index--) {
     const rule = rules.cssRules[index];
-    const verdict = rule === undefined ? undefined : tidyRule(rule, policy);
+    const verdict = rule === undefined ? undefined : tidyRule(rule, policy, scope);
     if (verdict === undefined) rules.deleteRule(index);
     else held ||= verdict;
   }
@@ -132,15 +134,15 @@ function tidyRules(rules: Rules, policy: MediaPolicy): boolean {
 }
 
 /**
- * A message's style sheet, scoped to messages as SillyTavern scopes it to
- * `.mes_text`. `@scope` keeps every selector inside a message, even one that
- * starts with `~` or names `body`; keyframes cannot sit in it and stay
- * outside, under the `custom-` names [`tidy`] points animations at.
+ * A message's style sheet, scoped to `.prose-chat` as SillyTavern scopes it
+ * to `.mes_text` so a greeting's class rules and `@keyframes` still style
+ * later messages, while `#id` selectors are prefixed per message via
+ * [`customId`] so pure-CSS tabs stay isolated per message.
  */
-const scopeSheet = (css: string, policy: MediaPolicy) => {
+const scopeSheet = (css: string, policy: MediaPolicy, scope: string) => {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(css);
-  const held = tidyRules(sheet, policy);
+  const held = tidyRules(sheet, policy, scope);
   const rules = [...sheet.cssRules];
   const keyframes = rules.filter((rule) => rule instanceof CSSKeyframesRule);
   const scoped = rules.filter((rule) => !(rule instanceof CSSKeyframesRule));
@@ -158,14 +160,18 @@ const scopeSheet = (css: string, policy: MediaPolicy) => {
  * or call screen drawn in a reply needs them. Says whether a URL was held back
  * by `policy`.
  */
-export const tidyStyles = (fragment: DocumentFragment, policy: MediaPolicy): boolean => {
+export const tidyStyles = (
+  fragment: DocumentFragment,
+  policy: MediaPolicy,
+  scope = "",
+): boolean => {
   let held = false;
   for (const element of fragment.querySelectorAll<HTMLElement>("[style]")) {
     held = tidy(element.style, policy) || held;
     if (element.style.length === 0) element.removeAttribute("style");
   }
   for (const element of fragment.querySelectorAll("style")) {
-    const sheet = scopeSheet(element.textContent ?? "", policy);
+    const sheet = scopeSheet(element.textContent ?? "", policy, scope);
     held ||= sheet.held;
     if (sheet.css === "") element.remove();
     else element.textContent = sheet.css.replaceAll("</", "<\\/");

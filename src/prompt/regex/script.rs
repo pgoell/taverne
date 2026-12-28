@@ -124,6 +124,12 @@ impl Script {
             .map(|items| items.iter().map(Self::from_value).collect())
             .unwrap_or_default()
     }
+
+    /// Whether this script is enabled and changes only how a message is shown.
+    #[must_use]
+    pub fn is_active_display(&self) -> bool {
+        self.markdown_only && !self.disabled
+    }
 }
 
 /// A depth bound, which SillyTavern skips when it is `null` or not a number.

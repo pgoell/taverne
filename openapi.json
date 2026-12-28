@@ -5043,6 +5043,71 @@
         }
       }
     },
+    "/api/connection/text/templates/{kind}/{name}": {
+      "get": {
+        "tags": [
+          "connection"
+        ],
+        "summary": "Reads one instruct, context or system prompt template as JSON fields.",
+        "operationId": "readTextTemplate",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`instruct`, `context` or `sysprompt`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The template's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The template's fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "propertyNames": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No such template kind.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No template of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/data-bank": {
       "get": {
         "tags": [
@@ -8080,6 +8145,68 @@
         }
       }
     },
+    "/api/presets/chat-completion/{name}/prompts": {
+      "post": {
+        "tags": [
+          "presets"
+        ],
+        "summary": "Creates a prompt in a chat completion preset and appends it to the order.",
+        "operationId": "createPresetPrompt",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The preset's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/presets.Changed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The prompt is created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/presets.Created"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The prompt has no name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such preset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/presets/chat-completion/{name}/prompts/{identifier}": {
       "put": {
         "tags": [
@@ -8121,6 +8248,58 @@
         "responses": {
           "204": {
             "description": "The prompt is changed."
+          },
+          "404": {
+            "description": "No such preset or prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "presets"
+        ],
+        "summary": "Removes a custom prompt from a chat completion preset and its order.",
+        "operationId": "deletePresetPrompt",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The preset's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "identifier",
+            "in": "path",
+            "description": "The prompt's identifier.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The prompt is deleted."
+          },
+          "400": {
+            "description": "A marker or system prompt cannot be deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
           },
           "404": {
             "description": "No such preset or prompt.",
@@ -8648,12 +8827,53 @@
         }
       }
     },
+    "/api/regex/allow": {
+      "put": {
+        "tags": [
+          "regex"
+        ],
+        "summary": "Allows or disallows bundled regex scripts for a preset or character card.",
+        "operationId": "setRegexAllowed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/display.AllowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The updated overview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/display.Overview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing preset api or empty name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/regex/display": {
       "get": {
         "tags": [
           "regex"
         ],
-        "summary": "The regex scripts that change how a chat's messages are shown: the\nsettings' own, the selected chat completion preset's and the card's, each\nonce the settings allow it, less the disabled ones.",
+        "summary": "The regex scripts that change how a chat's messages are shown: the\nsettings' own, the selected preset's and the card's, each once the settings\nallow it, less the disabled ones, plus any bundled display scripts waiting\nto be allowed.",
         "operationId": "listDisplayScripts",
         "parameters": [
           {
@@ -8673,6 +8893,79 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/display.Scripts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/regex/overview": {
+      "get": {
+        "tags": [
+          "regex"
+        ],
+        "summary": "Lists global regex scripts and bundled-script permissions for Settings.",
+        "operationId": "readRegexOverview",
+        "responses": {
+          "200": {
+            "description": "Global regex scripts and bundled-script allowlists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/display.Overview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/regex/scripts/{id}": {
+      "put": {
+        "tags": [
+          "regex"
+        ],
+        "summary": "Enables or disables one global regex script in `extension_settings.regex`.",
+        "operationId": "toggleRegexScript",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The script's identifier.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/display.ToggleScript"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The updated overview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/display.Overview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No global script with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -11743,10 +12036,105 @@
           }
         }
       },
+      "display.AllowRequest": {
+        "type": "object",
+        "description": "Allows or disallows a preset's or card's bundled regex scripts.",
+        "required": [
+          "kind",
+          "name",
+          "allowed"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "api": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for a preset (`openai` or `textgenerationwebui`)."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/display.SourceKind"
+          },
+          "name": {
+            "type": "string",
+            "description": "Preset name or card stem without `.png`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "display.ManagedScript": {
+        "type": "object",
+        "description": "One global regex script as the Display settings tab lists it.",
+        "required": [
+          "id",
+          "name",
+          "find",
+          "disabled",
+          "markdown_only",
+          "prompt_only"
+        ],
+        "properties": {
+          "disabled": {
+            "type": "boolean"
+          },
+          "find": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "markdown_only": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prompt_only": {
+            "type": "boolean"
+          }
+        }
+      },
+      "display.Overview": {
+        "type": "object",
+        "description": "Everything the Display settings tab shows about regex scripts.",
+        "required": [
+          "global",
+          "allowed_cards"
+        ],
+        "properties": {
+          "active_preset": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/display.SourceSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allowed_cards": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "global": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/display.ManagedScript"
+            }
+          }
+        }
+      },
       "display.Script": {
         "type": "object",
         "description": "A regex script that only changes how a message is shown, which the\nfrontend runs over a message before it renders it, as SillyTavern's\n`messageFormatting` runs `getRegexedString` with `isMarkdown`.",
         "required": [
+          "id",
+          "name",
           "find",
           "replace",
           "trim",
@@ -11757,6 +12145,10 @@
           "find": {
             "type": "string",
             "description": "The pattern, as `/body/flags` or a bare body, in JavaScript syntax."
+          },
+          "id": {
+            "type": "string",
+            "description": "The script's identifier."
           },
           "max_depth": {
             "type": [
@@ -11773,6 +12165,10 @@
             ],
             "format": "double",
             "description": "The shallowest message it runs on, counted from the newest, which is 0."
+          },
+          "name": {
+            "type": "string",
+            "description": "The script's human-readable name."
           },
           "placement": {
             "type": "array",
@@ -11800,9 +12196,10 @@
       },
       "display.Scripts": {
         "type": "object",
-        "description": "The display scripts a chat runs, in the order they run.",
+        "description": "The display scripts a chat runs, in the order they run, and any bundled\ndisplay scripts currently kept off by the allowlist.",
         "required": [
-          "scripts"
+          "scripts",
+          "unallowed"
         ],
         "properties": {
           "scripts": {
@@ -11810,6 +12207,51 @@
             "items": {
               "$ref": "#/components/schemas/display.Script"
             }
+          },
+          "unallowed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/display.Unallowed"
+            }
+          }
+        }
+      },
+      "display.SourceKind": {
+        "type": "string",
+        "description": "Where bundled display scripts live when they are not allowed yet.",
+        "enum": [
+          "preset",
+          "card"
+        ]
+      },
+      "display.SourceSummary": {
+        "type": "object",
+        "description": "A bundled regex script source (active preset or allowed card) for the\nDisplay settings tab.",
+        "required": [
+          "kind",
+          "name",
+          "allowed",
+          "display_count"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "api": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/display.SourceKind"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -11821,6 +12263,49 @@
           "raw",
           "escaped"
         ]
+      },
+      "display.ToggleScript": {
+        "type": "object",
+        "description": "Turns a global regex script on or off.",
+        "required": [
+          "disabled"
+        ],
+        "properties": {
+          "disabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "display.Unallowed": {
+        "type": "object",
+        "description": "A preset or card that carries enabled display scripts which settings do\nnot currently allow to run.",
+        "required": [
+          "kind",
+          "name",
+          "count"
+        ],
+        "properties": {
+          "api": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The preset's API key (`openai` or `textgenerationwebui`), absent for a card."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many enabled display scripts it carries.",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/display.SourceKind"
+          },
+          "name": {
+            "type": "string",
+            "description": "The preset's name or the card's stem without `.png`."
+          }
+        }
       },
       "expressions.Asked": {
         "type": "object",
@@ -12475,6 +12960,18 @@
             "type": "string",
             "description": "`system`, `user` or `assistant`.",
             "default": "system"
+          }
+        }
+      },
+      "presets.Created": {
+        "type": "object",
+        "description": "The identifier of a prompt created in a preset.",
+        "required": [
+          "identifier"
+        ],
+        "properties": {
+          "identifier": {
+            "type": "string"
           }
         }
       },
@@ -13481,6 +13978,7 @@
           "stops",
           "messages",
           "tokens",
+          "max_context",
           "left_out"
         ],
         "properties": {
@@ -13497,6 +13995,11 @@
               "$ref": "#/components/schemas/reply.LeftOut"
             },
             "description": "The attachments the prompt goes without, and why."
+          },
+          "max_context": {
+            "type": "integer",
+            "description": "The prompt budget in tokens for this turn (context window minus reply length).",
+            "minimum": 0
           },
           "messages": {
             "type": "array",

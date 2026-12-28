@@ -19,6 +19,7 @@ const controls = (busy = false): Controls => ({
   editing: null,
   forks: true,
   more: null,
+  source: null,
   open: { card: "Aqua", chat: "today", revision: "r1" },
 });
 

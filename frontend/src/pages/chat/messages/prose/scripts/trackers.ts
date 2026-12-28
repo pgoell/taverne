@@ -6,6 +6,7 @@ const blank = /^[ \t]*$/;
 const heading =
   /^ {0,3}(?:#{1,6}[ \t]+)?\*\*([^*\n]{1,60})\*\*:?[ \t]*$|^ {0,3}#{1,6}[ \t]+([^\n]{1,60}?)[ \t#]*$/;
 const item = /^[ \t]*(?:[-*+•]|\d{1,3}[.)])[ \t]+\S/;
+const keyValue = /^[ \t]*(?:\*\*)?[A-Za-z][^:\n]{0,28}(?:\*\*)?:[ \t]+\S/;
 const indented = /^(?: {2,}|\t)\S/;
 
 interface Section {
@@ -18,9 +19,12 @@ const titleOf = (line: string) => {
   return found === null ? undefined : (found[1] ?? found[2] ?? "").trim();
 };
 
+const isBodyLine = (line: string) => item.test(line) || keyValue.test(line) || indented.test(line);
+
 /**
  * The sections a run of lines holds when every one of them is a heading line
- * with a list under it, or nothing when any line is something else.
+ * with list or key-value items under it, or nothing when any line is something
+ * else.
  */
 const sectionsOf = (lines: ReadonlyArray<string>): ReadonlyArray<Section> | undefined => {
   const sections: Array<{ title: string; body: Array<string> }> = [];
@@ -29,17 +33,17 @@ const sectionsOf = (lines: ReadonlyArray<string>): ReadonlyArray<Section> | unde
     const title = titleOf(line);
     const open = sections.at(-1);
     if (title !== undefined) sections.push({ title, body: [] });
-    else if (open !== undefined && (item.test(line) || indented.test(line))) open.body.push(line);
+    else if (open !== undefined && isBodyLine(line)) open.body.push(line);
     else return undefined;
   }
   return sections.every((section) => section.body.length > 0) ? sections : undefined;
 };
 
-const drawn = (sections: ReadonlyArray<Section>) =>
+const drawn = (sections: ReadonlyArray<Section>, updating: boolean) =>
   [
     "<internal_states>",
     "<details>",
-    "<summary>Internal states</summary>",
+    `<summary>Internal states <span class="tracker-count">${sections.length}</span>${updating ? ' <span class="tracker-updating">updating…</span>' : ""}</summary>`,
     ...sections.map(
       ({ title, body }) =>
         `<details><summary>${markdownInline(title)}</summary>${trackerRows(body)}</details>`,
@@ -56,13 +60,16 @@ const drawn = (sections: ReadonlyArray<Section>) =>
  * the text is read: two or more such sections after the last thematic break,
  * or after the story's last paragraph, and nothing but them. A text that
  * already holds `<internal_states>` or a `<details>` is left as it is.
+ * While `streaming`, arriving trailing heading/bullet fragments stay tucked
+ * inside the folded indicator instead of flickering raw text below the block.
  */
-export const foldTrackers = (text: string): string => {
-  const known = folded.get(text);
+export const foldTrackers = (text: string, streaming = false): string => {
+  const key = `${streaming ? "1" : "0"}:${text}`;
+  const known = folded.get(key);
   if (known !== undefined) return known;
-  const fresh = foldAnew(text);
-  folded.set(text, fresh);
-  if (folded.size > KEPT) folded.delete(folded.keys().next().value ?? text);
+  const fresh = foldAnew(text, streaming);
+  folded.set(key, fresh);
+  if (folded.size > KEPT) folded.delete(folded.keys().next().value ?? key);
   return fresh;
 };
 
@@ -97,15 +104,16 @@ interface Settled {
   readonly end: number;
 }
 
-const foldAnew = (text: string): string => {
+const foldAnew = (text: string, streaming: boolean): string => {
   if (/<internal_states\b|<details\b/i.test(text)) return text;
   const lines = text.split("\n");
   const whole = storyEnd(lines, lines.length);
   const found = settling(lines, whole);
   if (found === undefined || found.sections.length < 2) return text;
   const before = breakBefore(lines, found.start);
-  const tail = found.end === whole ? [] : ["", ...lines.slice(found.end, whole)];
-  return [...lines.slice(0, before), "", drawn(found.sections), ...tail]
+  const hasTail = found.end !== whole;
+  const tail = hasTail && !streaming ? ["", ...lines.slice(found.end, whole)] : [];
+  return [...lines.slice(0, before), "", drawn(found.sections, streaming && hasTail), ...tail]
     .join("\n")
     .replace(/^\n+/, "");
 };

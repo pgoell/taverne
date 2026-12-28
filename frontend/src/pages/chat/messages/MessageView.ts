@@ -1,7 +1,7 @@
 import { Component, Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 import { Effect, Equal, Schema, Stream } from "effect";
-import { EyeOff, ImageOff } from "lucide";
+import { Code2, EyeOff, ImageOff, X } from "lucide";
 import type { Personas_Shown } from "../../../api/generated.ts";
 import { portraitUrl, thumbnailUrl } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
@@ -42,6 +42,74 @@ interface Drawn {
 /** `text` of the message at `index` as the chat's display scripts show it at `placement`. */
 const shownAs = (text: string, options: Drawn, placement: Placement, char = options.display.char) =>
   display(text, { ...options.display, char }, { placement, depth: options.depth });
+
+/**
+ * Formats a character message through display scripts and Markdown tracker
+ * folding: if display scripts already transform the raw text (e.g. a preset
+ * script targeting Markdown trackers), they run first; otherwise Markdown
+ * trackers fold into `<internal_states>` first so scripts targeting that tag
+ * style them too.
+ */
+const formattedCharacter = (
+  text: string,
+  options: Drawn,
+  char: string,
+  streaming: boolean,
+): string => {
+  const afterDisplay = shownAs(text, options, 2, char);
+  if (afterDisplay !== text) return foldTrackers(afterDisplay, streaming);
+  return shownAs(foldTrackers(text, streaming), options, 2, char);
+};
+
+const SourceView = (h: H, index: number, raw: string, formatted: string) =>
+  h.div
+    .class(
+      cn(
+        "mt-3 flex flex-col gap-2 rounded-lg border border-border bg-black/30 p-3 text-xs text-muted-foreground",
+      ),
+    )
+    .children(
+      h.div.class(cn("flex items-center gap-2 text-foreground")).children(
+        Icon(h, Code2, "size-3.5 text-primary"),
+        h.span.class(cn("font-medium")).children("Message source"),
+        h.button
+          .class(
+            cn(
+              "ml-auto inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            ),
+          )
+          .attr("type", "button")
+          .on("click", ChatPageMessage.ClickedToggleSource({ index }))
+          .children(Icon(h, X, "size-3"), "Close"),
+      ),
+      h.div
+        .class(cn("flex flex-col gap-1"))
+        .children(
+          h.span.class(cn("text-[11px] uppercase tracking-wide")).children("Raw"),
+          h.pre
+            .class(
+              cn(
+                "max-h-56 overflow-y-auto rounded border border-border bg-black/30 p-2 font-mono text-[11px] leading-5 whitespace-pre-wrap",
+              ),
+            )
+            .children(raw === "" ? "(empty)" : raw),
+        ),
+      formatted !== raw &&
+        h.div
+          .class(cn("flex flex-col gap-1"))
+          .children(
+            h.span
+              .class(cn("text-[11px] uppercase tracking-wide"))
+              .children("After display scripts & folding"),
+            h.pre
+              .class(
+                cn(
+                  "max-h-56 overflow-y-auto rounded border border-border bg-black/30 p-2 font-mono text-[11px] leading-5 whitespace-pre-wrap",
+                ),
+              )
+              .children(formatted),
+          ),
+    );
 
 /**
  * What stands under text whose media was held back: what happened, and the
@@ -99,7 +167,11 @@ const Reasoning = (h: H, shown: Shown, options: Drawn) => {
               ? `Thought for ${seconds} seconds`
               : "Thoughts",
         ),
-      Prose(h, render(reasoning, options.media.policy), "px-3 pb-3 text-muted-foreground"),
+      Prose(
+        h,
+        render(reasoning, options.media.policy, `m-${shown.index}-r`),
+        "px-3 pb-3 text-muted-foreground",
+      ),
     );
 };
 
@@ -150,9 +222,11 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const { message, streaming } = shown;
   const card = authorOf(message) ?? options.portrait;
   const text = shownText(message);
-  const prose = render(shownAs(foldTrackers(text), options, 2, message.name), media.policy);
+  const formatted = formattedCharacter(text, options, message.name, streaming);
+  const prose = render(formatted, media.policy, `m-${shown.index}`);
   const edited = editingText(shown, controls);
   const hidden = message.is_system === true;
+  const rich = prose.rich;
   return h.article
     .class(cn("group flex flex-col"))
     .attr(messageAttribute, String(shown.index))
@@ -180,7 +254,8 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
       h.div
         .class(
           cn(
-            "relative min-h-32 overflow-hidden rounded-xl border border-border bg-glass-strong p-4 transition-opacity sm:py-5 sm:pr-52 sm:pl-5",
+            "relative min-h-32 overflow-hidden rounded-xl border border-border bg-glass-strong p-4 transition-opacity sm:py-5 sm:pl-5",
+            rich ? "sm:pr-5" : "sm:pr-52",
             hidden && "opacity-55",
           ),
         )
@@ -189,7 +264,10 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
             h.div
               .class(
                 cn(
-                  "mask-fade-left pointer-events-none absolute inset-y-0 right-0 w-44 bg-cover bg-[center_20%] bg-(image:--picture) opacity-25 sm:w-72 sm:opacity-95",
+                  "pointer-events-none absolute right-0 bg-cover bg-[center_20%] bg-(image:--picture)",
+                  rich
+                    ? "mask-fade-corner top-0 h-44 w-48 opacity-15 sm:h-52 sm:w-64 sm:opacity-20"
+                    : "mask-fade-left inset-y-0 w-44 opacity-25 sm:w-64 sm:opacity-85",
                 ),
               )
               .style({ "--picture": `url("${portraitUrl(card)}")` }),
@@ -205,6 +283,9 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
               prose.blocked && edited === undefined && BlockedMedia(h, media.card),
               streaming && text === "" && Caret(h),
               edited !== undefined && Editor(h, edited),
+              controls.source === shown.index &&
+                edited === undefined &&
+                SourceView(h, shown.index, message.mes, formatted),
               Pictures(h, message),
             ),
         ),
@@ -215,7 +296,8 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
 const UserMessage = (h: H, shown: Shown, options: Drawn) => {
   const { controls, persona, media } = options;
   const edited = editingText(shown, controls);
-  const prose = render(shownAs(shownText(shown.message), options, 1), media.policy);
+  const formatted = shownAs(shownText(shown.message), options, 1);
+  const prose = render(formatted, media.policy, `m-${shown.index}`);
   const hidden = shown.message.is_system === true;
   return h.article
     .class(
@@ -245,6 +327,9 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
           Prose(h, prose, cn("text-[15.5px]", edited !== undefined && "hidden")),
           prose.blocked && edited === undefined && BlockedMedia(h, media.card),
           edited !== undefined && Editor(h, edited),
+          controls.source === shown.index &&
+            edited === undefined &&
+            SourceView(h, shown.index, shown.message.mes, formatted),
           Pictures(h, shown.message),
         ),
       actionable(shown, controls) &&

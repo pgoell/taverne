@@ -1,9 +1,14 @@
 import { Command, UiSchema } from "@effect/ui";
 import { Duration, Effect, Predicate, Schema, Stream } from "effect";
-import { Attachments_Medium, type Reply_GroupStreamed } from "../../api/generated.ts";
+import {
+  Attachments_Medium,
+  Display_SourceKind,
+  type Reply_GroupStreamed,
+} from "../../api/generated.ts";
 import { connectionLost, explain, Taverne, withReason } from "../../api/Taverne.ts";
 import { byOwner, Owner } from "../../queries/chats/Owner.ts";
 import { MediaChoice } from "../../queries/settings/media/ReadExternalMedia.ts";
+import { MessageLook } from "../../queries/settings/media/ReadMessageLook.ts";
 import { ChatsTag, SettingsTag } from "../../queries/tags.ts";
 
 /** The replies a person asks for after the chat's last message, besides sending one. */
@@ -68,6 +73,13 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ClickedBackgrounds: {},
   ClosedBackgrounds: {},
   ClickedHide: { index: Schema.Number, hidden: Schema.Boolean },
+  ClickedToggleSource: { index: Schema.Number },
+  ClickedAllowScripts: {
+    kind: Display_SourceKind,
+    api: Schema.NullOr(Schema.String),
+    name: Schema.String,
+  },
+  ClickedToggleLook: { look: MessageLook },
   ClickedDelete: { index: Schema.Number },
   ClickedAllowMedia: {},
   ClickedUndo: {},
@@ -396,6 +408,58 @@ export class SettleExternalMedia extends Command.Service<SettleExternalMedia>()(
       const taverne = yield* Taverne;
       return ({ card, choice }) =>
         withReason(taverne.settleExternalMedia(card, { payload: { choice } })).pipe(
+          Effect.match({
+            onSuccess: () => ChatPageMessage.ChangedChat(),
+            onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
+          }),
+        );
+    }),
+  );
+}
+
+export class AllowDisplayScripts extends Command.Service<AllowDisplayScripts>()(
+  "chat/AllowDisplayScripts",
+  {
+    args: {
+      kind: Display_SourceKind,
+      api: Schema.NullOr(Schema.String),
+      name: Schema.String,
+    },
+    success: ChatPageMessage,
+    invalidates: () => [SettingsTag],
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ kind, api, name }) =>
+        withReason(
+          taverne.setRegexAllowed({
+            payload: { kind, name, allowed: true, ...(api === null ? {} : { api }) },
+          }),
+        ).pipe(
+          Effect.match({
+            onSuccess: () => ChatPageMessage.ChangedChat(),
+            onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
+          }),
+        );
+    }),
+  );
+}
+
+export class SwitchMessageLook extends Command.Service<SwitchMessageLook>()(
+  "chat/SwitchMessageLook",
+  {
+    args: { look: MessageLook },
+    success: ChatPageMessage,
+    invalidates: () => [SettingsTag],
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ look }) =>
+        withReason(taverne.changeMessageLook({ payload: { look } })).pipe(
           Effect.match({
             onSuccess: () => ChatPageMessage.ChangedChat(),
             onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),

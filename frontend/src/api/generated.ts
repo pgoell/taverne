@@ -281,9 +281,9 @@ export type Reply_Shown = { readonly "content": string, readonly "name"?: string
 
 export const Reply_Shown = Schema.StructWithRest(Schema.Struct({ "content": Schema.String, "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The name a dialogue example carries, which the provider is not sent." })), "role": Schema.String.annotate({ "description": "`system`, `user` or `assistant`." }), "source": Reply_Origin, "tokens": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One message of the prompt and what put it there.", "identifier": "reply.Shown" })
 
-export type Reply_Prompt = { readonly "exceeded"?: string | null, readonly "left_out": globalThis.ReadonlyArray<Reply_LeftOut>, readonly "messages": globalThis.ReadonlyArray<Reply_Shown>, readonly "model": string, readonly "stops": globalThis.ReadonlyArray<string>, readonly "text"?: string | null, readonly "tokens": number } & { readonly [x: string]: Schema.Json }
+export type Reply_Prompt = { readonly "exceeded"?: string | null, readonly "left_out": globalThis.ReadonlyArray<Reply_LeftOut>, readonly "max_context": number, readonly "messages": globalThis.ReadonlyArray<Reply_Shown>, readonly "model": string, readonly "stops": globalThis.ReadonlyArray<string>, readonly "text"?: string | null, readonly "tokens": number } & { readonly [x: string]: Schema.Json }
 
-export const Reply_Prompt = Schema.StructWithRest(Schema.Struct({ "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "stops": Schema.Array(Schema.String).annotate({ "description": "The strings a text completion stops at." }), "text": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The prompt of a text completion turn, as one string. `messages` is\nempty then." })), "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt a reply would be asked with, as the provider would get it.", "identifier": "reply.Prompt" })
+export const Reply_Prompt = Schema.StructWithRest(Schema.Struct({ "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "max_context": Schema.Number.annotate({ "description": "The prompt budget in tokens for this turn (context window minus reply length)." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "stops": Schema.Array(Schema.String).annotate({ "description": "The strings a text completion stops at." }), "text": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The prompt of a text completion turn, as one string. `messages` is\nempty then." })), "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt a reply would be asked with, as the provider would get it.", "identifier": "reply.Prompt" })
 
 export type Script_Asked = { readonly "script": string } & { readonly [x: string]: Schema.Json }
 
@@ -405,9 +405,9 @@ export type Reply_GroupStreamed = Reply_Streamed | Reply_GroupEvent
 
 export const Reply_GroupStreamed = Schema.Union([Reply_Streamed, Reply_GroupEvent], { mode: "oneOf" }).annotate({ "description": "One event of a group's reply stream, as the event's data. Its `type` is the event's name.", "identifier": "reply.GroupStreamed" })
 
-export type Reply_GroupPrompt = { readonly "exceeded"?: string | null, readonly "left_out": globalThis.ReadonlyArray<Reply_LeftOut>, readonly "messages": globalThis.ReadonlyArray<Reply_Shown>, readonly "model": string, readonly "stops": globalThis.ReadonlyArray<string>, readonly "text"?: string | null, readonly "tokens": number, readonly "member": string } & { readonly [x: string]: Schema.Json }
+export type Reply_GroupPrompt = { readonly "exceeded"?: string | null, readonly "left_out": globalThis.ReadonlyArray<Reply_LeftOut>, readonly "max_context": number, readonly "messages": globalThis.ReadonlyArray<Reply_Shown>, readonly "model": string, readonly "stops": globalThis.ReadonlyArray<string>, readonly "text"?: string | null, readonly "tokens": number, readonly "member": string } & { readonly [x: string]: Schema.Json }
 
-export const Reply_GroupPrompt = Schema.StructWithRest(Schema.Struct({ "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "stops": Schema.Array(Schema.String).annotate({ "description": "The strings a text completion stops at." }), "text": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The prompt of a text completion turn, as one string. `messages` is\nempty then." })), "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "member": Schema.String.annotate({ "description": "The member, by card file." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt one member of a group would be asked with.", "identifier": "reply.GroupPrompt" })
+export const Reply_GroupPrompt = Schema.StructWithRest(Schema.Struct({ "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "max_context": Schema.Number.annotate({ "description": "The prompt budget in tokens for this turn (context window minus reply length)." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "stops": Schema.Array(Schema.String).annotate({ "description": "The strings a text completion stops at." }), "text": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The prompt of a text completion turn, as one string. `messages` is\nempty then." })), "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "member": Schema.String.annotate({ "description": "The member, by card file." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt one member of a group would be asked with.", "identifier": "reply.GroupPrompt" })
 
 export type Status = "ok"
 
@@ -517,6 +517,10 @@ export type Presets_Changed = { readonly "content"?: string, readonly "forbid_ov
 
 export const Presets_Changed = Schema.StructWithRest(Schema.Struct({ "content": Schema.optionalKey(Schema.String.annotate({ "default": "" })), "forbid_overrides": Schema.optionalKey(Schema.Boolean.annotate({ "default": false })), "injection_depth": Schema.optionalKey(Schema.Number.annotate({ "default": 4, "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))), "injection_order": Schema.optionalKey(Schema.Number.annotate({ "default": 100, "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))), "injection_position": Schema.optionalKey(Schema.Number.annotate({ "description": "0 to leave the prompt where the order puts it, 1 to inject it\n`injection_depth` messages from the end of the chat.", "default": 0, "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))), "name": Schema.optionalKey(Schema.String.annotate({ "default": "" })), "role": Schema.optionalKey(Schema.String.annotate({ "description": "`system`, `user` or `assistant`.", "default": "system" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "What a client may change about one prompt of a preset. Every other key the\nprompt holds stays as the file had it, and so does whether the prompt is\non, which the order decides.", "identifier": "presets.Changed" })
 
+export type Presets_Created = { readonly "identifier": string } & { readonly [x: string]: Schema.Json }
+
+export const Presets_Created = Schema.StructWithRest(Schema.Struct({ "identifier": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The identifier of a prompt created in a preset.", "identifier": "presets.Created" })
+
 export type Profiles_Mode = "cc" | "tc"
 
 export const Profiles_Mode = Schema.Literals(["cc", "tc"]).annotate({ "description": "Which kind of API a profile connects to.", "identifier": "profiles.Mode" })
@@ -553,17 +557,45 @@ export type Quick_replies_Setup = { readonly "sets": globalThis.ReadonlyArray<Qu
 
 export const Quick_replies_Setup = Schema.StructWithRest(Schema.Struct({ "sets": Schema.Array(Quick_replies_Shown).annotate({ "description": "The sets every chat shows, on top of the character's and the chat's own." }), "switches": Quick_replies_Switched }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The quick reply settings every chat starts from.", "identifier": "quick_replies.Setup" })
 
+export type Display_SourceKind = "preset" | "card"
+
+export const Display_SourceKind = Schema.Literals(["preset", "card"]).annotate({ "description": "Where bundled display scripts live when they are not allowed yet.", "identifier": "display.SourceKind" })
+
+export type Display_AllowRequest = { readonly "allowed": boolean, readonly "api"?: string | null, readonly "kind": Display_SourceKind, readonly "name": string }
+
+export const Display_AllowRequest = Schema.Struct({ "allowed": Schema.Boolean, "api": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Required for a preset (`openai` or `textgenerationwebui`)." })), "kind": Display_SourceKind, "name": Schema.String.annotate({ "description": "Preset name or card stem without `.png`." }) }).annotate({ "description": "Allows or disallows a preset's or card's bundled regex scripts.", "identifier": "display.AllowRequest" })
+
+export type Display_SourceSummary = { readonly "allowed": boolean, readonly "api"?: string | null, readonly "display_count": number, readonly "kind": Display_SourceKind, readonly "name": string } & { readonly [x: string]: Schema.Json }
+
+export const Display_SourceSummary = Schema.StructWithRest(Schema.Struct({ "allowed": Schema.Boolean, "api": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "display_count": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "kind": Display_SourceKind, "name": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A bundled regex script source (active preset or allowed card) for the\nDisplay settings tab.", "identifier": "display.SourceSummary" })
+
+export type Display_ManagedScript = { readonly "disabled": boolean, readonly "find": string, readonly "id": string, readonly "markdown_only": boolean, readonly "name": string, readonly "prompt_only": boolean } & { readonly [x: string]: Schema.Json }
+
+export const Display_ManagedScript = Schema.StructWithRest(Schema.Struct({ "disabled": Schema.Boolean, "find": Schema.String, "id": Schema.String, "markdown_only": Schema.Boolean, "name": Schema.String, "prompt_only": Schema.Boolean }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One global regex script as the Display settings tab lists it.", "identifier": "display.ManagedScript" })
+
+export type Display_Overview = { readonly "active_preset"?: Display_SourceSummary | null, readonly "allowed_cards": globalThis.ReadonlyArray<string>, readonly "global": globalThis.ReadonlyArray<Display_ManagedScript> } & { readonly [x: string]: Schema.Json }
+
+export const Display_Overview = Schema.StructWithRest(Schema.Struct({ "active_preset": Schema.optionalKey(Schema.Union([Display_SourceSummary, Schema.Null], { mode: "oneOf" })), "allowed_cards": Schema.Array(Schema.String), "global": Schema.Array(Display_ManagedScript) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Everything the Display settings tab shows about regex scripts.", "identifier": "display.Overview" })
+
 export type Display_Substitution = "none" | "raw" | "escaped"
 
 export const Display_Substitution = Schema.Literals(["none", "raw", "escaped"]).annotate({ "description": "How a script's find pattern takes the macros in it.", "identifier": "display.Substitution" })
 
-export type Display_Script = { readonly "find": string, readonly "max_depth"?: number | null, readonly "min_depth"?: number | null, readonly "placement": globalThis.ReadonlyArray<number>, readonly "replace": string, readonly "substitute": Display_Substitution, readonly "trim": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
+export type Display_Script = { readonly "find": string, readonly "id": string, readonly "max_depth"?: number | null, readonly "min_depth"?: number | null, readonly "name": string, readonly "placement": globalThis.ReadonlyArray<number>, readonly "replace": string, readonly "substitute": Display_Substitution, readonly "trim": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
 
-export const Display_Script = Schema.StructWithRest(Schema.Struct({ "find": Schema.String.annotate({ "description": "The pattern, as `/body/flags` or a bare body, in JavaScript syntax." }), "max_depth": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "The deepest message it runs on.", "format": "double" })), "min_depth": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "The shallowest message it runs on, counted from the newest, which is 0.", "format": "double" })), "placement": Schema.Array(Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))).annotate({ "description": "The places it runs at: 1 for what the user writes, 2 for what the\nmodel answers, 6 for reasoning." }), "replace": Schema.String.annotate({ "description": "What a match becomes: `$1`, `$<name>` and `{{match}}` stand for what\nwas matched." }), "substitute": Display_Substitution, "trim": Schema.Array(Schema.String).annotate({ "description": "Strings taken out of each group before it goes into the replacement." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A regex script that only changes how a message is shown, which the\nfrontend runs over a message before it renders it, as SillyTavern's\n`messageFormatting` runs `getRegexedString` with `isMarkdown`.", "identifier": "display.Script" })
+export const Display_Script = Schema.StructWithRest(Schema.Struct({ "find": Schema.String.annotate({ "description": "The pattern, as `/body/flags` or a bare body, in JavaScript syntax." }), "id": Schema.String.annotate({ "description": "The script's identifier." }), "max_depth": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "The deepest message it runs on.", "format": "double" })), "min_depth": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "The shallowest message it runs on, counted from the newest, which is 0.", "format": "double" })), "name": Schema.String.annotate({ "description": "The script's human-readable name." }), "placement": Schema.Array(Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))).annotate({ "description": "The places it runs at: 1 for what the user writes, 2 for what the\nmodel answers, 6 for reasoning." }), "replace": Schema.String.annotate({ "description": "What a match becomes: `$1`, `$<name>` and `{{match}}` stand for what\nwas matched." }), "substitute": Display_Substitution, "trim": Schema.Array(Schema.String).annotate({ "description": "Strings taken out of each group before it goes into the replacement." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A regex script that only changes how a message is shown, which the\nfrontend runs over a message before it renders it, as SillyTavern's\n`messageFormatting` runs `getRegexedString` with `isMarkdown`.", "identifier": "display.Script" })
 
-export type Display_Scripts = { readonly "scripts": globalThis.ReadonlyArray<Display_Script> } & { readonly [x: string]: Schema.Json }
+export type Display_Unallowed = { readonly "api"?: string | null, readonly "count": number, readonly "kind": Display_SourceKind, readonly "name": string } & { readonly [x: string]: Schema.Json }
 
-export const Display_Scripts = Schema.StructWithRest(Schema.Struct({ "scripts": Schema.Array(Display_Script) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The display scripts a chat runs, in the order they run.", "identifier": "display.Scripts" })
+export const Display_Unallowed = Schema.StructWithRest(Schema.Struct({ "api": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset's API key (`openai` or `textgenerationwebui`), absent for a card." })), "count": Schema.Number.annotate({ "description": "How many enabled display scripts it carries." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "kind": Display_SourceKind, "name": Schema.String.annotate({ "description": "The preset's name or the card's stem without `.png`." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A preset or card that carries enabled display scripts which settings do\nnot currently allow to run.", "identifier": "display.Unallowed" })
+
+export type Display_Scripts = { readonly "scripts": globalThis.ReadonlyArray<Display_Script>, readonly "unallowed": globalThis.ReadonlyArray<Display_Unallowed> } & { readonly [x: string]: Schema.Json }
+
+export const Display_Scripts = Schema.StructWithRest(Schema.Struct({ "scripts": Schema.Array(Display_Script), "unallowed": Schema.Array(Display_Unallowed) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The display scripts a chat runs, in the order they run, and any bundled\ndisplay scripts currently kept off by the allowlist.", "identifier": "display.Scripts" })
+
+export type Display_ToggleScript = { readonly "disabled": boolean }
+
+export const Display_ToggleScript = Schema.Struct({ "disabled": Schema.Boolean }).annotate({ "description": "Turns a global regex script on or off.", "identifier": "display.ToggleScript" })
 
 export type Script_Named = { readonly "kind": string, readonly "name": string, readonly "required": boolean, readonly "values": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
 
@@ -1897,6 +1929,22 @@ export type ChooseTextConnection404 = Failure
 
 export const ChooseTextConnection404 = Failure
 
+export type ReadTextTemplatePathParams = { readonly "kind": string, readonly "name": string }
+
+export const ReadTextTemplatePathParams = Schema.Struct({ "kind": Schema.String, "name": Schema.String })
+
+export type ReadTextTemplate200 = { readonly [x: string]: Schema.Json }
+
+export const ReadTextTemplate200 = Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" }))
+
+export type ReadTextTemplate400 = Failure
+
+export const ReadTextTemplate400 = Failure
+
+export type ReadTextTemplate404 = Failure
+
+export const ReadTextTemplate404 = Failure
+
 export type ListGlobalDataBank200 = globalThis.ReadonlyArray<Data_bank_Listed>
 
 export const ListGlobalDataBank200 = Schema.Array(Data_bank_Listed)
@@ -2661,6 +2709,26 @@ export type SetPromptOrder404 = Failure
 
 export const SetPromptOrder404 = Failure
 
+export type CreatePresetPromptPathParams = { readonly "name": string }
+
+export const CreatePresetPromptPathParams = Schema.Struct({ "name": Schema.String })
+
+export type CreatePresetPromptRequestJson = Presets_Changed
+
+export const CreatePresetPromptRequestJson = Presets_Changed
+
+export type CreatePresetPrompt201 = Presets_Created
+
+export const CreatePresetPrompt201 = Presets_Created
+
+export type CreatePresetPrompt400 = Failure
+
+export const CreatePresetPrompt400 = Failure
+
+export type CreatePresetPrompt404 = Failure
+
+export const CreatePresetPrompt404 = Failure
+
 export type ChangePresetPromptPathParams = { readonly "name": string, readonly "identifier": string }
 
 export const ChangePresetPromptPathParams = Schema.Struct({ "name": Schema.String, "identifier": Schema.String })
@@ -2672,6 +2740,18 @@ export const ChangePresetPromptRequestJson = Presets_Changed
 export type ChangePresetPrompt404 = Failure
 
 export const ChangePresetPrompt404 = Failure
+
+export type DeletePresetPromptPathParams = { readonly "name": string, readonly "identifier": string }
+
+export const DeletePresetPromptPathParams = Schema.Struct({ "name": Schema.String, "identifier": Schema.String })
+
+export type DeletePresetPrompt400 = Failure
+
+export const DeletePresetPrompt400 = Failure
+
+export type DeletePresetPrompt404 = Failure
+
+export const DeletePresetPrompt404 = Failure
 
 export type ListProfiles200 = Profiles_Listed
 
@@ -2805,6 +2885,18 @@ export type SetQuickReplySwitchesRequestJson = Quick_replies_Switched
 
 export const SetQuickReplySwitchesRequestJson = Quick_replies_Switched
 
+export type SetRegexAllowedRequestJson = Display_AllowRequest
+
+export const SetRegexAllowedRequestJson = Display_AllowRequest
+
+export type SetRegexAllowed200 = Display_Overview
+
+export const SetRegexAllowed200 = Display_Overview
+
+export type SetRegexAllowed400 = Failure
+
+export const SetRegexAllowed400 = Failure
+
 export type ListDisplayScriptsParams = { readonly "card"?: string }
 
 export const ListDisplayScriptsParams = Schema.Struct({ "card": Schema.optionalKey(Schema.String) })
@@ -2812,6 +2904,26 @@ export const ListDisplayScriptsParams = Schema.Struct({ "card": Schema.optionalK
 export type ListDisplayScripts200 = Display_Scripts
 
 export const ListDisplayScripts200 = Display_Scripts
+
+export type ReadRegexOverview200 = Display_Overview
+
+export const ReadRegexOverview200 = Display_Overview
+
+export type ToggleRegexScriptPathParams = { readonly "id": string }
+
+export const ToggleRegexScriptPathParams = Schema.Struct({ "id": Schema.String })
+
+export type ToggleRegexScriptRequestJson = Display_ToggleScript
+
+export const ToggleRegexScriptRequestJson = Display_ToggleScript
+
+export type ToggleRegexScript200 = Display_Overview
+
+export const ToggleRegexScript200 = Display_Overview
+
+export type ToggleRegexScript404 = Failure
+
+export const ToggleRegexScript404 = Failure
 
 export type ListScriptCommands200 = globalThis.ReadonlyArray<Script_Listed>
 
@@ -4179,6 +4291,16 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "readTextTemplate": (kind, name, options: Parameters<TaverneApi["readTextTemplate"]>[2]) => __makePathRequest(HttpClientRequest.get, [kind, name], () => "/api/connection/text/templates/" + __encodePathParam("kind", kind, "simple", false) + "/" + __encodePathParam("name", name, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ReadTextTemplate200),
+      "400": decodeError("ReadTextTemplate400", ReadTextTemplate400),
+      "404": decodeError("ReadTextTemplate404", ReadTextTemplate404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "listGlobalDataBank": (options: Parameters<TaverneApi["listGlobalDataBank"]>[0]) => HttpClientRequest.get("/api/data-bank").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListGlobalDataBank200),
@@ -4762,11 +4884,32 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "createPresetPrompt": (name, options: Parameters<TaverneApi["createPresetPrompt"]>[1]) => __makePathRequest(HttpClientRequest.post, [name], () => "/api/presets/chat-completion/" + __encodePathParam("name", name, "simple", false) + "/prompts").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(CreatePresetPrompt201),
+      "400": decodeError("CreatePresetPrompt400", CreatePresetPrompt400),
+      "404": decodeError("CreatePresetPrompt404", CreatePresetPrompt404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "changePresetPrompt": (name, identifier, options: Parameters<TaverneApi["changePresetPrompt"]>[2]) => __makePathRequest(HttpClientRequest.put, [name, identifier], () => "/api/presets/chat-completion/" + __encodePathParam("name", name, "simple", false) + "/prompts/" + __encodePathParam("identifier", identifier, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
       "404": decodeError("ChangePresetPrompt404", ChangePresetPrompt404),
+      "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "deletePresetPrompt": (name, identifier, options: Parameters<TaverneApi["deletePresetPrompt"]>[2]) => __makePathRequest(HttpClientRequest.delete, [name, identifier], () => "/api/presets/chat-completion/" + __encodePathParam("name", name, "simple", false) + "/prompts/" + __encodePathParam("identifier", identifier, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "400": decodeError("DeletePresetPrompt400", DeletePresetPrompt400),
+      "404": decodeError("DeletePresetPrompt404", DeletePresetPrompt404),
       "204": () => Effect.void,
       orElse: unexpectedStatus
     }))
@@ -4888,6 +5031,14 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "setRegexAllowed": (options: Parameters<TaverneApi["setRegexAllowed"]>[0]) => HttpClientRequest.put("/api/regex/allow").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(SetRegexAllowed200),
+      "400": decodeError("SetRegexAllowed400", SetRegexAllowed400),
+      orElse: unexpectedStatus
+    }))
+    ),
     "listDisplayScripts": (options: Parameters<TaverneApi["listDisplayScripts"]>[0]) => HttpClientRequest.get("/api/regex/display").pipe(
       HttpClientRequest.setUrlParams({ "card": options?.params?.["card"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -4895,6 +5046,22 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "readRegexOverview": (options: Parameters<TaverneApi["readRegexOverview"]>[0]) => HttpClientRequest.get("/api/regex/overview").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ReadRegexOverview200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "toggleRegexScript": (id, options: Parameters<TaverneApi["toggleRegexScript"]>[1]) => __makePathRequest(HttpClientRequest.put, [id], () => "/api/regex/scripts/" + __encodePathParam("id", id, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ToggleRegexScript200),
+      "404": decodeError("ToggleRegexScript404", ToggleRegexScript404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "listScriptCommands": (options: Parameters<TaverneApi["listScriptCommands"]>[0]) => HttpClientRequest.get("/api/script/commands").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListScriptCommands200),
@@ -6106,6 +6273,13 @@ readonly "chooseTextConnection": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChooseTextConnectionRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChooseTextConnection200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChooseTextConnection400", ChooseTextConnection400> | TaverneApiError<"ChooseTextConnection404", ChooseTextConnection404>, R>;
   }
   /**
+* Reads one instruct, context or system prompt template as JSON fields.
+*/
+readonly "readTextTemplate": {
+    <Config extends OperationConfig | undefined = undefined>(kind: (typeof ReadTextTemplatePathParams.Encoded)["kind"], name: (typeof ReadTextTemplatePathParams.Encoded)["name"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadTextTemplate200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadTextTemplate400", ReadTextTemplate400> | TaverneApiError<"ReadTextTemplate404", ReadTextTemplate404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(kind: (typeof ReadTextTemplatePathParams.Encoded)["kind"], name: (typeof ReadTextTemplatePathParams.Encoded)["name"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ReadTextTemplate200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ReadTextTemplate400", ReadTextTemplate400> | TaverneApiError<"ReadTextTemplate404", ReadTextTemplate404>, R>;
+  }
+  /**
 * The global files of the Data Bank, which every chat draws on.
 */
 readonly "listGlobalDataBank": {
@@ -6716,6 +6890,13 @@ readonly "setPromptOrder": {
     <Config extends OperationConfig | undefined = undefined>(name: (typeof SetPromptOrderPathParams.Encoded)["name"], options: { readonly payload: typeof SetPromptOrderRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetPromptOrder404", SetPromptOrder404>, R>;
   }
   /**
+* Creates a prompt in a chat completion preset and appends it to the order.
+*/
+readonly "createPresetPrompt": {
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof CreatePresetPromptPathParams.Encoded)["name"], options: { readonly payload: typeof CreatePresetPromptRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreatePresetPrompt201, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"CreatePresetPrompt400", CreatePresetPrompt400> | TaverneApiError<"CreatePresetPrompt404", CreatePresetPrompt404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof CreatePresetPromptPathParams.Encoded)["name"], options: { readonly payload: typeof CreatePresetPromptRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreatePresetPrompt201, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"CreatePresetPrompt400", CreatePresetPrompt400> | TaverneApiError<"CreatePresetPrompt404", CreatePresetPrompt404>, R>;
+  }
+  /**
 * Changes one prompt of a chat completion preset.
 * 
 * The prompt keeps its place among the prompts and its place in the order,
@@ -6725,6 +6906,13 @@ readonly "setPromptOrder": {
 readonly "changePresetPrompt": {
     <Config extends OperationConfig | undefined = undefined>(name: (typeof ChangePresetPromptPathParams.Encoded)["name"], identifier: (typeof ChangePresetPromptPathParams.Encoded)["identifier"], options: { readonly payload: typeof ChangePresetPromptRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangePresetPrompt404", ChangePresetPrompt404>, R>;
     <Config extends OperationConfig | undefined = undefined>(name: (typeof ChangePresetPromptPathParams.Encoded)["name"], identifier: (typeof ChangePresetPromptPathParams.Encoded)["identifier"], options: { readonly payload: typeof ChangePresetPromptRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangePresetPrompt404", ChangePresetPrompt404>, R>;
+  }
+  /**
+* Removes a custom prompt from a chat completion preset and its order.
+*/
+readonly "deletePresetPrompt": {
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof DeletePresetPromptPathParams.Encoded)["name"], identifier: (typeof DeletePresetPromptPathParams.Encoded)["identifier"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DeletePresetPrompt400", DeletePresetPrompt400> | TaverneApiError<"DeletePresetPrompt404", DeletePresetPrompt404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof DeletePresetPromptPathParams.Encoded)["name"], identifier: (typeof DeletePresetPromptPathParams.Encoded)["identifier"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DeletePresetPrompt400", DeletePresetPrompt400> | TaverneApiError<"DeletePresetPrompt404", DeletePresetPrompt404>, R>;
   }
   /**
 * The connection profiles, as SillyTavern's connection manager keeps them in
@@ -6846,13 +7034,35 @@ readonly "setQuickReplySwitches": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SetQuickReplySwitchesRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Allows or disallows bundled regex scripts for a preset or character card.
+*/
+readonly "setRegexAllowed": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SetRegexAllowedRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SetRegexAllowed200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetRegexAllowed400", SetRegexAllowed400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SetRegexAllowedRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SetRegexAllowed200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetRegexAllowed400", SetRegexAllowed400>, R>;
+  }
+  /**
 * The regex scripts that change how a chat's messages are shown: the
-* settings' own, the selected chat completion preset's and the card's, each
-* once the settings allow it, less the disabled ones.
+* settings' own, the selected preset's and the card's, each once the settings
+* allow it, less the disabled ones, plus any bundled display scripts waiting
+* to be allowed.
 */
 readonly "listDisplayScripts": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly params?: typeof ListDisplayScriptsParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDisplayScripts200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
     <Config extends OperationConfig | undefined = undefined>(options: { readonly params?: typeof ListDisplayScriptsParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDisplayScripts200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Lists global regex scripts and bundled-script permissions for Settings.
+*/
+readonly "readRegexOverview": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadRegexOverview200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ReadRegexOverview200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Enables or disables one global regex script in `extension_settings.regex`.
+*/
+readonly "toggleRegexScript": {
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof ToggleRegexScriptPathParams.Encoded)["id"], options: { readonly payload: typeof ToggleRegexScriptRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ToggleRegexScript200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ToggleRegexScript404", ToggleRegexScript404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof ToggleRegexScriptPathParams.Encoded)["id"], options: { readonly payload: typeof ToggleRegexScriptRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ToggleRegexScript200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ToggleRegexScript404", ToggleRegexScript404>, R>;
   }
   /**
 * Every name a script can call, sorted, each with the arguments its command

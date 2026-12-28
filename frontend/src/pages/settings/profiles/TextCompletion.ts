@@ -2,13 +2,18 @@ import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Server } from "lucide";
+import { Eye, EyeOff, Server } from "lucide";
 import { Text_Chosen, type Text_Picked, type Text_Shown } from "../../../api/generated.ts";
 import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { input, Note, Panel, Switch, saveButton } from "../../../components/ui/Panel.ts";
 import { ReadTextConnection } from "../../../queries/settings/connection/ReadTextConnection.ts";
+import {
+  ReadTextTemplate,
+  type TemplateFields,
+  TemplateKind,
+} from "../../../queries/settings/connection/ReadTextTemplate.ts";
 import { SettingsTag } from "../../../queries/tags.ts";
 
 const TextCompletionMessage = UiSchema.TaggedEnum({
@@ -25,6 +30,7 @@ const TextCompletionMessage = UiSchema.TaggedEnum({
   ToggledSysprompt: { on: Schema.Boolean },
   PickedSysprompt: { name: Schema.String },
   PickedPreset: { name: Schema.String },
+  ToggledPreview: { kind: TemplateKind },
   SucceededSave: { what: Schema.String },
   FailedSave: { reason: Schema.String },
 });
@@ -52,24 +58,41 @@ class ChooseText extends Command.Service<ChooseText>()("settings/ChooseTextConne
 const TextCompletionModel = Schema.Struct({
   url: Schema.optional(Schema.String),
   model: Schema.optional(Schema.String),
+  preview: Schema.NullOr(TemplateKind),
   status: Schema.String,
   error: Schema.String,
 });
 type TextCompletionModel = typeof TextCompletionModel.Type;
 
+const selectedTemplateName = (text: Text_Shown | undefined, kind: TemplateKind | null) => {
+  if (text === undefined || kind === null) return undefined;
+  const name = text[kind].name ?? "";
+  return name === "" ? undefined : name;
+};
+
 const TextCompletionDef = Html.component({
   name: "TextCompletion",
   model: TextCompletionModel,
   message: TextCompletionMessage,
-  queries: { text: { query: ReadTextConnection, args: () => ({}) } },
+  queries: {
+    text: { query: ReadTextConnection, args: () => ({}) },
+    template: {
+      query: ReadTextTemplate,
+      args: ({ model, queries }) => {
+        const text = AsyncResult.getOrElse(queries.text, () => undefined);
+        const name = selectedTemplateName(text, model.preview);
+        return model.preview === null || name === undefined
+          ? undefined
+          : { kind: model.preview, name };
+      },
+    },
+  },
 });
 
 type H = Html.H<TextCompletionMessage>;
 
-/** What each server wants in place of an address: OpenRouter is reached as the provider is. */
 const needsUrl = (kind: string) => kind !== "openrouter";
 
-/** The server types to offer: those taverne can ask, and the folder's own where it is another. */
 const kindsOf = (text: Text_Shown) =>
   text.kinds.some((offered) => offered.id === text.kind)
     ? text.kinds
@@ -90,13 +113,11 @@ const Choice = (h: H, label: string, chosen: boolean, message: TextCompletionMes
     .on("click", message)
     .children(label);
 
-/** A control with a small label above it, for one the label cannot wrap. */
 const Field = (h: H, label: string) =>
   h.div
     .class(cn("flex flex-col gap-1.5 text-sm"))
     .children(h.span.class(cn("text-muted-foreground")).children(label));
 
-/** A text box and the button that saves it, side by side once there is room. */
 const Saved = (h: H, submitted: TextCompletionMessage) =>
   h.form.class(cn("flex flex-col gap-2 sm:flex-row")).on("submit", submitted);
 
@@ -155,30 +176,112 @@ const ServerPanel = (h: H, model: TextCompletionModel, text: Text_Shown) =>
     ),
   );
 
+const previewKeys: Readonly<Record<TemplateKind, ReadonlyArray<string>>> = {
+  instruct: [
+    "system_sequence",
+    "system_suffix",
+    "input_sequence",
+    "input_suffix",
+    "output_sequence",
+    "output_suffix",
+    "stop_sequence",
+  ],
+  context: ["story_string", "example_separator", "chat_start"],
+  sysprompt: ["content"],
+};
+
+const TemplatePreview = (
+  h: H,
+  kind: TemplateKind,
+  result: AsyncResult.AsyncResult<TemplateFields, string>,
+) => {
+  if (AsyncResult.isFailure(result)) return Note(h, "Template could not be loaded.", "error");
+  if (!AsyncResult.isSuccess(result)) return Note(h, "Loading template…");
+  const fields = result.value;
+  const rows = previewKeys[kind].flatMap((key) => {
+    const value = fields[key];
+    return typeof value === "string" && value !== "" ? [[key, value] as const] : [];
+  });
+  return h.div
+    .class(cn("flex flex-col gap-2 rounded-lg border border-border bg-black/20 p-3 text-xs"))
+    .children(
+      ...(rows.length === 0
+        ? [
+            h.p
+              .class(cn("text-muted-foreground"))
+              .children("This template has no non-empty fields."),
+          ]
+        : rows.map(([key, value]) =>
+            h.div
+              .class(cn("flex flex-col gap-0.5"))
+              .children(
+                h.span.class(cn("font-mono text-[11px] text-primary")).children(key),
+                h.pre
+                  .class(
+                    cn(
+                      "max-h-40 overflow-y-auto rounded bg-black/25 px-2 py-1.5 font-mono text-[11px] leading-5 whitespace-pre-wrap text-muted-foreground",
+                    ),
+                  )
+                  .children(value),
+              ),
+          )),
+    );
+};
+
 const Picker = (
   h: H,
-  label: string,
-  held: Text_Picked,
-  picked: (name: string) => TextCompletionMessage,
+  options: {
+    readonly label: string;
+    readonly held: Text_Picked;
+    readonly picked: (name: string) => TextCompletionMessage;
+    readonly dimmed?: boolean;
+    readonly preview?: {
+      readonly kind: TemplateKind;
+      readonly open: boolean;
+      readonly result: AsyncResult.AsyncResult<TemplateFields, string>;
+    };
+  },
 ) => {
+  const { label, held, picked, dimmed = false, preview } = options;
   const current = held.name ?? "";
   const names =
     current !== "" && !held.names.includes(current) ? [current, ...held.names] : held.names;
-  return h.label.class(cn("flex flex-col gap-1.5 text-sm")).children(
-    h.span.class(cn("text-muted-foreground")).children(label),
-    h.select
-      .class(cn(input, "px-2"))
-      .disabled(names.length === 0)
-      .value(current)
-      .on("change", ({ value }) => picked(value))
-      .children(
-        current === "" && h.option.attr("value", "").children("Pick one"),
-        ...names.map((name) => h.option.attr("value", name).children(name)),
-      ),
+  return h.div.class(cn("flex flex-col gap-1.5 text-sm", dimmed && "opacity-55")).children(
+    h.span.class(cn("text-muted-foreground")).children(dimmed ? `${label} (off)` : label),
+    h.div.class(cn("flex items-center gap-2")).children(
+      h.select
+        .class(cn(input, "min-w-0 flex-1 px-2"))
+        .attr("aria-label", label)
+        .disabled(names.length === 0)
+        .value(current)
+        .on("change", ({ value }) => picked(value))
+        .children(
+          current === "" && h.option.attr("value", "").children("Pick one"),
+          ...names.map((name) => h.option.attr("value", name).children(name)),
+        ),
+      preview !== undefined &&
+        current !== "" &&
+        h.button
+          .class(
+            cn(
+              "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              preview.open && "bg-accent text-foreground",
+            ),
+          )
+          .attrs({
+            type: "button",
+            "aria-expanded": preview.open ? "true" : "false",
+          })
+          .on("click", TextCompletionMessage.ToggledPreview({ kind: preview.kind }))
+          .children(
+            Icon(h, preview.open ? EyeOff : Eye, "size-3.5"),
+            preview.open ? "Hide" : "Preview",
+          ),
+    ),
+    preview?.open === true && TemplatePreview(h, preview.kind, preview.result),
   );
 };
 
-/** A switch with its name and a line on what it does now. */
 const Toggle = (h: H, on: boolean, label: string, says: string, message: TextCompletionMessage) =>
   h.div
     .class(cn("flex items-center gap-4"))
@@ -190,7 +293,12 @@ const Toggle = (h: H, on: boolean, label: string, says: string, message: TextCom
       ),
     );
 
-const FormatPanel = (h: H, text: Text_Shown) =>
+const FormatPanel = (
+  h: H,
+  text: Text_Shown,
+  preview: TemplateKind | null,
+  template: AsyncResult.AsyncResult<TemplateFields, string>,
+) =>
   Panel(
     h,
     "Prompt format",
@@ -205,12 +313,19 @@ const FormatPanel = (h: H, text: Text_Shown) =>
         : "The chat goes to the model as plain lines of dialogue.",
       TextCompletionMessage.ToggledInstruct({ on: !text.instruct_on }),
     ),
-    Picker(h, "Instruct template", text.instruct, (name) =>
-      TextCompletionMessage.PickedInstruct({ name }),
-    ),
-    Picker(h, "Context template", text.context, (name) =>
-      TextCompletionMessage.PickedContext({ name }),
-    ),
+    Picker(h, {
+      label: "Instruct template",
+      held: text.instruct,
+      picked: (name) => TextCompletionMessage.PickedInstruct({ name }),
+      dimmed: !text.instruct_on,
+      preview: { kind: "instruct", open: preview === "instruct", result: template },
+    }),
+    Picker(h, {
+      label: "Context template",
+      held: text.context,
+      picked: (name) => TextCompletionMessage.PickedContext({ name }),
+      preview: { kind: "context", open: preview === "context", result: template },
+    }),
     Toggle(
       h,
       text.sysprompt_on,
@@ -220,9 +335,13 @@ const FormatPanel = (h: H, text: Text_Shown) =>
         : "The prompt opens with the character alone.",
       TextCompletionMessage.ToggledSysprompt({ on: !text.sysprompt_on }),
     ),
-    Picker(h, "System prompt template", text.sysprompt, (name) =>
-      TextCompletionMessage.PickedSysprompt({ name }),
-    ),
+    Picker(h, {
+      label: "System prompt template",
+      held: text.sysprompt,
+      picked: (name) => TextCompletionMessage.PickedSysprompt({ name }),
+      dimmed: !text.sysprompt_on,
+      preview: { kind: "sysprompt", open: preview === "sysprompt", result: template },
+    }),
     text.instruct.names.length === 0 &&
       text.context.names.length === 0 &&
       text.sysprompt.names.length === 0 &&
@@ -238,7 +357,11 @@ const SamplerPanel = (h: H, text: Text_Shown) =>
     "Samplers",
     "Temperature, repetition and the rest, as SillyTavern's text completion presets hold them.",
   ).children(
-    Picker(h, "Preset", text.preset, (name) => TextCompletionMessage.PickedPreset({ name })),
+    Picker(h, {
+      label: "Preset",
+      held: text.preset,
+      picked: (name) => TextCompletionMessage.PickedPreset({ name }),
+    }),
     text.preset.names.length === 0 &&
       Note(
         h,
@@ -268,12 +391,12 @@ const view = TextCompletionDef.fragment((h, model: TextCompletionModel) => {
       ),
       selected && text !== undefined && ServerPanel(h, model, text),
       selected && text !== undefined && SamplerPanel(h, text),
-      selected && text !== undefined && FormatPanel(h, text),
+      selected && text !== undefined && FormatPanel(h, text, model.preview, h.queries.template),
     );
 });
 
 const TextCompletionNoDepsInner = TextCompletionDef.make({
-  init: () => ({ status: "", error: "" }),
+  init: () => ({ preview: null, status: "", error: "" }),
   update: {
     PickedChatCompletion: ($) =>
       $.evolve({ status: "", error: "" }).run(
@@ -370,6 +493,7 @@ const TextCompletionNoDepsInner = TextCompletionDef.make({
               what: `The samplers come from ${name}.`,
             }),
           ),
+    ToggledPreview: ($, { kind }) => $.evolve({ preview: (open) => (open === kind ? null : kind) }),
     SucceededSave: ($, { what }) => $.evolve({ status: what, error: "" }),
     FailedSave: ($, { reason }) => $.evolve({ status: "", error: reason }),
   },
@@ -381,6 +505,8 @@ export const TextCompletionNoDeps = TextCompletionNoDepsInner;
 
 export const TextCompletion = TextCompletionNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(ReadTextConnection.layer, ChooseText.layer).pipe(Layer.provide(Taverne.layer())),
+    Layer.mergeAll(ReadTextConnection.layer, ReadTextTemplate.layer, ChooseText.layer).pipe(
+      Layer.provide(Taverne.layer()),
+    ),
   ),
 );

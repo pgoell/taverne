@@ -89,6 +89,32 @@ pub struct At<'a> {
     pub character: Option<&'a str>,
 }
 
+/// Where bundled display scripts live when they are not allowed yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BundledKind {
+    Preset,
+    Card,
+}
+
+/// One bundled regex source (preset or character card) carrying enabled
+/// display scripts that settings currently keep off.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnallowedDisplay {
+    pub kind: BundledKind,
+    pub api: Option<String>,
+    pub name: String,
+    pub count: usize,
+}
+
+fn listed(list: Option<&Value>, name: &str) -> bool {
+    list.and_then(Value::as_array)
+        .is_some_and(|items| items.iter().any(|item| item.as_str() == Some(name)))
+}
+
+fn extension_settings(settings: &Settings) -> &Value {
+    settings.at(&[EXTENSION_SETTINGS]).unwrap_or(&Value::Null)
+}
+
 /// The scripts a turn runs, in the order they run: the global ones, then the
 /// preset's, then the character's.
 #[derive(Debug, Default)]
@@ -107,36 +133,112 @@ impl Scripts {
         }
     }
 
+    /// Whether the regex extension is turned off in `disabledExtensions`.
+    #[must_use]
+    pub fn extension_disabled(settings: &Settings) -> bool {
+        listed(
+            extension_settings(settings).get("disabledExtensions"),
+            EXTENSION_NAME,
+        )
+    }
+
+    /// Whether bundled scripts for the preset `name` under `api` are allowed.
+    #[must_use]
+    pub fn preset_allowed(settings: &Settings, api: &str, name: &str) -> bool {
+        let allowed = extension_settings(settings)
+            .get("preset_allowed_regex")
+            .and_then(|by_api| by_api.get(api));
+        listed(allowed, name)
+    }
+
+    /// Whether bundled scripts for the card `avatar` (`<stem>.png`) are allowed.
+    #[must_use]
+    pub fn card_allowed(settings: &Settings, avatar: &str) -> bool {
+        listed(
+            extension_settings(settings).get("character_allowed_regex"),
+            avatar,
+        )
+    }
+
+    /// How many enabled display (`markdown_only`) scripts a stored
+    /// `regex_scripts` list holds.
+    #[must_use]
+    pub fn display_count(raw: Option<&Value>) -> usize {
+        Script::list(raw)
+            .iter()
+            .filter(|script| script.is_active_display())
+            .count()
+    }
+
+    /// How many enabled display (`markdown_only`) scripts a preset's
+    /// `extensions` object carries.
+    #[must_use]
+    pub fn preset_display_count(extensions: Option<&Value>) -> usize {
+        Self::display_count(extensions.and_then(|found| found.get(REGEX_SCRIPTS)))
+    }
+
+    /// Bundled preset or card sources that carry enabled display scripts which
+    /// `settings` currently keep off. Empty when the regex extension itself is
+    /// disabled.
+    #[must_use]
+    pub fn unallowed_display(sources: &Sources<'_>) -> Vec<UnallowedDisplay> {
+        if Self::extension_disabled(sources.settings) {
+            return Vec::new();
+        }
+        let mut unallowed = Vec::new();
+        if let Some(preset) = &sources.preset
+            && !preset.name.is_empty()
+            && !Self::preset_allowed(sources.settings, preset.api, preset.name)
+        {
+            let count = Self::preset_display_count(preset.extensions);
+            if count > 0 {
+                unallowed.push(UnallowedDisplay {
+                    kind: BundledKind::Preset,
+                    api: Some(preset.api.to_owned()),
+                    name: preset.name.to_owned(),
+                    count,
+                });
+            }
+        }
+        if let Some(character) = &sources.character
+            && !Self::card_allowed(sources.settings, character.avatar)
+        {
+            let count = Self::display_count(character.card.extensions.unknown.get(REGEX_SCRIPTS));
+            if count > 0 {
+                unallowed.push(UnallowedDisplay {
+                    kind: BundledKind::Card,
+                    api: None,
+                    name: character
+                        .avatar
+                        .strip_suffix(".png")
+                        .unwrap_or(character.avatar)
+                        .to_owned(),
+                    count,
+                });
+            }
+        }
+        unallowed
+    }
+
     /// The scripts `sources` allow. A character's scripts run only once its
     /// avatar is in `character_allowed_regex`, a preset's only once its name
     /// is in `preset_allowed_regex` under its API, and none at all while the
     /// regex extension is in `disabledExtensions`.
     #[must_use]
     pub fn gather(sources: &Sources<'_>) -> Self {
-        let settings = sources
-            .settings
-            .at(&[EXTENSION_SETTINGS])
-            .unwrap_or(&Value::Null);
-        let listed = |list: Option<&Value>, name: &str| {
-            list.and_then(Value::as_array)
-                .is_some_and(|items| items.iter().any(|item| item.as_str() == Some(name)))
-        };
-        if listed(settings.get("disabledExtensions"), EXTENSION_NAME) {
+        if Self::extension_disabled(sources.settings) {
             return Self::default();
         }
-        let mut scripts = Script::list(settings.get(EXTENSION_NAME));
-        if let Some(preset) = &sources.preset {
-            let allowed = settings
-                .get("preset_allowed_regex")
-                .and_then(|by_api| by_api.get(preset.api));
-            if listed(allowed, preset.name) {
-                scripts.extend(Script::list(
-                    preset.extensions.and_then(|found| found.get(REGEX_SCRIPTS)),
-                ));
-            }
+        let mut scripts = Script::list(extension_settings(sources.settings).get(EXTENSION_NAME));
+        if let Some(preset) = &sources.preset
+            && Self::preset_allowed(sources.settings, preset.api, preset.name)
+        {
+            scripts.extend(Script::list(
+                preset.extensions.and_then(|found| found.get(REGEX_SCRIPTS)),
+            ));
         }
         if let Some(character) = &sources.character
-            && listed(settings.get("character_allowed_regex"), character.avatar)
+            && Self::card_allowed(sources.settings, character.avatar)
         {
             scripts.extend(Script::list(
                 character.card.extensions.unknown.get(REGEX_SCRIPTS),

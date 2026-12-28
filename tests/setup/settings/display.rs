@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use taverne::store::data_dir::Kind;
 use taverne::store::settings::file::Settings;
 
-use crate::{CARD, Fixture, get, named};
+use crate::{CARD, Fixture, get, named, put};
 
 const SCRIPTS: &str = "/api/regex/display";
 
@@ -101,6 +101,79 @@ async fn allowed_preset_and_card_scripts_follow_the_settings_own() {
     let (_, group) = get(fixture.app(), SCRIPTS).await;
 
     assert_eq!(finds(&before), ["/own/g"]);
+    assert_eq!(before["unallowed"].as_array().expect("unallowed").len(), 2);
     assert_eq!(finds(&after), ["/own/g", "/preset/g", "/card/g"]);
+    assert_eq!(after["unallowed"], json!([]));
     assert_eq!(finds(&group), ["/own/g", "/preset/g"]);
+}
+
+/// Global scripts can be toggled and bundled preset/card scripts can be
+/// allowed or disallowed through the regex settings routes, including for
+/// text completion presets.
+#[tokio::test]
+async fn manages_display_script_toggles_and_allowlists() {
+    let fixture = Fixture::new("display-manage");
+    let data = fixture.data();
+    let tc_path = named(&data, Kind::TextGenSettings, "Warm.json");
+    data.write(
+        &tc_path,
+        &mut json!({
+            "extensions": {
+                "regex_scripts": [script("/tc/g", &json!({"markdownOnly": true}))]
+            }
+        })
+        .to_string()
+        .as_bytes(),
+    )
+    .expect("the textgen preset is written");
+    change(&fixture, |settings| {
+        settings.set(&["main_api"], json!("textgenerationwebui"));
+        settings.set(&["textgenerationwebui_settings", "preset"], json!("Warm"));
+        settings.set(
+            &["extension_settings", "regex"],
+            json!([script(
+                "/global/g",
+                &json!({"id": "g1", "markdownOnly": true})
+            )]),
+        );
+    });
+
+    let (status, before) = get(fixture.app(), SCRIPTS).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(finds(&before), ["/global/g"]);
+    assert_eq!(before["unallowed"][0]["name"], "Warm");
+    assert_eq!(before["unallowed"][0]["api"], "textgenerationwebui");
+
+    let (status, overview) = put(
+        fixture.app(),
+        "/api/regex/allow",
+        json!({"kind": "preset", "api": "textgenerationwebui", "name": "Warm", "allowed": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(overview["active_preset"]["allowed"], true);
+
+    let (status, toggled) = put(
+        fixture.app(),
+        "/api/regex/scripts/g1",
+        json!({"disabled": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(toggled["global"][0]["disabled"], true);
+
+    let (_, after) = get(fixture.app(), SCRIPTS).await;
+    assert_eq!(finds(&after), ["/tc/g"]);
+    assert_eq!(after["unallowed"], json!([]));
+
+    change(&fixture, |settings| {
+        settings.set(
+            &["extension_settings", "disabledExtensions"],
+            json!(["regex"]),
+        );
+        settings.set(&["extension_settings", "preset_allowed_regex"], json!({}));
+    });
+    let (_, disabled) = get(fixture.app(), SCRIPTS).await;
+    assert_eq!(finds(&disabled), Vec::<&str>::new());
+    assert_eq!(disabled["unallowed"], json!([]));
 }

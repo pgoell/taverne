@@ -1,7 +1,17 @@
-import type { Display_Script } from "../../../../../api/generated.ts";
+import type { Display_Substitution } from "../../../../../api/generated.ts";
 
 /** A regex script that changes how a message is shown and nothing it stores. */
-export type DisplayScript = Display_Script;
+export interface DisplayScript {
+  readonly id?: string | undefined;
+  readonly name?: string | undefined;
+  readonly find: string;
+  readonly replace: string;
+  readonly trim: ReadonlyArray<string>;
+  readonly placement: ReadonlyArray<number>;
+  readonly min_depth?: number | null | undefined;
+  readonly max_depth?: number | null | undefined;
+  readonly substitute: Display_Substitution;
+}
 
 /**
  * Where a text is shown, as SillyTavern's `regex_placement` numbers it: what
@@ -57,20 +67,42 @@ const escapes: Record<string, string> = {
 const escapeSyntax = (value: string) =>
   value.replaceAll(/[\n\r\t\v\f\0.^$*+?{}[\]\\/|()]/gs, (c) => escapes[c] ?? `\\${c}`);
 
+type ParsedPattern =
+  | { readonly ok: true; readonly regex: RegExp }
+  | { readonly ok: false; readonly reason: string };
+
 /**
  * `regexFromString` in SillyTavern's public/scripts/utils.js: `/body/flags`,
  * or the whole text as a pattern where the flags are not a set of known ones.
  */
-const patternOf = (source: string): RegExp | undefined => {
+const parsePattern = (source: string): ParsedPattern => {
+  if (source.trim() === "") return { ok: false, reason: "Empty pattern" };
   try {
     const parts = source.match(/(\/?)(.+)\1([a-z]*)/i);
-    if (parts === null) return undefined;
+    if (parts === null) return { ok: false, reason: "Invalid pattern" };
     const [, , body = "", flags = ""] = parts;
-    if (flags !== "" && !/^(?!.*?(.).*?\1)[gmixXsuUAJ]+$/.test(flags)) return new RegExp(source);
-    return new RegExp(body, flags);
-  } catch {
-    return undefined;
+    const regex =
+      flags !== "" && !/^(?!.*?(.).*?\1)[gmixXsuUAJ]+$/.test(flags)
+        ? new RegExp(source)
+        : new RegExp(body, flags);
+    return { ok: true, regex };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : "Invalid regular expression",
+    };
   }
+};
+
+const patternOf = (source: string): RegExp | undefined => {
+  const parsed = parsePattern(source);
+  return parsed.ok ? parsed.regex : undefined;
+};
+
+/** Returns a human-readable error if `source` does not compile as a JS regex, else undefined. */
+export const regexProblem = (source: string): string | undefined => {
+  const parsed = parsePattern(source);
+  return parsed.ok ? undefined : parsed.reason;
 };
 
 const compiled = new Map<string, RegExp | undefined>();

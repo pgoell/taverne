@@ -111,6 +111,96 @@ describe("render", () => {
     }
   });
 
+  it("keeps class rules and keyframes shared across messages while scoping ids per message", () => {
+    const tabs = `<style>
+@keyframes ring { 0% { opacity: 1; } 100% { opacity: 0.5; } }
+.hud { border: 1px solid red; animation: ring 1s infinite; }
+#t1:checked ~ .p1 { display: block; }
+</style>
+<input type="radio" id="t1" name="tabs" checked>
+<label for="t1">Tab 1</label>
+<div class="p1">Body</div>`;
+    const rendered = render(tabs, "allowed", "m-4");
+    const root = document.createElement("div");
+    root.innerHTML = rendered.html;
+    expect(rendered.rich).toBe(true);
+    expect(rendered.scope).toBe("m-4");
+    const css = root.querySelector("style")?.textContent ?? "";
+    expect(css).toContain("@scope (.prose-chat)");
+    expect(css).toContain("@keyframes custom-ring");
+    expect(css).toContain("#custom-m-4-t1:checked ~ .custom-p1");
+    expect(root.querySelector("input")?.id).toBe("custom-m-4-t1");
+    expect(root.querySelector("input")?.getAttribute("name")).toBe("custom-m-4-tabs");
+    expect(root.querySelector("label")?.getAttribute("for")).toBe("custom-m-4-t1");
+  });
+
+  it("leaves a standalone void tag like <hr> from swallowing following paragraphs", () => {
+    const root = tree("Story.\n\n<hr>\n\nShe smiles.\n\n*Later* he left.");
+    expect(root.querySelector("hr")).not.toBeNull();
+    expect([...root.querySelectorAll("p")].map((p) => p.textContent)).toEqual([
+      "Story.",
+      "She smiles.",
+      "Later he left.",
+    ]);
+    expect(root.querySelector("p em")?.textContent).toBe("Later");
+  });
+
+  it("keeps a block whole when its opening line ends with a self-closing child", () => {
+    const root = tree(
+      '<div class="phone"><img src="/a.png" />\n\n    <div class="screen">hi</div>\n</div>',
+    );
+    expect(root.querySelector("pre")).toBeNull();
+    expect(root.querySelector(".custom-phone .custom-screen")?.textContent).toBe("hi");
+  });
+
+  it("renders inline Markdown inside HTML blocks and keeps indented details whole", () => {
+    const html = `<details>
+  <summary>Notes</summary>
+
+    - **Hana** *nods* \`ok\`
+</details>`;
+    const root = tree(html);
+    expect(root.querySelector("pre")).toBeNull();
+    expect(root.querySelector("details strong")?.textContent).toBe("Hana");
+    expect(root.querySelector("details em")?.textContent).toBe("nods");
+    expect(root.querySelector("details code")?.textContent).toBe("ok");
+  });
+
+  it("does not rewrite literal asterisks in Markdown table cells or tight lists", () => {
+    const root = tree("| Expr |\n| --- |\n| 2 * 3 * 4 |\n\n- \\*not italic\\*");
+    expect(root.querySelector("td")?.textContent).toBe("2 * 3 * 4");
+    expect(root.querySelector("td em")).toBeNull();
+    expect(root.querySelector("li")?.textContent).toBe("*not italic*");
+    expect(root.querySelector("li em")).toBeNull();
+  });
+
+  it("keeps safe inline SVG icons, rewrites url(#id) gradient refs, and strips scripts", () => {
+    const root = document.createElement("div");
+    root.innerHTML = render(
+      '<svg viewBox="0 0 10 10"><defs><linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient></defs>' +
+        '<rect width="10" height="10" fill="url(#g)" stroke="url(#g)"/><script>alert(1)</script></svg>' +
+        '<a href="#top">Top</a>',
+      "allowed",
+      "m-4",
+    ).html;
+    expect(root.querySelector("linearGradient")?.id).toBe("custom-m-4-g");
+    expect(root.querySelector("rect")?.getAttribute("fill")).toBe("url(#custom-m-4-g)");
+    expect(root.querySelector("rect")?.getAttribute("stroke")).toBe("url(#custom-m-4-g)");
+    expect(root.querySelector("a")?.getAttribute("href")).toBe("#custom-m-4-top");
+    expect(root.querySelector("script")).toBeNull();
+  });
+
+  it("wraps tables, skips inch quotes, and still closes dialogue ending in a digit", () => {
+    const root = tree(
+      '| A | B |\n| - | - |\n| 1 | 2 |\n\nHeight: 5\'10" tall.\n\n"Meet me in room 204" she said. "Don\'t be late."',
+    );
+    expect(root.querySelector(".prose-table > table")).not.toBeNull();
+    expect([...root.querySelectorAll("q")].map((q) => q.textContent)).toEqual([
+      '"Meet me in room 204"',
+      '"Don\'t be late."',
+    ]);
+  });
+
   it("hides HTML comments", () => {
     expect(tree(tracker).innerHTML).not.toContain("GFX_START");
   });

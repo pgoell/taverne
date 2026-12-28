@@ -7,6 +7,7 @@ import {
   type IconNode,
   Info,
   NotebookPen,
+  Palette,
   Pencil,
   Plus,
   Repeat,
@@ -16,6 +17,7 @@ import {
 } from "lucide";
 import { cn } from "../../../../components/ui/cn.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
+import type { MessageLook } from "../../../../queries/settings/media/ReadMessageLook.ts";
 import { ChatPageMessage } from "../../actions.ts";
 import { exportUrl, type Form } from "./background.ts";
 
@@ -157,6 +159,7 @@ type Options = {
   readonly confirmingDelete: boolean;
   /** Whether a group's auto mode runs, or null in a character's chat, which has none. */
   readonly auto: boolean | null;
+  readonly look: MessageLook;
 };
 
 /**
@@ -176,6 +179,18 @@ export const ChatMenu = (h: H, options: Options) => {
         ),
       )
       .attr("role", "menu")
-      .children(Folded(h, options), ...(card === undefined ? [] : Files(h, card, chat))),
+      .children(
+        Folded(h, options),
+        h.div.class(cn("my-0.5 h-px bg-border sm:hidden")).children(),
+        Row(h, {
+          icon: Palette,
+          label: options.look === "written" ? "Templates: as written" : "Templates: theme",
+          message: ChatPageMessage.ClickedToggleLook({
+            look: options.look === "written" ? "theme" : "written",
+          }),
+          on: options.look === "written",
+        }),
+        ...(card === undefined ? [] : Files(h, card, chat)),
+      ),
   );
 };

@@ -22,8 +22,22 @@ const roleOf = (property: string): Role | undefined => {
   return undefined;
 };
 
-/** The colours a theme tells apart, read from what the author picked. */
-type Kind = "blue" | "red" | "warm" | "dark" | "mid" | "light" | "clear";
+/**
+ * The semantic colours and neutral elevation tiers a theme tells apart, read
+ * from what the author picked.
+ */
+type Kind =
+  | "blue"
+  | "green"
+  | "purple"
+  | "red"
+  | "warm"
+  | "deep"
+  | "dark"
+  | "raised"
+  | "mid"
+  | "light"
+  | "clear";
 
 /** The named colours a reply is likely to use; any other name reads as mid grey. */
 const named: Readonly<Record<string, readonly [number, number, number, number]>> = {
@@ -109,7 +123,16 @@ const hueKind = (r: number, g: number, b: number): Kind => {
         ? 60 * ((b - r) / chroma) + 120
         : 60 * ((r - g) / chroma) + 240;
   if (hue < 15 || hue >= 330) return "red";
-  return hue < 70 ? "warm" : "blue";
+  if (hue < 70) return "warm";
+  if (hue < 165) return "green";
+  return hue < 255 ? "blue" : "purple";
+};
+
+const neutralKind = (lightness: number): Kind => {
+  if (lightness < 0.09) return "deep";
+  if (lightness < 0.18) return "dark";
+  if (lightness < 0.35) return "raised";
+  return lightness > 0.7 ? "light" : "mid";
 };
 
 const kindOf = (text: string): Kind => {
@@ -121,39 +144,52 @@ const kindOf = (text: string): Kind => {
   const chroma = max - min;
   const saturation = chroma === 0 ? 0 : chroma / (1 - Math.abs(2 * lightness - 1));
   if (saturation > 0.35 && lightness > 0.3 && lightness < 0.93) return hueKind(r, g, b);
-  if (lightness < 0.35) return "dark";
-  return lightness > 0.7 ? "light" : "mid";
+  return neutralKind(lightness);
 };
 
 /**
  * Taverne's colour for each kind in each role, as `theme.css` names them.
  * Text mixes in `currentColor`, the colour it would inherit, so a label stays
- * readable on a coloured bubble as well as on glass.
+ * readable on a coloured bubble as well as on glass. Dark neutrals keep three
+ * elevation tiers (`deep`, `dark`, `raised`) so phone bezels, screens and
+ * bubbles stay visually distinct.
  */
 const palette: Readonly<Record<Role, Readonly<Record<Kind, string>>>> = {
   text: {
     blue: "color-mix(in oklab, var(--primary) 75%, currentColor)",
+    green: "color-mix(in oklab, var(--positive) 75%, currentColor)",
+    purple: "color-mix(in oklab, var(--accent-violet) 75%, currentColor)",
     red: "color-mix(in oklab, var(--destructive) 75%, currentColor)",
     warm: "color-mix(in oklab, var(--dialogue) 75%, currentColor)",
+    deep: "inherit",
     dark: "inherit",
+    raised: "inherit",
     mid: "color-mix(in oklab, currentColor 65%, transparent)",
     light: "inherit",
     clear: "transparent",
   },
   surface: {
     blue: "var(--primary)",
+    green: "var(--positive)",
+    purple: "var(--accent-violet)",
     red: "var(--destructive)",
     warm: "var(--dialogue)",
-    dark: "oklch(0 0 0 / 30%)",
+    deep: "oklch(0 0 0 / 48%)",
+    dark: "oklch(0 0 0 / 28%)",
+    raised: "oklch(1 0 0 / 9%)",
     mid: "var(--muted)",
-    light: "oklch(1 0 0 / 9%)",
+    light: "oklch(1 0 0 / 13%)",
     clear: "transparent",
   },
   line: {
     blue: "var(--primary)",
+    green: "var(--positive)",
+    purple: "var(--accent-violet)",
     red: "var(--destructive)",
     warm: "var(--dialogue)",
+    deep: "var(--border)",
     dark: "var(--border)",
+    raised: "var(--border)",
     mid: "var(--border)",
     light: "var(--border)",
     clear: "transparent",
@@ -161,7 +197,7 @@ const palette: Readonly<Record<Role, Readonly<Record<Kind, string>>>> = {
 };
 
 /** The surfaces on which text takes the dark ink the theme puts on its buttons. */
-const bold = new Set<Kind>(["blue", "red", "warm"]);
+const bold = new Set<Kind>(["blue", "green", "purple", "red", "warm"]);
 
 /** Whether the theme paints `kind` solid in `role`, so that it can keep the author's see-through. */
 const solid = (role: Role, kind: Kind) => bold.has(kind) || (role === "surface" && kind === "mid");

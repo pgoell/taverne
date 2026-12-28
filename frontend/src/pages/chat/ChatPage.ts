@@ -14,9 +14,11 @@ import { RemoteReply } from "../../queries/chats/RemoteReply.ts";
 import { ListPersonas } from "../../queries/settings/ListPersonas.ts";
 import { ListDisplayScripts } from "../../queries/settings/media/ListDisplayScripts.ts";
 import { ReadExternalMedia } from "../../queries/settings/media/ReadExternalMedia.ts";
+import { ReadMessageLook } from "../../queries/settings/media/ReadMessageLook.ts";
 import { AppRoute, chatRoute } from "../../routes.ts";
 import { ReadCaptionSettings } from "../settings/extensions/caption/queries.ts";
 import {
+  AllowDisplayScripts,
   type AskedKind,
   BranchChat,
   ChatPageMessage,
@@ -32,6 +34,7 @@ import {
   SettleExternalMedia,
   StopReply,
   StreamReply,
+  SwitchMessageLook,
   WaitForUndo,
 } from "./actions.ts";
 import {
@@ -177,6 +180,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     confirmingChatDelete: false,
     menu: false,
     more: null,
+    source: null,
     picking: false,
     picture: null,
     sent: null,
@@ -364,6 +368,12 @@ export const ChatPageNoDeps = ChatPageDef.make({
         ? $.evolve({ more: null })
         : $.evolve({ more: null }).run(HideMessage.make({ ...open, index, hidden }));
     },
+    ClickedToggleSource: ($, { index }) =>
+      $.evolve({ more: null, source: (at) => (at === index ? null : index) }),
+    ClickedAllowScripts: ($, { kind, api, name }) =>
+      $.run(AllowDisplayScripts.make({ kind, api, name })),
+    ClickedToggleLook: ($, { look }) =>
+      $.evolve({ menu: false }).run(SwitchMessageLook.make({ look })),
     ClickedDelete: ($, { index }) => {
       const open = target($);
       if (open === undefined || replying($.model.reply, open.page) || $.model.deleting !== null)
@@ -461,6 +471,7 @@ export const ChatPage = ChatPageNoDeps.pipe(
       ListChats.layer,
       ListPersonas.layer,
       ReadExternalMedia.layer,
+      ReadMessageLook.layer,
       ListDisplayScripts.layer,
       ReadCharacter.layer,
       ReadGroup.layer,
@@ -483,6 +494,8 @@ export const ChatPage = ChatPageNoDeps.pipe(
       CopyText.layer,
       RemoteReply.layer,
       SettleExternalMedia.layer,
+      AllowDisplayScripts.layer,
+      SwitchMessageLook.layer,
       ReadCaptionSettings.layer,
       AttachPicture.layer,
       CaptionPicture.layer,
