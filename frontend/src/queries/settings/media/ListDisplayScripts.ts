@@ -14,7 +14,7 @@ export class ListDisplayScripts extends Query.Service<ListDisplayScripts>()(
     args: { card: Schema.optional(Schema.String) },
     success: Display_Scripts,
     error: Schema.String,
-    staleTime: "1 minute",
+    staleTime: "5 minutes",
     tags: [SettingsTag, CharactersTag],
   },
 ) {

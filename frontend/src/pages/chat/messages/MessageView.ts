@@ -3,10 +3,11 @@ import type { Html } from "@effect/ui/html";
 import { Effect, Equal, Schema, Stream } from "effect";
 import { Code2, EyeOff, ImageOff, X } from "lucide";
 import type { Personas_Shown } from "../../../api/generated.ts";
-import { portraitUrl, thumbnailUrl } from "../../../api/Taverne.ts";
+import { pictureUrl, portraitUrl, thumbnailUrl } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import type { ChatMedia, MediaPolicy } from "../../../queries/settings/media/ReadExternalMedia.ts";
+import { AppRoute } from "../../../routes.ts";
 import { ChatPageMessage } from "../actions.ts";
 import { Pictures } from "../extensions/images/pictures.ts";
 import { AutoTranslate } from "../extensions/translate/AutoTranslate.ts";
@@ -145,10 +146,39 @@ export const BlockedMedia = (
 
 const pill = cn("rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground");
 
-const Avatar = (h: H, card: string) =>
-  h.img
-    .class(cn("size-[38px] shrink-0 rounded-full object-cover ring-2 ring-border"))
-    .attrs({ src: thumbnailUrl(card), alt: "" });
+const Avatar = (h: H, card: string, name: string) =>
+  h.button
+    .class(
+      cn(
+        "size-[38px] shrink-0 cursor-zoom-in overflow-hidden rounded-full ring-2 ring-border transition hover:ring-primary/60",
+      ),
+    )
+    .attrs({
+      type: "button",
+      "aria-label": `View image of ${name}`,
+      title: `View image of ${name}`,
+    })
+    .on(
+      "click",
+      ChatPageMessage.ClickedInspectImage({
+        state: {
+          items: [
+            {
+              src: pictureUrl(card),
+              preview: portraitUrl(card),
+              title: name,
+              editHref: AppRoute.print(AppRoute.Character({ params: { card } })),
+            },
+          ],
+          index: 0,
+        },
+      }),
+    )
+    .children(
+      h.img
+        .class(cn("size-full object-cover"))
+        .attrs({ loading: "lazy", decoding: "async", src: thumbnailUrl(card), alt: "" }),
+    );
 
 const Reasoning = (h: H, shown: Shown, options: Drawn) => {
   const { message, streaming } = shown;
@@ -228,13 +258,15 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const hidden = message.is_system === true;
   const rich = prose.rich;
   return h.article
-    .class(cn("group flex flex-col"))
+    .class(cn("message-cv group flex flex-col"))
     .attr(messageAttribute, String(shown.index))
     .children(
       h.header
         .class(cn("mb-2 flex flex-wrap items-center gap-2.5"))
         .children(
-          card === undefined ? Initials(h, message.name, "bg-muted") : Avatar(h, card),
+          card === undefined
+            ? Initials(h, message.name, "bg-muted")
+            : Avatar(h, card, message.name),
           h.div
             .class(cn("min-w-0 max-w-full"))
             .children(
@@ -302,7 +334,7 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
   return h.article
     .class(
       cn(
-        "group flex flex-row-reverse flex-wrap items-start gap-x-3 gap-y-1 self-end",
+        "message-cv group flex flex-row-reverse flex-wrap items-start gap-x-3 gap-y-1 self-end",
         edited === undefined ? "max-w-[92%] sm:max-w-[75%]" : "w-[92%] sm:w-[75%]",
       ),
     )
@@ -485,13 +517,11 @@ export const MessageList = (
   options: Drawn & {
     /** The message a search hit opened the chat on, which the column jumps to. */
     readonly at: number | undefined;
-    /** What stands in the composer, whose growth moves the end the column follows. */
-    readonly draft: string;
   },
 ) =>
   h.div
     .class(cn("flex-1 overflow-x-hidden overflow-y-auto"))
-    .onMount(scrollerFor(options.at, sizeOf(shown) + options.draft.length))
+    .onMount(scrollerFor(options.at, sizeOf(shown)))
     .children(
       h.div
         .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))

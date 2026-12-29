@@ -6,6 +6,7 @@ import {
   type Reply_GroupStreamed,
 } from "../../api/generated.ts";
 import { connectionLost, explain, Taverne, withReason } from "../../api/Taverne.ts";
+import { LightboxState } from "../../components/lightbox/Lightbox.ts";
 import { byOwner, Owner } from "../../queries/chats/Owner.ts";
 import { MediaChoice } from "../../queries/settings/media/ReadExternalMedia.ts";
 import { MessageLook } from "../../queries/settings/media/ReadMessageLook.ts";
@@ -95,6 +96,8 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ClickedDropPicture: {},
   ReceivedCaption: { url: Schema.String, text: Schema.String },
   FailedCaption: { url: Schema.NullOr(Schema.String), reason: Schema.String },
+  ClickedInspectImage: { state: LightboxState },
+  ClosedLightbox: {},
 });
 export type ChatPageMessage = typeof ChatPageMessage.Type;
 

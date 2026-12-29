@@ -8,7 +8,7 @@ import { SettingsTag } from "../../tags.ts";
 export class ListPresets extends Query.Service<ListPresets>()("queries/ListPresets", {
   success: Presets_Listed,
   error: Schema.String,
-  staleTime: "1 minute",
+  staleTime: "5 minutes",
   tags: [SettingsTag],
 }) {
   static readonly layer = this.toLayer(

@@ -10,7 +10,7 @@ export class ReadRegexOverview extends Query.Service<ReadRegexOverview>()(
   {
     success: Display_Overview,
     error: Schema.String,
-    staleTime: "1 minute",
+    staleTime: "5 minutes",
     tags: [SettingsTag],
   },
 ) {

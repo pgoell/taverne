@@ -1,6 +1,7 @@
 import { AsyncResult } from "effect/reactivity";
 import { Sparkles } from "lucide";
 import type { Display_Unallowed } from "../../../api/generated.ts";
+import { Lightbox } from "../../../components/lightbox/Lightbox.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { glass } from "../../../components/ui/glass.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
@@ -188,6 +189,14 @@ const writtenIn = (
     group: () => ({ persona: undefined, impersonating: null }),
   });
 
+const Viewer = (h: ViewH, lightbox: ChatPageModel["lightbox"]) =>
+  lightbox !== null &&
+  Lightbox(h, {
+    key: "lightbox",
+    props: { items: lightbox.items, initialIndex: lightbox.index },
+    onEmit: { Closed: () => ChatPageMessage.ClosedLightbox() },
+  });
+
 export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const chats = AsyncResult.getOrElse(h.queries.chats, () => []);
   const chat = chatName(h.props.chat, chats);
@@ -249,7 +258,6 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         media,
         display,
         at: h.props.at,
-        draft: model.draft,
       }),
       model.deleting !== null && UndoBar(h),
       model.notice !== "" &&
@@ -308,5 +316,6 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
       prompt: h.queries.prompt,
       media: media.policy,
     }),
+    Viewer(h, model.lightbox),
   );
 });

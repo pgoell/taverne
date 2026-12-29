@@ -14,7 +14,7 @@ export class ListChats extends Query.Service<ListChats>()("queries/ListChats", {
   args: { owner: Owner },
   success: Schema.Array(Chats_Summary),
   error: Schema.String,
-  staleTime: "10 seconds",
+  staleTime: "2 minutes",
   tags: [ChatsTag],
 }) {
   static readonly layer = this.toLayer(

@@ -184,6 +184,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     picking: false,
     picture: null,
     sent: null,
+    lightbox: null,
   }),
   update: {
     UpdatedDraft: ($, { text, caret }) => $.evolve(typing(text, caret)),
@@ -433,6 +434,8 @@ export const ChatPageNoDeps = ChatPageDef.make({
         ).pipe(Command.asNoop),
       ),
     FailedChange: ($, { reason }) => $.evolve({ notice: reason }),
+    ClickedInspectImage: ($, { state }) => $.evolve({ lightbox: state }),
+    ClosedLightbox: ($) => $.evolve({ lightbox: null }),
   },
   subscriptions: ($) => {
     const open = target($);
@@ -444,6 +447,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
         !replying($.model.reply, open.page) &&
         $.model.editing === null &&
         $.model.deleting === null &&
+        $.model.lightbox === null &&
         !$.model.picking &&
         HtmlSubscription.onDocument(
           "keydown",

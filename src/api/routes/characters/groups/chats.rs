@@ -9,7 +9,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::{CHAT, GROUP, holding};
-use crate::api::error::{Error, Failure, Json};
+use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::routes::chats::answer::{Asked, Rendered};
 use crate::api::routes::chats::files::{Named, Page, Paging, Summary, paged};
 use crate::api::routes::chats::messages::Changed;
@@ -137,24 +137,27 @@ async fn list(
     State(shared): State<Shared>,
     Path(group): Path<String>,
 ) -> Result<Rendered<Vec<Listed>>, Error> {
-    let held = groups(&shared).get(&group)?;
-    let mut found: HashMap<String, Summary> = shared
-        .chats()
-        .list(Folder::Group)?
-        .into_iter()
-        .map(|info| (info.file_id.clone(), Summary::from(info)))
-        .collect();
-    Ok(Rendered(
-        StatusCode::OK,
-        held.chats()
+    let listed = tokio::task::spawn_blocking(move || -> Result<Vec<Listed>, Error> {
+        let held = groups(&shared).get(&group)?;
+        let mut found: HashMap<String, Summary> = shared
+            .index()?
+            .group_chats(&held)?
+            .into_iter()
+            .map(|info| (info.file_id.clone(), Summary::from(info)))
+            .collect();
+        Ok(held
+            .chats()
             .into_iter()
             .map(|name| Listed {
                 current: held.chat_id() == name,
                 summary: found.remove(name),
                 name: name.to_owned(),
             })
-            .collect(),
-    ))
+            .collect())
+    })
+    .await
+    .map_err(|_| Error::new(Code::Internal, "the server failed to list group chats"))??;
+    Ok(Rendered(StatusCode::OK, listed))
 }
 
 /// Starts a chat in the group, on one greeting per member.
@@ -222,19 +225,24 @@ async fn read(
     Path((group, chat)): Path<(String, String)>,
     Asked(paging): Asked<Paging>,
 ) -> Result<Rendered<Page>, Error> {
-    let held = holding(&shared, &group, &chat)?;
-    let mut opened = shared.chats().open(Folder::Group, &chat)?;
-    Filling::of_message(
-        &shared.settings()?,
-        &Characters::new(shared.data().clone()),
-        Place::Group(&held),
-        &opened.chat,
-        &chat,
-        0,
-    )
-    .fill_greeting(&mut opened.chat);
-    let note = note_of(&shared, &opened)?;
-    Ok(Rendered(StatusCode::OK, paged(&opened, &paging, note)))
+    let page = tokio::task::spawn_blocking(move || -> Result<Page, Error> {
+        let held = holding(&shared, &group, &chat)?;
+        let mut opened = shared.chats().open(Folder::Group, &chat)?;
+        Filling::of_message(
+            &shared.settings()?,
+            &Characters::new(shared.data().clone()),
+            Place::Group(&held),
+            &opened.chat,
+            &chat,
+            0,
+        )
+        .fill_greeting(&mut opened.chat);
+        let note = note_of(&shared, &opened)?;
+        Ok(paged(&opened, &paging, note))
+    })
+    .await
+    .map_err(|_| Error::new(Code::Internal, "the server failed to read a group chat"))??;
+    Ok(Rendered(StatusCode::OK, page))
 }
 
 /// Sets the author's note of one group chat.

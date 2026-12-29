@@ -8,7 +8,7 @@ import { WorldsTag } from "../tags.ts";
 export class ListWorlds extends Query.Service<ListWorlds>()("queries/ListWorlds", {
   success: Worlds_Listed,
   error: Schema.String,
-  staleTime: "30 seconds",
+  staleTime: "5 minutes",
   tags: [WorldsTag],
 }) {
   static readonly layer = this.toLayer(

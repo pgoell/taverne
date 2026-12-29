@@ -21,7 +21,7 @@ export class ReadCharacter extends Query.Service<ReadCharacter>()("queries/ReadC
   args: { card: Schema.String },
   success: Character,
   error: Schema.String,
-  staleTime: "30 seconds",
+  staleTime: "5 minutes",
   tags: [CharactersTag],
 }) {
   static readonly layer = this.toLayer(

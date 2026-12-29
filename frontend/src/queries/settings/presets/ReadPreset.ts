@@ -12,7 +12,7 @@ export class ReadPreset extends Query.Service<ReadPreset>()("queries/ReadPreset"
   args: { name: Schema.String },
   success: Preset,
   error: Schema.String,
-  staleTime: "1 minute",
+  staleTime: "5 minutes",
   tags: [SettingsTag],
 }) {
   static readonly layer = this.toLayer(

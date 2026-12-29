@@ -12,7 +12,7 @@ export type MessageLook = typeof MessageLook.Type;
 export class ReadMessageLook extends Query.Service<ReadMessageLook>()("queries/ReadMessageLook", {
   success: Media_Look,
   error: Schema.String,
-  staleTime: "1 minute",
+  staleTime: "5 minutes",
   tags: [SettingsTag],
 }) {
   static readonly layer = this.toLayer(

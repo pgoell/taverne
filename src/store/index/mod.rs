@@ -110,6 +110,12 @@ pub struct Hit {
     pub text: String,
 }
 
+#[derive(Debug)]
+struct State {
+    db: Connection,
+    known: refresh::Known,
+}
+
 /// A SQLite index over the cards and chats of a data folder, kept at
 /// [`DataDir::index`].
 ///
@@ -121,7 +127,7 @@ pub struct Hit {
 #[derive(Debug)]
 pub struct Index {
     data: DataDir,
-    db: Mutex<Connection>,
+    state: Mutex<State>,
 }
 
 impl Index {
@@ -146,13 +152,14 @@ impl Index {
                 connect(&path)?.ok_or(rusqlite::Error::InvalidQuery)?
             }
         };
+        let known = refresh::Known::load(&db)?;
         let index = Self {
             data,
-            db: Mutex::new(db),
+            state: Mutex::new(State { db, known }),
         };
-        index.with(|db, data| {
-            refresh::cards(db, data)?;
-            refresh::chats(db, data)
+        index.with(|state, data| {
+            refresh::cards(&mut state.db, data, &mut state.known)?;
+            refresh::chats(&mut state.db, data, &mut state.known)
         })?;
         Ok(index)
     }
@@ -161,9 +168,9 @@ impl Index {
     /// that holds no card is left out, as
     /// [`super::characters::Characters::list`] leaves it out.
     pub fn characters(&self) -> Result<Vec<CardEntry>, IndexError> {
-        self.with(|db, data| {
-            refresh::cards(db, data)?;
-            let mut query = db.prepare_cached(
+        self.with(|state, data| {
+            refresh::cards(&mut state.db, data, &mut state.known)?;
+            let mut query = state.db.prepare_cached(
                 "SELECT file, name, tags, fav, create_date, modified, size FROM card
                  WHERE name IS NOT NULL ORDER BY file",
             )?;
@@ -186,11 +193,11 @@ impl Index {
     /// The chats of the card whose file is `<card>.png`, sorted by file name,
     /// each as [`super::chats::Chats::list`] tells of it.
     pub fn chats(&self, card: &str) -> Result<Vec<ChatInfo>, IndexError> {
-        self.with(|db, data| {
+        self.with(|state, data| {
             let folder = data.file(Kind::Chats, &[card])?;
             let card = folder.file_name().unwrap_or_default().to_string_lossy();
-            refresh::chats(db, data)?;
-            let mut query = db.prepare_cached(
+            refresh::chats(&mut state.db, data, &mut state.known)?;
+            let mut query = state.db.prepare_cached(
                 "SELECT file, file_size, items, mes, last_mes FROM chat
                  WHERE in_group = 0 AND card = ?1 ORDER BY file",
             )?;
@@ -202,9 +209,9 @@ impl Index {
     /// The chats of every card, the one whose file changed last first, at
     /// most `limit` of them. Group chats are not among them.
     pub fn recent(&self, limit: usize) -> Result<Vec<Recent>, IndexError> {
-        self.with(|db, data| {
-            refresh::chats(db, data)?;
-            let mut query = db.prepare_cached(
+        self.with(|state, data| {
+            refresh::chats(&mut state.db, data, &mut state.known)?;
+            let mut query = state.db.prepare_cached(
                 "SELECT file, file_size, items, mes, last_mes, card FROM chat
                  WHERE in_group = 0 ORDER BY modified DESC, id DESC LIMIT ?1",
             )?;
@@ -223,9 +230,9 @@ impl Index {
     /// [`super::chats::Chats::list`] tells of it. A chat the group names but
     /// whose file is not there is left out.
     pub fn group_chats(&self, group: &Group) -> Result<Vec<ChatInfo>, IndexError> {
-        self.with(|db, data| {
-            refresh::chats(db, data)?;
-            let mut query = db.prepare_cached(
+        self.with(|state, data| {
+            refresh::chats(&mut state.db, data, &mut state.known)?;
+            let mut query = state.db.prepare_cached(
                 "SELECT file, file_size, items, mes, last_mes FROM chat
                  WHERE in_group = 1 AND card = '' AND file = ?1",
             )?;
@@ -256,9 +263,9 @@ impl Index {
         let Some(query) = fts_query(words) else {
             return Ok(Vec::new());
         };
-        self.with(|db, data| {
-            refresh::chats(db, data)?;
-            let mut found = db.prepare_cached(
+        self.with(|state, data| {
+            refresh::chats(&mut state.db, data, &mut state.known)?;
+            let mut found = state.db.prepare_cached(
                 "SELECT chat.in_group, chat.card, chat.file, message.rowid, message.text
                  FROM message JOIN chat ON chat.id = message.rowid >> 32
                  WHERE message MATCH ?1 ORDER BY message.rowid DESC",
@@ -296,10 +303,10 @@ impl Index {
 
     fn with<T>(
         &self,
-        work: impl FnOnce(&mut Connection, &DataDir) -> Result<T, IndexError>,
+        work: impl FnOnce(&mut State, &DataDir) -> Result<T, IndexError>,
     ) -> Result<T, IndexError> {
-        let mut db = self.db.lock().unwrap_or_else(PoisonError::into_inner);
-        work(&mut db, &self.data)
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        work(&mut state, &self.data)
     }
 }
 

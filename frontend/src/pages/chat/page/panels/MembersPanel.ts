@@ -1,7 +1,8 @@
 import type { Html } from "@effect/ui/html";
 import { MicOff, Pencil, X } from "lucide";
 import type { Characters_Entry } from "../../../../api/generated.ts";
-import { portraitUrl, thumbnailUrl } from "../../../../api/Taverne.ts";
+import { pictureUrl, portraitUrl, thumbnailUrl } from "../../../../api/Taverne.ts";
+import type { LightboxItem } from "../../../../components/lightbox/Lightbox.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { glass } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
@@ -74,16 +75,40 @@ export const MemberStrip = (
       ),
     );
 
-const MemberRow = (h: Html.H<ChatPageMessage>, member: Member, ready: boolean) =>
+const castGallery = (cast: ReadonlyArray<Member>): ReadonlyArray<LightboxItem> =>
+  cast.map((member) => ({
+    src: pictureUrl(member.card),
+    preview: portraitUrl(member.card),
+    title: member.name,
+    editHref: AppRoute.print(AppRoute.Character({ params: { card: member.card } })),
+  }));
+
+const MemberRow = (
+  h: Html.H<ChatPageMessage>,
+  member: Member,
+  index: number,
+  gallery: ReadonlyArray<LightboxItem>,
+  ready: boolean,
+) =>
   h.li.class(cn("flex items-center gap-3")).children(
-    h.img
+    h.button
       .class(
         cn(
-          "size-11 shrink-0 rounded-full object-cover ring-2 ring-border",
+          "size-11 shrink-0 cursor-zoom-in overflow-hidden rounded-full ring-2 ring-border transition hover:ring-primary/60",
           member.muted && "opacity-50 grayscale",
         ),
       )
-      .attrs({ src: thumbnailUrl(member.card), alt: "" }),
+      .attrs({
+        type: "button",
+        "aria-label": `View image of ${member.name}`,
+        title: `View image of ${member.name}`,
+      })
+      .on("click", ChatPageMessage.ClickedInspectImage({ state: { items: gallery, index } }))
+      .children(
+        h.img
+          .class(cn("size-full object-cover"))
+          .attrs({ loading: "lazy", decoding: "async", src: thumbnailUrl(member.card), alt: "" }),
+      ),
     h.div
       .class(cn("min-w-0 flex-1"))
       .children(
@@ -118,8 +143,9 @@ export const MembersPanel = (
     readonly ready: boolean;
     readonly open: boolean;
   },
-) =>
-  h.aside
+) => {
+  const gallery = castGallery(options.cast);
+  return h.aside
     .class(
       cn(
         glass,
@@ -143,13 +169,20 @@ export const MembersPanel = (
       h.div
         .class(cn("grid aspect-[3/2] w-full shrink-0 grid-cols-3 gap-1 overflow-hidden rounded-lg"))
         .children(
-          ...options.cast
-            .slice(0, 3)
-            .map((member) =>
-              h.div
-                .class(cn("bg-muted bg-cover bg-[center_20%] bg-(image:--picture)"))
-                .style({ "--picture": `url("${portraitUrl(member.card)}")` }),
-            ),
+          ...options.cast.slice(0, 3).map((member, index) =>
+            h.button
+              .class(cn("cursor-zoom-in bg-muted bg-cover bg-[center_20%] bg-(image:--picture)"))
+              .style({ "--picture": `url("${portraitUrl(member.card)}")` })
+              .attrs({
+                type: "button",
+                "aria-label": `View image of ${member.name}`,
+                title: `View image of ${member.name}`,
+              })
+              .on(
+                "click",
+                ChatPageMessage.ClickedInspectImage({ state: { items: gallery, index } }),
+              ),
+          ),
         ),
       h.div.class(cn("flex items-start justify-between gap-2")).children(
         h.div.children(
@@ -175,5 +208,10 @@ export const MembersPanel = (
       ),
       h.ul
         .class(cn("flex flex-col gap-3 border-t border-border pt-4"))
-        .children(...options.cast.map((member) => MemberRow(h, member, options.ready))),
+        .children(
+          ...options.cast.map((member, index) =>
+            MemberRow(h, member, index, gallery, options.ready),
+          ),
+        ),
     );
+};
