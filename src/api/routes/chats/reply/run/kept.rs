@@ -55,6 +55,7 @@ impl Reply {
             return done;
         };
         let extra = self.extra(&arrived);
+        let complete = matches!(done.finish, Ended::Stop);
         let saved = self.shared.chats().change(
             self.home.folder(),
             &self.chat,
@@ -62,7 +63,7 @@ impl Reply {
             now(),
             |chat| {
                 self.keep_state(chat);
-                let (index, swipe) = self.apply(&plan, chat, &arrived.text, extra)?;
+                let (index, swipe) = self.apply(&plan, chat, &arrived.text, extra, complete)?;
                 Ok((index, swipe, chat.lines()[index].clone()))
             },
         );
@@ -116,10 +117,10 @@ impl Reply {
     }
 
     /// Repairs malformed LLM markup on saved AI replies while leaving user
-    /// impersonations and non-chat outputs untouched.
-    fn repair(&self, text: &str) -> String {
-        if self.turn.output == Placement::AiOutput {
-            repair::repair_reply(text)
+    /// impersonations and non-chat (quiet) outputs untouched.
+    fn repair(&self, text: &str, complete: bool) -> String {
+        if self.turn.output == Placement::AiOutput && self.turn.plan.is_some() {
+            repair::repair_reply(text, complete)
         } else {
             text.to_owned()
         }
@@ -132,11 +133,12 @@ impl Reply {
         chat: &mut Chat,
         text: &str,
         extra: Map<String, Value>,
+        complete: bool,
     ) -> Result<(usize, Option<usize>), ChatError> {
         let new = |text: &str| {
             let mut message = NewMessage::new(
                 Speaker::Character(self.turn.character.clone()),
-                self.repair(text.trim()),
+                self.repair(text.trim(), complete),
                 now(),
             );
             message.extra = extra.clone();
@@ -152,7 +154,7 @@ impl Reply {
                 Ok((chat.append(new(text)), None))
             }
             Plan::Swipe(index) => {
-                let repaired = self.repair(text.trim());
+                let repaired = self.repair(text.trim(), complete);
                 let swipe = chat
                     .add_swipe(index, &repaired, now())
                     .ok_or(ChatError::NoSwipe(index))?;
@@ -172,7 +174,7 @@ impl Reply {
                 } else {
                     self.turn.builder.continue_postfix.as_str()
                 };
-                let continued = self.repair(&format!("{before}{postfix}{text}"));
+                let continued = self.repair(&format!("{before}{postfix}{text}"), complete);
                 if !chat.edit(index, &continued) || !chat.set_extra(index, extra) {
                     return Err(ChatError::NoMessage(index));
                 }

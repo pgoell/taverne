@@ -89,7 +89,7 @@ impl Reply {
             now(),
             |chat| {
                 if !arrived.text.is_empty() || !arrived.reasoning.is_empty() {
-                    self.apply(&plan, chat, &arrived.text, extra)?;
+                    self.apply(&plan, chat, &arrived.text, extra, true)?;
                 } else if let Plan::Replace(index) = plan
                     && !chat.delete(index)
                 {

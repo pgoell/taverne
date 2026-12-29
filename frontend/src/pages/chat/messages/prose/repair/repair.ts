@@ -211,9 +211,7 @@ const repairEscapedTags = (text: string): string =>
     );
 
 const stripProtectedForCounting = (prose: string): string =>
-  outsideStyleBlocks(prose, (chunk) =>
-    outsideInlineCode(chunk, (part) => part).replace(inlineCodePattern, ""),
-  ).replace(styleBlockPattern, "");
+  prose.replace(styleBlockPattern, "").replace(inlineCodePattern, "");
 
 const unclosedContainerCount = (segments: ReadonlyArray<Segment>, tag: string): number => {
   const openPattern = new RegExp(`<${tag}(?=[\\s/>])`, "gi");

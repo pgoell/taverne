@@ -363,3 +363,65 @@ async fn saved_ai_replies_repair_markup_while_quiet_and_impersonate_stay_raw() {
         .await;
     assert_eq!(done(&impersonated)["text"], raw_impersonate);
 }
+
+#[tokio::test]
+async fn length_ended_reply_followed_by_continue_keeps_one_container_and_fence() {
+    use super::fake::{Answer, data};
+    let cut_off = |text: &str| Answer::Stream {
+        pieces: vec![
+            data(&json!({"choices": [{"delta": {"content": text}}]})),
+            data(&json!({"choices": [{"delta": {}, "finish_reason": "length"}]})),
+            "data: [DONE]\n\n".to_owned(),
+        ],
+        pause: std::time::Duration::from_millis(0),
+    };
+    let (scene, revision) = Scene::new(
+        "reply-length-continue",
+        vec![
+            cut_off("<details>\n<summary>S</summary>\nBody so far"),
+            quick(&["more body\n</details>"], 0),
+            cut_off("Here:\n```js\nconst x = 1;"),
+            quick(&["\nconst y = 2;\n```"], 0),
+        ],
+    )
+    .await;
+
+    let first = scene
+        .reply(json!({"revision": revision, "text": "Show details.", "model": MODEL}))
+        .await;
+    assert_eq!(done(&first)["finish"], "length");
+    assert_eq!(
+        scene.texts().last().map(String::as_str),
+        Some("<details>\n<summary>S</summary>\nBody so far")
+    );
+
+    let revision = done(&first)["revision"].clone();
+    let continued = scene
+        .reply(json!({"revision": revision, "kind": "continue", "model": MODEL}))
+        .await;
+    assert_eq!(done(&continued)["finish"], "stop");
+    assert_eq!(
+        scene.texts().last().map(String::as_str),
+        Some("<details>\n<summary>S</summary>\nBody so far more body\n</details>")
+    );
+
+    let revision = done(&continued)["revision"].clone();
+    let fenced = scene
+        .reply(json!({"revision": revision, "text": "Show code.", "model": MODEL}))
+        .await;
+    assert_eq!(done(&fenced)["finish"], "length");
+    assert_eq!(
+        scene.texts().last().map(String::as_str),
+        Some("Here:\n```js\nconst x = 1;")
+    );
+
+    let revision = done(&fenced)["revision"].clone();
+    let finished_fence = scene
+        .reply(json!({"revision": revision, "kind": "continue", "model": MODEL}))
+        .await;
+    assert_eq!(done(&finished_fence)["finish"], "stop");
+    assert_eq!(
+        scene.texts().last().map(String::as_str),
+        Some("Here:\n```js\nconst x = 1; \nconst y = 2;\n```")
+    );
+}

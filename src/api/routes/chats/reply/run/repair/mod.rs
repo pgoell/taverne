@@ -86,18 +86,26 @@ static CONTAINER_STATES_OPEN: LazyLock<Regex> =
 static CONTAINER_STATES_CLOSE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)</internal_states\s*>").expect("valid"));
 
-/// Repairs common LLM formatting mistakes in a finished AI reply while leaving
-/// fenced code blocks, inline code spans, and `<style>` blocks intact.
-pub(super) fn repair_reply(text: &str) -> String {
+static BLANK_LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\n[ \t]*\n").expect("valid"));
+
+/// Repairs common LLM formatting mistakes in a saved AI reply while leaving
+/// fenced code blocks, inline code spans, and `<style>` blocks intact. When
+/// `complete` is false (e.g. a reply cut off on length or stopped), trailing
+/// open constructs at EOF stay open so a subsequent Continue lands inside them.
+pub(super) fn repair_reply(text: &str, complete: bool) -> String {
     if text.is_empty() {
         return String::new();
     }
-    let unwrapped = unwrap_outer_fence(text);
-    let repaired: Vec<Segment> = split_fences(&unwrapped)
+    let unwrapped = if complete {
+        unwrap_outer_fence(text)
+    } else {
+        text.to_owned()
+    };
+    let repaired: Vec<Segment> = split_fences(&unwrapped, complete)
         .into_iter()
         .map(|segment| match segment {
             Segment::Fence(body) => Segment::Fence(body),
-            Segment::Prose(body) => Segment::Prose(repair_prose_segment(&body)),
+            Segment::Prose(body) => Segment::Prose(repair_prose_segment(&body, complete)),
         })
         .collect();
     let joined = repaired
@@ -107,7 +115,7 @@ pub(super) fn repair_reply(text: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    append_missing_containers(joined, &repaired)
+    append_missing_containers(joined, &repaired, complete)
 }
 
 enum Segment {
@@ -155,7 +163,7 @@ fn unwrap_outer_fence(text: &str) -> String {
     body.join("\n")
 }
 
-fn split_fences(text: &str) -> Vec<Segment> {
+fn split_fences(text: &str, complete: bool) -> Vec<Segment> {
     let mut segments = Vec::new();
     let mut buffer: Vec<String> = Vec::new();
     let mut open: Option<(String, char, usize)> = None;
@@ -184,7 +192,9 @@ fn split_fences(text: &str) -> Vec<Segment> {
         buffer.push(line.to_owned());
     }
     if let Some((mark, _, _)) = open {
-        buffer.push(mark);
+        if complete {
+            buffer.push(mark);
+        }
         segments.push(Segment::Fence(buffer.join("\n")));
     } else if !buffer.is_empty() {
         segments.push(Segment::Prose(buffer.join("\n")));
@@ -228,7 +238,7 @@ fn outside_regex(text: &str, pattern: &Regex, mut transform: impl FnMut(&str) ->
     out
 }
 
-fn repair_unclosed_comment(text: &str) -> String {
+fn repair_unclosed_comment(text: &str, complete: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0;
     while cursor < text.len() {
@@ -252,7 +262,9 @@ fn repair_unclosed_comment(text: &str) -> String {
             }
             None => {
                 out.push_str(&text[cursor..]);
-                out.push_str(" -->");
+                if complete {
+                    out.push_str(" -->");
+                }
                 break;
             }
         }
@@ -260,7 +272,7 @@ fn repair_unclosed_comment(text: &str) -> String {
     out
 }
 
-fn repair_unclosed_style(text: &str) -> String {
+fn repair_unclosed_style(text: &str, complete: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0;
     while let Some(opened) = STYLE_OPEN.find_at(text, cursor) {
@@ -271,14 +283,19 @@ fn repair_unclosed_style(text: &str) -> String {
             continue;
         }
         let rest = &text[after_open..];
-        if let Some(last_brace) = rest.rfind('}') {
+        let close_at = rest
+            .rfind('}')
+            .filter(|&brace| complete || BLANK_LINE.is_match(&rest[brace + 1..]));
+        if let Some(last_brace) = close_at {
             let cut = after_open + last_brace + 1;
             out.push_str(&text[cursor..cut]);
             out.push_str("</style>");
             out.push_str(&text[cut..]);
-        } else {
+        } else if complete {
             out.push_str(&text[cursor..opened.start()]);
             out.push_str(rest);
+        } else {
+            out.push_str(&text[cursor..]);
         }
         return out;
     }
@@ -286,17 +303,16 @@ fn repair_unclosed_style(text: &str) -> String {
     out
 }
 
-fn repair_unclosed_summary(text: &str) -> String {
+fn repair_unclosed_summary(text: &str, complete: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0;
     for found in UNCLOSED_SUMMARY.captures_iter(text).flatten() {
         let Some(whole) = found.get(0) else { continue };
         out.push_str(&text[cursor..whole.start()]);
         let tail = &text[whole.end()..];
-        if tail.len() >= 10 && tail[..10].eq_ignore_ascii_case("</summary>") {
-            out.push_str(whole.as_str());
-        } else {
-            out.push_str(whole.as_str());
+        let already_closed = tail.len() >= 10 && tail[..10].eq_ignore_ascii_case("</summary>");
+        out.push_str(whole.as_str());
+        if !already_closed && (complete || !tail.is_empty()) {
             out.push_str("</summary>");
         }
         cursor = whole.end();
@@ -479,7 +495,10 @@ fn unclosed_container_count(segments: &[Segment], open: &Regex, close: &Regex) -
     opens.saturating_sub(closes)
 }
 
-fn append_missing_containers(mut joined: String, segments: &[Segment]) -> String {
+fn append_missing_containers(mut joined: String, segments: &[Segment], complete: bool) -> String {
+    if !complete {
+        return joined;
+    }
     let details =
         unclosed_container_count(segments, &CONTAINER_DETAILS_OPEN, &CONTAINER_DETAILS_CLOSE);
     if details > 0 {
@@ -495,17 +514,17 @@ fn append_missing_containers(mut joined: String, segments: &[Segment]) -> String
     joined
 }
 
-fn repair_prose_segment(segment: &str) -> String {
-    let out = repair_unclosed_comment(segment);
-    let out = repair_unclosed_style(&out);
+fn repair_prose_segment(segment: &str, complete: bool) -> String {
+    let out = repair_unclosed_comment(segment, complete);
+    let out = repair_unclosed_style(&out, complete);
     outside_regex(&out, &STYLE_BLOCK, |chunk| {
-        let fixed = repair_unclosed_summary(chunk);
+        let fixed = repair_unclosed_summary(chunk, complete);
         let fixed = outside_fancy(&fixed, &INLINE_CODE, |part| {
             let cleaned = repair_attribute_quotes(part);
             let cleaned = repair_escaped_tags(&cleaned);
             repair_line_quotes(&cleaned)
         });
-        let fixed = repair_speech_tags(&fixed);
+        let fixed = repair_speech_tags(&fixed, complete);
         outside_fancy(&fixed, &INLINE_CODE, repair_emphasis)
     })
 }

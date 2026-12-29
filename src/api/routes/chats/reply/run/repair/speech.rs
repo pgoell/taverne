@@ -181,19 +181,24 @@ pub(super) fn is_colour_tag(name: &str) -> bool {
 }
 
 /// Repairs colour and inline `<font color>` speech tags across every paragraph of `text`.
-pub(super) fn repair_speech_tags(text: &str) -> String {
+/// When `complete` is false, a colour tag still open at the end of the final paragraph is left open.
+pub(super) fn repair_speech_tags(text: &str, complete: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut cursor = 0;
     for sep in PARAGRAPH_SPLIT.find_iter(text) {
-        out.push_str(&repair_paragraph_speech(&text[cursor..sep.start()]));
+        out.push_str(&repair_paragraph_speech(
+            &text[cursor..sep.start()],
+            complete,
+            false,
+        ));
         out.push_str(sep.as_str());
         cursor = sep.end();
     }
-    out.push_str(&repair_paragraph_speech(&text[cursor..]));
+    out.push_str(&repair_paragraph_speech(&text[cursor..], complete, true));
     out
 }
 
-fn normalize_colour_tag_syntax(text: &str) -> String {
+fn normalize_colour_tag_syntax(text: &str, complete: bool, is_last: bool) -> String {
     let tightened = SPACED_COLOUR
         .replace_all(text, |caps: &regex::Captures<'_>| {
             if !is_colour_tag(&caps[2]) {
@@ -215,7 +220,8 @@ fn normalize_colour_tag_syntax(text: &str) -> String {
             continue;
         };
         out.push_str(&tightened[cursor..whole.start()]);
-        if is_colour_tag(full.as_str()) {
+        let at_eof = whole.end() == tightened.len();
+        if is_colour_tag(full.as_str()) && (complete || !is_last || !at_eof) {
             out.push_str("</");
             out.push_str(full.as_str());
             out.push('>');
@@ -516,8 +522,8 @@ fn handle_speech_close(
     out.push_str(raw);
 }
 
-fn repair_paragraph_speech(paragraph: &str) -> String {
-    let normalized = normalize_colour_tag_syntax(paragraph);
+fn repair_paragraph_speech(paragraph: &str, complete: bool, is_last: bool) -> String {
+    let normalized = normalize_colour_tag_syntax(paragraph, complete, is_last);
     let tokens = tokenize_speech(&normalized);
     let mut out = String::with_capacity(normalized.len());
     let mut open: Option<OpenSpeech> = None;
@@ -546,6 +552,8 @@ fn repair_paragraph_speech(paragraph: &str) -> String {
             }
         }
     }
-    close_open_speech(&mut out, &mut open);
+    if complete || !is_last {
+        close_open_speech(&mut out, &mut open);
+    }
     out
 }
