@@ -97,21 +97,45 @@ interface GestureState {
   pinchScale: number;
 }
 
+/** Whether a pointer/touch press on the stage should begin panning at `scale`. */
+export const shouldStartPan = (
+  target: { readonly closest?: (selector: string) => unknown } | EventTarget | null,
+  scale: number,
+): boolean => {
+  if (scale <= 1) return false;
+  if (
+    target !== null &&
+    "closest" in target &&
+    typeof target.closest === "function" &&
+    target.closest("button, a") !== null
+  ) {
+    return false;
+  }
+  return true;
+};
+
+const wheelFactor = (deltaY: number): number => {
+  const scaled = Math.exp(-deltaY * 0.002);
+  return Math.min(ZOOM_FACTOR, Math.max(1 / ZOOM_FACTOR, scaled));
+};
+
 const bindStageGestures = (
   node: HTMLElement,
   state: GestureState,
   emit: (message: LightboxMessage) => void,
 ) => {
   const onWheel = (event: WheelEvent) => {
+    if (event.deltaY === 0) return;
     event.preventDefault();
-    emit(LightboxMessage.ZoomedBy({ factor: event.deltaY < 0 ? ZOOM_FACTOR : 1 / ZOOM_FACTOR }));
+    emit(LightboxMessage.ZoomedBy({ factor: wheelFactor(event.deltaY) }));
   };
   const onPointerDown = (event: PointerEvent) => {
-    if (event.pointerType === "touch" || event.button !== 0 || state.scale <= 1) return;
+    if (event.pointerType === "touch" || event.button !== 0) return;
+    if (!shouldStartPan(event.target, state.scale)) return;
     state.dragging = true;
     state.lastX = event.clientX;
     state.lastY = event.clientY;
-    node.setPointerCapture(event.pointerId);
+    node.setPointerCapture?.(event.pointerId);
   };
   const onPointerMove = (event: PointerEvent) => {
     if (!state.dragging) return;
@@ -129,7 +153,7 @@ const bindStageGestures = (
       state.pinchStart = touchDistance(event.touches);
       state.pinchScale = state.scale;
       state.dragging = false;
-    } else if (event.touches.length === 1 && state.scale > 1) {
+    } else if (event.touches.length === 1 && shouldStartPan(event.target, state.scale)) {
       const touch = event.touches[0];
       if (touch === undefined) return;
       state.dragging = true;
@@ -298,7 +322,6 @@ const view = LightboxDef.fragment((h, model: LightboxModel) => {
       ),
     )
     .attrs({ role: "dialog", "aria-modal": "true", "aria-label": current.title || "Image viewer" })
-    .onMount(StageGestures({ scale: model.scale }))
     .children(
       h.div.class(cn("fixed inset-0")).on("click", LightboxMessage.ClickedBackdrop()),
       h.button
@@ -318,6 +341,7 @@ const view = LightboxDef.fragment((h, model: LightboxModel) => {
           .children(Icon(h, ChevronLeft, "size-5")),
       h.div
         .class(cn("relative z-10 flex items-center justify-center touch-none"))
+        .onMount(StageGestures({ scale: model.scale }))
         .on("dblclick", LightboxMessage.DoubleClickedImage())
         .children(
           waitingForFull &&
@@ -418,9 +442,12 @@ export const Lightbox = LightboxDef.make({
     FailedImage: ($, { src }) => $.evolve({ failed: src }),
   },
   subscriptions: ({ props }) => [
-    HtmlSubscription.onDocument("keydown", ({ key }) => keyAction(key, props.items.length > 1), {
-      preventDefault: true,
-    }),
+    HtmlSubscription.onDocument(
+      "keydown",
+      ({ key, ctrl, meta, alt }) =>
+        ctrl || meta || alt ? undefined : keyAction(key, props.items.length > 1),
+      { preventDefault: true },
+    ),
   ],
   view,
 });
