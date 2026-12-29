@@ -413,16 +413,20 @@ export const ChatPageNoDeps = ChatPageDef.make({
     ClickedLoadEarlier: ($) => {
       const open = target($);
       if (open === undefined || $.model.loadingEarlier) return $.model;
-      const before = $.model.earlier?.start ?? open.page.start;
+      const freshEarlier =
+        $.model.earlier !== null && $.model.earlier.revision === open.page.revision
+          ? $.model.earlier
+          : null;
+      const before = freshEarlier?.start ?? open.page.start;
       if (before <= 0) return $.model;
       return $.evolve({ loadingEarlier: true, notice: "" }).run(
         LoadEarlier.make({ owner: open.owner, chat: open.chat, before }),
       );
     },
-    SucceededLoadEarlier: ($, { start, messages }) =>
+    SucceededLoadEarlier: ($, { revision, start, messages }) =>
       $.evolve({
         loadingEarlier: false,
-        earlier: (current) => prependEarlier(current, { start, messages }),
+        earlier: (current) => prependEarlier(current, { revision, start, messages }),
       }),
     FailedLoadEarlier: ($, { reason }) => $.evolve({ loadingEarlier: false, notice: reason }),
     ClickedDismissCacheBreak: ($) => $.evolve({ cacheBreak: null }),

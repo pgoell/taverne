@@ -39,6 +39,7 @@ const GenerationMessage = UiSchema.TaggedEnum({
   ClickedSave: {},
   ClickedDiscard: {},
   SucceededSave: {},
+  SucceededCaching: {},
   FailedSave: { reason: Schema.String },
 });
 type GenerationMessage = typeof GenerationMessage.Type;
@@ -66,7 +67,7 @@ class ChangeCaching extends Command.Service<ChangeCaching>()("settings/ChangeCac
           }),
         ).pipe(
           Effect.match({
-            onSuccess: () => GenerationMessage.SucceededSave(),
+            onSuccess: () => GenerationMessage.SucceededCaching(),
             onFailure: (reason) => GenerationMessage.FailedSave({ reason }),
           }),
         );
@@ -397,6 +398,7 @@ const GenerationNoDepsInner = GenerationDef.make({
     },
     ClickedDiscard: ($) => $.evolve({ draft: {}, status: "", error: "" }),
     SucceededSave: ($) => $.evolve({ draft: {}, status: "Saved.", error: "" }),
+    SucceededCaching: ($) => $.evolve({ status: "Caching updated.", error: "" }),
     FailedSave: ($, { reason }) => $.evolve({ error: reason }),
   },
   view,
