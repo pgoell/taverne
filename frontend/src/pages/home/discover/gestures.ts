@@ -48,11 +48,10 @@ const bindCardGestures = (node: HTMLElement, send: (event: CardGestureEvent) => 
     if (target?.closest("a") !== null) return;
     const isMouse = event.pointerType === "mouse";
     const fromHandle = target?.closest("[data-swipe-up]") !== null;
-    const atBottom = node.scrollTop + node.clientHeight >= node.scrollHeight - 4;
     track.pointerId = event.pointerId;
     track.startX = event.clientX;
     track.startY = event.clientY;
-    track.allowUp = isMouse || fromHandle || atBottom;
+    track.allowUp = isMouse || fromHandle;
     track.mode = "idle";
   };
 
