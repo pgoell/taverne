@@ -52,7 +52,7 @@ import {
   spokenBy,
   streaming,
   turnEnded,
-} from "./messages/Pending.ts";
+} from "./messages/reply/Pending.ts";
 import {
   asked,
   ChatPageDef,

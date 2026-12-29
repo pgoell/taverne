@@ -8,7 +8,7 @@ import { ChatPageMessage, PickSwipe } from "../actions.ts";
 import { ChatPageNoDeps } from "../ChatPage.ts";
 import type { Picture } from "../extensions/caption/PictureRow.ts";
 import { type ChatPage, type Message, parentChatOf, usageBadge } from "../messages/Message.ts";
-import { prependEarlier, shownMessages } from "../messages/Pending.ts";
+import { prependEarlier, shownMessages } from "../messages/reply/Pending.ts";
 import { restored, sending } from "./def.ts";
 
 const door: Picture = { url: "/user/images/Bea/1.png", kind: "image", captioning: false };
@@ -83,6 +83,52 @@ describe("prependEarlier and shownMessages", () => {
     expect(shifted.map((row) => [row.index, row.message.mes])).toEqual([
       [4, "m3"],
       [5, "m4"],
+    ]);
+  });
+
+  it("keeps showing the paced streaming message even after the server saves the final revision", () => {
+    const savedPage: ChatPage = {
+      revision: "r3",
+      total: 4,
+      start: 0,
+      messages: [
+        msg("m0"),
+        msg("m1"),
+        { name: "You", is_user: true, mes: "hi" },
+        msg("Full reply text"),
+      ],
+      note: { prompt: "", interval: 0, position: 1, depth: 4, role: 0 },
+    };
+    const activeReply = {
+      user: { name: "You", is_user: true, mes: "hi" },
+      earlier: [],
+      streamed: { name: "Mira", is_user: false, mes: "Full " },
+      done: false,
+      base: 2,
+      from: "r1",
+      last: null,
+      revision: null,
+      auto: false,
+    };
+    const shown = shownMessages(savedPage, activeReply, null, null);
+    expect(shown.map((row) => [row.index, row.message.mes, row.streaming, row.stored])).toEqual([
+      [0, "m0", false, true],
+      [1, "m1", false, true],
+      [2, "hi", false, true],
+      [3, "Full ", true, false],
+    ]);
+
+    const finished = shownMessages(
+      savedPage,
+      { ...activeReply, done: true, revision: "r3" },
+      null,
+      null,
+    );
+    expect(finished.map((row) => [row.index, row.message.mes, row.streaming, row.stored])).toEqual([
+      [0, "m0", false, true],
+      [1, "m1", false, true],
+      [2, "hi", false, true],
+      [3, "Full reply text", false, true],
     ]);
   });
 });

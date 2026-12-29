@@ -21,7 +21,7 @@ import { ReadCaptionSettings } from "../../settings/extensions/caption/queries.t
 import { type AskedKind, ChatPageMessage, StreamReply } from "../actions.ts";
 import { Picture } from "../extensions/caption/PictureRow.ts";
 import type { Message, ChatPage as Page } from "../messages/Message.ts";
-import { Earlier, Reply, replying, started } from "../messages/Pending.ts";
+import { Earlier, Reply, replying, started } from "../messages/reply/Pending.ts";
 import { lockedPersona, personaFor, personaNameOf } from "../persona/Persona.ts";
 import { ScriptCommands } from "../script/Completion.ts";
 import { Composing, forgotten } from "../script/composing.ts";

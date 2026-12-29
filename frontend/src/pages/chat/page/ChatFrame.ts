@@ -26,7 +26,7 @@ import { DrawPicture } from "../extensions/images/Drawing.ts";
 import { Microphone } from "../extensions/speech/Dictation.ts";
 import { AutoNarration, arrived } from "../extensions/speech/Narrator.ts";
 import { FocusAtEnd } from "../messages/Controls.ts";
-import { type Reply, streaming } from "../messages/Pending.ts";
+import { type Reply, streaming } from "../messages/reply/Pending.ts";
 import { PersonaPicker } from "../persona/Persona.ts";
 import { CommandBar } from "../script/CommandBar.ts";
 import type { Offer } from "../script/Completion.ts";
