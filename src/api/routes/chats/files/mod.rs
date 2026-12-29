@@ -271,14 +271,28 @@ async fn search(
 ) -> Result<Rendered<Vec<Found>>, Error> {
     let found = tokio::task::spawn_blocking(move || -> Result<Vec<Found>, Error> {
         let scope_owner = match (asked.card, asked.group) {
-            (Some(card), _) => Some(Owner::Card(card)),
+            (Some(_), Some(_)) => {
+                return Err(Error::new(
+                    Code::BadRequest,
+                    "specify either card or group, not both",
+                ));
+            }
+            (Some(card), None) => Some(Owner::Card(card)),
             (None, Some(group)) => Some(Owner::Group(group)),
             (None, None) => None,
         };
-        let scope = scope_owner.as_ref().zip(asked.chat.as_deref());
-        let hits = shared
-            .index()?
-            .search_in(&asked.q, scope, asked.limit.unwrap_or(LISTED))?;
+        if asked.chat.is_some() && scope_owner.is_none() {
+            return Err(Error::new(
+                Code::BadRequest,
+                "chat search filter requires card or group",
+            ));
+        }
+        let hits = shared.index()?.search_in(
+            &asked.q,
+            scope_owner.as_ref(),
+            asked.chat.as_deref(),
+            asked.limit.unwrap_or(LISTED),
+        )?;
         Ok(hits
             .into_iter()
             .map(

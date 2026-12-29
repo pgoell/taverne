@@ -104,6 +104,10 @@ async fn search_can_be_scoped_to_a_single_chat() {
     fs::write(folder.join("Dock.jsonl"), CHAT_A).unwrap();
     fs::write(folder.join("Tower.jsonl"), CHAT_B).unwrap();
 
+    let other_folder = scratch.data.file(Kind::Chats, &["Other"]).unwrap();
+    fs::create_dir_all(&other_folder).unwrap();
+    fs::write(other_folder.join("Alley.jsonl"), CHAT_B).unwrap();
+
     let (status, all) = send(
         scratch.app(),
         Request::builder()
@@ -113,7 +117,18 @@ async fn search_can_be_scoped_to_a_single_chat() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(all.as_array().unwrap().len(), 2);
+    assert_eq!(all.as_array().unwrap().len(), 3);
+
+    let (status, by_card) = send(
+        scratch.app(),
+        Request::builder()
+            .uri("/api/chats/search?q=lantern&card=Mira")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(by_card.as_array().unwrap().len(), 2);
 
     let (status, scoped) = send(
         scratch.app(),
@@ -128,4 +143,14 @@ async fn search_can_be_scoped_to_a_single_chat() {
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0]["chat"], "Dock");
     assert_eq!(hits[0]["message"], 0);
+
+    let (bad_status, _) = send(
+        scratch.app(),
+        Request::builder()
+            .uri("/api/chats/search?q=lantern&chat=Dock")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(bad_status, StatusCode::BAD_REQUEST);
 }
