@@ -70,6 +70,8 @@ export class AskAssistant extends Command.Service<AskAssistant>()("assistant/Ask
   args: {
     messages: Schema.Array(Schema.Struct({ role: Schema.String, text: Schema.String })),
     card: Schema.NullOr(Schema.String),
+    chat: Schema.NullOr(Schema.String),
+    world: Schema.NullOr(Schema.String),
   },
   success: AssistantMessage,
   stream: true,
@@ -77,12 +79,14 @@ export class AskAssistant extends Command.Service<AskAssistant>()("assistant/Ask
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ messages, card }) =>
+      return ({ messages, card, chat, world }) =>
         taverne
           .askAssistantSse({
             payload: {
               messages: messages as ReadonlyArray<Assistant_Said>,
               ...(card === null ? {} : { card }),
+              ...(chat === null ? {} : { chat }),
+              ...(world === null ? {} : { world }),
             },
           })
           .pipe(

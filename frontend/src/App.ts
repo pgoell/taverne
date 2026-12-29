@@ -232,8 +232,12 @@ export const AppNoDeps = Html.component({
                 }),
               Assistant: (route) =>
                 AssistantPage(h, {
-                  key: `assistant?${route.search.card ?? ""}`,
-                  props: { card: route.search.card ?? null },
+                  key: `assistant?${route.search.card ?? ""}&${route.search.chat ?? ""}&${route.search.world ?? ""}`,
+                  props: {
+                    card: route.search.card ?? null,
+                    chat: route.search.chat ?? null,
+                    world: route.search.world ?? null,
+                  },
                   fallback: pageFallback(h, "assistant"),
                 }),
               Worlds: (route) =>

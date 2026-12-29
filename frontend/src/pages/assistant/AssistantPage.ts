@@ -50,7 +50,11 @@ type AssistantModel = typeof AssistantModel.Type;
 
 const AssistantDef = Html.component({
   name: "AssistantPage",
-  props: Schema.Struct({ card: Schema.NullOr(Schema.String) }),
+  props: Schema.Struct({
+    card: Schema.NullOr(Schema.String),
+    chat: Schema.NullOr(Schema.String),
+    world: Schema.NullOr(Schema.String),
+  }),
   model: AssistantModel,
   message: AssistantMessage,
   queries: {
@@ -72,21 +76,54 @@ type H = Html.H<AssistantMessage>;
 const touchFirst = () =>
   globalThis.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
 
-const suggestions = (name: string | null): ReadonlyArray<string> =>
-  name === null
-    ? [
-        "Create a new character: a retired starship pilot who runs a noodle bar on a space station.",
-        "Add a lorebook entry for the station's noodle bar, keyed on noodles and bar.",
-        "Read my prompts and lower the temperature if it is above 1.",
-        "Make a regex script that removes asterisks from replies.",
-      ]
-    : [
-        `Give ${name} two more alternate greetings that open in different places.`,
-        `Tighten ${name}'s description and keep every fact.`,
-        `Write example dialogue that shows how ${name} talks.`,
-      ];
+const suggestions = (
+  name: string | null,
+  chat: string | null,
+  world: string | null,
+): ReadonlyArray<string> => {
+  if (world !== null) {
+    return [
+      `Review the lorebook "${world}" and tighten overlapping keywords.`,
+      `Add a new entry to "${world}" for a recurring location or faction.`,
+      `Trim verbose entries in "${world}" to save context tokens while keeping every fact.`,
+    ];
+  }
+  if (name !== null && chat !== null) {
+    return [
+      `Read this chat with ${name} and propose lorebook entries for new NPCs or places we introduced.`,
+      `Update ${name}'s scenario or description to reflect what happened in this chat.`,
+      `Give ${name} two more alternate greetings that open in different places.`,
+    ];
+  }
+  if (name !== null) {
+    return [
+      `Give ${name} two more alternate greetings that open in different places.`,
+      `Tighten ${name}'s description and keep every fact.`,
+      `Write example dialogue that shows how ${name} talks.`,
+    ];
+  }
+  return [
+    "Create a new character: a retired starship pilot who runs a noodle bar on a space station.",
+    "Add a lorebook entry for the station's noodle bar, keyed on noodles and bar.",
+    "Read my prompts and lower the temperature if it is above 1.",
+    "Make a regex script that removes asterisks from replies.",
+  ];
+};
 
-const Empty = (h: H, name: string | null, ready: boolean) =>
+const emptyHeading = (name: string | null, chat: string | null, world: string | null) => {
+  if (world !== null) return `What should change in ${world}?`;
+  if (name !== null && chat !== null) return `Work on ${name} and this chat`;
+  if (name !== null) return `What should change about ${name}?`;
+  return "What should we make?";
+};
+
+const Empty = (
+  h: H,
+  name: string | null,
+  chat: string | null,
+  world: string | null,
+  ready: boolean,
+) =>
   h.div
     .class(cn("m-auto flex max-w-xl flex-col items-center gap-4 px-2 py-8 text-center"))
     .children(
@@ -95,18 +132,16 @@ const Empty = (h: H, name: string | null, ready: boolean) =>
           cn("flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary"),
         )
         .children(Icon(h, WandSparkles, "size-6")),
-      h.h2
-        .class(cn("font-serif text-xl"))
-        .children(name === null ? "What should we make?" : `What should change about ${name}?`),
+      h.h2.class(cn("font-serif text-xl")).children(emptyHeading(name, chat, world)),
       h.p
         .class(cn("text-sm text-muted-foreground"))
         .children(
-          "The assistant uses your chat connection. It reads your characters, lorebooks, prompts, regex scripts, quick replies and personas, and every change waits for you to apply it.",
+          "The assistant uses your chat connection. It reads your characters, chats, lorebooks, prompts, regex scripts, quick replies and personas, and every change waits for you to apply it.",
         ),
       h.div
         .class(cn("flex w-full flex-col gap-2"))
         .children(
-          ...suggestions(name).map((text) =>
+          ...suggestions(name, chat, world).map((text) =>
             h.button
               .class(
                 cn(
@@ -212,6 +247,14 @@ const Composer = (h: H, model: AssistantModel, ready: boolean) =>
             .children(Icon(h, ArrowUp, "size-5")),
     );
 
+const ContextBadge = (h: H, label: string | null) =>
+  label !== null &&
+  h.span
+    .class(
+      cn("min-w-0 truncate rounded-full bg-black/25 px-2.5 py-0.5 text-xs text-muted-foreground"),
+    )
+    .children(label);
+
 const view = AssistantDef.fragment((h, model: AssistantModel) => {
   const data = AsyncResult.getOrElse(h.queries.card, () => undefined);
   const name =
@@ -220,20 +263,15 @@ const view = AssistantDef.fragment((h, model: AssistantModel) => {
       : typeof data?.name === "string" && data.name !== ""
         ? data.name
         : h.props.card;
+  const scopeLabel =
+    h.props.world ?? (name !== null && h.props.chat !== null ? `${name} · ${h.props.chat}` : name);
   return h.main.class(cn(glass, "flex min-w-0 flex-1 flex-col overflow-hidden")).children(
     h.header
       .class(cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:px-5"))
       .children(
         Icon(h, WandSparkles, "size-5 text-primary"),
         h.h1.class(cn("font-serif text-lg")).children("Assistant"),
-        name !== null &&
-          h.span
-            .class(
-              cn(
-                "min-w-0 truncate rounded-full bg-black/25 px-2.5 py-0.5 text-xs text-muted-foreground",
-              ),
-            )
-            .children(name),
+        ContextBadge(h, scopeLabel),
         h.span.class(cn("flex-1")),
         model.turns.length > 0 &&
           h.button
@@ -250,7 +288,7 @@ const view = AssistantDef.fragment((h, model: AssistantModel) => {
       .class(cn("flex min-h-0 flex-1 flex-col overflow-y-auto"))
       .children(
         model.turns.length === 0
-          ? Empty(h, name, readyOf(model, h.queries.stored))
+          ? Empty(h, name, h.props.chat, h.props.world, readyOf(model, h.queries.stored))
           : h.div
               .class(cn("mx-auto flex w-full max-w-3xl flex-col gap-5 p-3 sm:p-5"))
               .children(
@@ -273,12 +311,26 @@ const view = AssistantDef.fragment((h, model: AssistantModel) => {
   );
 });
 
-const sending = (model: AssistantModel, ready: boolean, card: string | null, text: string) => {
+const sending = (
+  model: AssistantModel,
+  ready: boolean,
+  scope: {
+    readonly card: string | null;
+    readonly chat: string | null;
+    readonly world: string | null;
+  },
+  text: string,
+) => {
   if (!ready || model.asking || text.trim() === "") return undefined;
   const turns = [...model.turns, said(text.trim())];
   return {
     turns: [...turns, answering()],
-    command: AskAssistant.make({ messages: linesOf(turns), card }),
+    command: AskAssistant.make({
+      messages: linesOf(turns),
+      card: scope.card,
+      chat: scope.chat,
+      world: scope.world,
+    }),
   };
 };
 
@@ -302,12 +354,7 @@ export const AssistantPageNoDeps = AssistantDef.make({
   update: {
     UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
     RequestedSend: ($) => {
-      const sent = sending(
-        $.model,
-        readyOf($.model, $.queries.stored),
-        $.props.card,
-        $.model.draft,
-      );
+      const sent = sending($.model, readyOf($.model, $.queries.stored), $.props, $.model.draft);
       return sent === undefined
         ? $.model
         : $.evolve({ turns: sent.turns, draft: "", asking: true, error: "" }).run(
@@ -316,7 +363,7 @@ export const AssistantPageNoDeps = AssistantDef.make({
           );
     },
     ClickedSuggestion: ($, { text }) => {
-      const sent = sending($.model, readyOf($.model, $.queries.stored), $.props.card, text);
+      const sent = sending($.model, readyOf($.model, $.queries.stored), $.props, text);
       return sent === undefined
         ? $.model
         : $.evolve({ turns: sent.turns, asking: true, error: "" }).run(

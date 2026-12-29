@@ -75,6 +75,12 @@ pub struct Asked {
     /// character" means.
     #[serde(default)]
     pub card: Option<String>,
+    /// The chat name the user has open for `card`, which "this chat" means.
+    #[serde(default)]
+    pub chat: Option<String>,
+    /// The lorebook name the user has open, which "this lorebook" means.
+    #[serde(default)]
+    pub world: Option<String>,
     /// The model to ask, over the one the chat replies with.
     #[serde(default)]
     pub model: Option<String>,
@@ -188,6 +194,16 @@ fn lines(shared: &Shared, asked: &Asked) -> Vec<(Said, String, Source)> {
         let name = areas::characters::name_of(shared, card).unwrap_or_default();
         system.push_str(&format!(
             "\n\nThe user has the character {name:?} open, card id {card:?}. \"This character\" means that one.",
+        ));
+    }
+    if let Some(chat) = &asked.chat {
+        system.push_str(&format!(
+            "\nThe user has the chat {chat:?} open. \"This chat\" means that one; use read_chat to inspect its summary and recent messages.",
+        ));
+    }
+    if let Some(world) = &asked.world {
+        system.push_str(&format!(
+            "\nThe user has the lorebook {world:?} open. \"This lorebook\" means that one.",
         ));
     }
     std::iter::once((Said::System, system, Source::QuietPrompt))

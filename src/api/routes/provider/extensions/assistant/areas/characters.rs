@@ -9,7 +9,12 @@ use crate::api::error::Error;
 use crate::api::routes::characters::cards::{cards, changed};
 use crate::api::state::Shared;
 use crate::format::card::Card;
+use crate::prompt::injection::summary;
 use crate::provider::backend::Tool;
+
+const DEFAULT_CHAT_MESSAGES: usize = 30;
+const MAX_CHAT_MESSAGES: usize = 80;
+const MAX_MESSAGE_CHARS: usize = 2000;
 
 /// The fields of a V2 card's `data` the assistant reads and writes.
 const SPEC: Spec = &[
@@ -46,6 +51,28 @@ pub(in super::super) fn tools() -> Vec<Tool> {
             }),
         ),
         tool(
+            "list_chats",
+            "Lists every chat of a character, with its message count and last message snippet.",
+            json!({
+                "type": "object",
+                "properties": {"card": {"type": "string", "description": "The card id list_characters gives."}},
+                "required": ["card"],
+            }),
+        ),
+        tool(
+            "read_chat",
+            "Reads a character's chat: its running summary, author's note, total message count and recent messages.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "card": {"type": "string", "description": "The card id."},
+                    "chat": {"type": "string", "description": "The chat name list_chats gives."},
+                    "limit": {"type": "integer", "description": "How many recent messages to include (default 30, max 80)."}
+                },
+                "required": ["card", "chat"],
+            }),
+        ),
+        tool(
             "propose_character",
             "Proposes a new character, or changes to an existing one. Nothing is saved: the user sees each field before and after, picks the ones to keep and applies them. Give only the fields that change, each in full. A list field replaces the whole list.",
             json!({
@@ -70,6 +97,8 @@ pub(in super::super) fn run(
     let ran = match name {
         "list_characters" => list(shared),
         "read_character" => super::text(arguments, "card").and_then(|card| read(shared, &card)),
+        "list_chats" => super::text(arguments, "card").and_then(|card| list_chats(shared, &card)),
+        "read_chat" => read_chat(shared, arguments),
         "propose_character" => propose(shared, arguments),
         _ => return None,
     };
@@ -110,6 +139,85 @@ fn read(shared: &Shared, card: &str) -> Result<Ran, Refusal> {
         json!({"card": card, "fields": data_of(&found.card)}),
         shown,
     ))
+}
+
+fn list_chats(shared: &Shared, card: &str) -> Result<Ran, Refusal> {
+    let chats: Vec<Value> = shared
+        .index()?
+        .chats(card)?
+        .into_iter()
+        .map(|info| {
+            json!({
+                "chat": info.file_id,
+                "messages": info.chat_items,
+                "last_message": clipped(&info.mes, 240),
+            })
+        })
+        .collect();
+    let shown = format!("Listed {} chats of {card}", chats.len());
+    Ok(Ran::read(json!({"card": card, "chats": chats}), shown))
+}
+
+fn read_chat(shared: &Shared, arguments: &Value) -> Result<Ran, Refusal> {
+    let card = super::text(arguments, "card")?;
+    let chat = super::text(arguments, "chat")?;
+    let limit = arguments
+        .get("limit")
+        .and_then(Value::as_u64)
+        .and_then(|n| usize::try_from(n).ok())
+        .map(|n| n.clamp(1, MAX_CHAT_MESSAGES))
+        .unwrap_or(DEFAULT_CHAT_MESSAGES);
+    let held = shared
+        .chats()
+        .read(card.as_str(), &chat)
+        .map_err(|error| Refusal(error.to_string()))?;
+    let total = held.len();
+    let start = total.saturating_sub(limit);
+    let messages: Vec<Value> = held
+        .messages()
+        .enumerate()
+        .skip(start)
+        .filter(|(_, message)| !message.hidden())
+        .map(|(index, message)| {
+            json!({
+                "index": index,
+                "speaker": message.speaker().name(),
+                "is_user": message.speaker().is_user(),
+                "text": clipped(message.text(), MAX_MESSAGE_CHARS),
+            })
+        })
+        .collect();
+    let running_summary = summary::held(&held);
+    let summary_text = (!running_summary.is_empty()).then_some(running_summary);
+    let note = held
+        .header()
+        .and_then(|header| header.metadata())
+        .and_then(|meta| meta.get("note_prompt"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let shown = format!("Read chat {chat} ({} messages)", messages.len());
+    Ok(Ran::read(
+        json!({
+            "card": card,
+            "chat": chat,
+            "total": total,
+            "summary": summary_text,
+            "note": note,
+            "messages": messages,
+        }),
+        shown,
+    ))
+}
+
+fn clipped(text: &str, max_chars: usize) -> String {
+    let mut chars = text.chars();
+    let kept: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{kept}…")
+    } else {
+        kept
+    }
 }
 
 fn propose(shared: &Shared, arguments: &Value) -> Result<Ran, Refusal> {
@@ -160,4 +268,63 @@ pub(in super::super) fn apply(
     Ok(Applied {
         target: card.to_owned(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::store::data_dir::{DataDir, Kind};
+
+    const CHAT: &str = concat!(
+        r#"{"user_name":"User","character_name":"Mira","create_date":"2026-01-05@09h03m07s042ms","chat_metadata":{"note_prompt":"Keep tense."}}"#,
+        "\n",
+        r#"{"name":"Mira","is_user":false,"is_system":false,"send_date":"2026-01-05T09:03:07.042Z","mes":"First turn.","extra":{"memory":"They met at the dock."}}"#,
+        "\n",
+        r#"{"name":"User","is_user":true,"is_system":true,"send_date":"2026-01-05T09:04:00.000Z","mes":"Hidden.","extra":{}}"#,
+        "\n",
+        r#"{"name":"User","is_user":true,"is_system":false,"send_date":"2026-01-05T09:05:00.000Z","mes":"Visible reply.","extra":{}}"#,
+    );
+
+    #[test]
+    fn lists_and_reads_chats_with_summary_and_note() {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let root =
+            std::env::temp_dir().join(format!("taverne-asst-chat-{}-{id}", std::process::id()));
+        drop(fs::remove_dir_all(&root));
+        fs::create_dir_all(&root).unwrap();
+        let data = DataDir::open(&root).unwrap();
+        let folder = data.file(Kind::Chats, &["Mira"]).unwrap();
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("Dock.jsonl"), CHAT).unwrap();
+
+        let shared = Shared::new(data, "http://127.0.0.1:1/api/v1");
+        let listed = run(&shared, "list_chats", &json!({"card": "Mira"}))
+            .unwrap()
+            .unwrap();
+        assert_eq!(listed.result["chats"].as_array().unwrap().len(), 1);
+        assert_eq!(listed.result["chats"][0]["chat"], "Dock");
+
+        let read = run(
+            &shared,
+            "read_chat",
+            &json!({"card": "Mira", "chat": "Dock"}),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(read.result["total"], 3);
+        assert_eq!(read.result["summary"], "They met at the dock.");
+        assert_eq!(read.result["note"], "Keep tense.");
+        let messages = read.result["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0]["text"], "First turn.");
+        assert_eq!(messages[1]["text"], "Visible reply.");
+
+        drop(fs::remove_dir_all(&root));
+    }
 }
