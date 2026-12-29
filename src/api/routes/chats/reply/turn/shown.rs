@@ -31,6 +31,9 @@ pub struct Prompt {
     pub exceeded: Option<String>,
     /// The attachments the prompt goes without, and why.
     pub left_out: Vec<LeftOut>,
+    /// Index into `messages` of the deepest cache breakpoint, when caching marks
+    /// the prompt.
+    pub cached_until: Option<usize>,
 }
 
 /// One message of the prompt and what put it there.
@@ -132,6 +135,7 @@ impl Shown {
 
 impl Prompt {
     pub(in crate::api::routes::chats::reply) fn of(turn: Turn) -> Self {
+        let cached_until = turn.deepest_breakpoint();
         let (text, stops) = turn.text_prompt();
         Self {
             tokens: turn.tokens(),
@@ -145,6 +149,7 @@ impl Prompt {
             messages: turn.prompt.iter().map(Shown::of).collect(),
             exceeded: turn.exceeded,
             left_out: turn.left_out,
+            cached_until,
         }
     }
 }

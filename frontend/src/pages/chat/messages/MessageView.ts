@@ -1,7 +1,7 @@
 import { Component, Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 import { Effect, Equal, Schema, Stream } from "effect";
-import { Code2, EyeOff, ImageOff, X } from "lucide";
+import { EyeOff, ImageOff } from "lucide";
 import type { Personas_Shown } from "../../../api/generated.ts";
 import { pictureUrl, portraitUrl, thumbnailUrl } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
@@ -14,10 +14,18 @@ import { AutoTranslate } from "../extensions/translate/AutoTranslate.ts";
 import { initialsOf, PersonaFace, userPicture } from "../persona/Persona.ts";
 import { actionable, type Controls, Editor, type Shown, Swipes, Toolbar } from "./Controls.ts";
 import { messageAttribute, ScrollToMessage } from "./jump.ts";
-import { authorOf, type Message, sentAt, shownReasoning, shownText } from "./Message.ts";
+import {
+  authorOf,
+  type Message,
+  sentAt,
+  shownReasoning,
+  shownText,
+  usageBadge,
+} from "./Message.ts";
 import { Prose, render } from "./prose/Prose.ts";
 import { type Display, depthsOf, display, type Placement } from "./prose/scripts/display.ts";
 import { foldTrackers } from "./prose/scripts/trackers.ts";
+import { EarlierBar, SourceView } from "./UndoBar.ts";
 
 type H = Html.H<ChatPageMessage>;
 
@@ -61,56 +69,6 @@ const formattedCharacter = (
   if (afterDisplay !== text) return foldTrackers(afterDisplay, streaming);
   return shownAs(foldTrackers(text, streaming), options, 2, char);
 };
-
-const SourceView = (h: H, index: number, raw: string, formatted: string) =>
-  h.div
-    .class(
-      cn(
-        "mt-3 flex flex-col gap-2 rounded-lg border border-border bg-black/30 p-3 text-xs text-muted-foreground",
-      ),
-    )
-    .children(
-      h.div.class(cn("flex items-center gap-2 text-foreground")).children(
-        Icon(h, Code2, "size-3.5 text-primary"),
-        h.span.class(cn("font-medium")).children("Message source"),
-        h.button
-          .class(
-            cn(
-              "ml-auto inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-            ),
-          )
-          .attr("type", "button")
-          .on("click", ChatPageMessage.ClickedToggleSource({ index }))
-          .children(Icon(h, X, "size-3"), "Close"),
-      ),
-      h.div
-        .class(cn("flex flex-col gap-1"))
-        .children(
-          h.span.class(cn("text-[11px] uppercase tracking-wide")).children("Raw"),
-          h.pre
-            .class(
-              cn(
-                "max-h-56 overflow-y-auto rounded border border-border bg-black/30 p-2 font-mono text-[11px] leading-5 whitespace-pre-wrap",
-              ),
-            )
-            .children(raw === "" ? "(empty)" : raw),
-        ),
-      formatted !== raw &&
-        h.div
-          .class(cn("flex flex-col gap-1"))
-          .children(
-            h.span
-              .class(cn("text-[11px] uppercase tracking-wide"))
-              .children("After display scripts & folding"),
-            h.pre
-              .class(
-                cn(
-                  "max-h-56 overflow-y-auto rounded border border-border bg-black/30 p-2 font-mono text-[11px] leading-5 whitespace-pre-wrap",
-                ),
-              )
-              .children(formatted),
-          ),
-    );
 
 /**
  * What stands under text whose media was held back: what happened, and the
@@ -257,32 +215,28 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const edited = editingText(shown, controls);
   const hidden = message.is_system === true;
   const rich = prose.rich;
+  const badge = usageBadge(message);
   return h.article
     .class(cn("message-cv group flex flex-col"))
     .attr(messageAttribute, String(shown.index))
     .children(
-      h.header
-        .class(cn("mb-2 flex flex-wrap items-center gap-2.5"))
-        .children(
-          card === undefined
-            ? Initials(h, message.name, "bg-muted")
-            : Avatar(h, card, message.name),
+      h.header.class(cn("mb-2 flex flex-wrap items-center gap-2.5")).children(
+        card === undefined ? Initials(h, message.name, "bg-muted") : Avatar(h, card, message.name),
+        h.div.class(cn("min-w-0 max-w-full")).children(
+          h.div.class(cn("flex flex-wrap items-center gap-2 font-semibold")).children(
+            h.span.class(cn("min-w-0 wrap-anywhere")).children(message.name),
+            badge !== undefined &&
+              h.span
+                .class(cn(pill, badge.cached && "bg-primary/15 text-primary"))
+                .attr("title", badge.title)
+                .children(badge.label),
+            hidden && HiddenPill(h),
+          ),
           h.div
-            .class(cn("min-w-0 max-w-full"))
-            .children(
-              h.div
-                .class(cn("flex items-center gap-2 font-semibold"))
-                .children(
-                  h.span.class(cn("min-w-0 wrap-anywhere")).children(message.name),
-                  message.extra?.token_count !== undefined &&
-                    h.span.class(pill).children(`${message.extra.token_count}t`),
-                  hidden && HiddenPill(h),
-                ),
-              h.div
-                .class(cn("text-xs text-muted-foreground"))
-                .children(`#${shown.index} · ${sentAt(message)}`),
-            ),
+            .class(cn("text-xs text-muted-foreground"))
+            .children(`#${shown.index} · ${sentAt(message)}`),
         ),
+      ),
       h.div
         .class(
           cn(
@@ -442,13 +396,16 @@ const MessageRow = (
  */
 const ScrollToEnd = Mount.make(
   "ScrollToEnd",
-  { args: { size: Schema.Number } },
-  (node: HTMLElement, _args, changes) => {
+  { args: { size: Schema.Number, first: Schema.Number } },
+  (node: HTMLElement, initial, changes) => {
     let pinned = true;
     let top = 0;
+    let lastFirst = initial.first;
+    let lastHeight = 0;
     const pin = () => {
       if (pinned) node.scrollTop = node.scrollHeight;
       top = node.scrollTop;
+      lastHeight = node.scrollHeight;
     };
     return Effect.sync(() => {
       pin();
@@ -458,6 +415,7 @@ const ScrollToEnd = Mount.make(
           const near = node.scrollHeight - node.scrollTop - node.clientHeight < 240;
           pinned = near || (pinned && node.scrollTop >= top);
           top = node.scrollTop;
+          lastHeight = node.scrollHeight;
         },
         { passive: true },
       );
@@ -465,7 +423,21 @@ const ScrollToEnd = Mount.make(
       observer.observe(node);
       for (const child of node.children) observer.observe(child);
     }).pipe(
-      Effect.andThen(Stream.runForEach(changes, () => Effect.sync(pin))),
+      Effect.andThen(
+        Stream.runForEach(changes, (next) =>
+          Effect.sync(() => {
+            if (next.first < lastFirst && !pinned) {
+              const delta = node.scrollHeight - lastHeight;
+              if (delta > 0) node.scrollTop += delta;
+              top = node.scrollTop;
+              lastHeight = node.scrollHeight;
+            } else {
+              pin();
+            }
+            lastFirst = next.first;
+          }),
+        ),
+      ),
       Effect.andThen(Effect.never),
       Effect.as(Component.noop),
     );
@@ -479,8 +451,8 @@ const sizeOf = (shown: ReadonlyArray<Shown>) =>
   );
 
 /** The scroller the list opens with: to the message a search hit names, else to the end. */
-const scrollerFor = (at: number | undefined, size: number) =>
-  at === undefined ? ScrollToEnd({ size }) : ScrollToMessage({ at, size });
+const scrollerFor = (at: number | undefined, size: number, first: number) =>
+  at === undefined ? ScrollToEnd({ size, first }) : ScrollToMessage({ at, size });
 
 const Rows = (h: H, shown: ReadonlyArray<Shown>, options: Drawn) => {
   const { editing } = options.controls;
@@ -517,14 +489,17 @@ export const MessageList = (
   options: Drawn & {
     /** The message a search hit opened the chat on, which the column jumps to. */
     readonly at: number | undefined;
+    /** How many older messages sit before the first shown message. */
+    readonly older: number;
+    readonly loadingEarlier: boolean;
   },
 ) =>
   h.div
     .class(cn("flex-1 overflow-x-hidden overflow-y-auto"))
-    .onMount(scrollerFor(options.at, sizeOf(shown)))
+    .onMount(scrollerFor(options.at, sizeOf(shown), shown[0]?.index ?? 0))
     .children(
       h.div
         .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))
-        .children(...Rows(h, shown, options)),
+        .children(EarlierBar(h, options.older, options.loadingEarlier), ...Rows(h, shown, options)),
       AutoTranslate(h, shown, options.controls),
     );

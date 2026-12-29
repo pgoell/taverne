@@ -16,6 +16,7 @@ export const SettingsSection = Schema.Literals([
   "caption",
   "expressions",
   "images",
+  "vectors",
 ]);
 export type SettingsSection = typeof SettingsSection.Type;
 

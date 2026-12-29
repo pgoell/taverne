@@ -2,6 +2,7 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::api::state::Shared;
 
+mod caching;
 mod display;
 mod media;
 mod personas;
@@ -12,6 +13,7 @@ mod personas;
 /// messages are shown.
 pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
+        .merge(caching::routes())
         .merge(display::routes())
         .merge(media::routes())
         .merge(personas::routes())

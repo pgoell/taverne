@@ -1,24 +1,78 @@
-import { Command, Component, UiSchema } from "@effect/ui";
+import { Command, Component, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { Caching_Settings } from "../../api/generated.ts";
 import { Taverne, withReason } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
-import { Note, Panel, quietButton, saveButton } from "../../components/ui/Panel.ts";
+import { input, Note, Panel, quietButton, Switch, saveButton } from "../../components/ui/Panel.ts";
 import { Unsaved } from "../../components/unsaved/Unsaved.ts";
 import { ListPresets } from "../../queries/settings/presets/ListPresets.ts";
 import { Preset, ReadPreset } from "../../queries/settings/presets/ReadPreset.ts";
 import { SettingsTag } from "../../queries/tags.ts";
 
+class ReadCachingSettings extends Query.Service<ReadCachingSettings>()(
+  "queries/ReadCachingSettings",
+  {
+    success: Caching_Settings,
+    error: Schema.String,
+    staleTime: "1 minute",
+    tags: [SettingsTag],
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return () => withReason(taverne.showCachingSettings(undefined));
+    }),
+  );
+}
+
 const GenerationMessage = UiSchema.TaggedEnum({
   PickedPreset: { name: Schema.String },
   UpdatedSetting: { key: Schema.String, value: Schema.Number },
+  ChangedCaching: {
+    cachingAtDepth: Schema.optional(Schema.Number),
+    enableSystemPromptCache: Schema.optional(Schema.Boolean),
+    extendedTTL: Schema.optional(Schema.Boolean),
+  },
   ClickedSave: {},
   ClickedDiscard: {},
   SucceededSave: {},
   FailedSave: { reason: Schema.String },
 });
 type GenerationMessage = typeof GenerationMessage.Type;
+
+class ChangeCaching extends Command.Service<ChangeCaching>()("settings/ChangeCaching", {
+  args: {
+    cachingAtDepth: Schema.optional(Schema.Number),
+    enableSystemPromptCache: Schema.optional(Schema.Boolean),
+    extendedTTL: Schema.optional(Schema.Boolean),
+  },
+  success: GenerationMessage,
+  invalidates: () => [SettingsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ cachingAtDepth, enableSystemPromptCache, extendedTTL }) =>
+        withReason(
+          taverne.changeCachingSettings({
+            payload: {
+              ...(cachingAtDepth === undefined ? {} : { cachingAtDepth }),
+              ...(enableSystemPromptCache === undefined ? {} : { enableSystemPromptCache }),
+              ...(extendedTTL === undefined ? {} : { extendedTTL }),
+            },
+          }),
+        ).pipe(
+          Effect.match({
+            onSuccess: () => GenerationMessage.SucceededSave(),
+            onFailure: (reason) => GenerationMessage.FailedSave({ reason }),
+          }),
+        );
+    }),
+  );
+}
 
 class PickPreset extends Command.Service<PickPreset>()("settings/PickPreset", {
   args: { name: Schema.String },
@@ -153,6 +207,7 @@ const GenerationDef = Html.component({
   message: GenerationMessage,
   queries: {
     presets: { query: ListPresets, args: () => ({}) },
+    caching: { query: ReadCachingSettings, args: () => ({}) },
     preset: {
       query: ReadPreset,
       args: ({ queries }) => {
@@ -210,9 +265,74 @@ const Sliders = (
       ),
     );
 
+const CachingPanel = (h: H, caching: Caching_Settings | undefined) => {
+  const depth = caching?.cachingAtDepth ?? 2;
+  const system = caching?.enableSystemPromptCache ?? true;
+  const ttl = caching?.extendedTTL ?? false;
+  return Panel(
+    h,
+    "Prompt caching",
+    "Marks stable prompt prefixes so providers reuse them across turns.",
+  ).children(
+    h.div
+      .class(cn("flex items-center gap-3"))
+      .children(
+        Switch(
+          h,
+          system,
+          "Cache system prompt",
+          GenerationMessage.ChangedCaching({ enableSystemPromptCache: !system }),
+        ),
+        h.div
+          .class(cn("min-w-0 flex-1"))
+          .children(
+            h.div.class(cn("text-sm font-medium")).children("Cache system prompt"),
+            h.p
+              .class(cn("text-xs text-muted-foreground"))
+              .children("Places a cache breakpoint at the end of the system prompt block."),
+          ),
+      ),
+    h.div
+      .class(cn("flex items-center gap-3"))
+      .children(
+        Switch(
+          h,
+          ttl,
+          "Extended 1-hour TTL",
+          GenerationMessage.ChangedCaching({ extendedTTL: !ttl }),
+        ),
+        h.div
+          .class(cn("min-w-0 flex-1"))
+          .children(
+            h.div.class(cn("text-sm font-medium")).children("Extended 1-hour TTL"),
+            h.p
+              .class(cn("text-xs text-muted-foreground"))
+              .children("Keeps cached prefixes warm for an hour on providers that support it."),
+          ),
+      ),
+    h.label.class(cn("flex flex-col gap-1.5 sm:max-w-xs")).children(
+      h.span.class(cn("text-sm font-medium")).children("History breakpoint depth"),
+      h.input
+        .class(cn(input, "tabular-nums"))
+        .attrs({ type: "number", min: "-1", max: "50", step: "1" })
+        .value(String(depth))
+        .on("change", ({ value }) => {
+          const parsed = Number(value);
+          return Number.isInteger(parsed) && parsed >= -1
+            ? GenerationMessage.ChangedCaching({ cachingAtDepth: parsed })
+            : undefined;
+        }),
+      h.span
+        .class(cn("text-xs text-muted-foreground"))
+        .children("Role changes from the end of history (default 2; -1 disables history caching)."),
+    ),
+  );
+};
+
 const view = GenerationDef.fragment((h, model: GenerationModel) => {
   const presets = orUndefined(h.queries.presets);
   const preset = orUndefined(h.queries.preset);
+  const caching = orUndefined(h.queries.caching);
   const dirty = Object.keys(model.draft).length > 0;
   return h.div.class(cn("flex flex-col gap-4")).children(
     Panel(h, "Preset", "Samplers, lengths and prompts come from the preset in use.").children(
@@ -231,6 +351,7 @@ const view = GenerationDef.fragment((h, model: GenerationModel) => {
     Panel(h, "Length", "How much is sent and how much may come back.").children(
       Sliders(h, lengths, preset, model.draft),
     ),
+    CachingPanel(h, caching),
     h.div.class(cn("flex items-center justify-end gap-2")).children(
       Note(h, model.error, "error"),
       Note(h, model.status),
@@ -258,6 +379,14 @@ const GenerationNoDepsInner = GenerationDef.make({
       $.evolve({ draft: {}, status: "", error: "" }).run(PickPreset.make({ name })),
     UpdatedSetting: ($, { key, value }) =>
       $.evolve({ draft: (draft) => ({ ...draft, [key]: value }), status: "" }),
+    ChangedCaching: ($, { cachingAtDepth, enableSystemPromptCache, extendedTTL }) =>
+      $.evolve({ status: "", error: "" }).run(
+        ChangeCaching.make({
+          ...(cachingAtDepth === undefined ? {} : { cachingAtDepth }),
+          ...(enableSystemPromptCache === undefined ? {} : { enableSystemPromptCache }),
+          ...(extendedTTL === undefined ? {} : { extendedTTL }),
+        }),
+      ),
     ClickedSave: ($) => {
       const name = orUndefined($.queries.presets)?.active;
       const preset = orUndefined($.queries.preset);
@@ -278,8 +407,13 @@ export const GenerationNoDeps = GenerationNoDepsInner;
 
 export const Generation = GenerationNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(ListPresets.layer, ReadPreset.layer, PickPreset.layer, SavePreset.layer).pipe(
-      Layer.provide(Taverne.layer()),
-    ),
+    Layer.mergeAll(
+      ListPresets.layer,
+      ReadPreset.layer,
+      ReadCachingSettings.layer,
+      PickPreset.layer,
+      SavePreset.layer,
+      ChangeCaching.layer,
+    ).pipe(Layer.provide(Taverne.layer())),
   ),
 );

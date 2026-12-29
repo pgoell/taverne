@@ -3,6 +3,7 @@ import { Duration, Effect, Predicate, Schema, Stream } from "effect";
 import {
   Attachments_Medium,
   Display_SourceKind,
+  type Reply_CacheBreak,
   type Reply_GroupStreamed,
 } from "../../api/generated.ts";
 import { connectionLost, explain, Taverne, withReason } from "../../api/Taverne.ts";
@@ -11,6 +12,8 @@ import { byOwner, Owner } from "../../queries/chats/Owner.ts";
 import { MediaChoice } from "../../queries/settings/media/ReadExternalMedia.ts";
 import { MessageLook } from "../../queries/settings/media/ReadMessageLook.ts";
 import { ChatsTag, SettingsTag } from "../../queries/tags.ts";
+import { Message } from "./messages/Message.ts";
+import { originLabel } from "./page/panels/PromptPanel.ts";
 
 /** The replies a person asks for after the chat's last message, besides sending one. */
 export const AskedKind = Schema.Literals(["regenerate", "swipe", "continue"]);
@@ -51,6 +54,8 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
     error: Schema.NullOr(Schema.String),
     /** The text of an impersonated turn, which the chat does not keep. */
     text: Schema.NullOr(Schema.String),
+    /** Explanation when this turn diverged from the previous cached prefix. */
+    cacheBreak: Schema.NullOr(Schema.String),
   },
   ReceivedSpeaker: { member: Schema.String, name: Schema.String },
   FinishedTurn: { revision: Schema.String, error: Schema.NullOr(Schema.String) },
@@ -99,8 +104,26 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ClickedInspectImage: { state: LightboxState },
   ClosedLightbox: {},
   ClickedRetryLoad: {},
+  ClickedLoadEarlier: {},
+  SucceededLoadEarlier: { start: Schema.Number, messages: Schema.Array(Message) },
+  FailedLoadEarlier: { reason: Schema.String },
+  ClickedDismissCacheBreak: {},
+  ChoseChatImport: { files: Schema.Array(Schema.instanceOf(File)) },
+  ClickedBackups: {},
+  ClosedBackups: {},
+  RestoredBackupChat: { chat: Schema.String },
 });
 export type ChatPageMessage = typeof ChatPageMessage.Type;
+
+const formatCacheBreak = (found: Reply_CacheBreak | null | undefined): string | null => {
+  if (found === null || found === undefined) return null;
+  const was = originLabel(found.was);
+  const now =
+    found.now === null || found.now === undefined ? "prompt ended earlier" : originLabel(found.now);
+  return was === now
+    ? `Prompt cache missed at section #${found.at + 1} (${was} changed).`
+    : `Prompt cache missed at section #${found.at + 1} (was ${was}, now ${now}).`;
+};
 
 const toMessage =
   (group: boolean, auto: boolean) =>
@@ -116,14 +139,23 @@ const toMessage =
         const ended = { revision: data.revision, error: data.error?.message ?? null };
         return group
           ? ChatPageMessage.FinishedTurn(ended)
-          : ChatPageMessage.FinishedReply({ ...ended, text: data.text ?? null });
+          : ChatPageMessage.FinishedReply({
+              ...ended,
+              text: data.text ?? null,
+              cacheBreak: formatCacheBreak(data.cache_break),
+            });
       }
       case "speaker":
         return ChatPageMessage.ReceivedSpeaker({ member: data.member, name: data.name });
       case "round":
         return auto
           ? undefined
-          : ChatPageMessage.FinishedReply({ revision: data.revision, error: null, text: null });
+          : ChatPageMessage.FinishedReply({
+              revision: data.revision,
+              error: null,
+              text: null,
+              cacheBreak: null,
+            });
       case "failed":
         return ChatPageMessage.EndedReply({ error: data.message });
       default:

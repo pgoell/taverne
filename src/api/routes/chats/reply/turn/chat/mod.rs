@@ -4,7 +4,7 @@
 //! text completion server sends none of this and carries the request only for
 //! the model it names.
 
-mod caching;
+pub(in crate::api::routes::chats::reply) mod caching;
 /// The selected preset: its fields, the builder's settings, the model to ask
 /// and which media go with the prompt.
 pub(in crate::api::routes::chats::reply) mod preset;

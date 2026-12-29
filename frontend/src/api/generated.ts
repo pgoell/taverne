@@ -65,6 +65,14 @@ export type Backgrounds_Named = { readonly "name": string } & { readonly [x: str
 
 export const Backgrounds_Named = Schema.StructWithRest(Schema.Struct({ "name": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The file name a background is stored under.", "identifier": "backgrounds.Named" })
 
+export type Caching_Settings = { readonly "cachingAtDepth": number, readonly "enableSystemPromptCache": boolean, readonly "extendedTTL": boolean } & { readonly [x: string]: Schema.Json }
+
+export const Caching_Settings = Schema.StructWithRest(Schema.Struct({ "cachingAtDepth": Schema.Number.annotate({ "description": "How many role changes from the end of history to place a breakpoint, or\n`-1` to disable the history breakpoint.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "enableSystemPromptCache": Schema.Boolean.annotate({ "description": "Whether the system prompt block carries a cache breakpoint." }), "extendedTTL": Schema.Boolean.annotate({ "description": "Whether to ask for an extended one-hour cache TTL where supported." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Prompt caching settings kept under `extension_settings.taverne.caching`.", "identifier": "caching.Settings" })
+
+export type Caching_Change = { readonly "cachingAtDepth"?: number | null, readonly "enableSystemPromptCache"?: boolean | null, readonly "extendedTTL"?: boolean | null }
+
+export const Caching_Change = Schema.Struct({ "cachingAtDepth": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "format": "int64" })), "enableSystemPromptCache": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null])), "extendedTTL": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null])) }).annotate({ "description": "Partial update for prompt caching settings.", "identifier": "caching.Change" })
+
 export type Caption_Asked = { readonly "card"?: string | null, readonly "prompt"?: string | null, readonly "url": string }
 
 export const Caption_Asked = Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The character the picture is sent to, whose card `{{char}}` and its\nsiblings in the template read. Left out, they resolve to nothing." })), "prompt": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "What to ask the model about the picture, instead of the settings'\n`prompt`. Its macros are resolved." })), "url": Schema.String.annotate({ "description": "The picture, at the URL its upload answered with, under\n`/user/images/`. A URL this server keeps no attachment at names\nnothing." }) }).annotate({ "description": "What the caption of a picture is asked for.", "identifier": "caption.Asked" })
@@ -97,6 +105,18 @@ export type Characters_Linked = { readonly "url": string } & { readonly [x: stri
 
 export const Characters_Linked = Schema.StructWithRest(Schema.Struct({ "url": Schema.String.annotate({ "description": "A character's page on Chub, JanitorAI, Pygmalion, RisuRealm or AI\nCharacter Cards, or a PNG or JSON card on Discord's CDN, catbox or raw\nGitHub." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The page of a card site to import the character from.", "identifier": "characters.Linked" })
 
+export type Chats_Backup = { readonly "name": string, readonly "size": number, readonly "stamp"?: string | null } & { readonly [x: string]: Schema.Json }
+
+export const Chats_Backup = Schema.StructWithRest(Schema.Struct({ "name": Schema.String.annotate({ "description": "The backup's file name in `backups/`." }), "size": Schema.Number.annotate({ "description": "The file's length in bytes.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "stamp": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The `YYYYMMDD-HHMMSS` timestamp from the file name, when present." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One chat backup kept on disk for a character.", "identifier": "chats.Backup" })
+
+export type Chats_Restored = { readonly "name"?: string | null } & { readonly [x: string]: Schema.Json }
+
+export const Chats_Restored = Schema.StructWithRest(Schema.Struct({ "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The chat name to restore under; defaults to `<card> - Restored <timestamp>`." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Optional name for the restored chat.", "identifier": "chats.Restored" })
+
+export type Chats_Named = { readonly "name": string, readonly "revision": string } & { readonly [x: string]: Schema.Json }
+
+export const Chats_Named = Schema.StructWithRest(Schema.Struct({ "name": Schema.String, "revision": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A chat and the revision a change to it names.", "identifier": "chats.Named" })
+
 export type Chats_Summary = { readonly "last_date": Schema.Json, readonly "last_message": string, readonly "messages": number, readonly "name": string, readonly "size": string } & { readonly [x: string]: Schema.Json }
 
 export const Chats_Summary = Schema.StructWithRest(Schema.Struct({ "last_date": Schema.Json.annotate({ "expected": "JSON value", "description": "When the last message was sent, in whichever form the file holds it." }), "last_message": Schema.String.annotate({ "description": "The text of the last message." }), "messages": Schema.Number.annotate({ "description": "How many messages it holds." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "name": Schema.String.annotate({ "description": "The file name without `.jsonl`, which every other route names the\nchat by." }), "size": Schema.String.annotate({ "description": "The file's length, as SillyTavern formats it: `1.21KB`." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One chat, as a list shows it.", "identifier": "chats.Summary" })
@@ -104,10 +124,6 @@ export const Chats_Summary = Schema.StructWithRest(Schema.Struct({ "last_date": 
 export type Chats_Started = { readonly "greeting"?: number, readonly "name"?: string | null } & { readonly [x: string]: Schema.Json }
 
 export const Chats_Started = Schema.StructWithRest(Schema.Struct({ "greeting": Schema.optionalKey(Schema.Number.annotate({ "description": "Which greeting opens the chat: 0 for the card's first message, then\nthe alternate greetings in order. An empty first message is not one." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" }))), "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The chat's file name without `.jsonl`, less what no file name can\nhold; SillyTavern's `<character> - <date>` when left out." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "How to start a chat.", "identifier": "chats.Started" })
-
-export type Chats_Named = { readonly "name": string, readonly "revision": string } & { readonly [x: string]: Schema.Json }
-
-export const Chats_Named = Schema.StructWithRest(Schema.Struct({ "name": Schema.String, "revision": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A chat and the revision a change to it names.", "identifier": "chats.Named" })
 
 export type Chats_Note = { readonly "depth": number, readonly "interval": number, readonly "position": number, readonly "prompt": string, readonly "role": number } & { readonly [x: string]: Schema.Json }
 
@@ -281,9 +297,9 @@ export type Reply_Shown = { readonly "content": string, readonly "name"?: string
 
 export const Reply_Shown = Schema.StructWithRest(Schema.Struct({ "content": Schema.String, "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The name a dialogue example carries, which the provider is not sent." })), "role": Schema.String.annotate({ "description": "`system`, `user` or `assistant`." }), "source": Reply_Origin, "tokens": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One message of the prompt and what put it there.", "identifier": "reply.Shown" })
 
-export type Reply_Prompt = { readonly "exceeded"?: string | null, readonly "left_out": globalThis.ReadonlyArray<Reply_LeftOut>, readonly "max_context": number, readonly "messages": globalThis.ReadonlyArray<Reply_Shown>, readonly "model": string, readonly "stops": globalThis.ReadonlyArray<string>, readonly "text"?: string | null, readonly "tokens": number } & { readonly [x: string]: Schema.Json }
+export type Reply_Prompt = { readonly "cached_until"?: number | null, readonly "exceeded"?: string | null, readonly "left_out": globalThis.ReadonlyArray<Reply_LeftOut>, readonly "max_context": number, readonly "messages": globalThis.ReadonlyArray<Reply_Shown>, readonly "model": string, readonly "stops": globalThis.ReadonlyArray<string>, readonly "text"?: string | null, readonly "tokens": number } & { readonly [x: string]: Schema.Json }
 
-export const Reply_Prompt = Schema.StructWithRest(Schema.Struct({ "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "max_context": Schema.Number.annotate({ "description": "The prompt budget in tokens for this turn (context window minus reply length)." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "stops": Schema.Array(Schema.String).annotate({ "description": "The strings a text completion stops at." }), "text": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The prompt of a text completion turn, as one string. `messages` is\nempty then." })), "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt a reply would be asked with, as the provider would get it.", "identifier": "reply.Prompt" })
+export const Reply_Prompt = Schema.StructWithRest(Schema.Struct({ "cached_until": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "Index into `messages` of the deepest cache breakpoint, when caching marks\nthe prompt." })), "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "max_context": Schema.Number.annotate({ "description": "The prompt budget in tokens for this turn (context window minus reply length)." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "stops": Schema.Array(Schema.String).annotate({ "description": "The strings a text completion stops at." }), "text": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The prompt of a text completion turn, as one string. `messages` is\nempty then." })), "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt a reply would be asked with, as the provider would get it.", "identifier": "reply.Prompt" })
 
 export type Script_Asked = { readonly "script": string } & { readonly [x: string]: Schema.Json }
 
@@ -405,9 +421,9 @@ export type Reply_GroupStreamed = Reply_Streamed | Reply_GroupEvent
 
 export const Reply_GroupStreamed = Schema.Union([Reply_Streamed, Reply_GroupEvent], { mode: "oneOf" }).annotate({ "description": "One event of a group's reply stream, as the event's data. Its `type` is the event's name.", "identifier": "reply.GroupStreamed" })
 
-export type Reply_GroupPrompt = { readonly "exceeded"?: string | null, readonly "left_out": globalThis.ReadonlyArray<Reply_LeftOut>, readonly "max_context": number, readonly "messages": globalThis.ReadonlyArray<Reply_Shown>, readonly "model": string, readonly "stops": globalThis.ReadonlyArray<string>, readonly "text"?: string | null, readonly "tokens": number, readonly "member": string } & { readonly [x: string]: Schema.Json }
+export type Reply_GroupPrompt = { readonly "cached_until"?: number | null, readonly "exceeded"?: string | null, readonly "left_out": globalThis.ReadonlyArray<Reply_LeftOut>, readonly "max_context": number, readonly "messages": globalThis.ReadonlyArray<Reply_Shown>, readonly "model": string, readonly "stops": globalThis.ReadonlyArray<string>, readonly "text"?: string | null, readonly "tokens": number, readonly "member": string } & { readonly [x: string]: Schema.Json }
 
-export const Reply_GroupPrompt = Schema.StructWithRest(Schema.Struct({ "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "max_context": Schema.Number.annotate({ "description": "The prompt budget in tokens for this turn (context window minus reply length)." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "stops": Schema.Array(Schema.String).annotate({ "description": "The strings a text completion stops at." }), "text": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The prompt of a text completion turn, as one string. `messages` is\nempty then." })), "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "member": Schema.String.annotate({ "description": "The member, by card file." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt one member of a group would be asked with.", "identifier": "reply.GroupPrompt" })
+export const Reply_GroupPrompt = Schema.StructWithRest(Schema.Struct({ "cached_until": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "Index into `messages` of the deepest cache breakpoint, when caching marks\nthe prompt." })), "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "max_context": Schema.Number.annotate({ "description": "The prompt budget in tokens for this turn (context window minus reply length)." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "stops": Schema.Array(Schema.String).annotate({ "description": "The strings a text completion stops at." }), "text": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The prompt of a text completion turn, as one string. `messages` is\nempty then." })), "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "member": Schema.String.annotate({ "description": "The member, by card file." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt one member of a group would be asked with.", "identifier": "reply.GroupPrompt" })
 
 export type Status = "ok"
 
@@ -797,6 +813,22 @@ export type ReadBackgroundThumbnail404 = Failure
 
 export const ReadBackgroundThumbnail404 = Failure
 
+export type ShowCachingSettings200 = Caching_Settings
+
+export const ShowCachingSettings200 = Caching_Settings
+
+export type ChangeCachingSettingsRequestJson = Caching_Change
+
+export const ChangeCachingSettingsRequestJson = Caching_Change
+
+export type ChangeCachingSettings200 = Caching_Settings
+
+export const ChangeCachingSettings200 = Caching_Settings
+
+export type ChangeCachingSettings400 = Failure
+
+export const ChangeCachingSettings400 = Failure
+
 export type CaptionPictureRequestJson = Caption_Asked
 
 export const CaptionPictureRequestJson = Caption_Asked
@@ -929,6 +961,30 @@ export type ChangeCharacter404 = Failure
 
 export const ChangeCharacter404 = Failure
 
+export type ListBackupsPathParams = { readonly "card": string }
+
+export const ListBackupsPathParams = Schema.Struct({ "card": Schema.String })
+
+export type ListBackups200 = globalThis.ReadonlyArray<Chats_Backup>
+
+export const ListBackups200 = Schema.Array(Chats_Backup)
+
+export type RestoreBackupPathParams = { readonly "card": string, readonly "backup": string }
+
+export const RestoreBackupPathParams = Schema.Struct({ "card": Schema.String, "backup": Schema.String })
+
+export type RestoreBackupRequestJson = Chats_Restored
+
+export const RestoreBackupRequestJson = Chats_Restored
+
+export type RestoreBackup201 = Chats_Named
+
+export const RestoreBackup201 = Chats_Named
+
+export type RestoreBackup404 = Failure
+
+export const RestoreBackup404 = Failure
+
 export type ListChatsPathParams = { readonly "card": string }
 
 export const ListChatsPathParams = Schema.Struct({ "card": Schema.String })
@@ -1032,6 +1088,10 @@ export const AddChatDataBank400 = Failure
 export type AddChatDataBank404 = Failure
 
 export const AddChatDataBank404 = Failure
+
+export type RemoveChatDataBankParams = { readonly "url": string }
+
+export const RemoveChatDataBankParams = Schema.Struct({ "url": Schema.String })
 
 export type RemoveChatDataBankPathParams = { readonly "card": string, readonly "chat": string }
 
@@ -1637,6 +1697,10 @@ export type AddCharacterDataBank404 = Failure
 
 export const AddCharacterDataBank404 = Failure
 
+export type RemoveCharacterDataBankParams = { readonly "url": string }
+
+export const RemoveCharacterDataBankParams = Schema.Struct({ "url": Schema.String })
+
 export type RemoveCharacterDataBankPathParams = { readonly "card": string }
 
 export const RemoveCharacterDataBankPathParams = Schema.Struct({ "card": Schema.String })
@@ -1960,6 +2024,10 @@ export const AddGlobalDataBank200 = Schema.Array(Data_bank_Listed)
 export type AddGlobalDataBank400 = Failure
 
 export const AddGlobalDataBank400 = Failure
+
+export type RemoveGlobalDataBankParams = { readonly "url": string }
+
+export const RemoveGlobalDataBankParams = Schema.Struct({ "url": Schema.String })
 
 export type RemoveGlobalDataBank404 = Failure
 
@@ -3504,6 +3572,20 @@ export const make = <E, R>(
       binaryRequest
     ))
   )),
+    "showCachingSettings": (options: Parameters<TaverneApi["showCachingSettings"]>[0]) => HttpClientRequest.get("/api/caching/settings").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ShowCachingSettings200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "changeCachingSettings": (options: Parameters<TaverneApi["changeCachingSettings"]>[0]) => HttpClientRequest.put("/api/caching/settings").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ChangeCachingSettings200),
+      "400": decodeError("ChangeCachingSettings400", ChangeCachingSettings400),
+      orElse: unexpectedStatus
+    }))
+    ),
     "captionPicture": (options: Parameters<TaverneApi["captionPicture"]>[0]) => HttpClientRequest.post("/api/caption").pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -3597,6 +3679,24 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "listBackups": (card, options: Parameters<TaverneApi["listBackups"]>[1]) => __makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/backups").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ListBackups200),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "restoreBackup": (card, backup, options: Parameters<TaverneApi["restoreBackup"]>[2]) => __makePathRequest(HttpClientRequest.post, [card, backup], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/backups/" + __encodePathParam("backup", backup, "simple", false) + "/restore").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(RestoreBackup201),
+      "404": decodeError("RestoreBackup404", RestoreBackup404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "listChats": (card, options: Parameters<TaverneApi["listChats"]>[1]) => __makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -3669,7 +3769,8 @@ export const make = <E, R>(
   ),
     "removeChatDataBank": (card, chat, options: Parameters<TaverneApi["removeChatDataBank"]>[2]) => __makePathRequest(HttpClientRequest.delete, [card, chat], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/data-bank").pipe(
     Effect.flatMap((request) => request.pipe(
-      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      HttpClientRequest.setUrlParams({ "url": options.params["url"] as any }),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
       "404": decodeError("RemoveChatDataBank404", RemoveChatDataBank404),
       "204": () => Effect.void,
       orElse: unexpectedStatus
@@ -4041,7 +4142,8 @@ export const make = <E, R>(
   ),
     "removeCharacterDataBank": (card, options: Parameters<TaverneApi["removeCharacterDataBank"]>[1]) => __makePathRequest(HttpClientRequest.delete, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/data-bank").pipe(
     Effect.flatMap((request) => request.pipe(
-      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      HttpClientRequest.setUrlParams({ "url": options.params["url"] as any }),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
       "404": decodeError("RemoveCharacterDataBank404", RemoveCharacterDataBank404),
       "204": () => Effect.void,
       orElse: unexpectedStatus
@@ -4316,7 +4418,8 @@ export const make = <E, R>(
     }))
     ),
     "removeGlobalDataBank": (options: Parameters<TaverneApi["removeGlobalDataBank"]>[0]) => HttpClientRequest.delete("/api/data-bank").pipe(
-      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      HttpClientRequest.setUrlParams({ "url": options.params["url"] as any }),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
       "404": decodeError("RemoveGlobalDataBank404", RemoveGlobalDataBank404),
       "204": () => Effect.void,
       orElse: unexpectedStatus
@@ -5448,6 +5551,20 @@ readonly "readBackgroundThumbnail": {
 */
 readonly "readBackgroundThumbnailStream": (name: (typeof ReadBackgroundThumbnailPathParams.Encoded)["name"], options: { readonly params?: typeof ReadBackgroundThumbnailParams.Encoded | undefined } | undefined) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
   /**
+* Reads prompt caching settings with defaults filled in.
+*/
+readonly "showCachingSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowCachingSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowCachingSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Updates prompt caching settings under `extension_settings.taverne.caching`.
+*/
+readonly "changeCachingSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeCachingSettingsRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChangeCachingSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeCachingSettings400", ChangeCachingSettings400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeCachingSettingsRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChangeCachingSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeCachingSettings400", ChangeCachingSettings400>, R>;
+  }
+  /**
 * Asks a model what an uploaded picture holds.
 * 
 * The picture goes to `multimodal_model` on the connected provider as one
@@ -5567,6 +5684,20 @@ readonly "changeCharacter": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ChangeCharacterPathParams.Encoded)["card"], options: { readonly payload: typeof ChangeCharacterRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChangeCharacter200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeCharacter400", ChangeCharacter400> | TaverneApiError<"ChangeCharacter404", ChangeCharacter404>, R>;
   }
   /**
+* Lists every backup kept for a character, newest first.
+*/
+readonly "listBackups": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ListBackupsPathParams.Encoded)["card"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListBackups200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ListBackupsPathParams.Encoded)["card"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListBackups200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Restores a character backup as a new chat, leaving existing chats as they are.
+*/
+readonly "restoreBackup": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof RestoreBackupPathParams.Encoded)["card"], backup: (typeof RestoreBackupPathParams.Encoded)["backup"], options: { readonly payload: typeof RestoreBackupRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<RestoreBackup201, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RestoreBackup404", RestoreBackup404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof RestoreBackupPathParams.Encoded)["card"], backup: (typeof RestoreBackupPathParams.Encoded)["backup"], options: { readonly payload: typeof RestoreBackupRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<RestoreBackup201, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RestoreBackup404", RestoreBackup404>, R>;
+  }
+  /**
 * Every chat of one card, sorted by name.
 */
 readonly "listChats": {
@@ -5634,8 +5765,8 @@ readonly "addChatDataBank": {
 * its chunks.
 */
 readonly "removeChatDataBank": {
-    <Config extends OperationConfig | undefined = undefined>(card: (typeof RemoveChatDataBankPathParams.Encoded)["card"], chat: (typeof RemoveChatDataBankPathParams.Encoded)["chat"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RemoveChatDataBank404", RemoveChatDataBank404>, R>;
-    <Config extends OperationConfig | undefined = undefined>(card: (typeof RemoveChatDataBankPathParams.Encoded)["card"], chat: (typeof RemoveChatDataBankPathParams.Encoded)["chat"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RemoveChatDataBank404", RemoveChatDataBank404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof RemoveChatDataBankPathParams.Encoded)["card"], chat: (typeof RemoveChatDataBankPathParams.Encoded)["chat"], options: { readonly params: typeof RemoveChatDataBankParams.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RemoveChatDataBank404", RemoveChatDataBank404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof RemoveChatDataBankPathParams.Encoded)["card"], chat: (typeof RemoveChatDataBankPathParams.Encoded)["chat"], options: { readonly params: typeof RemoveChatDataBankParams.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RemoveChatDataBank404", RemoveChatDataBank404>, R>;
   }
   /**
 * A chat as a file to download: plain text, or the `.jsonl` file itself.
@@ -6020,8 +6151,8 @@ readonly "addCharacterDataBank": {
 * it and its chunks.
 */
 readonly "removeCharacterDataBank": {
-    <Config extends OperationConfig | undefined = undefined>(card: (typeof RemoveCharacterDataBankPathParams.Encoded)["card"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RemoveCharacterDataBank404", RemoveCharacterDataBank404>, R>;
-    <Config extends OperationConfig | undefined = undefined>(card: (typeof RemoveCharacterDataBankPathParams.Encoded)["card"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RemoveCharacterDataBank404", RemoveCharacterDataBank404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof RemoveCharacterDataBankPathParams.Encoded)["card"], options: { readonly params: typeof RemoveCharacterDataBankParams.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RemoveCharacterDataBank404", RemoveCharacterDataBank404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof RemoveCharacterDataBankPathParams.Encoded)["card"], options: { readonly params: typeof RemoveCharacterDataBankParams.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RemoveCharacterDataBank404", RemoveCharacterDataBank404>, R>;
   }
   /**
 * Copies a character's PNG under a new file name, as SillyTavern does.
@@ -6301,8 +6432,8 @@ readonly "addGlobalDataBank": {
 * its chunks, as SillyTavern's `deleteAttachment` does.
 */
 readonly "removeGlobalDataBank": {
-    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RemoveGlobalDataBank404", RemoveGlobalDataBank404>, R>;
-    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RemoveGlobalDataBank404", RemoveGlobalDataBank404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly params: typeof RemoveGlobalDataBankParams.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RemoveGlobalDataBank404", RemoveGlobalDataBank404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly params: typeof RemoveGlobalDataBankParams.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RemoveGlobalDataBank404", RemoveGlobalDataBank404>, R>;
   }
   /**
 * Switches a file of the Data Bank off, so no chat draws on it, or back on.

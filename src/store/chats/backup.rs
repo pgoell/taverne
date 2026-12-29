@@ -6,7 +6,9 @@ use std::time::Duration;
 use jiff::tz::TimeZone;
 use sha2::{Digest, Sha256};
 
-use crate::format::chat::Timestamp;
+use crate::format::chat::{Chat, Timestamp};
+use crate::store::chats::folder::{ChatError, Chats, Folder};
+use crate::store::chats::revision::Revision;
 use crate::store::data_dir::{DataDir, DataDirError, Kind};
 
 /// `CHAT_BACKUPS_PREFIX`, the start of every chat backup's file name.
@@ -17,6 +19,18 @@ const STAMP_WIDTH: usize = 15;
 
 /// How many hex digits of the name's digest a key carries.
 const HASH_DIGITS: usize = 8;
+
+/// One backup file kept for a character, newest first.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BackupEntry {
+    /// The backup's file name under `backups/`, such as
+    /// `chat_mira_20260105-090307.jsonl`.
+    pub name: String,
+    /// The `YYYYMMDD-HHMMSS` timestamp parsed from the file name, when present.
+    pub stamp: Option<String>,
+    /// The file's size in bytes.
+    pub size: u64,
+}
 
 /// What SillyTavern's `backups.chat` and `backups.common.numberOfBackups`
 /// config keys decide, with the defaults of its `default/config.yaml`
@@ -84,8 +98,7 @@ pub(super) fn write(
     body: &str,
     when: Timestamp,
 ) -> Result<(), DataDirError> {
-    let keyed = key(card, &sanitized(data, card)?);
-    let prefix = format!("{PREFIX}{keyed}_");
+    let prefix = prefix_of(data, card)?;
     let named = format!("{prefix}{}.jsonl", backup_time(when));
     data.write(
         &data.file(Kind::Backups, &[named.as_str()])?,
@@ -96,6 +109,94 @@ pub(super) fn write(
     match limits.total {
         Some(total) => prune(&folder, PREFIX, total),
         None => Ok(()),
+    }
+}
+
+/// Lists every backup belonging to `card`, newest first.
+pub(super) fn list(data: &DataDir, card: &str) -> Result<Vec<BackupEntry>, DataDirError> {
+    let prefix = prefix_of(data, card)?;
+    let folder = data.path(Kind::Backups);
+    let read = match fs::read_dir(&folder) {
+        Ok(read) => read,
+        Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(source) => return Err(failed(&folder, source)),
+    };
+    let mut found = Vec::new();
+    for entry in read {
+        let entry = entry.map_err(|source| failed(&folder, source))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with(&prefix) || !name.ends_with(".jsonl") {
+            continue;
+        }
+        let size = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+        let stamp = stamp_of(&name).map(str::to_owned);
+        found.push(BackupEntry { name, stamp, size });
+    }
+    found.sort_by(|a, b| b.stamp.cmp(&a.stamp).then_with(|| b.name.cmp(&a.name)));
+    Ok(found)
+}
+
+/// Reads the JSONL content of backup `name` if it belongs to `card`.
+pub(super) fn read(data: &DataDir, card: &str, name: &str) -> Result<Option<String>, DataDirError> {
+    let prefix = prefix_of(data, card)?;
+    if !name.starts_with(&prefix) || !name.ends_with(".jsonl") {
+        return Ok(None);
+    }
+    let path = data.file(Kind::Backups, &[name])?;
+    match fs::read(&path) {
+        Ok(raw) => Ok(Some(String::from_utf8_lossy(&raw).into_owned())),
+        Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(failed(&path, source)),
+    }
+}
+
+fn prefix_of(data: &DataDir, card: &str) -> Result<String, DataDirError> {
+    let keyed = key(card, &sanitized(data, card)?);
+    Ok(format!("{PREFIX}{keyed}_"))
+}
+
+impl Chats {
+    /// Lists every backup written for `card`, newest first.
+    pub fn backups(&self, card: &str) -> Result<Vec<BackupEntry>, ChatError> {
+        Ok(list(&self.data, card)?)
+    }
+
+    /// Restores a character backup as a new chat file, leaving existing chats
+    /// untouched.
+    pub fn restore_backup(
+        &self,
+        card: &str,
+        backup_name: &str,
+        target: Option<&str>,
+        now: Timestamp,
+    ) -> Result<(String, Revision), ChatError> {
+        let raw = read(&self.data, card, backup_name)?
+            .ok_or_else(|| ChatError::NoBackup(backup_name.to_owned()))?;
+        let held = Chat::parse(&raw);
+        let fallback = format!("{card} - Restored {}", backup_time(now));
+        let desired = target
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .unwrap_or(&fallback);
+        let _writing = self.writing();
+        let chosen = self.free_backup_name(Folder::Card(card), desired)?;
+        let path = self.path(Folder::Card(card), &chosen)?;
+        let body = held.render();
+        self.data.write(&path, &mut body.as_bytes())?;
+        Ok((chosen, Revision::of(body.as_bytes())))
+    }
+
+    fn free_backup_name(&self, folder: Folder<'_>, base: &str) -> Result<String, ChatError> {
+        if !self.path(folder, base)?.exists() {
+            return Ok(base.to_owned());
+        }
+        for n in 2usize.. {
+            let candidate = format!("{base} ({n})");
+            if !self.path(folder, &candidate)?.exists() {
+                return Ok(candidate);
+            }
+        }
+        Err(ChatError::Taken(base.to_owned()))
     }
 }
 

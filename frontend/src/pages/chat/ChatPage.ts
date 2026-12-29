@@ -19,7 +19,6 @@ import { AppRoute, chatRoute } from "../../routes.ts";
 import { ReadCaptionSettings } from "../settings/extensions/caption/queries.ts";
 import {
   AllowDisplayScripts,
-  type AskedKind,
   BranchChat,
   ChatPageMessage,
   CheckpointChat,
@@ -48,64 +47,28 @@ import { nextSwipe } from "./messages/Controls.ts";
 import type { Message } from "./messages/Message.ts";
 import {
   ended,
+  LoadEarlier,
+  prependEarlier,
   type Reply,
   replying,
   spokenBy,
-  started,
   streaming,
   turnEnded,
 } from "./messages/Pending.ts";
 import {
+  asked,
   ChatPageDef,
   lastOf,
   occupied,
   orUndefined,
   restored,
-  type State,
   sending,
   target,
-  writerOf,
 } from "./page/def.ts";
+import { ImportChatFile } from "./page/menu/BackupPicker.ts";
 import { view } from "./page/view.ts";
-import { personaNameOf } from "./persona/Persona.ts";
 import { isScript, ScriptCommands } from "./script/Completion.ts";
 import { composing, moving, NEEDS_A_CARD, starting, taking, typing } from "./script/composing.ts";
-
-/** The reply an ask starts and the stream that brings it, or undefined when none can start now. */
-const asked = (
-  $: State,
-  kind: "send" | AskedKind,
-  options: { readonly text: string; readonly member: string | null; readonly auto: boolean },
-) => {
-  const open = target($);
-  if (open === undefined || occupied($, open.page)) return undefined;
-  const reply = started({
-    kind,
-    text: options.text,
-    page: open.page,
-    speaker: byOwner<string | null>(open.owner, {
-      card: (card) => orUndefined($.queries.character)?.name ?? card,
-      group: () => null,
-    }),
-    user: personaNameOf(writerOf($)),
-    auto: options.auto,
-  });
-  if (reply === undefined) return undefined;
-  const stream = StreamReply.make({
-    owner: open.owner,
-    chat: open.chat,
-    revision: open.revision,
-    kind,
-    text: kind === "send" ? options.text.trim() : "",
-    member: options.member,
-    auto: options.auto,
-    media:
-      kind === "send" && $.model.picture !== null
-        ? [{ url: $.model.picture.url, type: $.model.picture.kind }]
-        : [],
-  });
-  return { reply, stream };
-};
 
 /**
  * Asks the model to write the user's next turn. The chat keeps none of it, so
@@ -186,6 +149,10 @@ export const ChatPageNoDeps = ChatPageDef.make({
     picture: null,
     sent: null,
     lightbox: null,
+    earlier: null,
+    loadingEarlier: false,
+    cacheBreak: null,
+    restoring: false,
   }),
   update: {
     UpdatedDraft: ($, { text, caret }) => $.evolve(typing(text, caret)),
@@ -263,7 +230,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
         reply: (reply) => (reply === null ? null : turnEnded(reply, revision)),
         notice: error ?? "",
       }),
-    FinishedReply: ($, { revision, error, text }) =>
+    FinishedReply: ($, { revision, error, text, cacheBreak }) =>
       $.model.impersonating
         ? $.evolve({
             impersonating: false,
@@ -271,7 +238,12 @@ export const ChatPageNoDeps = ChatPageDef.make({
             notice: error ?? "",
             sent: null,
           })
-        : $.evolve({ reply: (reply) => ended(reply, revision), notice: error ?? "", sent: null }),
+        : $.evolve({
+            reply: (reply) => ended(reply, revision),
+            notice: error ?? "",
+            cacheBreak,
+            sent: null,
+          }),
     EndedReply: ($, { error }) =>
       $.evolve({
         reply: (reply) => ended(reply, null),
@@ -438,6 +410,33 @@ export const ChatPageNoDeps = ChatPageDef.make({
     ClickedInspectImage: ($, { state }) => $.evolve({ lightbox: state }),
     ClosedLightbox: ($) => $.evolve({ lightbox: null }),
     ClickedRetryLoad: ($) => $.run(RetryChat.make({})),
+    ClickedLoadEarlier: ($) => {
+      const open = target($);
+      if (open === undefined || $.model.loadingEarlier) return $.model;
+      const before = $.model.earlier?.start ?? open.page.start;
+      if (before <= 0) return $.model;
+      return $.evolve({ loadingEarlier: true, notice: "" }).run(
+        LoadEarlier.make({ owner: open.owner, chat: open.chat, before }),
+      );
+    },
+    SucceededLoadEarlier: ($, { start, messages }) =>
+      $.evolve({
+        loadingEarlier: false,
+        earlier: (current) => prependEarlier(current, { start, messages }),
+      }),
+    FailedLoadEarlier: ($, { reason }) => $.evolve({ loadingEarlier: false, notice: reason }),
+    ClickedDismissCacheBreak: ($) => $.evolve({ cacheBreak: null }),
+    ChoseChatImport: ($, { files }) => {
+      const file = files[0];
+      if (file === undefined || !("card" in $.props.owner)) return $.evolve({ menu: false });
+      return $.evolve({ menu: false, notice: "" }).run(
+        ImportChatFile.make({ card: $.props.owner.card, file }),
+      );
+    },
+    ClickedBackups: ($) => $.evolve({ menu: false, restoring: true }),
+    ClosedBackups: ($) => $.evolve({ restoring: false }),
+    RestoredBackupChat: ($, { chat }) =>
+      $.evolve({ restoring: false }).run(openChat($.props.owner, chat)),
   },
   subscriptions: ($) => {
     const open = target($);
@@ -499,6 +498,8 @@ export const ChatPage = ChatPageNoDeps.pipe(
       WaitForUndo.layer,
       CopyText.layer,
       RetryChat.layer,
+      LoadEarlier.layer,
+      ImportChatFile.layer,
       RemoteReply.layer,
       SettleExternalMedia.layer,
       AllowDisplayScripts.layer,
