@@ -10786,6 +10786,13 @@
             ],
             "description": "The card id of the character the user has open, which \"this\ncharacter\" means."
           },
+          "chat": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chat name the user has open for `card`, which \"this chat\" means."
+          },
           "messages": {
             "type": "array",
             "items": {
@@ -10799,6 +10806,13 @@
               "null"
             ],
             "description": "The model to ask, over the one the chat replies with."
+          },
+          "world": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The lorebook name the user has open, which \"this lorebook\" means."
           }
         },
         "additionalProperties": false

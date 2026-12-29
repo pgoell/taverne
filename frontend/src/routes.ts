@@ -42,7 +42,13 @@ export const AppRoute = Route.union({
   Character: Route.make("/characters/:card", { params: { card: Schema.String } }),
   NewGroup: Route.make("/groups/new"),
   Group: Route.make("/groups/:group", { params: { group: Schema.String } }),
-  Assistant: Route.make("/assistant", { search: { card: Schema.optional(Schema.String) } }),
+  Assistant: Route.make("/assistant", {
+    search: {
+      card: Schema.optional(Schema.String),
+      chat: Schema.optional(Schema.String),
+      world: Schema.optional(Schema.String),
+    },
+  }),
   Worlds: Route.make("/worlds", { search: { name: Schema.optional(Schema.String) } }),
   Settings: Route.make("/settings", { search: { section: Schema.optional(SettingsSection) } }),
   NotFound: Route.make("/*"),
@@ -75,6 +81,17 @@ export const chatRoute = (owner: Owner, chat: string): AppRoute =>
     group: (group) => AppRoute.GroupChat({ params: { group }, search: { chat } }),
   });
 
-/** The link to the assistant, opened on the character `card` when it names one. */
-export const assistantUrl = (card?: string): string =>
-  AppRoute.print(AppRoute.Assistant({ search: card === undefined ? {} : { card } }));
+/** The link to the assistant, optionally pre-scoped to a character, chat, or lorebook. */
+export const assistantUrl = (
+  card?: string,
+  options?: { readonly chat?: string | undefined; readonly world?: string | undefined },
+): string =>
+  AppRoute.print(
+    AppRoute.Assistant({
+      search: {
+        ...(card === undefined ? {} : { card }),
+        ...(options?.chat === undefined ? {} : { chat: options.chat }),
+        ...(options?.world === undefined ? {} : { world: options.world }),
+      },
+    }),
+  );

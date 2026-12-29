@@ -2,7 +2,7 @@ import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { AlertTriangle } from "lucide";
+import { AlertTriangle, WandSparkles } from "lucide";
 import {
   type Display_ManagedScript,
   type Display_Overview,
@@ -16,6 +16,7 @@ import { MediaChoice, ReadExternalMedia } from "../../queries/settings/media/Rea
 import { MessageLook, ReadMessageLook } from "../../queries/settings/media/ReadMessageLook.ts";
 import { ReadRegexOverview } from "../../queries/settings/media/ReadRegexOverview.ts";
 import { SettingsTag } from "../../queries/tags.ts";
+import { assistantUrl } from "../../routes.ts";
 import { Prose, render } from "../chat/messages/prose/Prose.ts";
 import { regexProblem } from "../chat/messages/prose/scripts/display.ts";
 
@@ -286,6 +287,19 @@ const RegexPanel = (h: H, overview: Display_Overview | undefined) => {
           .class(cn("-mx-2 flex flex-col"))
           .children(...global.map((script) => ScriptRow(h, script)))
       : Note(h, "No global regex scripts are configured in settings.json."),
+    h.div.class(cn("flex justify-end")).children(
+      h.a
+        .class(
+          cn(
+            "inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+          ),
+        )
+        .attr("href", assistantUrl())
+        .children(
+          Icon(h, WandSparkles, "size-3.5 text-primary"),
+          "Ask Assistant to write a script",
+        ),
+    ),
     allowedCards.length > 0 &&
       h.div.class(cn("flex flex-col gap-1 border-t border-border pt-3")).children(
         h.span

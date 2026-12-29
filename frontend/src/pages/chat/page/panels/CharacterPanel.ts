@@ -1,12 +1,12 @@
 import type { Html } from "@effect/ui/html";
-import { Maximize2, Pencil, X } from "lucide";
+import { Maximize2, Pencil, WandSparkles, X } from "lucide";
 import { pictureUrl, portraitUrl } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { glass } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import type { Character } from "../../../../queries/characters/ReadCharacter.ts";
 import type { MediaPolicy } from "../../../../queries/settings/media/ReadExternalMedia.ts";
-import { AppRoute } from "../../../../routes.ts";
+import { AppRoute, assistantUrl } from "../../../../routes.ts";
 import { ChatPageMessage } from "../../actions.ts";
 import { ChatQuickReplySets } from "../../extensions/quickReplies/ChatSets.ts";
 import { BlockedMedia } from "../../messages/MessageView.ts";
@@ -124,14 +124,24 @@ export const CharacterPanel = (
                 .children(options.character?.name ?? options.card),
             ),
         ),
-      h.a
-        .class(
-          cn(
-            "inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md border border-border text-sm transition-colors hover:bg-accent",
-          ),
-        )
-        .attr("href", AppRoute.print(AppRoute.Character({ params: { card: options.card } })))
-        .children(Icon(h, Pencil, "size-3.5"), "Edit character"),
+      h.div.class(cn("grid grid-cols-2 gap-2")).children(
+        h.a
+          .class(
+            cn(
+              "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border px-2 text-sm transition-colors hover:bg-accent",
+            ),
+          )
+          .attr("href", AppRoute.print(AppRoute.Character({ params: { card: options.card } })))
+          .children(Icon(h, Pencil, "size-3.5"), "Edit"),
+        h.a
+          .class(
+            cn(
+              "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border px-2 text-sm transition-colors hover:bg-accent",
+            ),
+          )
+          .attr("href", assistantUrl(options.card, { chat: options.chat }))
+          .children(Icon(h, WandSparkles, "size-3.5 text-primary"), "Assistant"),
+      ),
       options.character !== undefined &&
         options.character.tags.length > 0 &&
         h.div

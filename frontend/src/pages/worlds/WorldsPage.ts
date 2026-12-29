@@ -2,7 +2,7 @@ import { Command, Component, Head, Router } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { BookOpen, ChevronLeft, Globe, Plus } from "lucide";
+import { BookOpen, ChevronLeft, Globe, Plus, WandSparkles } from "lucide";
 import { Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
@@ -11,7 +11,7 @@ import { input, Note, quietButton, saveButton } from "../../components/ui/Panel.
 import { Unsaved } from "../../components/unsaved/Unsaved.ts";
 import { ListWorlds } from "../../queries/worlds/ListWorlds.ts";
 import { ReadWorld } from "../../queries/worlds/ReadWorld.ts";
-import { AppRoute } from "../../routes.ts";
+import { AppRoute, assistantUrl } from "../../routes.ts";
 import { PickGlobalWorlds, SaveWorld, WorldsMessage } from "./actions.ts";
 import { EntryView } from "./EntryView.ts";
 import {
@@ -149,6 +149,13 @@ const Editor = (h: H, name: string, world: World, model: WorldsModel) => {
         h.span.class(cn("flex-1")),
         Note(h, model.error, "error"),
         Note(h, model.status),
+        h.a
+          .class(quietButton)
+          .attr("href", assistantUrl(undefined, { world: name }))
+          .children(
+            Icon(h, WandSparkles, "size-3.5 text-primary"),
+            h.span.class(cn("hidden sm:inline")).children("Assistant"),
+          ),
         model.draft !== null &&
           h.button
             .class(quietButton)
