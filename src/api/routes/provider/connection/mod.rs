@@ -4,6 +4,8 @@ pub mod chosen;
 pub mod keys;
 /// The model list a chat can be sent to.
 pub mod models;
+/// OpenRouter OAuth PKCE sign-in routes.
+pub mod oauth;
 /// The connection profiles: a provider, model, preset and templates under one
 /// name.
 pub mod profiles;

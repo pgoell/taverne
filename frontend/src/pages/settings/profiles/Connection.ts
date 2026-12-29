@@ -1,32 +1,35 @@
-import { Command, Component, UiSchema } from "@effect/ui";
+import { Command, Component, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Check, KeyRound, Server } from "lucide";
+import { Check, ExternalLink, KeyRound, Server } from "lucide";
 import type { Connection_Shown, Keys_Provider, Models_Shown } from "../../../api/generated.ts";
 import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
-import { input, Note, Panel, saveButton } from "../../../components/ui/Panel.ts";
+import { input, Note, Panel, quietButton, saveButton } from "../../../components/ui/Panel.ts";
 import { ListKeys } from "../../../queries/settings/connection/ListKeys.ts";
 import { ListModels } from "../../../queries/settings/connection/ListModels.ts";
 import { ReadConnection } from "../../../queries/settings/connection/ReadConnection.ts";
 import { ReadTextConnection } from "../../../queries/settings/connection/ReadTextConnection.ts";
 import { SettingsTag } from "../../../queries/tags.ts";
+import { openRouterCallbackUrl } from "./openRouterOAuth.ts";
 import { TextCompletion } from "./TextCompletion.ts";
 
-const ConnectionMessage = UiSchema.TaggedEnum({
+export const ConnectionMessage = UiSchema.TaggedEnum({
   PickedProvider: { id: Schema.String },
   UpdatedUrl: { text: Schema.String },
   SubmittedUrl: {},
   UpdatedKey: { text: Schema.String },
   SubmittedKey: {},
+  ClickedConnectOpenRouter: {},
+  SucceededStartOAuth: { url: Schema.String },
   UpdatedFilter: { text: Schema.String },
   PickedModel: { id: Schema.String },
   SucceededSave: { what: Schema.String },
   FailedSave: { reason: Schema.String },
 });
-type ConnectionMessage = typeof ConnectionMessage.Type;
+export type ConnectionMessage = typeof ConnectionMessage.Type;
 
 const saved = <A, E, R>(call: Effect.Effect<A, E, R>, what: string) =>
   withReason(call).pipe(
@@ -81,10 +84,37 @@ class Choose extends Command.Service<Choose>()("settings/ChooseConnection", {
   );
 }
 
+export class StartOpenRouterOAuth extends Command.Service<StartOpenRouterOAuth>()(
+  "settings/StartOpenRouterOAuth",
+  {
+    args: {},
+    success: ConnectionMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return () =>
+        withReason(
+          taverne.startOpenRouterOAuth({
+            payload: { callback_url: openRouterCallbackUrl("connection") },
+          }),
+        ).pipe(
+          Effect.match({
+            onSuccess: ({ authorize_url }) =>
+              ConnectionMessage.SucceededStartOAuth({ url: authorize_url }),
+            onFailure: (reason) => ConnectionMessage.FailedSave({ reason }),
+          }),
+        );
+    }),
+  );
+}
+
 const ConnectionModel = Schema.Struct({
   key: Schema.String,
   url: Schema.optional(Schema.String),
   filter: Schema.String,
+  connecting: Schema.Boolean,
   status: Schema.String,
   error: Schema.String,
 });
@@ -97,6 +127,7 @@ const ConnectionDef = Html.component({
   name: "Connection",
   model: ConnectionModel,
   message: ConnectionMessage,
+  restore: (model) => ({ ...model, key: "", connecting: false }),
   queries: {
     connection: { query: ReadConnection, args: () => ({}) },
     text: { query: ReadTextConnection, args: () => ({}) },
@@ -135,11 +166,18 @@ const keyed = (keys: Keys_Provider | undefined | null) =>
 const keyStatus = (provider: string, keys: Keys_Provider | undefined | null): string => {
   if (keys === undefined) return "Checking…";
   const active = keys?.keys.find((key) => key.active);
+  if (keys?.origin === "environment") {
+    const envVar = provider === "openrouter" ? "OPENROUTER_API_KEY" : "The server's environment";
+    return active !== undefined
+      ? `${envVar} overrides the stored key.`
+      : `${envVar} holds the key.`;
+  }
   const shown = active?.hint.replaceAll("*", "") ?? "";
   if (active !== undefined)
     return shown === "" ? "A key is in use." : `A key ending ${shown} is in use.`;
-  if (keys?.origin === "environment") return "The server's environment holds the key.";
   if (provider === "custom") return "No key. Most servers on your own machine need none.";
+  if (provider === "openrouter")
+    return "No key yet. Connect your OpenRouter account or paste a key below.";
   const where = keyHelp[provider]?.where;
   return where === undefined
     ? "No key yet."
@@ -197,6 +235,21 @@ const KeyPanel = (
     h.p
       .class(cn("flex items-center gap-2 text-sm"))
       .children(Icon(h, KeyRound, "size-4 text-muted-foreground"), keyStatus(provider, keys)),
+    provider === "openrouter" &&
+      h.div.class(cn("flex flex-wrap items-center gap-3")).children(
+        h.button
+          .class(saveButton)
+          .attr("type", "button")
+          .disabled(model.connecting)
+          .on("click", ConnectionMessage.ClickedConnectOpenRouter())
+          .children(
+            Icon(h, ExternalLink, "size-4"),
+            model.connecting ? "Connecting…" : "Connect with OpenRouter",
+          ),
+        h.span
+          .class(cn("text-xs text-muted-foreground"))
+          .children("Signs in on openrouter.ai and saves the key on the server."),
+      ),
     h.form
       .class(cn("flex gap-2"))
       .on("submit", ConnectionMessage.SubmittedKey())
@@ -212,7 +265,7 @@ const KeyPanel = (
           .value(model.key)
           .on("input", ({ value }) => ConnectionMessage.UpdatedKey({ text: value })),
         h.button
-          .class(saveButton)
+          .class(provider === "openrouter" ? cn(quietButton, "border border-border") : saveButton)
           .attr("type", "submit")
           .disabled(model.key.trim() === "")
           .children("Save key"),
@@ -343,11 +396,18 @@ const view = ConnectionDef.fragment((h, model: ConnectionModel) => {
 });
 
 const ConnectionNoDepsInner = ConnectionDef.make({
-  init: () => ({ key: "", filter: "", status: "", error: "" }),
+  init: () => ({ key: "", filter: "", connecting: false, status: "", error: "" }),
   update: {
     PickedProvider: ($, { id }) => {
       const connection = orUndefined($.queries.connection);
-      return $.evolve({ key: "", filter: "", url: undefined, status: "", error: "" }).run(
+      return $.evolve({
+        key: "",
+        filter: "",
+        url: undefined,
+        connecting: false,
+        status: "",
+        error: "",
+      }).run(
         Choose.make({ provider: id, what: `Replies now come from ${nameOf(connection, id)}.` }),
       );
     },
@@ -368,6 +428,12 @@ const ConnectionNoDepsInner = ConnectionDef.make({
         ? $.model
         : $.evolve({ key: "", status: "", error: "" }).run(AddKey.make({ provider, key }));
     },
+    ClickedConnectOpenRouter: ($) =>
+      $.model.connecting
+        ? $.model
+        : $.evolve({ connecting: true, status: "", error: "" }).run(StartOpenRouterOAuth.make({})),
+    SucceededStartOAuth: ($, { url }) =>
+      $.run(Router.Load.make({ href: url }).pipe(Command.asNoop)),
     UpdatedFilter: ($, { text }) => $.evolve({ filter: text }),
     PickedModel: ($, { id }) => {
       const provider = orUndefined($.queries.connection)?.provider ?? "openrouter";
@@ -375,8 +441,8 @@ const ConnectionNoDepsInner = ConnectionDef.make({
         Choose.make({ provider, model: id, what: `Replies now come from ${id}.` }),
       );
     },
-    SucceededSave: ($, { what }) => $.evolve({ status: what, error: "" }),
-    FailedSave: ($, { reason }) => $.evolve({ status: "", error: reason }),
+    SucceededSave: ($, { what }) => $.evolve({ connecting: false, status: what, error: "" }),
+    FailedSave: ($, { reason }) => $.evolve({ connecting: false, status: "", error: reason }),
   },
   view,
 });
@@ -393,6 +459,7 @@ export const Connection = ConnectionNoDeps.pipe(
       ListModels.layer,
       AddKey.layer,
       Choose.layer,
+      StartOpenRouterOAuth.layer,
     ).pipe(Layer.provide(Taverne.layer())),
   ),
 );

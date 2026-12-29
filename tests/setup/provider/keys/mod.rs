@@ -8,6 +8,8 @@ use tokio::net::TcpListener;
 
 use crate::{Fixture, delete, get, put};
 
+mod oauth;
+
 /// A made-up key, long enough for the hint to show its end.
 const STORED: &str = "sk-or-v1-made-up-for-tests-xyz";
 

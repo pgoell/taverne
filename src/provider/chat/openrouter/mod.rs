@@ -8,3 +8,5 @@ pub mod embeddings;
 pub mod images;
 /// The model list OpenRouter offers.
 pub mod models;
+/// OpenRouter OAuth PKCE session storage and code exchange.
+pub mod oauth;
