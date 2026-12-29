@@ -1,4 +1,5 @@
-import type { Characters_Entry, Tags_Shown } from "../../api/generated.ts";
+import type { Characters_Entry, Chats_RecentChat, Tags_Shown } from "../../api/generated.ts";
+import { timeOf } from "../../components/ago.ts";
 
 /** One tag of the gallery, by name: its colours and the cards that carry it. */
 export interface Chip {
@@ -6,6 +7,32 @@ export interface Chip {
   readonly color: string;
   readonly text: string;
   readonly cards: ReadonlySet<string>;
+}
+
+/** How the home gallery orders character cards. */
+export type SortOrder = "recent" | "name" | "modified" | "messages";
+
+/** Available gallery sort options in menu order. */
+export const SORT_OPTIONS: ReadonlyArray<{ readonly id: SortOrder; readonly label: string }> = [
+  { id: "recent", label: "Recent" },
+  { id: "name", label: "Name A–Z" },
+  { id: "modified", label: "Recently modified" },
+  { id: "messages", label: "Most messages" },
+];
+
+/** Aggregated chat activity for one character across the recent chats feed. */
+export interface ChatStats {
+  readonly time: number;
+  readonly chat: string;
+  readonly messages: number;
+}
+
+/** Active gallery filter and sort choices. */
+export interface LibraryQuery {
+  readonly query: string;
+  readonly favourites: boolean;
+  readonly tags: ReadonlyArray<string>;
+  readonly sort: SortOrder;
 }
 
 /**
@@ -63,3 +90,102 @@ export const chipStyle = (chip: Chip) => ({
   ...(chip.color === "" ? {} : { "background-color": chip.color }),
   ...(chip.text === "" ? {} : { color: chip.text }),
 });
+
+/** Aggregates newest chat timestamp, chat name, and total message count per character. */
+export const chatStats = (
+  chats: ReadonlyArray<Chats_RecentChat>,
+): ReadonlyMap<string, ChatStats> => {
+  const map = new Map<string, ChatStats>();
+  for (const chat of chats) {
+    const time = timeOf(chat.last_date);
+    const prev = map.get(chat.card);
+    if (prev === undefined) {
+      map.set(chat.card, {
+        time: Number.isNaN(time) ? 0 : time,
+        chat: chat.name,
+        messages: chat.messages,
+      });
+    } else {
+      const newer = !Number.isNaN(time) && time > prev.time;
+      map.set(chat.card, {
+        time: newer ? time : prev.time,
+        chat: newer ? chat.name : prev.chat,
+        messages: prev.messages + chat.messages,
+      });
+    }
+  }
+  return map;
+};
+
+/** Checks whether `name` is currently active in the multi-tag filter list. */
+export const hasTag = (selected: ReadonlyArray<string>, name: string): boolean => {
+  const lower = name.toLowerCase();
+  return selected.some((tag) => tag.toLowerCase() === lower);
+};
+
+/** Toggles `name` in or out of the active multi-tag filter list. */
+export const toggleTag = (selected: ReadonlyArray<string>, name: string): ReadonlyArray<string> => {
+  const lower = name.toLowerCase();
+  return selected.some((tag) => tag.toLowerCase() === lower)
+    ? selected.filter((tag) => tag.toLowerCase() !== lower)
+    : [...selected, name];
+};
+
+const matchesQuery = (
+  character: Characters_Entry,
+  chips: ReadonlyArray<Chip>,
+  needle: string,
+): boolean => {
+  if (needle === "") return true;
+  if (character.name.toLowerCase().includes(needle)) return true;
+  if (character.stem.toLowerCase().includes(needle)) return true;
+  if (character.tags.some((tag) => tag.toLowerCase().includes(needle))) return true;
+  return chips.some(
+    (chip) => chip.cards.has(character.stem) && chip.name.toLowerCase().includes(needle),
+  );
+};
+
+const compareBy = (
+  sort: SortOrder,
+  stats: ReadonlyMap<string, ChatStats>,
+): ((a: Characters_Entry, b: Characters_Entry) => number) => {
+  const byName = (a: Characters_Entry, b: Characters_Entry) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  const byRecent = (a: Characters_Entry, b: Characters_Entry) => {
+    const diff = (stats.get(b.stem)?.time ?? 0) - (stats.get(a.stem)?.time ?? 0);
+    return diff !== 0 ? diff : b.modified - a.modified || byName(a, b);
+  };
+  if (sort === "name") return byName;
+  if (sort === "modified") return (a, b) => b.modified - a.modified || byName(a, b);
+  if (sort === "messages") {
+    return (a, b) => {
+      const diff = (stats.get(b.stem)?.messages ?? 0) - (stats.get(a.stem)?.messages ?? 0);
+      return diff !== 0 ? diff : byRecent(a, b);
+    };
+  }
+  return byRecent;
+};
+
+/** Filters characters by query, favourites, and multi-selected tags, then sorts them. */
+export const filterAndSort = (
+  characters: ReadonlyArray<Characters_Entry>,
+  chips: ReadonlyArray<Chip>,
+  stats: ReadonlyMap<string, ChatStats>,
+  query: LibraryQuery,
+): ReadonlyArray<Characters_Entry> => {
+  const needle = query.query.trim().toLowerCase();
+  const required = query.tags
+    .map((tag) => chips.find((chip) => chip.name.toLowerCase() === tag.toLowerCase()))
+    .filter((chip): chip is Chip => chip !== undefined);
+  const kept = characters.filter((character) => {
+    if (query.favourites && !character.fav) return false;
+    if (required.some((chip) => !chip.cards.has(character.stem))) return false;
+    return matchesQuery(character, chips, needle);
+  });
+  return [...kept].sort(compareBy(query.sort, stats));
+};
+
+const CARD_EXTENSIONS = /\.(png|json|charx|byaf)$/i;
+
+/** Whether a dropped file has a supported character card extension. */
+export const isCardFile = (file: Pick<File, "name">): boolean => CARD_EXTENSIONS.test(file.name);

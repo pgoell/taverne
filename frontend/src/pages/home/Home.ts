@@ -1,9 +1,14 @@
-import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
+import { Command, Component, Head, Mount, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Layer, Option, Queue, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { FileUp, KeyRound, Link, Plus, RefreshCw } from "lucide";
-import type { Characters_Entry, Connection_Shown, Keys_Provider } from "../../api/generated.ts";
+import { FileUp, Link, Plus } from "lucide";
+import type {
+  Characters_Entry,
+  Connection_Shown,
+  Keys_Provider,
+  Tags_Shown,
+} from "../../api/generated.ts";
 import { pictureUrl, portraitUrl, Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
 import { ago } from "../../components/ago.ts";
 import { Lightbox, LightboxState } from "../../components/lightbox/Lightbox.ts";
@@ -19,33 +24,38 @@ import { ReadConnection } from "../../queries/settings/connection/ReadConnection
 import { CharactersTag } from "../../queries/tags.ts";
 import { AppRoute, chatUrl } from "../../routes.ts";
 import {
-  button,
   CharacterCard,
+  CharactersError,
+  DropOverlay,
+  EmptyLibrary,
   Groups,
   grid,
   Hero,
-  lastChats,
+  KeyBanner,
+  LibraryControls,
   lightboxItemOf,
+  RefreshBanner,
   smallButton,
+  UrlForm,
 } from "./Gallery.ts";
 import { Surprise } from "./surprise/Surprise.ts";
-import { type Chip, chipsOf, dotStyle, tagsOn } from "./tagChips.ts";
+import { chatStats, chipsOf, filterAndSort, isCardFile, tagsOn, toggleTag } from "./tagChips.ts";
 
-const Filter = Schema.Union([
-  Schema.TaggedStruct("All", {}),
-  Schema.TaggedStruct("Favourites", {}),
-  Schema.TaggedStruct("Tag", { tag: Schema.String }),
-]);
-type Filter = typeof Filter.Type;
+const SortOrderSchema = Schema.Literals(["recent", "name", "modified", "messages"]);
 
 export const HomeMessage = UiSchema.TaggedEnum({
-  ClickedFilter: { filter: Filter },
+  UpdatedQuery: { text: Schema.String },
+  PickedSort: { sort: SortOrderSchema },
+  ClearedFilters: {},
+  ToggledFavourites: {},
+  ToggledTag: { tag: Schema.String },
   ChoseCard: { files: Schema.Array(Schema.instanceOf(File)) },
+  ChangedDragging: { active: Schema.Boolean },
   ClickedFromUrl: {},
   UpdatedUrl: { text: Schema.String },
   SubmittedUrl: {},
   CancelledUrl: {},
-  SucceededImport: { card: Schema.String },
+  SucceededImport: { cards: Schema.Array(Schema.String), errors: Schema.Array(Schema.String) },
   FailedImport: { reason: Schema.String },
   ClickedInspectImage: { state: LightboxState },
   ClosedLightbox: {},
@@ -53,23 +63,31 @@ export const HomeMessage = UiSchema.TaggedEnum({
 });
 type HomeMessage = typeof HomeMessage.Type;
 
-class ImportCard extends Command.Service<ImportCard>()("home/ImportCard", {
-  args: { file: Schema.instanceOf(File) },
+class ImportCards extends Command.Service<ImportCards>()("home/ImportCards", {
+  args: { files: Schema.Array(Schema.instanceOf(File)) },
   success: HomeMessage,
   invalidates: () => [CharactersTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ file }) =>
-        uploadOf(file).pipe(
-          Effect.flatMap((upload) => withReason(taverne.upload.importCharacter(upload))),
-          Effect.match({
-            onSuccess: (answer) =>
-              HomeMessage.SucceededImport({
+      return ({ files }) =>
+        Effect.forEach(files, (file) =>
+          uploadOf(file).pipe(
+            Effect.flatMap((upload) => withReason(taverne.upload.importCharacter(upload))),
+            Effect.match({
+              onSuccess: (answer) => ({
+                ok: true as const,
                 card: (Array.isArray(answer) ? answer[0] : answer).stem,
               }),
-            onFailure: (reason) => HomeMessage.FailedImport({ reason }),
+              onFailure: (reason) => ({ ok: false as const, reason: `${file.name}: ${reason}` }),
+            }),
+          ),
+        ).pipe(
+          Effect.map((results) => {
+            const cards = results.filter((item) => item.ok).map((item) => item.card);
+            const errors = results.filter((item) => !item.ok).map((item) => item.reason);
+            return HomeMessage.SucceededImport({ cards, errors });
           }),
         );
     }),
@@ -87,7 +105,7 @@ class ImportLinked extends Command.Service<ImportLinked>()("home/ImportLinked", 
       return ({ url }) =>
         withReason(taverne.importCharacterUrl({ payload: { url } })).pipe(
           Effect.match({
-            onSuccess: ({ stem }) => HomeMessage.SucceededImport({ card: stem }),
+            onSuccess: ({ stem }) => HomeMessage.SucceededImport({ cards: [stem], errors: [] }),
             onFailure: (reason) => HomeMessage.FailedImport({ reason }),
           }),
         );
@@ -102,7 +120,12 @@ class RetryCharacters extends Command.Service<RetryCharacters>()("home/RetryChar
 }
 
 const HomeModel = Schema.Struct({
-  filter: Filter,
+  query: Schema.String,
+  sort: SortOrderSchema,
+  favourites: Schema.Boolean,
+  selectedTags: Schema.Array(Schema.String),
+  dragging: Schema.Boolean,
+  status: Schema.String,
   notice: Schema.String,
   linking: Schema.NullOr(Schema.String),
   importing: Schema.Boolean,
@@ -110,82 +133,52 @@ const HomeModel = Schema.Struct({
 });
 type HomeModel = typeof HomeModel.Type;
 
-const filters = (chips: ReadonlyArray<Chip>): ReadonlyArray<Filter> => [
-  { _tag: "All" },
-  { _tag: "Favourites" },
-  ...chips.map((chip): Filter => ({ _tag: "Tag", tag: chip.name })),
-];
+const hasFiles = (event: DragEvent): boolean =>
+  event.dataTransfer !== null && Array.from(event.dataTransfer.types).includes("Files");
 
-const label = (filter: Filter) =>
-  filter._tag === "Tag" ? filter.tag : filter._tag === "All" ? "All" : "Favourites";
-
-const sameFilter = (a: Filter, b: Filter) =>
-  a._tag === b._tag && label(a).toLowerCase() === label(b).toLowerCase();
-
-const keep = (filter: Filter, chips: ReadonlyArray<Chip>) => {
-  const chip =
-    filter._tag === "Tag"
-      ? chips.find(({ name }) => name.toLowerCase() === filter.tag.toLowerCase())
-      : undefined;
-  return (character: Characters_Entry) =>
-    filter._tag === "All" ||
-    (filter._tag === "Favourites" ? character.fav : chip?.cards.has(character.stem) === true);
-};
-
-const UrlForm = (h: Html.H<HomeMessage>, url: string, importing: boolean) =>
-  h.form
-    .class(cn("mb-3 flex flex-wrap items-center gap-2"))
-    .on("submit", HomeMessage.SubmittedUrl())
-    .children(
-      h.input
-        .class(
-          cn(
-            "h-8 min-w-0 flex-1 basis-64 rounded-md border border-border bg-input px-3 text-sm outline-none focus:border-primary/50",
-          ),
-        )
-        .attrs({
-          type: "url",
-          "aria-label": "Card link",
-          placeholder: "A Chub, JanitorAI, RisuRealm or PNG link",
-        })
-        .value(url)
-        .on("input", ({ value }) => HomeMessage.UpdatedUrl({ text: value }))
-        .on("keydown", ({ key }) => (key === "Escape" ? HomeMessage.CancelledUrl() : undefined)),
-      h.button
-        .class(cn(button, "h-8 bg-primary text-primary-foreground hover:bg-primary/90"))
-        .attr("type", "submit")
-        .disabled(importing || url.trim() === "")
-        .children(importing ? "Importing…" : "Import link"),
-      h.button
-        .class(smallButton)
-        .attr("type", "button")
-        .on("click", HomeMessage.CancelledUrl())
-        .children("Cancel"),
-    );
-
-const KeyBanner = <M>(h: Html.H<M>, provider: string) =>
-  h.section
-    .class(
-      cn(
-        "flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3",
-      ),
-    )
-    .attr("role", "status")
-    .children(
-      Icon(h, KeyRound, "size-5 shrink-0 text-primary"),
-      h.p
-        .class(cn("min-w-0 flex-1 text-sm"))
-        .children(
-          h.span.class(cn("font-semibold")).children(`Add a ${provider} key to start chatting. `),
-          h.span
-            .class(cn("text-muted-foreground"))
-            .children("Characters only answer once taverne can reach a model."),
-        ),
-      h.a
-        .class(cn(button, "bg-primary text-primary-foreground hover:bg-primary/90"))
-        .attr("href", AppRoute.print(AppRoute.Settings({ search: { section: "connection" } })))
-        .children("Add key"),
-    );
+const DropCards = Mount.makeStream("DropCards", {}, (node: HTMLElement) =>
+  Stream.callback<HomeMessage>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        let depth = 0;
+        const onEnter = (event: DragEvent) => {
+          if (!hasFiles(event)) return;
+          event.preventDefault();
+          depth += 1;
+          if (depth === 1) Queue.offerUnsafe(queue, HomeMessage.ChangedDragging({ active: true }));
+        };
+        const onOver = (event: DragEvent) => {
+          if (!hasFiles(event)) return;
+          event.preventDefault();
+        };
+        const onLeave = (event: DragEvent) => {
+          if (!hasFiles(event)) return;
+          depth = Math.max(0, depth - 1);
+          if (depth === 0) Queue.offerUnsafe(queue, HomeMessage.ChangedDragging({ active: false }));
+        };
+        const onDrop = (event: DragEvent) => {
+          if (!hasFiles(event)) return;
+          event.preventDefault();
+          depth = 0;
+          Queue.offerUnsafe(queue, HomeMessage.ChangedDragging({ active: false }));
+          const files = event.dataTransfer ? Array.from(event.dataTransfer.files) : [];
+          if (files.length > 0) Queue.offerUnsafe(queue, HomeMessage.ChoseCard({ files }));
+        };
+        node.addEventListener("dragenter", onEnter);
+        node.addEventListener("dragover", onOver);
+        node.addEventListener("dragleave", onLeave);
+        node.addEventListener("drop", onDrop);
+        return () => {
+          node.removeEventListener("dragenter", onEnter);
+          node.removeEventListener("dragover", onOver);
+          node.removeEventListener("dragleave", onLeave);
+          node.removeEventListener("drop", onDrop);
+        };
+      }),
+      (cleanup) => Effect.sync(cleanup),
+    ),
+  ),
+);
 
 /** The name of the connected provider when it has no key to send with, once both are known. */
 const missingKey = (
@@ -212,11 +205,45 @@ const HomeDef = Html.component({
   },
 });
 
+const CharacterGrid = (
+  h: Html.H<HomeMessage>,
+  options: {
+    readonly shown: ReadonlyArray<Characters_Entry>;
+    readonly total: number;
+    readonly gallery: ReadonlyArray<ReturnType<typeof lightboxItemOf>>;
+    readonly stats: ReadonlyMap<
+      string,
+      ReturnType<typeof chatStats> extends ReadonlyMap<string, infer V> ? V : never
+    >;
+    readonly chips: ReadonlyArray<ReturnType<typeof chipsOf>[number]>;
+    readonly tags: ReadonlyArray<Tags_Shown>;
+  },
+) =>
+  options.shown.length === 0 && options.total > 0
+    ? EmptyLibrary(h, HomeMessage.ClearedFilters())
+    : h.div.class(grid).children(
+        ...options.shown.map((character, index) => {
+          const entry = options.stats.get(character.stem);
+          return CharacterCard(
+            h,
+            character,
+            {
+              time: entry === undefined || entry.time === 0 ? "" : ago(entry.time),
+              chat: entry?.chat,
+            },
+            tagsOn(character.stem, options.chips, options.tags),
+            HomeMessage.ClickedInspectImage({
+              state: { items: options.gallery, index },
+            }),
+          );
+        }),
+      );
+
 const view = HomeDef.fragment((h, model: HomeModel) => {
   const missing = missingKey(h.queries.keys, h.queries.connection);
   const recent = AsyncResult.getOrElse(h.queries.recent, () => []);
   const latest = recent[0];
-  const last = lastChats(recent);
+  const stats = chatStats(recent);
   const tags = AsyncResult.getOrElse(h.queries.tags, () => []);
   const loadedCharacters = AsyncResult.getOrElse(h.queries.characters, () => []);
   const latestCard =
@@ -225,7 +252,9 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
       : loadedCharacters.find((character) => character.stem === latest.card);
   return h.main
     .class(cn(glass, "flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-4 sm:gap-7 sm:p-7"))
+    .onMount(DropCards())
     .children(
+      model.dragging && DropOverlay(h),
       missing !== undefined && KeyBanner(h, missing),
       latest !== undefined &&
         Hero(
@@ -250,57 +279,38 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
       (() => {
         const characters = Option.getOrUndefined(AsyncResult.value(h.queries.characters));
         if (characters === undefined) {
-          if (AsyncResult.isFailure(h.queries.characters)) {
-            return h.div
-              .class(cn("flex flex-col items-start gap-3"))
-              .attr("role", "alert")
-              .children(
-                h.p.class(cn("text-destructive")).children("Characters could not be loaded."),
-                h.button
-                  .class(
-                    cn(button, "border border-border bg-muted text-foreground hover:bg-accent"),
-                  )
-                  .attr("type", "button")
-                  .on("click", HomeMessage.ClickedRetry())
-                  .children(Icon(h, RefreshCw, "size-4"), "Try again"),
-              );
-          }
-          return h.p.class(cn("text-muted-foreground")).children("Loading characters…");
+          return AsyncResult.isFailure(h.queries.characters)
+            ? CharactersError(h, HomeMessage.ClickedRetry())
+            : h.p.class(cn("text-muted-foreground")).children("Loading characters…");
         }
         const chips = chipsOf(characters, tags);
-        const shown = characters.filter(keep(model.filter, chips));
+        const shown = filterAndSort(characters, chips, stats, {
+          query: model.query,
+          favourites: model.favourites,
+          tags: model.selectedTags,
+          sort: model.sort,
+        });
         const gallery = shown.map((character) =>
-          lightboxItemOf(character, last.get(character.stem)?.chat),
+          lightboxItemOf(character, stats.get(character.stem)?.chat),
         );
+        const countLabel =
+          shown.length === characters.length
+            ? String(characters.length)
+            : `${shown.length} / ${characters.length}`;
         return h.section.children(
           AsyncResult.isFailure(h.queries.characters) &&
-            h.div
-              .class(
-                cn(
-                  "mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs",
-                ),
-              )
-              .attr("role", "alert")
-              .children(
-                h.span
-                  .class(cn("min-w-0 flex-1 text-destructive"))
-                  .children("Couldn't refresh characters."),
-                h.button
-                  .class(smallButton)
-                  .attr("type", "button")
-                  .on("click", HomeMessage.ClickedRetry())
-                  .children(Icon(h, RefreshCw, "size-3.5"), "Retry"),
-              ),
+            RefreshBanner(h, HomeMessage.ClickedRetry()),
           h.div.class(cn("mb-3 flex flex-wrap items-center gap-2")).children(
             h.h2.class(cn("text-base font-semibold")).children("Characters"),
-            h.span.class(cn("text-sm text-muted-foreground")).children(String(characters.length)),
+            h.span.class(cn("text-sm text-muted-foreground")).children(countLabel),
             h.label.class(cn(smallButton, "cursor-pointer")).children(
               Icon(h, FileUp, "size-3.5"),
-              "Import",
+              model.importing ? "Importing…" : "Import",
               h.input
                 .class(cn("sr-only"))
                 .attrs({
                   type: "file",
+                  multiple: "",
                   accept: ".png,.json,.charx,.byaf,image/png,application/json",
                 })
                 .value("")
@@ -322,63 +332,49 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
                   name,
                   fav,
                   modified,
-                  last: last.get(stem)?.time ?? null,
+                  last: stats.get(stem)?.time ?? null,
                 })),
               },
             }),
+            model.status !== "" &&
+              h.span
+                .class(cn("text-xs text-primary"))
+                .attr("role", "status")
+                .children(model.status),
             model.notice !== "" &&
               h.span
-                .class(cn("text-sm text-destructive"))
+                .class(cn("text-xs text-destructive"))
                 .attr("role", "alert")
                 .children(model.notice),
-            h.div
-              .class(
-                cn(
-                  "-mx-4 flex w-[calc(100%+2rem)] gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:ml-auto sm:w-auto sm:max-w-full sm:flex-wrap sm:justify-end sm:overflow-visible sm:px-0 sm:pb-0",
-                ),
-              )
-              .children(
-                ...filters(chips).map((filter) =>
-                  h.button
-                    .class(
-                      cn(
-                        "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
-                        sameFilter(filter, model.filter) && "bg-primary/20 text-foreground",
-                      ),
-                    )
-                    .attrs({
-                      type: "button",
-                      "aria-pressed": String(sameFilter(filter, model.filter)),
-                    })
-                    .on("click", HomeMessage.ClickedFilter({ filter }))
-                    .children(
-                      filter._tag === "Tag" &&
-                        h.span
-                          .class(cn("size-2 rounded-full bg-muted-foreground/50"))
-                          .style(dotStyle(chips, filter.tag)),
-                      label(filter),
-                    ),
-                ),
-              ),
           ),
-          model.linking !== null && UrlForm(h, model.linking, model.importing),
-          h.div.class(grid).children(
-            ...shown.map((character, index) => {
-              const entry = last.get(character.stem);
-              return CharacterCard(
-                h,
-                character,
-                {
-                  time: entry === undefined ? "" : ago(entry.time),
-                  chat: entry?.chat,
-                },
-                tagsOn(character.stem, chips, tags),
-                HomeMessage.ClickedInspectImage({
-                  state: { items: gallery, index },
-                }),
-              );
+          LibraryControls(h, {
+            query: model.query,
+            sort: model.sort,
+            favourites: model.favourites,
+            selectedTags: model.selectedTags,
+            chips,
+            onQuery: (text) => HomeMessage.UpdatedQuery({ text }),
+            onSort: (sort) => HomeMessage.PickedSort({ sort }),
+            onClear: HomeMessage.ClearedFilters(),
+            onToggleFavourites: HomeMessage.ToggledFavourites(),
+            onToggleTag: (tag) => HomeMessage.ToggledTag({ tag }),
+          }),
+          model.linking !== null &&
+            UrlForm(h, {
+              url: model.linking,
+              importing: model.importing,
+              onSubmit: HomeMessage.SubmittedUrl(),
+              onInput: (text) => HomeMessage.UpdatedUrl({ text }),
+              onCancel: HomeMessage.CancelledUrl(),
             }),
-          ),
+          CharacterGrid(h, {
+            shown,
+            total: characters.length,
+            gallery,
+            stats,
+            chips,
+            tags,
+          }),
         );
       })(),
       Option.isSome(AsyncResult.value(h.queries.characters)) &&
@@ -398,32 +394,63 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
 /** The landing page: the last chat to continue, then every character as a portrait card. */
 export const HomeNoDeps = HomeDef.make({
   init: () => ({
-    filter: { _tag: "All" },
+    query: "",
+    sort: "recent",
+    favourites: false,
+    selectedTags: [],
+    dragging: false,
+    status: "",
     notice: "",
     linking: null,
     importing: false,
     viewing: null,
   }),
   update: {
-    ClickedFilter: ($, { filter }) => $.evolve({ filter }),
+    UpdatedQuery: ($, { text }) => $.evolve({ query: text }),
+    PickedSort: ($, { sort }) => $.evolve({ sort }),
+    ClearedFilters: ($) => $.evolve({ query: "", favourites: false, selectedTags: [] }),
+    ToggledFavourites: ($) => $.evolve({ favourites: (on) => !on }),
+    ToggledTag: ($, { tag }) => $.evolve({ selectedTags: (selected) => toggleTag(selected, tag) }),
+    ChangedDragging: ($, { active }) => $.evolve({ dragging: active }),
     ChoseCard: ($, { files }) => {
-      const file = files[0];
-      return file === undefined ? $.model : $.evolve({ notice: "" }).run(ImportCard.make({ file }));
+      const supported = files.filter(isCardFile);
+      if (supported.length === 0) {
+        return files.length === 0
+          ? $.model
+          : $.evolve({
+              notice: "Only .png, .json, .charx, and .byaf character cards can be imported.",
+              status: "",
+            });
+      }
+      return $.evolve({ importing: true, notice: "", status: "" }).run(
+        ImportCards.make({ files: supported }),
+      );
     },
-    ClickedFromUrl: ($) => $.evolve({ linking: (url) => url ?? "", notice: "" }),
+    ClickedFromUrl: ($) => $.evolve({ linking: (url) => url ?? "", notice: "", status: "" }),
     UpdatedUrl: ($, { text }) => $.evolve({ linking: text }),
     SubmittedUrl: ($) => {
       const url = $.model.linking?.trim() ?? "";
       return url === "" || $.model.importing
         ? $.model
-        : $.evolve({ importing: true, notice: "" }).run(ImportLinked.make({ url }));
+        : $.evolve({ importing: true, notice: "", status: "" }).run(ImportLinked.make({ url }));
     },
     CancelledUrl: ($) => $.evolve({ linking: null }),
-    SucceededImport: ($, { card }) =>
-      $.evolve({ linking: null, importing: false }).run(
-        Router.push(AppRoute, AppRoute.Character({ params: { card } })).pipe(Command.asNoop),
-      ),
-    FailedImport: ($, { reason }) => $.evolve({ notice: reason, importing: false }),
+    SucceededImport: ($, { cards, errors }) => {
+      const notice = errors.join(" · ");
+      if (cards.length === 1 && errors.length === 0 && cards[0] !== undefined) {
+        return $.evolve({ linking: null, importing: false, notice: "", status: "" }).run(
+          Router.push(AppRoute, AppRoute.Character({ params: { card: cards[0] } })).pipe(
+            Command.asNoop,
+          ),
+        );
+      }
+      const status =
+        cards.length > 0
+          ? `Imported ${cards.length} ${cards.length === 1 ? "character" : "characters"}.`
+          : "";
+      return $.evolve({ linking: null, importing: false, status, notice });
+    },
+    FailedImport: ($, { reason }) => $.evolve({ notice: reason, status: "", importing: false }),
     ClickedInspectImage: ($, { state }) => $.evolve({ viewing: state }),
     ClosedLightbox: ($) => $.evolve({ viewing: null }),
     ClickedRetry: ($) => $.run(RetryCharacters.make({})),
@@ -441,7 +468,7 @@ export const Home = HomeNoDeps.pipe(
       ReadConnection.layer,
       ListGroups.layer,
       ListTags.layer,
-      ImportCard.layer,
+      ImportCards.layer,
       ImportLinked.layer,
       RetryCharacters.layer,
     ).pipe(Layer.provide(Taverne.layer())),
