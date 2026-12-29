@@ -1,6 +1,8 @@
 import type { Html } from "@effect/ui/html";
 import { describe, expect, it } from "vitest";
+import type { Characters_Entry, Chats_RecentChat } from "../../api/generated.ts";
 import { Snippet } from "./Snippet.ts";
+import { chatStats, chipsOf, filterAndSort, isCardFile, toggleTag } from "./tagChips.ts";
 
 const tag = (name: string) => ({
   class: () => ({ children: (text: string) => `<${name}>${text}</${name}>` }),
@@ -23,5 +25,99 @@ describe("Snippet", () => {
       "<em>nods</em>",
       ' *leans "Hello there',
     ]);
+  });
+});
+
+const entry = (
+  overrides: Partial<Characters_Entry> & { stem: string; name: string },
+): Characters_Entry => ({
+  fav: false,
+  modified: 1000,
+  size: 100,
+  tag_ids: [],
+  tags: [],
+  ...overrides,
+});
+
+describe("library filtering and sorting", () => {
+  const cards: ReadonlyArray<Characters_Entry> = [
+    entry({ stem: "zeta", name: "Zeta", fav: true, modified: 300, tags: ["Sci-Fi", "OC"] }),
+    entry({ stem: "aria", name: "Aria", fav: false, modified: 500, tags: ["Fantasy", "OC"] }),
+    entry({ stem: "mira", name: "Mira", fav: true, modified: 100, tags: ["Fantasy"] }),
+  ];
+  const recent: ReadonlyArray<Chats_RecentChat> = [
+    {
+      card: "mira",
+      name: "c1",
+      last_date: "2026-01-03T00:00:00Z",
+      messages: 5,
+      last_message: "",
+      size: "1 KB",
+    },
+    {
+      card: "aria",
+      name: "c2",
+      last_date: "2026-01-02T00:00:00Z",
+      messages: 40,
+      last_message: "",
+      size: "2 KB",
+    },
+    {
+      card: "aria",
+      name: "c3",
+      last_date: "2026-01-01T00:00:00Z",
+      messages: 15,
+      last_message: "",
+      size: "1 KB",
+    },
+  ];
+  const chips = chipsOf(cards, []);
+  const stats = chatStats(recent);
+
+  it("combines multiple selected tags with AND logic and toggles case-insensitively", () => {
+    const picked = toggleTag(toggleTag([], "Fantasy"), "OC");
+    expect(picked).toEqual(["Fantasy", "OC"]);
+    expect(toggleTag(picked, "oc")).toEqual(["Fantasy"]);
+
+    const matched = filterAndSort(cards, chips, stats, {
+      query: "",
+      favourites: false,
+      tags: picked,
+      sort: "name",
+    });
+    expect(matched.map((c) => c.stem)).toEqual(["aria"]);
+  });
+
+  it("filters by query across names and tags and supports favourites", () => {
+    const byTag = filterAndSort(cards, chips, stats, {
+      query: "sci-fi",
+      favourites: true,
+      tags: [],
+      sort: "name",
+    });
+    expect(byTag.map((c) => c.stem)).toEqual(["zeta"]);
+  });
+
+  it("sorts by recent, name, modified, and total messages", () => {
+    const base = { query: "", favourites: false, tags: [] };
+    expect(
+      filterAndSort(cards, chips, stats, { ...base, sort: "recent" }).map((c) => c.stem),
+    ).toEqual(["mira", "aria", "zeta"]);
+    expect(
+      filterAndSort(cards, chips, stats, { ...base, sort: "name" }).map((c) => c.stem),
+    ).toEqual(["aria", "mira", "zeta"]);
+    expect(
+      filterAndSort(cards, chips, stats, { ...base, sort: "modified" }).map((c) => c.stem),
+    ).toEqual(["aria", "zeta", "mira"]);
+    expect(
+      filterAndSort(cards, chips, stats, { ...base, sort: "messages" }).map((c) => c.stem),
+    ).toEqual(["aria", "mira", "zeta"]);
+  });
+
+  it("recognizes supported character card file extensions", () => {
+    expect(isCardFile({ name: "hero.PNG" })).toBe(true);
+    expect(isCardFile({ name: "card.charx" })).toBe(true);
+    expect(isCardFile({ name: "export.byaf" })).toBe(true);
+    expect(isCardFile({ name: "notes.txt" })).toBe(false);
   });
 });
