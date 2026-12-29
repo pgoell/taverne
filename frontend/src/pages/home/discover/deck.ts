@@ -18,17 +18,24 @@ export interface CardDetails {
   readonly version: string;
 }
 
-const mulberry32 = (seed: number): (() => number) => {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-  };
+const cardRank = (seed: number, stem: string): number => {
+  let hash = (seed ^ 0x811c9dc5) >>> 0;
+  for (let index = 0; index < stem.length; index += 1) {
+    hash ^= stem.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x85ebca6b) >>> 0;
+  hash ^= hash >>> 13;
+  hash = Math.imul(hash, 0xc2b2ae35) >>> 0;
+  return (hash ^ (hash >>> 16)) >>> 0;
 };
 
-/** Returns a deterministic shuffled deck of character stems for `filter` and `seed`. */
+/**
+ * Returns a deterministic shuffled deck for `filter` and `seed` where each
+ * card's rank depends only on `(seed, stem)`, so removing a card preserves
+ * the relative order of every remaining card.
+ */
 export const buildDeck = (
   characters: ReadonlyArray<Characters_Entry>,
   recent: ReadonlyArray<Chats_RecentChat>,
@@ -43,18 +50,9 @@ export const buildDeck = (
     if (filter === "favourites") return character.fav;
     return true;
   });
-  const ordered = [...pool].sort((a, b) => a.stem.localeCompare(b.stem));
-  const next = mulberry32(seed);
-  for (let index = ordered.length - 1; index > 0; index -= 1) {
-    const swap = Math.floor(next() * (index + 1));
-    const current = ordered[index];
-    const target = ordered[swap];
-    if (current !== undefined && target !== undefined) {
-      ordered[index] = target;
-      ordered[swap] = current;
-    }
-  }
-  return ordered;
+  return [...pool].sort(
+    (a, b) => cardRank(seed, a.stem) - cardRank(seed, b.stem) || a.stem.localeCompare(b.stem),
+  );
 };
 
 /** Classifies a pointer drag delta into pass (left), chat (right), favourite (up), or none. */

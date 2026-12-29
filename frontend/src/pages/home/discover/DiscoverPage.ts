@@ -248,7 +248,7 @@ const view = DiscoverDef.fragment((h, model: DiscoverModel) => {
                   .key(active.stem)
                   .class(
                     cn(
-                      "relative z-10 h-full overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background shadow-2xl shadow-black/50",
+                      "relative z-10 h-full touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background shadow-2xl shadow-black/50",
                       !model.drag.active && "transition-transform duration-200 ease-out",
                     ),
                   )

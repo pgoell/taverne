@@ -154,7 +154,7 @@ export const SwipeCardBody = <M>(
     readonly chips: ReadonlyArray<Chip>;
     readonly details: CardDetails | undefined;
     readonly loadingDetails: boolean;
-    readonly lastChatTime: number | undefined;
+    readonly lastChatTime: number | null | undefined;
     readonly drag: { readonly dx: number; readonly dy: number; readonly allowUp: boolean };
     readonly onInspectImage: M;
   },
@@ -164,7 +164,7 @@ export const SwipeCardBody = <M>(
   const metaParts = [
     details?.creator ? `by ${details.creator}` : "",
     details?.version ? `v${details.version}` : "",
-    lastChatTime !== undefined && lastChatTime > 0 ? `Chatted ${ago(lastChatTime)}` : "New",
+    lastChatTime !== undefined && lastChatTime !== null ? `Chatted ${ago(lastChatTime)}` : "New",
   ].filter((part) => part !== "");
   const hasDetails =
     details !== undefined &&
@@ -284,7 +284,7 @@ export const SwipeCardBody = <M>(
           h.span
             .class(
               cn(
-                "inline-flex items-center gap-1 rounded-full bg-muted/70 px-2.5 py-1 text-[11px] text-muted-foreground",
+                "inline-flex touch-none select-none items-center gap-1 rounded-full bg-muted/70 px-2.5 py-1 text-[11px] text-muted-foreground",
               ),
             )
             .attr("data-swipe-up", "true")
