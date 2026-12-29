@@ -210,12 +210,37 @@ const repairEscapedTags = (text: string): string =>
       shouldUnescapeTag(name) ? `<${slash}${name}>` : whole,
     );
 
-const balanceTrailingContainer = (text: string, tag: string, streaming: boolean): string => {
-  if (streaming) return text;
-  const opens = text.match(new RegExp(`<${tag}(?=[\\s/>])`, "gi"))?.length ?? 0;
-  const closes = text.match(new RegExp(`</${tag}\\s*>`, "gi"))?.length ?? 0;
-  if (opens <= closes) return text;
-  return `${text}\n${`</${tag}>`.repeat(opens - closes)}`;
+const stripProtectedForCounting = (prose: string): string =>
+  outsideStyleBlocks(prose, (chunk) =>
+    outsideInlineCode(chunk, (part) => part).replace(inlineCodePattern, ""),
+  ).replace(styleBlockPattern, "");
+
+const unclosedContainerCount = (segments: ReadonlyArray<Segment>, tag: string): number => {
+  const openPattern = new RegExp(`<${tag}(?=[\\s/>])`, "gi");
+  const closePattern = new RegExp(`</${tag}\\s*>`, "gi");
+  let opens = 0;
+  let closes = 0;
+  for (const segment of segments) {
+    if (segment.kind !== "prose") continue;
+    const visible = stripProtectedForCounting(segment.text);
+    opens += visible.match(openPattern)?.length ?? 0;
+    closes += visible.match(closePattern)?.length ?? 0;
+  }
+  return Math.max(0, opens - closes);
+};
+
+const appendMissingContainers = (
+  joined: string,
+  segments: ReadonlyArray<Segment>,
+  streaming: boolean,
+): string => {
+  if (streaming) return joined;
+  let out = joined;
+  for (const tag of ["details", "internal_states"]) {
+    const missing = unclosedContainerCount(segments, tag);
+    if (missing > 0) out += `\n${`</${tag}>`.repeat(missing)}`;
+  }
+  return out;
 };
 
 const tableLine = /^[ \t]*\|/;
@@ -330,8 +355,6 @@ const repairProseSegment = (segment: string, streaming: boolean): string => {
     });
     fixed = repairSpeechTags(fixed, streaming);
     fixed = outsideInlineCode(fixed, (part) => repairEmphasis(part, streaming));
-    fixed = balanceTrailingContainer(fixed, "details", streaming);
-    fixed = balanceTrailingContainer(fixed, "internal_states", streaming);
     return fixed;
   });
   return out;
@@ -341,8 +364,11 @@ const repairProseSegment = (segment: string, streaming: boolean): string => {
  * Closes a trailing unclosed `<internal_states>` block once the reply has
  * finished so preset display scripts targeting that tag still match.
  */
-export const closeInternalStates = (text: string, streaming = false): string =>
-  balanceTrailingContainer(text, "internal_states", streaming);
+export const closeInternalStates = (text: string, streaming = false): string => {
+  if (streaming || text === "") return text;
+  const missing = unclosedContainerCount(splitFences(text, true), "internal_states");
+  return missing > 0 ? `${text}\n${"</internal_states>".repeat(missing)}` : text;
+};
 
 /**
  * Repairs common LLM formatting mistakes (unclosed or mismatched colour speech
@@ -354,9 +380,14 @@ export const closeInternalStates = (text: string, streaming = false): string =>
 export const repairProse = (text: string, streaming = false): string => {
   if (text === "") return text;
   const unwrapped = unwrapOuterFence(text, streaming);
-  return splitFences(unwrapped, streaming)
-    .map((segment) =>
-      segment.kind === "fence" ? segment.text : repairProseSegment(segment.text, streaming),
-    )
-    .join("\n");
+  const repaired = splitFences(unwrapped, streaming).map((segment) =>
+    segment.kind === "fence"
+      ? segment
+      : { kind: "prose" as const, text: repairProseSegment(segment.text, streaming) },
+  );
+  return appendMissingContainers(
+    repaired.map((segment) => segment.text).join("\n"),
+    repaired,
+    streaming,
+  );
 };

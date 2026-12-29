@@ -187,10 +187,12 @@ const handleClose = (
   }
   if (!token.shorthand && !token.font) {
     const wrapped = wrapPrecedingQuote(state.out, `<${token.full}>`, token.raw);
-    if (wrapped !== undefined) state.out = wrapped;
-  } else if (token.shorthand) {
-    state.out += token.raw;
+    if (wrapped !== undefined) {
+      state.out = wrapped;
+      return;
+    }
   }
+  state.out += token.raw;
 };
 
 const shouldCloseAfterQuote = (

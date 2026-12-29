@@ -63,11 +63,17 @@ describe("colour and speech tag repairs", () => {
     expect(repairProse('<salmon>"Hey."</salmon')).toBe('<salmon>"Hey."</salmon>');
   });
 
-  it("wraps preceding speech for an orphan colour closer and drops bare orphans", () => {
+  it("wraps preceding speech for an orphan colour closer and preserves unmatched closers", () => {
     expect(repairProse('She sighed. "Fine."</salmon>')).toBe(
       'She sighed. <salmon>"Fine."</salmon>',
     );
-    expect(repairProse("</salmon>She walked away.")).toBe("She walked away.");
+    expect(repairProse("</salmon>She walked away.")).toBe("</salmon>She walked away.");
+    expect(repairProse("First.\n\nSecond.</salmon>")).toBe("First.\n\nSecond.</salmon>");
+  });
+
+  it("keeps non-colour font closers intact", () => {
+    const input = '<font face="Georgia">She smiled.</font> Then left.';
+    expect(repairProse(input)).toBe(input);
   });
 
   it("closes an unclosed inline font colour speech tag after its quote", () => {
@@ -221,6 +227,16 @@ describe("HTML block, comment, style, and tracker repairs", () => {
       "<internal_states>\nbody\n</internal_states>",
     );
     expect(closeInternalStates("<internal_states>\nbody", true)).toBe("<internal_states>\nbody");
+  });
+
+  it("keeps details intact when wrapping a fenced code block or style sheet", () => {
+    const withFence = "<details>\n<summary>Code</summary>\n\n```js\nx\n```\n\n</details>";
+    expect(repairProse(withFence)).toBe(withFence);
+    const withStyle =
+      "<details>\n<summary>S</summary>\n<style>.a{color:red}</style>\nBody\n</details>";
+    expect(repairProse(withStyle)).toBe(withStyle);
+    const unclosedWithFence = "<details>\n<summary>Code</summary>\n\n```js\nx\n```";
+    expect(repairProse(unclosedWithFence)).toBe(`${unclosedWithFence}\n</details>`);
   });
 
   it("promotes a finished scene bar even when its trailing bracket is missing", () => {

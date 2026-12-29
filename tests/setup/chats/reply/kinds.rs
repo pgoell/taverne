@@ -305,3 +305,61 @@ async fn a_greeting_the_file_still_holds_raw_is_sent_as_shown_and_kept_resolved(
     );
     assert_eq!(scene.texts()[0], shown);
 }
+
+#[tokio::test]
+async fn saved_ai_replies_repair_markup_while_quiet_and_impersonate_stay_raw() {
+    let broken_append = r#"<salmon>"Hey." She smiled."#;
+    let broken_swipe = r#"<orange:shout>"Wait!"</orange>"#;
+    let broken_continue = r#"<salmon>"More." She left."#;
+    let raw_quiet = r#"<salmon>"Raw quiet." She left."#;
+    let raw_impersonate = r#"<salmon>"Raw user." He left."#;
+    let (scene, revision) = Scene::new(
+        "reply-auto-repair",
+        vec![
+            quick(&[broken_append], 0),
+            quick(&[broken_swipe], 0),
+            quick(&[broken_continue], 0),
+            quick(&[raw_quiet], 0),
+            quick(&[raw_impersonate], 0),
+        ],
+    )
+    .await;
+
+    let appended = scene
+        .reply(json!({"revision": revision, "text": "Hi.", "model": MODEL}))
+        .await;
+    assert_eq!(
+        scene.texts().last().map(String::as_str),
+        Some(r#"<salmon>"Hey."</salmon> She smiled."#)
+    );
+
+    let revision = done(&appended)["revision"].clone();
+    let swiped = scene
+        .reply(json!({"revision": revision, "kind": "swipe", "model": MODEL}))
+        .await;
+    assert_eq!(
+        scene.texts().last().map(String::as_str),
+        Some(r#"<orange:shout>"Wait!"</orange:shout>"#)
+    );
+
+    let revision = done(&swiped)["revision"].clone();
+    let continued = scene
+        .reply(json!({"revision": revision, "kind": "continue", "model": MODEL}))
+        .await;
+    assert_eq!(
+        scene.texts().last().map(String::as_str),
+        Some(r#"<orange:shout>"Wait!"</orange:shout> <salmon>"More."</salmon> She left."#)
+    );
+
+    let revision = done(&continued)["revision"].clone();
+    let quiet = scene
+        .reply(json!({"revision": revision, "kind": "quiet", "text": "Summarize", "model": MODEL}))
+        .await;
+    assert_eq!(done(&quiet)["text"], raw_quiet);
+
+    let revision = done(&quiet)["revision"].clone();
+    let impersonated = scene
+        .reply(json!({"revision": revision, "kind": "impersonate", "model": MODEL}))
+        .await;
+    assert_eq!(done(&impersonated)["text"], raw_impersonate);
+}

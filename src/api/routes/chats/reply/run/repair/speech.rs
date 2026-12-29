@@ -510,10 +510,10 @@ fn handle_speech_close(
         let opener = format!("<{full}>");
         if let Some(wrapped) = wrap_preceding_quote(out, &opener, raw) {
             *out = wrapped;
+            return;
         }
-    } else if shorthand {
-        out.push_str(raw);
     }
+    out.push_str(raw);
 }
 
 fn repair_paragraph_speech(paragraph: &str) -> String {

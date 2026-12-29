@@ -108,6 +108,28 @@ fn repairs_quotes_emphasis_and_fences_without_touching_code() {
 }
 
 #[test]
+fn preserves_non_colour_font_closers_and_unmatched_colour_closers() {
+    let font = r#"<font face="Georgia">She smiled.</font> Then left."#;
+    assert_eq!(repair_reply(font), font);
+    let multiline = "First.\n\nSecond.</salmon>";
+    assert_eq!(repair_reply(multiline), multiline);
+}
+
+#[test]
+fn keeps_details_intact_across_fenced_code_and_style_blocks() {
+    let with_fence = "<details>\n<summary>Code</summary>\n\n```js\nx\n```\n\n</details>";
+    assert_eq!(repair_reply(with_fence), with_fence);
+    let with_style =
+        "<details>\n<summary>S</summary>\n<style>.a{color:red}</style>\nBody\n</details>";
+    assert_eq!(repair_reply(with_style), with_style);
+    let unclosed_with_fence = "<details>\n<summary>Code</summary>\n\n```js\nx\n```";
+    assert_eq!(
+        repair_reply(unclosed_with_fence),
+        format!("{unclosed_with_fence}\n</details>")
+    );
+}
+
+#[test]
 fn repairs_comments_styles_summaries_attributes_and_containers() {
     assert_eq!(
         repair_reply("<!-- GFX_START\nShe smiled."),

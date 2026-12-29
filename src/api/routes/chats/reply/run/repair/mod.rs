@@ -93,14 +93,21 @@ pub(super) fn repair_reply(text: &str) -> String {
         return String::new();
     }
     let unwrapped = unwrap_outer_fence(text);
-    split_fences(&unwrapped)
+    let repaired: Vec<Segment> = split_fences(&unwrapped)
         .into_iter()
         .map(|segment| match segment {
-            Segment::Fence(body) => body,
-            Segment::Prose(body) => repair_prose_segment(&body),
+            Segment::Fence(body) => Segment::Fence(body),
+            Segment::Prose(body) => Segment::Prose(repair_prose_segment(&body)),
+        })
+        .collect();
+    let joined = repaired
+        .iter()
+        .map(|segment| match segment {
+            Segment::Fence(body) | Segment::Prose(body) => body.as_str(),
         })
         .collect::<Vec<_>>()
-        .join("\n")
+        .join("\n");
+    append_missing_containers(joined, &repaired)
 }
 
 enum Segment {
@@ -457,14 +464,35 @@ fn repair_emphasis(text: &str) -> String {
         .join("\n")
 }
 
-fn balance_trailing_container(text: &str, open: &Regex, close: &Regex, tag: &str) -> String {
-    let opens = open.find_iter(text).count();
-    let closes = close.find_iter(text).count();
-    if opens <= closes {
-        return text.to_owned();
+fn unclosed_container_count(segments: &[Segment], open: &Regex, close: &Regex) -> usize {
+    let mut opens = 0;
+    let mut closes = 0;
+    for segment in segments {
+        let Segment::Prose(body) = segment else {
+            continue;
+        };
+        let without_style = STYLE_BLOCK.replace_all(body, "");
+        let visible = INLINE_CODE.replace_all(&without_style, "");
+        opens += open.find_iter(&visible).count();
+        closes += close.find_iter(&visible).count();
     }
-    let closing = format!("</{tag}>").repeat(opens - closes);
-    format!("{text}\n{closing}")
+    opens.saturating_sub(closes)
+}
+
+fn append_missing_containers(mut joined: String, segments: &[Segment]) -> String {
+    let details =
+        unclosed_container_count(segments, &CONTAINER_DETAILS_OPEN, &CONTAINER_DETAILS_CLOSE);
+    if details > 0 {
+        joined.push('\n');
+        joined.push_str(&"</details>".repeat(details));
+    }
+    let states =
+        unclosed_container_count(segments, &CONTAINER_STATES_OPEN, &CONTAINER_STATES_CLOSE);
+    if states > 0 {
+        joined.push('\n');
+        joined.push_str(&"</internal_states>".repeat(states));
+    }
+    joined
 }
 
 fn repair_prose_segment(segment: &str) -> String {
@@ -478,18 +506,6 @@ fn repair_prose_segment(segment: &str) -> String {
             repair_line_quotes(&cleaned)
         });
         let fixed = repair_speech_tags(&fixed);
-        let fixed = outside_fancy(&fixed, &INLINE_CODE, repair_emphasis);
-        let fixed = balance_trailing_container(
-            &fixed,
-            &CONTAINER_DETAILS_OPEN,
-            &CONTAINER_DETAILS_CLOSE,
-            "details",
-        );
-        balance_trailing_container(
-            &fixed,
-            &CONTAINER_STATES_OPEN,
-            &CONTAINER_STATES_CLOSE,
-            "internal_states",
-        )
+        outside_fancy(&fixed, &INLINE_CODE, repair_emphasis)
     })
 }
