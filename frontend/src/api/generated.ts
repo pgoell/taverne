@@ -1953,6 +1953,10 @@ export type SearchChats200 = globalThis.ReadonlyArray<Chats_Found>
 
 export const SearchChats200 = Schema.Array(Chats_Found)
 
+export type SearchChats400 = Failure
+
+export const SearchChats400 = Failure
+
 export type ReadConnection200 = Connection_Shown
 
 export const ReadConnection200 = Connection_Shown
@@ -4360,6 +4364,7 @@ export const make = <E, R>(
       HttpClientRequest.setUrlParams({ "q": options.params["q"] as any, "limit": options.params["limit"] as any, "card": options.params["card"] as any, "group": options.params["group"] as any, "chat": options.params["chat"] as any }),
       withResponse(options.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(SearchChats200),
+      "400": decodeError("SearchChats400", SearchChats400),
       orElse: unexpectedStatus
     }))
     ),
@@ -6367,8 +6372,8 @@ readonly "recentChats": {
 * The chat changed last comes first, and its last message first.
 */
 readonly "searchChats": {
-    <Config extends OperationConfig | undefined = undefined>(options: { readonly params: typeof SearchChatsParams.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SearchChats200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(options: { readonly params: typeof SearchChatsParams.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SearchChats200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly params: typeof SearchChatsParams.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SearchChats200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SearchChats400", SearchChats400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly params: typeof SearchChatsParams.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SearchChats200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SearchChats400", SearchChats400>, R>;
   }
   /**
 * The provider replies come from.

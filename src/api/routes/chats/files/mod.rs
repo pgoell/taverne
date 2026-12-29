@@ -98,11 +98,11 @@ pub struct Search {
     pub q: String,
     /// At most this many; 50 when left out.
     pub limit: Option<usize>,
-    /// Optional character card stem to restrict search to.
+    /// Optional character card stem to restrict search to (mutually exclusive with `group`).
     pub card: Option<String>,
-    /// Optional group id to restrict search to.
+    /// Optional group id to restrict search to (mutually exclusive with `card`).
     pub group: Option<String>,
-    /// Optional chat name to restrict search to (paired with `card` or `group`).
+    /// Optional chat name to restrict search to (requires `card` or `group`).
     pub chat: Option<String>,
 }
 
@@ -263,7 +263,10 @@ async fn recent(
     operation_id = "searchChats",
     tag = "chats",
     params(Search),
-    responses((status = OK, description = "The messages found.", body = [Found])),
+    responses(
+        (status = OK, description = "The messages found.", body = [Found]),
+        (status = BAD_REQUEST, description = "Both card and group are given, or chat is given without either.", body = Failure),
+    ),
 )]
 async fn search(
     State(shared): State<Shared>,

@@ -5053,7 +5053,7 @@
           {
             "name": "card",
             "in": "query",
-            "description": "Optional character card stem to restrict search to.",
+            "description": "Optional character card stem to restrict search to (mutually exclusive with `group`).",
             "required": false,
             "schema": {
               "type": "string"
@@ -5062,7 +5062,7 @@
           {
             "name": "group",
             "in": "query",
-            "description": "Optional group id to restrict search to.",
+            "description": "Optional group id to restrict search to (mutually exclusive with `card`).",
             "required": false,
             "schema": {
               "type": "string"
@@ -5071,7 +5071,7 @@
           {
             "name": "chat",
             "in": "query",
-            "description": "Optional chat name to restrict search to (paired with `card` or `group`).",
+            "description": "Optional chat name to restrict search to (requires `card` or `group`).",
             "required": false,
             "schema": {
               "type": "string"
@@ -5088,6 +5088,16 @@
                   "items": {
                     "$ref": "#/components/schemas/chats.Found"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Both card and group are given, or chat is given without either.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
