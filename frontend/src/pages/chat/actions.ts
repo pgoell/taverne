@@ -98,6 +98,7 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   FailedCaption: { url: Schema.NullOr(Schema.String), reason: Schema.String },
   ClickedInspectImage: { state: LightboxState },
   ClosedLightbox: {},
+  ClickedRetryLoad: {},
 });
 export type ChatPageMessage = typeof ChatPageMessage.Type;
 
@@ -480,4 +481,11 @@ export class CopyText extends Command.Service<CopyText>()("chat/CopyText", {
       Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(Effect.ignore),
     ),
   );
+}
+
+/** Retries reading the current chat and its list after a transient failure. */
+export class RetryChat extends Command.Service<RetryChat>()("chat/RetryChat", {
+  invalidates: () => [ChatsTag],
+}) {
+  static readonly layer = this.toLayer(() => Effect.void);
 }

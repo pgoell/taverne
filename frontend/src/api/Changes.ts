@@ -8,16 +8,30 @@ const resync: Change = { kind: "resync" };
 const RECONNECT = "4 seconds";
 
 /**
- * Resolves the next time the page comes back into view. A phone that leaves
- * the browser for another app keeps the feed's connection on paper only, so
- * the page reads it again on its return.
+ * Resolves shortly after the page comes back into view. A phone that unlocks
+ * fires `visibilitychange` before its network radio has always woken, so a
+ * short settle lets the reconnected feed land cleanly instead of failing at
+ * once.
  */
 export const shownAgain: Effect.Effect<void> = Effect.callback<void>((resume) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const check = () => {
-    if (document.visibilityState === "visible") resume(Effect.void);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    if (document.visibilityState === "visible") {
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (document.visibilityState === "visible") resume(Effect.void);
+      }, 300);
+    }
   };
   document.addEventListener("visibilitychange", check);
-  return Effect.sync(() => document.removeEventListener("visibilitychange", check));
+  return Effect.sync(() => {
+    if (timer !== undefined) clearTimeout(timer);
+    document.removeEventListener("visibilitychange", check);
+  });
 });
 
 /**

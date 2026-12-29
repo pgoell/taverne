@@ -1,10 +1,25 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
-import { Arbitrary, Effect, Layer, Predicate, Schema, Stream } from "effect";
-import { HttpClient, type HttpClientRequest, HttpClientResponse } from "effect/http";
+import { Arbitrary, Effect, Fiber, Layer, Predicate, Schema, Stream } from "effect";
+import {
+  HttpClient,
+  HttpClientError,
+  type HttpClientRequest,
+  HttpClientResponse,
+} from "effect/http";
+import { TestClock } from "effect/testing";
 import * as Generated from "./generated.ts";
-import { connectionLost, Taverne } from "./Taverne.ts";
+import {
+  authExpired,
+  connectionLost,
+  explain,
+  isAuthFailureResponse,
+  probeHealth,
+  reportSessionExpired,
+  SESSION_EXPIRED_MESSAGE,
+  Taverne,
+} from "./Taverne.ts";
 
 interface Parameter {
   readonly name: string;
@@ -245,6 +260,173 @@ describe("connectionLost", () => {
           }),
       );
       assert.isFalse(connectionLost(refused));
+    }),
+  );
+});
+
+const transportFailure = (request: HttpClientRequest.HttpClientRequest) =>
+  Effect.fail(
+    new HttpClientError.HttpClientError({
+      reason: new HttpClientError.TransportError({ request, description: "offline" }),
+    }),
+  );
+
+describe("session expiry and wake-up resilience", () => {
+  it("recognises 401 and HTML proxy gates as auth failures", () => {
+    assert.isTrue(isAuthFailureResponse(401, "application/json"));
+    assert.isTrue(isAuthFailureResponse(401, undefined));
+    assert.isTrue(isAuthFailureResponse(200, "text/html; charset=utf-8"));
+    assert.isTrue(isAuthFailureResponse(200, "TEXT/HTML"));
+    assert.isFalse(isAuthFailureResponse(200, "application/json"));
+    assert.isFalse(isAuthFailureResponse(404, "application/json"));
+    assert.isFalse(isAuthFailureResponse(500, undefined));
+  });
+
+  it.effect(
+    "probeHealth flags redirects, 401, and HTML login pages but not healthy JSON or drops",
+    () =>
+      Effect.gen(function* () {
+        const headersOf = (contentType: string | null) => ({
+          get: (name: string) => (name.toLowerCase() === "content-type" ? contentType : null),
+        });
+        assert.isTrue(
+          yield* probeHealth(
+            async () => ({ type: "opaqueredirect", status: 0, headers: headersOf(null) }),
+            "/api/health",
+          ),
+        );
+        assert.isTrue(
+          yield* probeHealth(
+            async () => ({ type: "basic", status: 302, headers: headersOf(null) }),
+            "/api/health",
+          ),
+        );
+        assert.isTrue(
+          yield* probeHealth(
+            async () => ({ type: "basic", status: 401, headers: headersOf("text/plain") }),
+            "/api/health",
+          ),
+        );
+        assert.isTrue(
+          yield* probeHealth(
+            async () => ({
+              type: "basic",
+              status: 200,
+              headers: headersOf("text/html; charset=utf-8"),
+            }),
+            "/api/health",
+          ),
+        );
+        assert.isFalse(
+          yield* probeHealth(
+            async () => ({ type: "basic", status: 200, headers: headersOf("application/json") }),
+            "/api/health",
+          ),
+        );
+        assert.isFalse(
+          yield* probeHealth(
+            async () => Promise.reject(new TypeError("Failed to fetch")),
+            "/api/health",
+          ),
+        );
+      }),
+  );
+
+  it.effect("retries transient GET transport errors and does not retry POST", () =>
+    Effect.gen(function* () {
+      reportSessionExpired(false);
+      let getAttempts = 0;
+      const flakyGet = Taverne.layer("http://taverne.test").pipe(
+        Layer.provide(
+          Layer.succeed(
+            HttpClient.HttpClient,
+            HttpClient.make((request) => {
+              getAttempts += 1;
+              if (getAttempts < 3) return transportFailure(request);
+              return Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  new Response(JSON.stringify({ status: "ok" }), {
+                    status: 200,
+                    headers: { "content-type": "application/json" },
+                  }),
+                ),
+              );
+            }),
+          ),
+        ),
+      );
+
+      const getFiber = yield* Effect.gen(function* () {
+        const taverne = yield* Taverne;
+        return yield* taverne.health(undefined);
+      }).pipe(Effect.provide(flakyGet), Effect.forkChild);
+
+      yield* TestClock.adjust("400 millis");
+      yield* TestClock.adjust("400 millis");
+      const result = yield* Fiber.join(getFiber);
+      assert.strictEqual(getAttempts, 3);
+      assert.deepStrictEqual(result, { status: "ok" });
+
+      let postAttempts = 0;
+      const flakyPost = Taverne.layer("http://taverne.test").pipe(
+        Layer.provide(
+          Layer.succeed(
+            HttpClient.HttpClient,
+            HttpClient.make((request) => {
+              postAttempts += 1;
+              return transportFailure(request);
+            }),
+          ),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const taverne = yield* Taverne;
+        return yield* taverne.createChat("Ada", { payload: {} }).pipe(Effect.flip);
+      }).pipe(Effect.provide(flakyPost));
+      assert.strictEqual(postAttempts, 1);
+    }),
+  );
+
+  it.effect("marks session expired on proxy 401 or HTML response and clears on healthy 200", () =>
+    Effect.gen(function* () {
+      reportSessionExpired(false);
+      const eventsFiber = yield* authExpired.pipe(
+        Stream.take(2),
+        Stream.runCollect,
+        Effect.forkChild,
+      );
+      yield* Effect.yieldNow;
+
+      const htmlGate = answering(
+        () =>
+          new Response("<html><body>Sign in</body></html>", {
+            status: 200,
+            headers: { "content-type": "text/html; charset=utf-8" },
+          }),
+      );
+      const failure = yield* Effect.gen(function* () {
+        const taverne = yield* Taverne;
+        return yield* taverne.health(undefined).pipe(Effect.flip);
+      }).pipe(Effect.provide(htmlGate));
+      assert.strictEqual(yield* explain(failure), SESSION_EXPIRED_MESSAGE);
+
+      const okServer = answering(
+        () =>
+          new Response(JSON.stringify({ status: "ok" }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+      );
+      yield* Effect.gen(function* () {
+        const taverne = yield* Taverne;
+        return yield* taverne.health(undefined);
+      }).pipe(Effect.provide(okServer));
+
+      const seen = yield* Fiber.join(eventsFiber);
+      assert.deepStrictEqual([...seen], [true, false]);
+      reportSessionExpired(false);
     }),
   );
 });

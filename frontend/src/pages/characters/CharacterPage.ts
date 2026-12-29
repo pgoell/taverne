@@ -1,6 +1,6 @@
 import { Command, Component, Head, Router } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Layer, Schema } from "effect";
+import { Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import {
   Copy,
@@ -227,7 +227,7 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
           .on("click", CharacterMessage.ClickedSave())
           .children(card === null ? "Create character" : "Save"),
       ),
-    AsyncResult.isFailure(h.queries.card)
+    AsyncResult.isFailure(h.queries.card) && Option.isNone(AsyncResult.value(h.queries.card))
       ? h.p
           .class(cn("m-auto text-destructive"))
           .attr("role", "alert")

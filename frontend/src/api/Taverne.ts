@@ -1,5 +1,10 @@
-import { Context, Effect, Layer, Predicate, Schema } from "effect";
-import { HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
+import { Context, Effect, Layer, Predicate, Queue, Schedule, Schema, Stream } from "effect";
+import {
+  HttpClient,
+  HttpClientError,
+  HttpClientRequest,
+  type HttpClientResponse,
+} from "effect/http";
 import { Failure, make, type ReplacePictureParams, type TaverneApi } from "./generated.ts";
 
 /** A file to send as a request's body: its bytes and its media type. */
@@ -29,6 +34,137 @@ export const uploadOf = (file: Blob): Effect.Effect<Upload> =>
 
 /** The part of a picture to keep, in the picture's own pixels. */
 export type Crop = ReplacePictureParams;
+
+/** Message shown when a reverse proxy rejects an API call because login expired. */
+export const SESSION_EXPIRED_MESSAGE = "Your session expired. Sign in again to reconnect.";
+
+const sessionListeners = new Set<(expired: boolean) => void>();
+let lastSessionExpired = false;
+
+/** Broadcasts whether the reverse-proxy auth session appears expired. */
+export const reportSessionExpired = (expired: boolean): void => {
+  if (lastSessionExpired === expired) return;
+  lastSessionExpired = expired;
+  for (const listener of sessionListeners) listener(expired);
+};
+
+/** Stream of session-expiry state changes observed by API requests. */
+export const authExpired: Stream.Stream<boolean> = Stream.callback<boolean>((queue) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const listener = (expired: boolean) => {
+        Queue.offerUnsafe(queue, expired);
+      };
+      sessionListeners.add(listener);
+      if (lastSessionExpired) Queue.offerUnsafe(queue, true);
+      return listener;
+    }),
+    (listener) =>
+      Effect.sync(() => {
+        sessionListeners.delete(listener);
+      }),
+  ),
+);
+
+const isHtmlType = (contentType: string | null | undefined): boolean =>
+  typeof contentType === "string" && contentType.toLowerCase().includes("text/html");
+
+/**
+ * Whether an `/api/...` response came from a reverse-proxy login gate rather
+ * than taverne itself: taverne never answers 401 and never serves `text/html`
+ * under `/api`.
+ */
+export const isAuthFailureResponse = (
+  status: number,
+  contentType: string | null | undefined,
+): boolean => status === 401 || isHtmlType(contentType);
+
+/** Shape of a `fetch` response inspected by [`probeHealth`]. */
+export interface HealthProbeResponse {
+  readonly type: string;
+  readonly status: number;
+  readonly headers: { readonly get: (name: string) => string | null };
+}
+
+/**
+ * Probes `/api/health` with `redirect: "manual"` to tell a reverse-proxy login
+ * redirect (such as oauth2-proxy redirecting to an external IdP, which `fetch`
+ * reports as a CORS `TransportError`) apart from a transient network drop.
+ */
+export const probeHealth = (
+  fetcher: (input: string, init: RequestInit) => Promise<HealthProbeResponse>,
+  url: string,
+): Effect.Effect<boolean> =>
+  Effect.tryPromise(() =>
+    fetcher(url, { redirect: "manual", cache: "no-store", credentials: "same-origin" }),
+  ).pipe(
+    Effect.map(
+      (res) =>
+        res.type === "opaqueredirect" ||
+        (res.status >= 300 && res.status < 400) ||
+        isAuthFailureResponse(res.status, res.headers.get("content-type")),
+    ),
+    Effect.orElseSucceed(() => false),
+  );
+
+const probeBrowserSession = (origin?: string): Effect.Effect<boolean> =>
+  typeof globalThis.window === "undefined" || typeof globalThis.fetch !== "function"
+    ? Effect.succeed(false)
+    : probeHealth(globalThis.fetch.bind(globalThis), `${origin ?? ""}/api/health`);
+
+const isRetryableRead = (request: HttpClientRequest.HttpClientRequest): boolean =>
+  (request.method === "GET" || request.method === "HEAD") &&
+  !request.url.endsWith("/api/events") &&
+  !request.url.includes("/api/events?");
+
+const isTransportError = (failure: unknown): boolean =>
+  failure instanceof HttpClientError.HttpClientError && failure.reason._tag === "TransportError";
+
+const checkResponseAuth = (
+  response: HttpClientResponse.HttpClientResponse,
+): Effect.Effect<HttpClientResponse.HttpClientResponse, HttpClientError.HttpClientError> => {
+  const contentType = response.headers["content-type"];
+  if (isAuthFailureResponse(response.status, contentType)) {
+    reportSessionExpired(true);
+    return Effect.fail(
+      new HttpClientError.HttpClientError({
+        reason: new HttpClientError.StatusCodeError({
+          request: response.request,
+          response,
+          description: SESSION_EXPIRED_MESSAGE,
+        }),
+      }),
+    );
+  }
+  if (response.status >= 200 && response.status < 300) reportSessionExpired(false);
+  return Effect.succeed(response);
+};
+
+const withResilience = (client: HttpClient.HttpClient, origin?: string): HttpClient.HttpClient =>
+  client.pipe(
+    HttpClient.transform((effect, request) => {
+      const guarded = effect.pipe(
+        Effect.flatMap(checkResponseAuth),
+        Effect.tapError((failure) =>
+          isTransportError(failure)
+            ? probeBrowserSession(origin).pipe(
+                Effect.tap((expired) =>
+                  expired ? Effect.sync(() => reportSessionExpired(true)) : Effect.void,
+                ),
+              )
+            : Effect.void,
+        ),
+      );
+      if (!isRetryableRead(request)) return guarded;
+      return guarded.pipe(
+        Effect.retry({
+          times: 2,
+          schedule: Schedule.spaced("400 millis"),
+          while: (failure) => isTransportError(failure) && !lastSessionExpired,
+        }),
+      );
+    }),
+  );
 
 /**
  * The operations whose body is a file. The generator gives them no body
@@ -115,10 +251,11 @@ export class Taverne extends Context.Service<Taverne, TaverneApi & { readonly up
     Layer.effect(
       Taverne,
       Effect.map(HttpClient.HttpClient, (client) => {
-        const http =
+        const prefixed =
           origin === undefined
             ? client
             : client.pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl(origin)));
+        const http = withResilience(prefixed, origin);
         return { ...make(http), upload: uploads(http) };
       }),
     );
@@ -141,7 +278,12 @@ export const reasonOf = (failure: unknown): string => {
 export const explain = (failure: unknown): Effect.Effect<string> => {
   const response =
     failure instanceof HttpClientError.HttpClientError ? failure.response : undefined;
-  if (response === undefined) return Effect.succeed(reasonOf(failure));
+  if (response === undefined) {
+    return Effect.succeed(lastSessionExpired ? SESSION_EXPIRED_MESSAGE : reasonOf(failure));
+  }
+  if (isAuthFailureResponse(response.status, response.headers["content-type"])) {
+    return Effect.succeed(SESSION_EXPIRED_MESSAGE);
+  }
   return response.json.pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(Failure)),
     Effect.map(({ error }) => error.message),
