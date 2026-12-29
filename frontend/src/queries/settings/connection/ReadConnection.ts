@@ -8,7 +8,7 @@ import { SettingsTag } from "../../tags.ts";
 export class ReadConnection extends Query.Service<ReadConnection>()("queries/ReadConnection", {
   success: Connection_Shown,
   error: Schema.String,
-  staleTime: "1 minute",
+  staleTime: "5 minutes",
   tags: [SettingsTag],
 }) {
   static readonly layer = this.toLayer(

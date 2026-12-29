@@ -164,17 +164,29 @@ export const withReason = <A, E, R>(call: Effect.Effect<A, E, R>): Effect.Effect
 
 const characterPath = (card: string) => `/api/characters/${encodeURIComponent(card)}`;
 
+const versioned = (path: string, version?: number): string =>
+  version === undefined ? path : `${path}?v=${version}`;
+
 /**
  * The URL of a character's 512 by 768 portrait, the picture to show large.
  * Give `version`, such as the list's `modified`, and the browser keeps the
  * portrait without asking again until the version changes.
  */
 export const portraitUrl = (card: string, version?: number): string =>
-  `${characterPath(card)}/portrait${version === undefined ? "" : `?v=${version}`}`;
+  versioned(`${characterPath(card)}/portrait`, version);
+
+/** The URL of a character's full-resolution original PNG card image. */
+export const pictureUrl = (card: string, version?: number): string =>
+  versioned(`${characterPath(card)}/picture`, version);
 
 /** The URL of a character's 96 by 144 thumbnail. */
-export const thumbnailUrl = (card: string): string => `${characterPath(card)}/thumbnail`;
+export const thumbnailUrl = (card: string, version?: number): string =>
+  versioned(`${characterPath(card)}/thumbnail`, version);
 
 /** The URL of a persona's thumbnail, the picture file `avatar` names. */
-export const personaThumbnailUrl = (avatar: string): string =>
-  `/api/personas/${encodeURIComponent(avatar)}/thumbnail`;
+export const personaThumbnailUrl = (avatar: string, version?: number): string =>
+  versioned(`/api/personas/${encodeURIComponent(avatar)}/thumbnail`, version);
+
+/** The URL of a persona's full-size picture, the file `avatar` names. */
+export const personaPictureUrl = (avatar: string, version?: number): string =>
+  versioned(`/api/personas/${encodeURIComponent(avatar)}/picture`, version);

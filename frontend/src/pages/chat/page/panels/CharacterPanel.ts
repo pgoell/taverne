@@ -1,6 +1,6 @@
 import type { Html } from "@effect/ui/html";
-import { Pencil, X } from "lucide";
-import { portraitUrl } from "../../../../api/Taverne.ts";
+import { Maximize2, Pencil, X } from "lucide";
+import { pictureUrl, portraitUrl } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { glass } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
@@ -76,14 +76,42 @@ export const CharacterPanel = (
         .attrs({ type: "button", "aria-label": "Close" })
         .on("click", ChatPageMessage.ClickedAbout())
         .children(Icon(h, X, "size-4")),
-      h.div
+      h.button
         .class(
           cn(
-            "relative mx-auto aspect-[2/3] h-[45dvh] shrink-0 overflow-hidden rounded-lg xl:h-auto xl:w-full bg-muted bg-cover bg-center bg-(image:--picture) shadow-2xl shadow-black/50",
+            "group/portrait relative mx-auto aspect-[2/3] h-[45dvh] shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-muted bg-cover bg-center bg-(image:--picture) text-left shadow-2xl shadow-black/50 xl:h-auto xl:w-full",
           ),
         )
         .style({ "--picture": `url("${portraitUrl(options.card)}")` })
+        .attrs({
+          type: "button",
+          "aria-label": `View full image of ${options.character?.name ?? options.card}`,
+          title: "View full image",
+        })
+        .on(
+          "click",
+          ChatPageMessage.ClickedInspectImage({
+            state: {
+              items: [
+                {
+                  src: pictureUrl(options.card),
+                  preview: portraitUrl(options.card),
+                  title: options.character?.name ?? options.card,
+                  editHref: AppRoute.print(AppRoute.Character({ params: { card: options.card } })),
+                },
+              ],
+              index: 0,
+            },
+          }),
+        )
         .children(
+          h.span
+            .class(
+              cn(
+                "pointer-events-none absolute top-3 right-3 flex size-8 items-center justify-center rounded-full bg-black/55 text-foreground opacity-0 transition-opacity group-hover/portrait:opacity-100",
+              ),
+            )
+            .children(Icon(h, Maximize2, "size-4")),
           h.div
             .class(
               cn(

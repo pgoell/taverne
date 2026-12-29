@@ -1,5 +1,6 @@
 use std::collections::HashMap;
-use std::fs;
+use std::fs::{self, Metadata};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -15,6 +16,45 @@ use crate::store::data_dir::{DataDir, Kind};
 /// last change in nanoseconds since 1970, and its length.
 type Seen = (i64, i64);
 
+type ChatKey = (bool, String, String);
+
+/// What the index already holds in SQLite, kept in memory so a refresh with no
+/// file changes opens no transaction and reads no rows back from SQLite.
+#[derive(Debug, Default)]
+pub(super) struct Known {
+    cards: HashMap<String, Seen>,
+    chats: HashMap<ChatKey, (i64, Seen)>,
+}
+
+impl Known {
+    pub(super) fn load(db: &Connection) -> Result<Self, IndexError> {
+        let mut cards = HashMap::new();
+        {
+            let mut rows = db.prepare_cached("SELECT file, modified, size FROM card")?;
+            for row in rows.query_map([], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))? {
+                let (file, seen) = row?;
+                cards.insert(file, seen);
+            }
+        }
+        let mut chats = HashMap::new();
+        {
+            let mut rows =
+                db.prepare_cached("SELECT id, in_group, card, file, modified, size FROM chat")?;
+            let read = rows.query_map([], |row| {
+                Ok((
+                    (row.get(1)?, row.get(2)?, row.get(3)?),
+                    (row.get(0)?, (row.get(4)?, row.get(5)?)),
+                ))
+            })?;
+            for row in read {
+                let (key, value) = row?;
+                chats.insert(key, value);
+            }
+        }
+        Ok(Self { cards, chats })
+    }
+}
+
 /// A file the folder holds now.
 struct Found {
     path: PathBuf,
@@ -28,19 +68,21 @@ struct Found {
 }
 
 /// Brings the `card` table in line with the characters folder.
-pub(super) fn cards(db: &mut Connection, data: &DataDir) -> Result<(), IndexError> {
-    let found = stat(data.cards()?, false);
-    let tx = db.transaction()?;
-    let mut known: HashMap<String, Seen> = HashMap::new();
-    {
-        let mut rows = tx.prepare_cached("SELECT file, modified, size FROM card")?;
-        for row in rows.query_map([], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))? {
-            let (file, seen) = row?;
-            known.insert(file, seen);
-        }
+pub(super) fn cards(
+    db: &mut Connection,
+    data: &DataDir,
+    known: &mut Known,
+) -> Result<(), IndexError> {
+    let found = scan_folder(&data.path(Kind::Characters), "png", false, "")?;
+    if cards_match(&found, &known.cards) {
+        return Ok(());
     }
+    let tx = db.transaction()?;
+    let mut kept = known.cards.clone();
+    let mut updated = HashMap::with_capacity(found.len());
     for file in found {
-        if known.remove(&file.file) == Some(file.seen) {
+        if kept.remove(&file.file) == Some(file.seen) {
+            updated.insert(file.file, file.seen);
             continue;
         }
         let Ok(raw) = fs::read(&file.path) else {
@@ -64,41 +106,45 @@ pub(super) fn cards(db: &mut Connection, data: &DataDir) -> Result<(), IndexErro
                 .and_then(|card| card.unknown.get("create_date"))
                 .map(json),
         ])?;
+        updated.insert(file.file, file.seen);
     }
-    for file in known.keys() {
+    for file in kept.keys() {
         tx.prepare_cached("DELETE FROM card WHERE file = ?1")?
             .execute([file])?;
     }
-    Ok(tx.commit()?)
+    tx.commit()?;
+    known.cards = updated;
+    Ok(())
 }
 
 /// Brings the `chat` and `message` tables in line with the chats folders: the
 /// chats of every card and every group chat, so that the chats one refresh stores, in the order of
 /// their last change, always come after those of the refreshes before it.
-pub(super) fn chats(db: &mut Connection, data: &DataDir) -> Result<(), IndexError> {
-    let mut found = stat(data.files(Kind::Chats, "jsonl")?, false);
-    found.extend(stat(data.files(Kind::GroupChats, "jsonl")?, true));
-    let tx = db.transaction()?;
-    let mut known: HashMap<(bool, String, String), (i64, Seen)> = HashMap::new();
-    {
-        let mut rows =
-            tx.prepare_cached("SELECT id, in_group, card, file, modified, size FROM chat")?;
-        let read = rows.query_map([], |row| {
-            Ok((
-                (row.get(1)?, row.get(2)?, row.get(3)?),
-                (row.get(0)?, (row.get(4)?, row.get(5)?)),
-            ))
-        })?;
-        for row in read {
-            let (key, value) = row?;
-            known.insert(key, value);
-        }
+pub(super) fn chats(
+    db: &mut Connection,
+    data: &DataDir,
+    known: &mut Known,
+) -> Result<(), IndexError> {
+    let mut found = scan_card_chats(&data.path(Kind::Chats))?;
+    found.extend(scan_folder(
+        &data.path(Kind::GroupChats),
+        "jsonl",
+        true,
+        "",
+    )?);
+    if chats_match(&found, &known.chats) {
+        return Ok(());
     }
+    let tx = db.transaction()?;
+    let mut kept = known.chats.clone();
+    let mut updated = HashMap::with_capacity(found.len());
     let mut changed = Vec::new();
     for file in found {
-        let before = known.remove(&(file.group, file.card.clone(), file.file.clone()));
-        match before {
-            Some((_, seen)) if seen == file.seen => (),
+        let key = (file.group, file.card.clone(), file.file.clone());
+        match kept.remove(&key) {
+            Some((id, seen)) if seen == file.seen => {
+                updated.insert(key, (id, seen));
+            }
             Some((id, _)) => {
                 forget(&tx, id)?;
                 changed.push(file);
@@ -106,14 +152,37 @@ pub(super) fn chats(db: &mut Connection, data: &DataDir) -> Result<(), IndexErro
             None => changed.push(file),
         }
     }
-    for (id, _) in known.values() {
+    for (id, _) in kept.values() {
         forget(&tx, *id)?;
     }
     changed.sort_by_key(|file| file.seen);
     for file in &changed {
-        store(&tx, file)?;
+        if let Some(id) = store(&tx, file)? {
+            updated.insert(
+                (file.group, file.card.clone(), file.file.clone()),
+                (id, file.seen),
+            );
+        }
     }
-    Ok(tx.commit()?)
+    tx.commit()?;
+    known.chats = updated;
+    Ok(())
+}
+
+fn cards_match(found: &[Found], known: &HashMap<String, Seen>) -> bool {
+    found.len() == known.len()
+        && found
+            .iter()
+            .all(|file| known.get(&file.file) == Some(&file.seen))
+}
+
+fn chats_match(found: &[Found], known: &HashMap<ChatKey, (i64, Seen)>) -> bool {
+    found.len() == known.len()
+        && found.iter().all(|file| {
+            known
+                .get(&(file.group, file.card.clone(), file.file.clone()))
+                .is_some_and(|(_, seen)| *seen == file.seen)
+        })
 }
 
 /// Writes the chat `file` holds, with each of its messages, or nothing when
@@ -123,12 +192,12 @@ pub(super) fn chats(db: &mut Connection, data: &DataDir) -> Result<(), IndexErro
 /// message's row in `message` is the chat's id in the high 32 bits and the
 /// message's place in the low ones, so that a chat's messages are one range of
 /// rows and the rows run in the order the chats were read.
-fn store(tx: &Transaction<'_>, file: &Found) -> Result<(), IndexError> {
+fn store(tx: &Transaction<'_>, file: &Found) -> Result<Option<i64>, IndexError> {
     let Ok((found, raw)) = fs::metadata(&file.path).and_then(|found| {
         let raw = fs::read(&file.path)?;
         Ok((found, raw))
     }) else {
-        return Ok(());
+        return Ok(None);
     };
     let text = String::from_utf8_lossy(&raw);
     let info = ChatInfo::of(&file.path, &found, &text);
@@ -155,7 +224,7 @@ fn store(tx: &Transaction<'_>, file: &Found) -> Result<(), IndexError> {
             add.execute(params![id << 32 | i64::from(place), message.text()])?;
         }
     }
-    Ok(())
+    Ok(Some(id))
 }
 
 /// Takes the chat `id` and its messages out of the index.
@@ -167,41 +236,89 @@ fn forget(tx: &Transaction<'_>, id: i64) -> Result<(), IndexError> {
     Ok(())
 }
 
-/// The files of `paths` that are still there, each with the folder above it,
-/// or none when they are group chats, and what it looks like now.
-fn stat(paths: Vec<PathBuf>, group: bool) -> Vec<Found> {
-    paths
-        .into_iter()
-        .filter_map(|path| {
-            let found = fs::metadata(&path).ok()?;
-            let modified = found
-                .modified()
-                .ok()
-                .and_then(|when| when.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |since| {
-                    i64::try_from(since.as_nanos()).unwrap_or(i64::MAX)
-                });
-            let size = i64::try_from(found.len()).unwrap_or(i64::MAX);
-            Some(Found {
-                group,
-                card: if group {
-                    String::new()
-                } else {
-                    name(path.parent()?)
-                },
-                file: name(&path),
-                seen: (modified, size),
-                path,
-            })
-        })
-        .collect()
+fn scan_card_chats(chats_root: &Path) -> Result<Vec<Found>, IndexError> {
+    let read = match fs::read_dir(chats_root) {
+        Ok(read) => read,
+        Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(source) => {
+            return Err(IndexError::Io {
+                path: chats_root.to_path_buf(),
+                source,
+            });
+        }
+    };
+    let mut found = Vec::new();
+    for entry in read {
+        let entry = entry.map_err(|source| IndexError::Io {
+            path: chats_root.to_path_buf(),
+            source,
+        })?;
+        let path = entry.path();
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) && !path.is_dir() {
+            continue;
+        }
+        let card = entry.file_name().to_string_lossy().into_owned();
+        found.extend(scan_folder(&path, "jsonl", false, &card)?);
+    }
+    Ok(found)
 }
 
-fn name(path: &Path) -> String {
-    path.file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned()
+fn scan_folder(
+    folder: &Path,
+    extension: &str,
+    group: bool,
+    card: &str,
+) -> Result<Vec<Found>, IndexError> {
+    let read = match fs::read_dir(folder) {
+        Ok(read) => read,
+        Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(source) => {
+            return Err(IndexError::Io {
+                path: folder.to_path_buf(),
+                source,
+            });
+        }
+    };
+    let mut found = Vec::new();
+    for entry in read {
+        let entry = entry.map_err(|source| IndexError::Io {
+            path: folder.to_path_buf(),
+            source,
+        })?;
+        let path = entry.path();
+        if !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
+        {
+            continue;
+        }
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        found.push(Found {
+            group,
+            card: card.to_owned(),
+            file: entry.file_name().to_string_lossy().into_owned(),
+            seen: seen_of(&meta),
+            path,
+        });
+    }
+    Ok(found)
+}
+
+fn seen_of(found: &Metadata) -> Seen {
+    let modified = found
+        .modified()
+        .ok()
+        .and_then(|when| when.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |since| {
+            i64::try_from(since.as_nanos()).unwrap_or(i64::MAX)
+        });
+    let size = i64::try_from(found.len()).unwrap_or(i64::MAX);
+    (modified, size)
 }
 
 fn json(value: &impl serde::Serialize) -> String {

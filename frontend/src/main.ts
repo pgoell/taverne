@@ -6,6 +6,10 @@ import { FetchHttpClient } from "effect/http";
 import { App } from "./App.ts";
 import { AppRoute } from "./routes.ts";
 
+window.addEventListener("vite:preloadError", () => {
+  window.location.reload();
+});
+
 const root = document.getElementById("app");
 if (root === null) throw new Error("index.html has no #app element");
 

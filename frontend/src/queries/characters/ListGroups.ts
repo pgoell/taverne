@@ -68,7 +68,7 @@ export const fieldsOf = (group: Group): { readonly [key: string]: Schema.Json } 
 export class ListGroups extends Query.Service<ListGroups>()("queries/ListGroups", {
   success: Schema.Array(Group),
   error: Schema.String,
-  staleTime: "10 seconds",
+  staleTime: "2 minutes",
   tags: [ChatsTag],
 }) {
   static readonly layer = this.toLayer(

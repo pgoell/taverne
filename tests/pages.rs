@@ -180,3 +180,25 @@ async fn a_missing_asset_the_browser_holds_is_still_asked_for_again() {
 
     assert_eq!(again.headers()[header::CACHE_CONTROL], "no-cache");
 }
+
+#[tokio::test]
+async fn json_and_asset_answers_compress_when_the_client_accepts_it() {
+    let app = app("compress");
+    let answer = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/openapi.json")
+                .header(header::ACCEPT_ENCODING, "gzip, br")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(answer.status(), StatusCode::OK);
+    let encoding = answer
+        .headers()
+        .get(header::CONTENT_ENCODING)
+        .and_then(|value| value.to_str().ok());
+    assert!(matches!(encoding, Some("br" | "gzip")), "{encoding:?}");
+}

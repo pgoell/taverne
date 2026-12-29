@@ -17,7 +17,7 @@ export class ReadExternalMedia extends Query.Service<ReadExternalMedia>()(
   {
     success: Media_External,
     error: Schema.String,
-    staleTime: "1 minute",
+    staleTime: "5 minutes",
     tags: [SettingsTag],
   },
 ) {

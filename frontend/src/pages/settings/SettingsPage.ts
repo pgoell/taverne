@@ -1,4 +1,6 @@
-import type { Html } from "@effect/ui/html";
+import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
+import { Html } from "@effect/ui/html";
+import { Schema } from "effect";
 import {
   type IconNode,
   ImagePlus,
@@ -17,95 +19,288 @@ import {
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
-import { AppRoute, type SettingsSection } from "../../routes.ts";
-import { Caption } from "./extensions/caption/Caption.ts";
-import { Expressions } from "./extensions/Expressions.ts";
-import { Images } from "./extensions/Images.ts";
-import { Speech } from "./extensions/Speech.ts";
-import { Translate } from "./extensions/translate/Translate.ts";
-import { Generation } from "./Generation.ts";
-import { Media } from "./Media.ts";
-import { Personas } from "./Personas.ts";
-import { Connection } from "./profiles/Connection.ts";
-import { Profiles } from "./profiles/Profiles.ts";
-import { Prompts } from "./prompts/Prompts.ts";
-import { QuickReplies } from "./quickReplies/QuickReplies.ts";
+import { AppRoute, SettingsSection } from "../../routes.ts";
 
-const sections: ReadonlyArray<{
+const Connection = Component.lazy("Connection", () =>
+  import("./profiles/Connection.ts").then((module) => module.Connection),
+);
+const Profiles = Component.lazy("Profiles", () =>
+  import("./profiles/Profiles.ts").then((module) => module.Profiles),
+);
+const Generation = Component.lazy("Generation", () =>
+  import("./Generation.ts").then((module) => module.Generation),
+);
+const Prompts = Component.lazy("Prompts", () =>
+  import("./prompts/Prompts.ts").then((module) => module.Prompts),
+);
+const Personas = Component.lazy("Personas", () =>
+  import("./personas/Personas.ts").then((module) => module.Personas),
+);
+const Media = Component.lazy("Media", () => import("./Media.ts").then((module) => module.Media));
+const QuickReplies = Component.lazy("QuickReplies", () =>
+  import("./quickReplies/QuickReplies.ts").then((module) => module.QuickReplies),
+);
+const Speech = Component.lazy("Speech", () =>
+  import("./extensions/Speech.ts").then((module) => module.Speech),
+);
+const Translate = Component.lazy("Translate", () =>
+  import("./extensions/translate/Translate.ts").then((module) => module.Translate),
+);
+const Expressions = Component.lazy("Expressions", () =>
+  import("./extensions/Expressions.ts").then((module) => module.Expressions),
+);
+const Images = Component.lazy("Images", () =>
+  import("./extensions/Images.ts").then((module) => module.Images),
+);
+const Caption = Component.lazy("Caption", () =>
+  import("./extensions/caption/Caption.ts").then((module) => module.Caption),
+);
+
+interface SectionItem {
   readonly section: SettingsSection;
   readonly label: string;
+  readonly hint: string;
   readonly icon: IconNode;
-}> = [
-  { section: "connection", label: "Connection", icon: PlugZap },
-  { section: "generation", label: "Generation", icon: SlidersHorizontal },
-  { section: "prompts", label: "Prompts", icon: ListOrdered },
-  { section: "profiles", label: "Profiles & keys", icon: KeyRound },
-  { section: "personas", label: "Personas", icon: UserRound },
-  { section: "speech", label: "Speech", icon: Volume2 },
-  { section: "translate", label: "Translation", icon: Languages },
-  { section: "expressions", label: "Expressions", icon: Smile },
-  { section: "images", label: "Images", icon: ImagePlus },
-  { section: "quick-replies", label: "Quick Replies", icon: Zap },
-  { section: "media", label: "Display & media", icon: Palette },
-  { section: "caption", label: "Captioning", icon: ScanText },
+}
+
+interface SectionGroup {
+  readonly title: string;
+  readonly items: ReadonlyArray<SectionItem>;
+}
+
+const groups: ReadonlyArray<SectionGroup> = [
+  {
+    title: "Model & prompts",
+    items: [
+      {
+        section: "connection",
+        label: "Connection",
+        hint: "Provider, active key, and model",
+        icon: PlugZap,
+      },
+      {
+        section: "profiles",
+        label: "Profiles & keys",
+        hint: "Saved setups and all provider keys",
+        icon: KeyRound,
+      },
+      {
+        section: "generation",
+        label: "Generation",
+        hint: "Preset, samplers, and context length",
+        icon: SlidersHorizontal,
+      },
+      {
+        section: "prompts",
+        label: "Prompts",
+        hint: "System prompts and ordering",
+        icon: ListOrdered,
+      },
+    ],
+  },
+  {
+    title: "Chat & appearance",
+    items: [
+      {
+        section: "personas",
+        label: "Personas",
+        hint: "Identities you write as",
+        icon: UserRound,
+      },
+      {
+        section: "media",
+        label: "Display & media",
+        hint: "Templates, display regex, and external media",
+        icon: Palette,
+      },
+      {
+        section: "quick-replies",
+        label: "Quick Replies",
+        hint: "Shortcut buttons and scripts",
+        icon: Zap,
+      },
+    ],
+  },
+  {
+    title: "Extensions",
+    items: [
+      { section: "speech", label: "Speech", hint: "Voices and dictation", icon: Volume2 },
+      { section: "translate", label: "Translation", hint: "Message translation", icon: Languages },
+      {
+        section: "expressions",
+        label: "Expressions",
+        hint: "Character emotion sprites",
+        icon: Smile,
+      },
+      { section: "images", label: "Images", hint: "Image generation", icon: ImagePlus },
+      {
+        section: "caption",
+        label: "Captioning",
+        hint: "Automatic picture descriptions",
+        icon: ScanText,
+      },
+    ],
+  },
 ];
 
-const Pane = <M>(h: Html.H<M>, current: SettingsSection) => {
-  switch (current) {
-    case "connection":
-      return Connection(h, { key: "connection" });
-    case "generation":
-      return Generation(h, { key: "generation" });
-    case "prompts":
-      return Prompts(h, { key: "prompts" });
-    case "profiles":
-      return Profiles(h, { key: "profiles" });
-    case "speech":
-      return Speech(h, { key: "speech" });
-    case "translate":
-      return Translate(h, { key: "translate" });
-    case "expressions":
-      return Expressions(h, { key: "expressions" });
-    case "images":
-      return Images(h, { key: "images" });
-    case "personas":
-      return Personas(h, { key: "personas" });
-    case "quick-replies":
-      return QuickReplies(h, { key: "quick-replies" });
-    case "media":
-      return Media(h, { key: "media" });
-    case "caption":
-      return Caption(h, { key: "caption" });
-  }
+const allSections = groups.flatMap((group) => group.items);
+
+const defaultSection: SectionItem = {
+  section: "connection",
+  label: "Connection",
+  hint: "Provider, active key, and model",
+  icon: PlugZap,
 };
 
-/** The settings page: a tab per section, each a component of its own. */
-export const SettingsPage = <M>(h: Html.H<M>, current: SettingsSection) =>
-  h.main.class(cn(glass, "flex min-w-0 flex-1 flex-col overflow-hidden")).children(
-    h.header
-      .class(
-        cn(
-          "flex h-14 shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-3 sm:px-5",
-        ),
-      )
-      .children(
-        h.h1.class(cn("mr-4 hidden font-serif text-lg sm:block")).children("Settings"),
-        ...sections.map(({ section, label, icon }) =>
-          h.a
+const sectionOf = (section: SettingsSection): SectionItem =>
+  allSections.find((item) => item.section === section) ?? defaultSection;
+
+const SettingsMessage = UiSchema.TaggedEnum({
+  PickedSection: { section: SettingsSection },
+});
+
+const SettingsDef = Html.component({
+  name: "SettingsPage",
+  props: Schema.Struct({ section: SettingsSection }),
+  model: Schema.Null,
+  message: SettingsMessage,
+});
+
+const view = SettingsDef.fragment((h) => {
+  const current = h.props.section;
+  const active = sectionOf(current);
+  const fallback = (result: { readonly _tag: string }) =>
+    h.p
+      .class(cn("py-8 text-center text-sm text-muted-foreground"))
+      .children(result._tag === "Failure" ? "This section failed to load." : "Loading…");
+
+  return h.main
+    .class(cn(glass, "flex min-w-0 flex-1 flex-col overflow-hidden md:flex-row"))
+    .children(
+      h.header
+        .class(cn("flex h-14 shrink-0 items-center gap-3 border-b border-border px-3 md:hidden"))
+        .children(
+          h.h1.class(cn("font-serif text-lg")).children("Settings"),
+          h.select
             .class(
               cn(
-                "inline-flex h-8 shrink-0 items-center gap-2 rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-                section === current && "bg-accent text-foreground",
+                "ml-auto h-9 min-w-0 flex-1 max-w-60 rounded-lg border border-border bg-input px-2.5 text-sm text-foreground",
               ),
             )
-            .attrs({
-              href: AppRoute.print(AppRoute.Settings({ search: { section } })),
-              "aria-current": section === current ? "page" : undefined,
-            })
-            .children(Icon(h, icon, "size-4"), label),
+            .attr("aria-label", "Settings section")
+            .value(current)
+            .on("change", ({ value }) =>
+              SettingsMessage.PickedSection({ section: value as SettingsSection }),
+            )
+            .children(
+              ...groups.map((group) =>
+                h.optgroup
+                  .attr("label", group.title)
+                  .children(
+                    ...group.items.map((item) =>
+                      h.option.attr("value", item.section).children(item.label),
+                    ),
+                  ),
+              ),
+            ),
+        ),
+      h.nav
+        .class(
+          cn(
+            "hidden w-60 shrink-0 flex-col gap-5 overflow-y-auto border-r border-border p-3.5 md:flex",
+          ),
+        )
+        .attr("aria-label", "Settings sections")
+        .children(
+          h.h1.class(cn("px-2.5 pt-1 font-serif text-xl")).children("Settings"),
+          ...groups.map((group) =>
+            h.div.class(cn("flex flex-col gap-0.5")).children(
+              h.h2
+                .class(
+                  cn(
+                    "px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground/80 uppercase",
+                  ),
+                )
+                .children(group.title),
+              ...group.items.map(({ section, label, icon }) =>
+                h.a
+                  .class(
+                    cn(
+                      "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                      section === current && "bg-primary/15 font-medium text-foreground",
+                    ),
+                  )
+                  .attrs({
+                    href: AppRoute.print(AppRoute.Settings({ search: { section } })),
+                    "aria-current": section === current ? "page" : undefined,
+                  })
+                  .children(
+                    Icon(h, icon, cn("size-4 shrink-0", section === current && "text-primary")),
+                    h.span.class(cn("truncate")).children(label),
+                  ),
+              ),
+            ),
+          ),
+        ),
+      h.div.class(cn("flex min-w-0 flex-1 flex-col overflow-y-auto")).children(
+        h.div.class(cn("mx-auto flex w-full max-w-4xl flex-col gap-4 p-3 sm:p-6")).children(
+          h.div
+            .class(cn("flex items-center gap-3 pb-1"))
+            .children(
+              h.div
+                .class(
+                  cn(
+                    "flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary",
+                  ),
+                )
+                .children(Icon(h, active.icon, "size-4.5")),
+              h.div
+                .class(cn("min-w-0"))
+                .children(
+                  h.h2.class(cn("font-serif text-xl leading-tight")).children(active.label),
+                  h.p.class(cn("text-xs text-muted-foreground")).children(active.hint),
+                ),
+            ),
+          h.keepAlive((s) => {
+            switch (current) {
+              case "connection":
+                return Connection(s, { key: "connection", fallback });
+              case "generation":
+                return Generation(s, { key: "generation", fallback });
+              case "prompts":
+                return Prompts(s, { key: "prompts", fallback });
+              case "profiles":
+                return Profiles(s, { key: "profiles", fallback });
+              case "personas":
+                return Personas(s, { key: "personas", fallback });
+              case "speech":
+                return Speech(s, { key: "speech", fallback });
+              case "translate":
+                return Translate(s, { key: "translate", fallback });
+              case "expressions":
+                return Expressions(s, { key: "expressions", fallback });
+              case "images":
+                return Images(s, { key: "images", fallback });
+              case "quick-replies":
+                return QuickReplies(s, { key: "quick-replies", fallback });
+              case "media":
+                return Media(s, { key: "media", fallback });
+              case "caption":
+                return Caption(s, { key: "caption", fallback });
+            }
+          }),
         ),
       ),
-    h.div
-      .class(cn("flex-1 overflow-y-auto"))
-      .children(h.div.class(cn("mx-auto max-w-3xl p-3 sm:p-6")).children(Pane(h, current))),
-  );
+    );
+});
+
+/** The settings page: grouped sidebar navigation with lazy, kept-alive sections. */
+export const SettingsPage = SettingsDef.make({
+  init: () => null,
+  update: {
+    PickedSection: ($, { section }) =>
+      $.run(Router.push(AppRoute, AppRoute.Settings({ search: { section } })).pipe(Command.asNoop)),
+  },
+  head: ({ props }) => [Head.title(`${sectionOf(props.section).label} · Settings`)],
+  view,
+});

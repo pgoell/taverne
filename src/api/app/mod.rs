@@ -12,6 +12,7 @@ use axum::routing::get;
 use futures_util::Stream;
 use serde::Serialize;
 use tower_http::catch_panic::CatchPanicLayer;
+use tower_http::compression::CompressionLayer;
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::{Level, error, info_span};
 use utoipa::{OpenApi, ToSchema};
@@ -243,6 +244,7 @@ pub fn wrap(routes: Router) -> Router {
 fn layered(routes: Router) -> Router {
     routes
         .layer(middleware::from_fn(guard::same_origin))
+        .layer(CompressionLayer::new())
         .layer(CatchPanicLayer::custom(panicked))
         .layer(
             TraceLayer::new_for_http()

@@ -9,7 +9,7 @@ export class ReadGroup extends Query.Service<ReadGroup>()("queries/ReadGroup", {
   args: { group: Schema.String },
   success: Group,
   error: Schema.String,
-  staleTime: "10 seconds",
+  staleTime: "2 minutes",
   tags: [ChatsTag],
 }) {
   static readonly layer = this.toLayer(

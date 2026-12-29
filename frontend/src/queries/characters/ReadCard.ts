@@ -12,7 +12,7 @@ export class ReadCard extends Query.Service<ReadCard>()("queries/ReadCard", {
   args: { card: Schema.String },
   success: CardData,
   error: Schema.String,
-  staleTime: "30 seconds",
+  staleTime: "5 minutes",
   tags: [CharactersTag],
 }) {
   static readonly layer = this.toLayer(

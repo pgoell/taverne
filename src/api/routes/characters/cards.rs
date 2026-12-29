@@ -230,27 +230,32 @@ async fn list(
 ) -> Result<axum::Json<Listed>, Error> {
     let Query(filter) =
         filter.map_err(|refused| Error::new(Code::BadRequest, refused.body_text()))?;
-    let map = settings(&shared)?
-        .map(|settings| tags::map(&settings))
-        .unwrap_or_default();
-    let mut matching: Vec<Entry> = shared
-        .index()?
-        .characters()?
-        .into_iter()
-        .map(|entry| Entry::of(entry, &map))
-        .filter(|entry| entry.matches(&filter))
-        .collect();
-    matching.sort_by(|one, other| match filter.direction {
-        Direction::Asc => one.compare(other, filter.sort),
-        Direction::Desc => other.compare(one, filter.sort),
-    });
-    let total = matching.len();
-    let characters = matching
-        .into_iter()
-        .skip(filter.offset)
-        .take(filter.limit.unwrap_or(usize::MAX))
-        .collect();
-    Ok(axum::Json(Listed { characters, total }))
+    let listed = tokio::task::spawn_blocking(move || -> Result<Listed, Error> {
+        let map = settings(&shared)?
+            .map(|settings| tags::map(&settings))
+            .unwrap_or_default();
+        let mut matching: Vec<Entry> = shared
+            .index()?
+            .characters()?
+            .into_iter()
+            .map(|entry| Entry::of(entry, &map))
+            .filter(|entry| entry.matches(&filter))
+            .collect();
+        matching.sort_by(|one, other| match filter.direction {
+            Direction::Asc => one.compare(other, filter.sort),
+            Direction::Desc => other.compare(one, filter.sort),
+        });
+        let total = matching.len();
+        let characters = matching
+            .into_iter()
+            .skip(filter.offset)
+            .take(filter.limit.unwrap_or(usize::MAX))
+            .collect();
+        Ok(Listed { characters, total })
+    })
+    .await
+    .map_err(|_| Error::new(Code::Internal, "the server failed to list characters"))??;
+    Ok(axum::Json(listed))
 }
 
 /// Creates a character, from its fields or from a PNG card.
@@ -311,7 +316,12 @@ async fn read(
     State(shared): State<Shared>,
     Path(card): Path<String>,
 ) -> Result<axum::Json<Shown>, Error> {
-    Ok(axum::Json(Shown::of(&cards(&shared).read(&card)?)))
+    let shown = tokio::task::spawn_blocking(move || -> Result<Shown, Error> {
+        Ok(Shown::of(&cards(&shared).read(&card)?))
+    })
+    .await
+    .map_err(|_| Error::new(Code::Internal, "the server failed to read a character"))??;
+    Ok(axum::Json(shown))
 }
 
 /// Changes the fields of a card and keeps its picture and its file name.

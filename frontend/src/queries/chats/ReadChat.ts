@@ -14,7 +14,7 @@ export class ReadChat extends Query.Service<ReadChat>()("queries/ReadChat", {
   args: { owner: Owner, chat: Schema.String, limit: Schema.optional(Schema.Number) },
   success: ChatPage,
   error: Schema.String,
-  staleTime: "5 seconds",
+  staleTime: "2 minutes",
   tags: [ChatsTag],
 }) {
   static readonly layer = this.toLayer(

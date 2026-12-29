@@ -2,13 +2,14 @@ import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Predicate, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Check, ChevronDown } from "lucide";
+import { Check, ChevronDown, Search, Settings2, Star } from "lucide";
 import type { Personas_Listed, Personas_Shown } from "../../../api/generated.ts";
 import { personaThumbnailUrl, Taverne, thumbnailUrl, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { ListPersonas } from "../../../queries/settings/ListPersonas.ts";
 import { ChatsTag } from "../../../queries/tags.ts";
+import { AppRoute } from "../../../routes.ts";
 import type { Message } from "../messages/Message.ts";
 
 /** The name shown for a user with no persona, as the server's `personas::user_name` ends. */
@@ -104,7 +105,8 @@ export const PersonaFace = <M>(
 
 const PersonaPickerMessage = UiSchema.TaggedEnum({
   ClickedChip: {},
-  PressedEscape: {},
+  ClosedPopover: {},
+  UpdatedFilter: { text: Schema.String },
   PickedPersona: { avatar: Schema.String },
   SucceededLockPersona: {},
   FailedLockPersona: { reason: Schema.String },
@@ -132,6 +134,7 @@ class LockPersona extends Command.Service<LockPersona>()("chat/LockPersona", {
 
 const PersonaPickerModel = Schema.Struct({
   open: Schema.Boolean,
+  filter: Schema.String,
   error: Schema.String,
 });
 type PersonaPickerModel = typeof PersonaPickerModel.Type;
@@ -150,14 +153,15 @@ const PersonaPickerDef = Html.component({
 
 type H = Html.H<PersonaPickerMessage>;
 
-const Option = (h: H, persona: Personas_Shown, current: boolean) =>
-  h.button
+const OptionRow = (h: H, persona: Personas_Shown, current: boolean, isDefault: boolean) => {
+  const name = personaNameOf(persona);
+  return h.button
     .class(
       cn(
-        "flex min-w-0 items-center gap-2 rounded-full border px-2 py-1 text-xs transition-colors",
+        "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors",
         current
-          ? "border-primary/60 bg-primary/15 text-foreground"
-          : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground",
+          ? "bg-primary/15 text-foreground"
+          : "text-foreground/90 hover:bg-accent hover:text-foreground",
       ),
     )
     .attrs({ type: "button", "aria-pressed": current ? "true" : "false" })
@@ -165,27 +169,130 @@ const Option = (h: H, persona: Personas_Shown, current: boolean) =>
     .children(
       PersonaFace(h, {
         picture: personaThumbnailUrl(persona.avatar),
-        name: personaNameOf(persona),
-        className: "size-6 text-[10px]",
+        name,
+        className: "size-8 text-xs",
       }),
-      h.span.class(cn("max-w-28 truncate")).children(personaNameOf(persona)),
-      current && Icon(h, Check, "size-3 text-primary"),
+      h.div.class(cn("min-w-0 flex-1")).children(
+        h.div.class(cn("flex items-center gap-1.5")).children(
+          h.span.class(cn("truncate text-sm font-medium")).children(name),
+          persona.title !== undefined &&
+            persona.title !== "" &&
+            h.span
+              .class(
+                cn(
+                  "max-w-24 truncate rounded-full bg-muted px-1.5 py-px text-[10px] text-muted-foreground",
+                ),
+              )
+              .children(persona.title),
+          isDefault &&
+            h.span
+              .class(cn("shrink-0 text-primary"))
+              .attr("title", "Default persona")
+              .children(Icon(h, Star, "size-3 fill-current")),
+        ),
+        persona.description !== undefined &&
+          persona.description !== "" &&
+          h.p.class(cn("truncate text-xs text-muted-foreground")).children(persona.description),
+      ),
+      current && Icon(h, Check, "size-4 shrink-0 text-primary"),
+    );
+};
+
+const PopoverList = (
+  h: H,
+  listed: Personas_Listed | undefined,
+  filtered: ReadonlyArray<Personas_Shown>,
+  current: Personas_Shown | undefined,
+) => {
+  if (listed === undefined) {
+    return h.p.class(cn("p-2 text-xs text-muted-foreground")).children("Reading personas…");
+  }
+  if (listed.personas.length === 0) {
+    return h.p.class(cn("p-2 text-xs text-muted-foreground")).children("No personas yet.");
+  }
+  if (filtered.length === 0) {
+    return h.p.class(cn("p-2 text-xs text-muted-foreground")).children("No personas match.");
+  }
+  return filtered.map((persona) =>
+    OptionRow(h, persona, persona.avatar === current?.avatar, listed.default === persona.avatar),
+  );
+};
+
+const Popover = (
+  h: H,
+  listed: Personas_Listed | undefined,
+  filtered: ReadonlyArray<Personas_Shown>,
+  current: Personas_Shown | undefined,
+  filter: string,
+) =>
+  h.div
+    .class(
+      cn(
+        "absolute bottom-full left-0 z-20 mb-2 flex w-76 max-w-[calc(100vw-2rem)] flex-col rounded-xl border border-border bg-popover p-2 shadow-2xl shadow-black/60 backdrop-blur-md",
+      ),
+    )
+    .attr("aria-label", "Personas")
+    .children(
+      (listed?.personas.length ?? 0) > 5 &&
+        h.div.class(cn("relative mb-1.5")).children(
+          Icon(
+            h,
+            Search,
+            "pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground",
+          ),
+          h.input
+            .class(
+              cn(
+                "h-8 w-full rounded-lg border border-border bg-input pr-2.5 pl-8 text-xs outline-none placeholder:text-muted-foreground focus:border-primary/50",
+              ),
+            )
+            .attrs({
+              type: "search",
+              placeholder: "Filter personas…",
+              "aria-label": "Filter personas",
+            })
+            .value(filter)
+            .on("input", ({ value }) => PersonaPickerMessage.UpdatedFilter({ text: value })),
+        ),
+      h.div
+        .class(cn("flex max-h-64 flex-col gap-0.5 overflow-y-auto"))
+        .children(PopoverList(h, listed, filtered, current)),
+      h.div.class(cn("mt-1.5 border-t border-border pt-1.5")).children(
+        h.a
+          .class(
+            cn(
+              "flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            ),
+          )
+          .attr("href", AppRoute.print(AppRoute.Settings({ search: { section: "personas" } })))
+          .children(Icon(h, Settings2, "size-3.5"), "Manage personas"),
+      ),
     );
 
 const view = PersonaPickerDef.fragment((h, model: PersonaPickerModel) => {
   const listed = AsyncResult.getOrElse(h.queries.personas, () => undefined);
+  const personas = listed?.personas ?? [];
   const current = personaFor(listed, h.props.locked);
   const name = personaNameOf(current);
+  const needle = model.filter.trim().toLowerCase();
+  const filtered =
+    needle === ""
+      ? personas
+      : personas.filter((persona) =>
+          `${persona.name ?? ""} ${persona.title ?? ""} ${persona.description ?? ""}`
+            .toLowerCase()
+            .includes(needle),
+        );
   return h.div
     .class(cn("relative flex min-w-0 flex-col gap-2"))
     .on("keydown", ({ key }) =>
-      key === "Escape" ? PersonaPickerMessage.PressedEscape() : undefined,
+      key === "Escape" ? PersonaPickerMessage.ClosedPopover() : undefined,
     )
     .children(
       h.button
         .class(
           cn(
-            "flex h-8 min-w-0 max-w-full items-center gap-1.5 self-start rounded-full border border-border bg-glass pr-2 pl-1 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground",
+            "flex h-8 min-w-0 max-w-full items-center gap-1.5 self-start rounded-full border border-border bg-glass pr-2.5 pl-1 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground",
             model.open && "border-primary/50 text-foreground",
           ),
         )
@@ -201,45 +308,35 @@ const view = PersonaPickerDef.fragment((h, model: PersonaPickerModel) => {
             name,
             className: "size-6 text-[10px]",
           }),
-          h.span.class(cn("truncate")).children(name),
-          Icon(h, ChevronDown, cn("size-3", model.open && "rotate-180")),
+          h.span.class(cn("truncate font-medium text-foreground/90")).children(name),
+          current?.title !== undefined &&
+            current.title !== "" &&
+            h.span
+              .class(cn("hidden max-w-24 truncate text-muted-foreground sm:inline"))
+              .children(`· ${current.title}`),
+          Icon(
+            h,
+            ChevronDown,
+            cn("size-3 shrink-0 transition-transform", model.open && "rotate-180"),
+          ),
         ),
       model.error !== "" &&
         h.p.class(cn("text-xs text-destructive")).attr("role", "alert").children(model.error),
       model.open &&
-        h.div
-          .class(
-            cn(
-              "absolute bottom-full left-0 z-10 mb-2 flex max-h-44 w-max max-w-[min(22rem,80vw)] flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-border bg-background/95 p-2 shadow-2xl shadow-black/60 backdrop-blur-xl",
-            ),
-          )
-          .attr("aria-label", "Personas")
-          .children(
-            listed === undefined
-              ? h.p.class(cn("text-xs text-muted-foreground")).children("Reading personas…")
-              : listed.personas.length === 0
-                ? h.p
-                    .class(cn("text-xs text-muted-foreground"))
-                    .children("No personas yet. Add one in the settings.")
-                : h.div
-                    .class(cn("flex flex-wrap gap-1.5"))
-                    .children(
-                      ...listed.personas.map((persona) =>
-                        Option(h, persona, persona.avatar === current?.avatar),
-                      ),
-                    ),
-          ),
+        h.div.class(cn("fixed inset-0 z-10")).on("click", PersonaPickerMessage.ClosedPopover()),
+      model.open && Popover(h, listed, filtered, current, model.filter),
     );
 });
 
 /** The chip in the composer that shows who the user writes as, and locks a persona to this chat. */
 export const PersonaPickerNoDeps = PersonaPickerDef.make({
-  init: () => ({ open: false, error: "" }),
+  init: () => ({ open: false, filter: "", error: "" }),
   update: {
-    ClickedChip: ($) => $.evolve({ open: (open) => !open, error: "" }),
-    PressedEscape: ($) => $.evolve({ open: false }),
+    ClickedChip: ($) => $.evolve({ open: (open) => !open, filter: "", error: "" }),
+    ClosedPopover: ($) => $.evolve({ open: false, filter: "" }),
+    UpdatedFilter: ($, { text }) => $.evolve({ filter: text }),
     PickedPersona: ($, { avatar }) =>
-      $.evolve({ open: false, error: "" }).run(
+      $.evolve({ open: false, filter: "", error: "" }).run(
         LockPersona.make({ card: $.props.card, chat: $.props.chat, avatar }),
       ),
     SucceededLockPersona: ($) => $.evolve({ error: "" }),

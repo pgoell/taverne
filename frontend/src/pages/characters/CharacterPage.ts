@@ -2,8 +2,18 @@ import { Command, Component, Head, Router } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Copy, Download, ImageUp, MessageCircle, Star, Trash2, WandSparkles } from "lucide";
-import { portraitUrl, Taverne } from "../../api/Taverne.ts";
+import {
+  Copy,
+  Download,
+  ImageUp,
+  Maximize2,
+  MessageCircle,
+  Star,
+  Trash2,
+  WandSparkles,
+} from "lucide";
+import { pictureUrl, portraitUrl, Taverne } from "../../api/Taverne.ts";
+import { Lightbox } from "../../components/lightbox/Lightbox.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
@@ -47,6 +57,7 @@ const CharacterModel = Schema.Struct({
   error: Schema.String,
   confirmingDelete: Schema.Boolean,
   picture: Schema.Number,
+  viewing: Schema.Boolean,
 });
 type CharacterModel = typeof CharacterModel.Type;
 
@@ -81,18 +92,33 @@ export const CreatorNotes = (h: H, text: string, media: MediaPolicy) =>
 
 const sideButton = cn(quietButton, "w-full justify-start");
 
-const Portrait = (h: H, card: string | null, picture: number) =>
-  h.div
+const Portrait = (h: H, card: string | null, name: string, picture: number) => {
+  const version = picture === 0 ? undefined : picture;
+  return h.div
     .class(
       cn(
-        "relative mx-auto aspect-[2/3] w-48 overflow-hidden rounded-xl border border-border bg-black/30 shadow-2xl md:w-full",
+        "group/portrait relative mx-auto aspect-[2/3] w-48 overflow-hidden rounded-xl border border-border bg-black/30 shadow-2xl md:w-full",
       ),
     )
     .children(
       card !== null &&
-        h.div
-          .class(cn("absolute inset-0 bg-cover bg-center bg-(image:--picture)"))
-          .style({ "--picture": `url("${portraitUrl(card, picture)}")` }),
+        h.button
+          .class(cn("absolute inset-0 cursor-zoom-in bg-cover bg-center bg-(image:--picture)"))
+          .style({ "--picture": `url("${portraitUrl(card, version)}")` })
+          .attrs({
+            type: "button",
+            "aria-label": `View full image of ${name || card}`,
+            title: "View full image",
+          })
+          .on("click", CharacterMessage.ClickedPortrait()),
+      card !== null &&
+        h.span
+          .class(
+            cn(
+              "pointer-events-none absolute top-3 right-3 flex size-8 items-center justify-center rounded-full bg-black/55 text-foreground opacity-0 transition-opacity group-hover/portrait:opacity-100",
+            ),
+          )
+          .children(Icon(h, Maximize2, "size-4")),
       card === null
         ? h.p
             .class(
@@ -117,11 +143,12 @@ const Portrait = (h: H, card: string | null, picture: number) =>
                 .on("change", ({ files }) => CharacterMessage.ChosePicture({ files })),
             ),
     );
+};
 
-const Side = (h: H, card: string | null, data: CardData, model: CharacterModel) => {
+const Side = (h: H, card: string | null, name: string, data: CardData, model: CharacterModel) => {
   const fav = (data.extensions as { fav?: unknown } | undefined)?.fav === true;
   return h.aside.class(cn("flex w-full shrink-0 flex-col gap-3 md:w-72")).children(
-    Portrait(h, card, model.picture),
+    Portrait(h, card, name, model.picture),
     card !== null &&
       h.div.class(cn("flex flex-col gap-0.5")).children(
         h.button
@@ -207,7 +234,7 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
           .children("This card could not be read.")
       : h.div.class(cn("flex-1 overflow-y-auto")).children(
           h.div.class(cn("mx-auto flex max-w-6xl flex-col gap-6 p-3 md:flex-row md:p-6")).children(
-            Side(h, card, data, model),
+            Side(h, card, name, data, model),
             h.div.class(cn("flex min-w-0 flex-1 flex-col gap-4")).children(
               Panel(
                 h,
@@ -260,6 +287,23 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
           ),
         ),
     Unsaved(h, { props: { dirty } }),
+    model.viewing &&
+      card !== null &&
+      Lightbox(h, {
+        key: "lightbox",
+        props: {
+          items: [
+            {
+              src: pictureUrl(card, model.picture === 0 ? undefined : model.picture),
+              preview: portraitUrl(card, model.picture === 0 ? undefined : model.picture),
+              title: name || card,
+              chatHref: chatUrl(card),
+            },
+          ],
+          initialIndex: 0,
+        },
+        onEmit: { Closed: () => CharacterMessage.ClosedLightbox() },
+      }),
   );
 });
 
@@ -279,7 +323,14 @@ const openPage = (route: AppRoute) => Router.push(AppRoute, route).pipe(Command.
 
 /** The editor for one character's card, or for a new one when `card` is null. */
 export const CharacterPageNoDeps = CharacterDef.make({
-  init: () => ({ draft: {}, status: "", error: "", confirmingDelete: false, picture: Date.now() }),
+  init: () => ({
+    draft: {},
+    status: "",
+    error: "",
+    confirmingDelete: false,
+    picture: 0,
+    viewing: false,
+  }),
   update: {
     UpdatedField: ($, { key, value }) =>
       $.evolve({ draft: (draft) => ({ ...draft, [key]: value }), status: "" }),
@@ -341,6 +392,8 @@ export const CharacterPageNoDeps = CharacterDef.make({
         ? $.model
         : $.evolve({ error: "" }).run(ReplacePicture.make({ card, file }));
     },
+    ClickedPortrait: ($) => ($.props.card === null ? $.model : $.evolve({ viewing: true })),
+    ClosedLightbox: ($) => $.evolve({ viewing: false }),
     ClickedDelete: ($) => {
       const card = $.props.card;
       if (card === null) return $.model;

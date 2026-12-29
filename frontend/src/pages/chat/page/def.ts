@@ -2,6 +2,7 @@ import { Html } from "@effect/ui/html";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import type { Chats_Summary, Personas_Listed } from "../../../api/generated.ts";
+import { LightboxState } from "../../../components/lightbox/Lightbox.ts";
 import { ListCharacters } from "../../../queries/characters/ListCharacters.ts";
 import { ReadCharacter } from "../../../queries/characters/ReadCharacter.ts";
 import { ReadGroup } from "../../../queries/characters/ReadGroup.ts";
@@ -63,6 +64,7 @@ export const ChatPageModel = Schema.Struct({
    * the message. A send that reaches nothing puts it back.
    */
   sent: Schema.NullOr(Sent),
+  lightbox: Schema.NullOr(LightboxState),
 });
 export type ChatPageModel = typeof ChatPageModel.Type;
 
@@ -187,6 +189,7 @@ export const ChatPageDef = Html.component({
     more: null,
     source: null,
     picking: false,
+    lightbox: null,
   }),
 });
 

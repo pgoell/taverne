@@ -8,7 +8,7 @@ import { ChatsTag } from "../tags.ts";
 export class RecentChats extends Query.Service<RecentChats>()("queries/RecentChats", {
   success: Schema.Array(Chats_RecentChat),
   error: Schema.String,
-  staleTime: "10 seconds",
+  staleTime: "2 minutes",
   tags: [ChatsTag],
 }) {
   static readonly layer = this.toLayer(

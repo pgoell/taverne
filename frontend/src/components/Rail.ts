@@ -2,7 +2,7 @@ import { Component } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { BookOpen, House, Plus, Search, Settings, WandSparkles } from "lucide";
+import { BookOpen, House, Plus, Search, Settings, UserRound, WandSparkles } from "lucide";
 import { Taverne, thumbnailUrl } from "../api/Taverne.ts";
 import { RecentChats } from "../queries/chats/RecentChats.ts";
 import { AppRoute, chatUrl } from "../routes.ts";
@@ -25,7 +25,7 @@ const RailLink = <M>(
     )
     .attrs({ href: options.href, title: options.label, "aria-label": options.label });
 
-const Portrait = <M>(h: Html.H<M>, card: string, active: boolean) =>
+const Portrait = <M>(h: Html.H<M>, card: string, chat: string, active: boolean) =>
   h.a
     .class(
       cn(
@@ -33,15 +33,26 @@ const Portrait = <M>(h: Html.H<M>, card: string, active: boolean) =>
         active && "ring-primary",
       ),
     )
-    .attrs({ href: chatUrl(card), title: card, "aria-label": card })
+    .attrs({ href: chatUrl(card, chat), title: card, "aria-label": card })
     .children(
       h.img
         .class(cn("size-full object-cover"))
-        .attrs({ loading: "lazy", src: thumbnailUrl(card), alt: "" }),
+        .attrs({ loading: "lazy", decoding: "async", src: thumbnailUrl(card), alt: "" }),
     );
 
-const recentCards = (chats: ReadonlyArray<{ readonly card: string }>): ReadonlyArray<string> =>
-  [...new Set(chats.map((chat) => chat.card))].slice(0, shown);
+const recentCards = (
+  chats: ReadonlyArray<{ readonly card: string; readonly name: string }>,
+): ReadonlyArray<{ readonly card: string; readonly chat: string }> => {
+  const seen = new Set<string>();
+  const out: Array<{ readonly card: string; readonly chat: string }> = [];
+  for (const entry of chats) {
+    if (seen.has(entry.card)) continue;
+    seen.add(entry.card);
+    out.push({ card: entry.card, chat: entry.name });
+    if (out.length >= shown) break;
+  }
+  return out;
+};
 
 /**
  * The narrow column at the window's left edge: home, search and new, the portraits of
@@ -101,14 +112,19 @@ export const RailNoDeps = Html.component({
               onInitial: () => [],
               onFailure: () => [],
               onSuccess: ({ value }) =>
-                recentCards(value as ReadonlyArray<{ readonly card: string }>).map((recent) =>
-                  Portrait(h, recent, recent === card),
+                recentCards(value).map(({ card: recent, chat }) =>
+                  Portrait(h, recent, chat, recent === card),
                 ),
             }),
           ),
         h.div
           .class(cn("contents md:mt-auto md:flex md:flex-col md:items-center md:gap-2.5"))
           .children(
+            RailLink(h, {
+              href: AppRoute.print(AppRoute.Settings({ search: { section: "personas" } })),
+              label: "Personas",
+              active: props.route._tag === "Settings" && props.route.search.section === "personas",
+            }).children(Icon(h, UserRound)),
             RailLink(h, {
               href: AppRoute.print(AppRoute.Worlds({ search: {} })),
               label: "Lorebooks",
@@ -117,7 +133,7 @@ export const RailNoDeps = Html.component({
             RailLink(h, {
               href: AppRoute.print(AppRoute.Settings()),
               label: "Settings",
-              active: props.route._tag === "Settings",
+              active: props.route._tag === "Settings" && props.route.search.section !== "personas",
             }).children(Icon(h, Settings)),
           ),
       );

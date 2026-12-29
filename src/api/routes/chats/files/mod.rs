@@ -13,7 +13,7 @@ use super::answer::{Asked, Rendered};
 use super::messages::filling::{Filling, Place};
 use super::metadata::{Note, note_of};
 use super::{CARD, CHAT, now};
-use crate::api::error::{Error, Failure, Json};
+use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::extensions::script::quick_replies::triggers;
 use crate::store::characters::Characters;
@@ -204,11 +204,17 @@ async fn list(
     State(shared): State<Shared>,
     Path(card): Path<String>,
 ) -> Result<Rendered<Vec<Summary>>, Error> {
-    let found = shared.index()?.chats(&card)?;
-    Ok(Rendered(
-        StatusCode::OK,
-        found.into_iter().map(Summary::from).collect(),
-    ))
+    let found = tokio::task::spawn_blocking(move || -> Result<Vec<Summary>, Error> {
+        Ok(shared
+            .index()?
+            .chats(&card)?
+            .into_iter()
+            .map(Summary::from)
+            .collect())
+    })
+    .await
+    .map_err(|_| Error::new(Code::Internal, "the server failed to list chats"))??;
+    Ok(Rendered(StatusCode::OK, found))
 }
 
 /// The chats of every card, the one changed last first.
@@ -224,17 +230,21 @@ async fn recent(
     State(shared): State<Shared>,
     Asked(many): Asked<Many>,
 ) -> Result<Rendered<Vec<RecentChat>>, Error> {
-    let found = shared.index()?.recent(many.limit.unwrap_or(LISTED))?;
-    Ok(Rendered(
-        StatusCode::OK,
-        found
+    let limit = many.limit.unwrap_or(LISTED);
+    let found = tokio::task::spawn_blocking(move || -> Result<Vec<RecentChat>, Error> {
+        Ok(shared
+            .index()?
+            .recent(limit)?
             .into_iter()
             .map(|Recent { card, chat }| RecentChat {
                 card,
                 chat: chat.into(),
             })
-            .collect(),
-    ))
+            .collect())
+    })
+    .await
+    .map_err(|_| Error::new(Code::Internal, "the server failed to list recent chats"))??;
+    Ok(Rendered(StatusCode::OK, found))
 }
 
 /// The messages of every chat that hold every word searched for.
@@ -252,12 +262,12 @@ async fn search(
     State(shared): State<Shared>,
     Asked(asked): Asked<Search>,
 ) -> Result<Rendered<Vec<Found>>, Error> {
-    let hits = shared
-        .index()?
-        .search(&asked.q, asked.limit.unwrap_or(LISTED))?;
-    Ok(Rendered(
-        StatusCode::OK,
-        hits.into_iter()
+    let found = tokio::task::spawn_blocking(move || -> Result<Vec<Found>, Error> {
+        let hits = shared
+            .index()?
+            .search(&asked.q, asked.limit.unwrap_or(LISTED))?;
+        Ok(hits
+            .into_iter()
             .map(
                 |Hit {
                      owner,
@@ -278,8 +288,11 @@ async fn search(
                     text,
                 },
             )
-            .collect(),
-    ))
+            .collect())
+    })
+    .await
+    .map_err(|_| Error::new(Code::Internal, "the server failed to search chats"))??;
+    Ok(Rendered(StatusCode::OK, found))
 }
 
 /// Starts a chat with a card, on its first message or on one of its
@@ -353,19 +366,24 @@ async fn read(
     Path((card, chat)): Path<(String, String)>,
     Asked(paging): Asked<Paging>,
 ) -> Result<Rendered<Page>, Error> {
-    let mut opened = shared.chats().open(card.as_str(), &chat)?;
-    let characters = Characters::new(shared.data().clone());
-    Filling::of_message(
-        &shared.settings()?,
-        &characters,
-        Place::Card(&card),
-        &opened.chat,
-        &chat,
-        0,
-    )
-    .fill_greeting(&mut opened.chat);
-    let note = note_of(&shared, &opened)?;
-    Ok(Rendered(StatusCode::OK, paged(&opened, &paging, note)))
+    let page = tokio::task::spawn_blocking(move || -> Result<Page, Error> {
+        let mut opened = shared.chats().open(card.as_str(), &chat)?;
+        let characters = Characters::new(shared.data().clone());
+        Filling::of_message(
+            &shared.settings()?,
+            &characters,
+            Place::Card(&card),
+            &opened.chat,
+            &chat,
+            0,
+        )
+        .fill_greeting(&mut opened.chat);
+        let note = note_of(&shared, &opened)?;
+        Ok(paged(&opened, &paging, note))
+    })
+    .await
+    .map_err(|_| Error::new(Code::Internal, "the server failed to read a chat"))??;
+    Ok(Rendered(StatusCode::OK, page))
 }
 
 /// The page of `opened` that `paging` asks for: the messages before

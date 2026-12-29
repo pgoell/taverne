@@ -15,6 +15,8 @@ export const CharacterMessage = UiSchema.TaggedEnum({
   ClickedDiscard: {},
   ClickedFavourite: {},
   ChosePicture: { files: Schema.Array(Schema.instanceOf(File)) },
+  ClickedPortrait: {},
+  ClosedLightbox: {},
   ClickedDelete: {},
   ClickedDuplicate: {},
   SucceededSave: { fields: CardData },

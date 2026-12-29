@@ -89,6 +89,12 @@ pub async fn serve(config: Config) -> Result<(), StartError> {
     let listener = TcpListener::bind(config.addr).await?;
     announce(listener.local_addr()?, &config.data);
     let shared = Shared::new(config.data, BASE);
+    let warming = shared.clone();
+    tokio::task::spawn_blocking(move || {
+        if let Err(failed) = warming.index() {
+            tracing::warn!(%failed, "the index did not warm at startup");
+        }
+    });
     let changes = shared.changes().clone();
     let app = match config.pages {
         Some(pages) => app::site(shared, config.hosts, pages),
