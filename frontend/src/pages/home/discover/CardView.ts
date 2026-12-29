@@ -2,7 +2,7 @@ import { Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 import { ChevronDown, ChevronUp, Maximize2, Pencil, Sparkles, Star } from "lucide";
 import type { Characters_Entry } from "../../../api/generated.ts";
-import { pictureUrl, portraitUrl } from "../../../api/Taverne.ts";
+import { pictureUrl } from "../../../api/Taverne.ts";
 import { ago } from "../../../components/ago.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
@@ -132,11 +132,10 @@ export const NextCardPeek = <M>(h: Html.H<M>, next: Characters_Entry, promoting:
       h.img
         .class(
           cn(
-            "size-full bg-cover bg-top bg-(image:--picture) object-cover object-top transition-opacity duration-200",
+            "size-full object-cover object-top transition-opacity duration-200",
             promoting ? "opacity-100" : "opacity-70",
           ),
         )
-        .style({ "--picture": `url("${portraitUrl(next.stem, next.modified)}")` })
         .attrs({
           loading: "eager",
           decoding: "async",
@@ -203,11 +202,8 @@ export const SwipeCardBody = <M>(
     Stamp(h, preview.outcome, preview.strength),
     h.div
       .class(
-        cn(
-          "relative aspect-[3/4] w-full shrink-0 overflow-hidden bg-black/30 bg-cover bg-top bg-(image:--picture) sm:aspect-[4/5]",
-        ),
+        cn("relative aspect-[3/4] w-full shrink-0 overflow-hidden bg-black/30 sm:aspect-[4/5]"),
       )
-      .style({ "--picture": `url("${portraitUrl(card.stem, card.modified)}")` })
       .children(
         h.img.class(cn("size-full select-none object-cover object-top")).attrs({
           decoding: "async",

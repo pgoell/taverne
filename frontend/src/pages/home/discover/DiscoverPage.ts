@@ -199,7 +199,7 @@ const view = DiscoverDef.fragment((h, model: DiscoverModel) => {
           onCancel: DiscoverMessage.CancelledDelete(),
         }),
       ActionBar(h, {
-        canUndo: model.passed.length > 0 || model.exiting !== null,
+        canUndo: model.passed.length > 0 || (model.exiting !== null && !model.busy),
         hasCard: active !== undefined,
         isFav: active?.card.fav === true,
         busy: model.busy,
@@ -264,7 +264,7 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
         const recent = AsyncResult.getOrElse($.queries.recent, () => []);
         const chat = chatStats(recent).get(cardItem.card.stem)?.chat;
         return {
-          model: { ...model, drag: zeroDrag, exiting: null, confirmingDelete: false },
+          model: { ...model, busy: true, drag: zeroDrag, confirmingDelete: false },
           cmds: [
             logEvent(model, cardItem.card.stem, "chat"),
             openChatCommand(cardItem.card.stem, chat),
@@ -277,7 +277,6 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
             ...model,
             busy: true,
             drag: zeroDrag,
-            exiting: null,
             confirmingDelete: false,
             status: "",
             error: "",
@@ -307,40 +306,37 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
 
     const startSwipe = (outcome: SwipeDirection) => {
       if (top === undefined || $.model.busy) return $.evolve({ drag: zeroDrag });
-      let baseModel = $.model;
-      let target = top;
-      const cmds: Array<
-        | ReturnType<typeof RecordEvent.make>
-        | ReturnType<typeof LoadDeck.make>
-        | ReturnType<typeof FavouriteCard.make>
-        | ReturnType<typeof WaitSwipe.make>
-        | ReturnType<typeof openChatCommand>
-      > = [];
-      if (baseModel.exiting !== null) {
-        if (baseModel.exiting.outcome === "chat") return $.model;
+      const activeExit = $.model.exiting;
+      if (activeExit !== null && activeExit.stem === top.card.stem) {
+        if (activeExit.outcome === "chat") return $.model;
         const settled = commitSwipe(
-          baseModel,
+          $.model,
           top,
           Math.max(0, current.items.length - 1),
-          baseModel.exiting.outcome,
+          activeExit.outcome,
         );
-        baseModel = settled.model;
-        cmds.push(...settled.cmds);
-        if (baseModel.busy) return $.set(baseModel).run(...cmds);
         const nextTarget = current.items[1];
-        if (nextTarget === undefined) return $.set(baseModel).run(...cmds);
-        target = nextTarget;
+        if (settled.model.busy || nextTarget === undefined) {
+          return $.set(settled.model).run(...settled.cmds);
+        }
+        const id = settled.model.exitSeq + 1;
+        return $.set({
+          ...settled.model,
+          drag: zeroDrag,
+          exiting: { stem: nextTarget.card.stem, outcome, id },
+          exitSeq: id,
+          undoStem: null,
+          confirmingDelete: false,
+        }).run(...settled.cmds, WaitSwipe.make({ id }));
       }
-      const id = baseModel.exitSeq + 1;
-      const next: DiscoverModel = {
-        ...baseModel,
+      const id = $.model.exitSeq + 1;
+      return $.evolve({
         drag: zeroDrag,
-        exiting: { stem: target.card.stem, outcome, id },
+        exiting: { stem: top.card.stem, outcome, id },
         exitSeq: id,
         undoStem: null,
         confirmingDelete: false,
-      };
-      return $.set(next).run(...cmds, WaitSwipe.make({ id }));
+      }).run(WaitSwipe.make({ id }));
     };
 
     return DiscoverMessage.match(message, {
@@ -394,6 +390,7 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
       ScrolledCard: () => ($.model.scrolledCard ? $.model : $.evolve({ scrolledCard: true })),
       ClickedPass: () => startSwipe("pass"),
       ClickedUndo: () => {
+        if ($.model.busy) return $.model;
         if ($.model.exiting !== null) {
           return $.evolve({ exiting: null, drag: zeroDrag });
         }
@@ -446,7 +443,7 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
       CancelledDrag: () => $.evolve({ drag: zeroDrag }),
       CompletedSwipe: ({ id }) => {
         const activeExit = $.model.exiting;
-        if (activeExit === null || activeExit.id !== id) return $.model;
+        if (activeExit === null || activeExit.id !== id || $.model.busy) return $.model;
         if (top === undefined || top.card.stem !== activeExit.stem) {
           return $.evolve({ exiting: null });
         }
@@ -478,6 +475,8 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
         const next: DiscoverModel = {
           ...$.model,
           busy: false,
+          exiting: null,
+          undoStem: null,
           queue: $.model.queue.filter((q) => q.stem !== stem),
           passed: [...$.model.passed, { stem, eventId: null, item }],
           swipesSinceSync: $.model.swipesSinceSync + 1,
@@ -515,7 +514,7 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
         );
       },
       FailedAction: ({ reason }) =>
-        $.evolve({ busy: false, confirmingDelete: false, error: reason }),
+        $.evolve({ busy: false, exiting: null, confirmingDelete: false, error: reason }),
     });
   },
   head: () => [Head.title("Discover")],
