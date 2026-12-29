@@ -14,6 +14,7 @@ import {
   Plus,
   Repeat,
   ScrollText,
+  Search,
   Trash2,
   Wallpaper,
 } from "lucide";
@@ -22,6 +23,7 @@ import { Icon } from "../../../../components/ui/Icon.ts";
 import type { MessageLook } from "../../../../queries/settings/media/ReadMessageLook.ts";
 import { ChatPageMessage } from "../../actions.ts";
 import { exportUrl, type Form } from "./background.ts";
+import { ProfileSwitcher } from "./ProfileSwitcher.ts";
 
 type H = Html.H<ChatPageMessage>;
 
@@ -111,6 +113,12 @@ const Folded = (h: H, options: Options) =>
       }),
     h.div.class(cn("my-0.5 h-px bg-border")).children(),
     Row(h, {
+      icon: Search,
+      label: "Search in chat",
+      message: ChatPageMessage.ClickedSearch(),
+      on: options.searching,
+    }),
+    Row(h, {
       icon: ScrollText,
       label: "Prompt",
       message: ChatPageMessage.ClickedInspect(),
@@ -171,6 +179,7 @@ type Options = {
   readonly card: string | undefined;
   readonly chat: string | undefined;
   readonly open: boolean;
+  readonly searching: boolean;
   readonly inspecting: boolean;
   readonly noting: boolean;
   readonly summarizing: boolean;
@@ -201,6 +210,8 @@ export const ChatMenu = (h: H, options: Options) => {
       .children(
         Folded(h, options),
         h.div.class(cn("my-0.5 h-px bg-border sm:hidden")).children(),
+        ProfileSwitcher(h, { key: "profile-switcher" }),
+        h.div.class(cn("my-0.5 h-px bg-border")).children(),
         Row(h, {
           icon: Palette,
           label: options.look === "written" ? "Templates: as written" : "Templates: theme",

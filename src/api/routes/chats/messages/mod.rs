@@ -8,12 +8,11 @@ mod group;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::answer::{Asked, Rendered};
-use super::files::Seen;
 use super::{CARD, CHAT, now};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
@@ -93,6 +92,17 @@ pub struct Added {
     pub revision: String,
     /// The new message's index, or the new swipe's.
     pub index: usize,
+}
+
+/// Query parameters for deleting one message or rewinding from an index onward.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct Remove {
+    /// The revision the chat was last read at.
+    pub revision: String,
+    /// When true, deletes this message and every message after it.
+    #[serde(default)]
+    pub from: bool,
 }
 
 const INDEX: &str = "The message's index, counted from 0 after the header.";
@@ -234,13 +244,13 @@ fn edit_in(
     Ok(Rendered(StatusCode::OK, Changed { revision }))
 }
 
-/// Deletes a message. The messages after it move up by one.
+/// Deletes a message, or rewinds the chat from that index onward when `from=true`.
 #[utoipa::path(
     delete,
     path = "/characters/{card}/chats/{chat}/messages/{index}",
     operation_id = "deleteMessage",
     tag = "chats",
-    params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT), ("index" = usize, Path, description = INDEX), Seen),
+    params(("card" = String, Path, description = CARD), ("chat" = String, Path, description = CHAT), ("index" = usize, Path, description = INDEX), Remove),
     responses(
         (status = OK, description = "The message is gone.", body = Changed),
         (status = NOT_FOUND, description = "No such chat or message.", body = Failure),
@@ -250,9 +260,9 @@ fn edit_in(
 async fn delete(
     State(shared): State<Shared>,
     Path((card, chat, index)): Path<(String, String, usize)>,
-    Asked(seen): Asked<Seen>,
+    Asked(remove): Asked<Remove>,
 ) -> Result<Rendered<Changed>, Error> {
-    delete_in(&shared, Folder::Card(&card), &chat, index, seen)
+    delete_in(&shared, Folder::Card(&card), &chat, index, remove)
 }
 
 fn delete_in(
@@ -260,10 +270,19 @@ fn delete_in(
     folder: Folder<'_>,
     chat: &str,
     index: usize,
-    seen: Seen,
+    remove: Remove,
 ) -> Result<Rendered<Changed>, Error> {
-    let ((), revision) = changed(shared, folder, chat, seen.revision, |held| {
-        found(held.delete(index), index)
+    let ((), revision) = changed(shared, folder, chat, remove.revision, |held| {
+        if !remove.from {
+            return found(held.delete(index), index);
+        }
+        if index >= held.len() {
+            return Err(ChatError::NoMessage(index));
+        }
+        while held.len() > index {
+            let _ = held.delete(held.len() - 1);
+        }
+        Ok(())
     })?;
     Ok(Rendered(StatusCode::OK, Changed { revision }))
 }

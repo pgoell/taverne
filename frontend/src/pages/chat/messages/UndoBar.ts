@@ -1,11 +1,13 @@
 import type { Html } from "@effect/ui/html";
-import { AlertTriangle, ChevronUp, Code2, Undo2, X } from "lucide";
+import { AlertTriangle, Bookmark, ChevronUp, Code2, GitBranch, Undo2, X } from "lucide";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
+import { chatUrl } from "../../../routes.ts";
 import { ChatPageMessage } from "../actions.ts";
+import type { Message } from "./Message.ts";
 
-/** The note that a message is about to be deleted, with buttons to keep it or delete it at once. */
-export const UndoBar = (h: Html.H<ChatPageMessage>) =>
+/** The note that a message or rewind is about to be deleted, with undo and delete-now buttons. */
+export const UndoBar = (h: Html.H<ChatPageMessage>, from = false) =>
   h.div
     .class(
       cn(
@@ -14,7 +16,7 @@ export const UndoBar = (h: Html.H<ChatPageMessage>) =>
     )
     .attr("role", "status")
     .children(
-      "Message deleted",
+      from ? "Rewinding chat from here" : "Message deleted",
       h.button
         .class(
           cn(
@@ -78,6 +80,42 @@ export const CacheBreakBanner = (h: Html.H<ChatPageMessage>, text: string) =>
         .on("click", ChatPageMessage.ClickedDismissCacheBreak())
         .children(Icon(h, X, "size-3.5")),
     );
+
+/** Inline links to branches and checkpoints created from a message. */
+export const ForkLinks = (
+  h: Html.H<ChatPageMessage>,
+  card: string | undefined,
+  message: Message,
+) => {
+  if (card === undefined) return undefined;
+  const branches = message.extra?.branches ?? [];
+  const checkpoint = message.extra?.bookmark_link;
+  if (branches.length === 0 && (checkpoint === undefined || checkpoint === "")) return undefined;
+  return h.div.class(cn("mt-2.5 flex flex-wrap gap-1.5")).children(
+    ...(checkpoint !== undefined && checkpoint !== ""
+      ? [
+          h.a
+            .class(
+              cn(
+                "inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-primary/20",
+              ),
+            )
+            .attrs({ href: chatUrl(card, checkpoint), title: `Open checkpoint ${checkpoint}` })
+            .children(Icon(h, Bookmark, "size-3 text-primary"), checkpoint),
+        ]
+      : []),
+    ...branches.map((branch) =>
+      h.a
+        .class(
+          cn(
+            "inline-flex items-center gap-1 rounded-full border border-border bg-black/20 px-2.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+          ),
+        )
+        .attrs({ href: chatUrl(card, branch), title: `Open branch ${branch}` })
+        .children(Icon(h, GitBranch, "size-3"), branch),
+    ),
+  );
+};
 
 /** Raw and post-display-script source inspection panel inside a message card. */
 export const SourceView = (

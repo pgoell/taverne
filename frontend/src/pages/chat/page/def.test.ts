@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Picture } from "../extensions/caption/PictureRow.ts";
-import { type ChatPage, type Message, usageBadge } from "../messages/Message.ts";
+import { type ChatPage, type Message, parentChatOf, usageBadge } from "../messages/Message.ts";
 import { prependEarlier, shownMessages } from "../messages/Pending.ts";
 import { restored, sending } from "./def.ts";
 
@@ -99,5 +99,25 @@ describe("usageBadge", () => {
   it("falls back to token_count when usage is absent", () => {
     const badge = usageBadge({ name: "Mira", mes: "hi", extra: { token_count: 42 } });
     expect(badge).toEqual({ label: "42t", title: "42 completion tokens", cached: false });
+  });
+});
+
+describe("rewind and parentChatOf", () => {
+  it("hides every message from index onward during rewind undo window", () => {
+    const page: ChatPage = {
+      revision: "r1",
+      total: 4,
+      start: 0,
+      messages: [msg("m0"), msg("m1"), msg("m2"), msg("m3")],
+      note: { prompt: "", interval: 0, position: 1, depth: 4, role: 0 },
+    };
+    const shown = shownMessages(page, null, { index: 2, from: true }, null);
+    expect(shown.map((row) => row.index)).toEqual([0, 1]);
+  });
+
+  it("reads main_chat from header metadata", () => {
+    expect(parentChatOf({ chat_metadata: { main_chat: "Morning" } })).toBe("Morning");
+    expect(parentChatOf({ chat_metadata: {} })).toBeUndefined();
+    expect(parentChatOf(null)).toBeUndefined();
   });
 });

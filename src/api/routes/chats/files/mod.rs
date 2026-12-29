@@ -98,6 +98,12 @@ pub struct Search {
     pub q: String,
     /// At most this many; 50 when left out.
     pub limit: Option<usize>,
+    /// Optional character card stem to restrict search to.
+    pub card: Option<String>,
+    /// Optional group id to restrict search to.
+    pub group: Option<String>,
+    /// Optional chat name to restrict search to (paired with `card` or `group`).
+    pub chat: Option<String>,
 }
 
 /// How to start a chat.
@@ -264,9 +270,15 @@ async fn search(
     Asked(asked): Asked<Search>,
 ) -> Result<Rendered<Vec<Found>>, Error> {
     let found = tokio::task::spawn_blocking(move || -> Result<Vec<Found>, Error> {
+        let scope_owner = match (asked.card, asked.group) {
+            (Some(card), _) => Some(Owner::Card(card)),
+            (None, Some(group)) => Some(Owner::Group(group)),
+            (None, None) => None,
+        };
+        let scope = scope_owner.as_ref().zip(asked.chat.as_deref());
         let hits = shared
             .index()?
-            .search(&asked.q, asked.limit.unwrap_or(LISTED))?;
+            .search_in(&asked.q, scope, asked.limit.unwrap_or(LISTED))?;
         Ok(hits
             .into_iter()
             .map(

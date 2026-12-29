@@ -260,6 +260,17 @@ impl Index {
     /// names is left out, as SillyTavern shows it nowhere. Quotes and operators in
     /// `words` are taken as text, not as SQLite's query syntax.
     pub fn search(&self, words: &str, limit: usize) -> Result<Vec<Hit>, IndexError> {
+        self.search_in(words, None, limit)
+    }
+
+    /// Searches messages matching `words`, optionally restricted to a single
+    /// chat identified by `(owner, chat_stem)`.
+    pub fn search_in(
+        &self,
+        words: &str,
+        scope: Option<(&Owner, &str)>,
+        limit: usize,
+    ) -> Result<Vec<Hit>, IndexError> {
         let Some(query) = fts_query(words) else {
             return Ok(Vec::new());
         };
@@ -289,6 +300,11 @@ impl Index {
                 } else {
                     Owner::Card(row.get(1)?)
                 };
+                if let Some((wanted_owner, wanted_chat)) = scope
+                    && (&owner != wanted_owner || chat != wanted_chat)
+                {
+                    continue;
+                }
                 hits.push(Hit {
                     owner,
                     chat,

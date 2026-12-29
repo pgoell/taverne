@@ -1,0 +1,9 @@
+{
+  "name": "Taverne",
+  "short_name": "Taverne",
+  "description": "Character chat server and UI compatible with SillyTavern cards, chats and macros.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d0d10",
+  "theme_color": "#0d0d10"
+}

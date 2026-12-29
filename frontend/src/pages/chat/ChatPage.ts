@@ -7,7 +7,7 @@ import { ListCharacters } from "../../queries/characters/ListCharacters.ts";
 import { ReadCharacter } from "../../queries/characters/ReadCharacter.ts";
 import { ReadGroup } from "../../queries/characters/ReadGroup.ts";
 import { ListChats } from "../../queries/chats/ListChats.ts";
-import { byOwner, type Owner } from "../../queries/chats/Owner.ts";
+import { byOwner } from "../../queries/chats/Owner.ts";
 import { ReadChat } from "../../queries/chats/ReadChat.ts";
 import { ReadPrompt } from "../../queries/chats/ReadPrompt.ts";
 import { RemoteReply } from "../../queries/chats/RemoteReply.ts";
@@ -15,7 +15,7 @@ import { ListPersonas } from "../../queries/settings/ListPersonas.ts";
 import { ListDisplayScripts } from "../../queries/settings/media/ListDisplayScripts.ts";
 import { ReadExternalMedia } from "../../queries/settings/media/ReadExternalMedia.ts";
 import { ReadMessageLook } from "../../queries/settings/media/ReadMessageLook.ts";
-import { AppRoute, chatRoute } from "../../routes.ts";
+import { AppRoute } from "../../routes.ts";
 import { ReadCaptionSettings } from "../settings/extensions/caption/queries.ts";
 import {
   AllowDisplayScripts,
@@ -44,12 +44,10 @@ import {
   stillAttached,
 } from "./extensions/caption/PictureRow.ts";
 import { nextSwipe } from "./messages/Controls.ts";
-import type { Message } from "./messages/Message.ts";
 import {
   ended,
   LoadEarlier,
   prependEarlier,
-  type Reply,
   replying,
   spokenBy,
   streaming,
@@ -58,8 +56,12 @@ import {
 import {
   asked,
   ChatPageDef,
+  cardOf,
+  clickedImpersonate,
+  closed,
+  growStreamed,
   lastOf,
-  occupied,
+  openChat,
   orUndefined,
   restored,
   sending,
@@ -70,62 +72,6 @@ import { view } from "./page/view.ts";
 import { isScript, ScriptCommands } from "./script/Completion.ts";
 import { composing, moving, NEEDS_A_CARD, starting, taking, typing } from "./script/composing.ts";
 
-/**
- * Asks the model to write the user's next turn. The chat keeps none of it, so
- * the text streams into the draft for the user to change and send. A group
- * writes none, which is why only a character's chat offers it.
- */
-const clickedImpersonate = ChatPageDef.update("ClickedImpersonate", ($) => {
-  const open = target($);
-  if (open === undefined || !("card" in open.owner) || occupied($, open.page)) return $.model;
-  return $.evolve({
-    draft: "",
-    notice: "",
-    impersonating: true,
-    sent: { draft: $.model.draft, picture: null },
-  }).run(
-    StreamReply.make({
-      owner: open.owner,
-      chat: open.chat,
-      revision: open.revision,
-      kind: "impersonate",
-      text: "",
-      member: null,
-      auto: false,
-      media: [],
-    }),
-  );
-});
-
-const growStreamed =
-  (grow: (message: Message) => Message) =>
-  (reply: Reply | null): Reply | null =>
-    reply === null ? null : { ...reply, streamed: grow(reply.streamed) };
-
-/** The card whose macros a caption's template reads, which a group chat has none of. */
-const cardOf = (owner: Owner) =>
-  byOwner<string | null>(owner, { card: (card) => card, group: () => null });
-
-const openChat = (owner: Owner, chat: string) =>
-  Router.push(AppRoute, chatRoute(owner, chat)).pipe(Command.asNoop);
-
-/**
- * A chat with one character or a group: its messages on Echo cards, each
- * with its speaker's portrait, the composer, and the character or the
- * group's members beside them.
- */
-/**
- * Every side panel and the chat's menu shut, which opening one of the panels
- * starts from: below `sm` the menu is where they are opened.
- */
-const closed = {
-  inspecting: () => false,
-  noting: () => false,
-  summarizing: () => false,
-  about: () => false,
-  menu: () => false,
-};
-
 export const ChatPageNoDeps = ChatPageDef.make({
   init: () => ({
     draft: "",
@@ -134,6 +80,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     notice: "",
     editing: null,
     deleting: null,
+    searching: false,
     inspecting: false,
     noting: false,
     summarizing: false,
@@ -348,13 +295,13 @@ export const ChatPageNoDeps = ChatPageDef.make({
       $.run(AllowDisplayScripts.make({ kind, api, name })),
     ClickedToggleLook: ($, { look }) =>
       $.evolve({ menu: false }).run(SwitchMessageLook.make({ look })),
-    ClickedDelete: ($, { index }) => {
+    ClickedDelete: ($, { index, from }) => {
       const open = target($);
       if (open === undefined || replying($.model.reply, open.page) || $.model.deleting !== null)
         return $.evolve({ more: null });
       const token = Date.now();
-      return $.evolve({ deleting: { index, token }, more: null }).run(
-        WaitForUndo.make({ index, token }),
+      return $.evolve({ deleting: { index, token, from }, more: null }).run(
+        WaitForUndo.make({ index, token, from }),
       );
     },
     ClickedUndo: ($) => $.evolve({ deleting: null }),
@@ -363,13 +310,17 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const pending = $.model.deleting;
       return open === undefined || pending === null
         ? $.model
-        : $.evolve({ deleting: null }).run(DeleteMessage.make({ ...open, index: pending.index }));
+        : $.evolve({ deleting: null }).run(
+            DeleteMessage.make({ ...open, index: pending.index, from: pending.from }),
+          );
     },
-    CompletedWaitForUndo: ($, { index, token }) => {
+    CompletedWaitForUndo: ($, { index, token, from }) => {
       const open = target($);
       if (open === undefined || $.model.deleting?.token !== token) return $.model;
-      return $.evolve({ deleting: null }).run(DeleteMessage.make({ ...open, index }));
+      return $.evolve({ deleting: null }).run(DeleteMessage.make({ ...open, index, from }));
     },
+    ClickedSearch: ($) => $.evolve({ searching: (open) => !open, menu: false }),
+    ClosedSearch: ($) => $.evolve({ searching: false }),
     PickedSwipe: ($, { index, swipe }) => {
       const open = target($);
       return open === undefined || replying($.model.reply, open.page)
@@ -446,6 +397,15 @@ export const ChatPageNoDeps = ChatPageDef.make({
     const open = target($);
     const last = open === undefined ? undefined : lastOf(open.page);
     return [
+      open !== undefined &&
+        HtmlSubscription.onDocument(
+          "keydown",
+          ({ key, ctrl, meta, alt, defaultPrevented }) =>
+            !defaultPrevented && !alt && (ctrl || meta) && key.toLowerCase() === "f"
+              ? ChatPageMessage.ClickedSearch()
+              : undefined,
+          { preventDefault: true },
+        ),
       open !== undefined &&
         last !== undefined &&
         last.is_user !== true &&
