@@ -1,3 +1,5 @@
+/// Durable Discover recommender store, local TF-IDF, and hybrid ranking.
+pub mod discover;
 mod refresh;
 /// The embeddings of the vector storage, in a file of their own beside the
 /// index.
@@ -18,7 +20,7 @@ use super::data_dir::{DataDir, DataDirError, Kind};
 
 /// Bumped whenever [`SCHEMA`] changes; an index of another version is thrown
 /// away and built again from the files.
-const VERSION: i64 = 4;
+const VERSION: i64 = 5;
 
 const SCHEMA: &str = "
     CREATE TABLE card (
@@ -28,7 +30,12 @@ const SCHEMA: &str = "
         name TEXT,
         tags TEXT,
         fav INTEGER NOT NULL DEFAULT 0,
-        create_date TEXT
+        create_date TEXT,
+        creator TEXT NOT NULL DEFAULT '',
+        profile TEXT NOT NULL DEFAULT '',
+        profile_hash INTEGER NOT NULL DEFAULT 0,
+        has_lorebook INTEGER NOT NULL DEFAULT 0,
+        alt_greetings INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE chat (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -79,6 +86,30 @@ pub struct CardEntry {
     pub modified: Timestamp,
     /// The PNG's length in bytes.
     pub size: u64,
+}
+
+/// Extended indexed metadata and bounded prose profile used by the Discover
+/// recommender, embeddings, and AI retagging without re-reading every PNG.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CardProfile {
+    pub stem: String,
+    pub name: String,
+    pub tags: Vec<String>,
+    pub fav: bool,
+    pub creator: String,
+    pub profile: String,
+    pub profile_hash: i64,
+    pub has_lorebook: bool,
+    pub alt_greetings: usize,
+    pub modified: Timestamp,
+}
+
+/// Aggregated per-character chat depth and recency read from the index.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ChatEngagement {
+    pub chat_count: usize,
+    pub total_messages: usize,
+    pub last_modified_ms: i64,
 }
 
 /// A chat of any card, as [`Index::recent`] lists it.
@@ -185,6 +216,60 @@ impl Index {
                         .unwrap_or_default(),
                     size: u64::try_from(row.get::<_, i64>(6)?).unwrap_or_default(),
                 })
+            })?;
+            Ok(rows.collect::<Result<_, _>>()?)
+        })
+    }
+
+    /// Every card of the characters folder with its recommender profile fields.
+    pub fn card_profiles(&self) -> Result<Vec<CardProfile>, IndexError> {
+        self.with(|state, data| {
+            refresh::cards(&mut state.db, data, &mut state.known)?;
+            let mut query = state.db.prepare_cached(
+                "SELECT file, name, tags, fav, creator, profile, profile_hash,
+                        has_lorebook, alt_greetings, modified
+                 FROM card WHERE name IS NOT NULL ORDER BY file",
+            )?;
+            let rows = query.query_map([], |row| {
+                Ok(CardProfile {
+                    stem: stem(&row.get::<_, String>(0)?, ".png"),
+                    name: row.get(1)?,
+                    tags: json(row.get::<_, Option<String>>(2)?).unwrap_or_default(),
+                    fav: row.get(3)?,
+                    creator: row.get(4)?,
+                    profile: row.get(5)?,
+                    profile_hash: row.get(6)?,
+                    has_lorebook: row.get(7)?,
+                    alt_greetings: usize::try_from(row.get::<_, i64>(8)?).unwrap_or_default(),
+                    modified: Timestamp::from_nanosecond(row.get::<_, i64>(9)?.into())
+                        .unwrap_or_default(),
+                })
+            })?;
+            Ok(rows.collect::<Result<_, _>>()?)
+        })
+    }
+
+    /// Aggregated non-group chat counts, message totals, and last activity per card stem.
+    pub fn chat_engagement(&self) -> Result<HashMap<String, ChatEngagement>, IndexError> {
+        self.with(|state, data| {
+            refresh::chats(&mut state.db, data, &mut state.known)?;
+            let mut query = state.db.prepare_cached(
+                "SELECT card, COUNT(*), SUM(items), MAX(modified)
+                 FROM chat WHERE in_group = 0 GROUP BY card",
+            )?;
+            let rows = query.query_map([], |row| {
+                let card: String = row.get(0)?;
+                let chat_count = usize::try_from(row.get::<_, i64>(1)?).unwrap_or_default();
+                let total_messages = usize::try_from(row.get::<_, i64>(2)?).unwrap_or_default();
+                let last_modified_ms = row.get::<_, i64>(3)? / 1_000_000;
+                Ok((
+                    card,
+                    ChatEngagement {
+                        chat_count,
+                        total_messages,
+                        last_modified_ms,
+                    },
+                ))
             })?;
             Ok(rows.collect::<Result<_, _>>()?)
         })

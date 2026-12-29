@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -132,6 +132,27 @@ impl Vectors {
         Ok(())
     }
 
+    /// All embeddings stored for `model` and `collection`, keyed by item text
+    /// (with the newest inserted row winning when an item was re-embedded).
+    pub fn collection_vectors(
+        &self,
+        model: &str,
+        collection: &str,
+    ) -> Result<HashMap<String, Vec<f32>>, IndexError> {
+        let db = self.connect()?;
+        let mut statement = db.prepare(
+            "SELECT text, vector FROM item WHERE model = ?1 AND collection = ?2 ORDER BY rowid ASC",
+        )?;
+        let mut rows = statement.query(params![model, collection])?;
+        let mut out = HashMap::new();
+        while let Some(row) = rows.next()? {
+            let text: String = row.get(0)?;
+            let stored: Vec<u8> = row.get(1)?;
+            out.insert(text, floats(&stored));
+        }
+        Ok(out)
+    }
+
     /// The `top` items of `collections` closest to `vector`, closest first,
     /// leaving out any that scores under `threshold`. The collections are
     /// weighed together, as SillyTavern's multi-collection query does, so
@@ -225,7 +246,7 @@ fn floats(bytes: &[u8]) -> Vec<f32> {
 
 /// The cosine similarity of two embeddings, or zero when they differ in
 /// length or either is all zeros.
-fn cosine(a: &[f32], b: &[f32]) -> f32 {
+pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
     if a.len() != b.len() {
         return 0.0;
     }

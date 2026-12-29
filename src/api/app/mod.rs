@@ -154,6 +154,8 @@ fn event(note: &Note) -> Event {
         (name = "keys", description = "The provider API key, set and never read back."),
         (name = "vectors", description = "Vector storage: its settings, and the Data Bank files \
             whose chunks chats draw on."),
+        (name = "discover", description = "Discover swipe-deck recommender: ranked cards, \
+            persisted feedback, card embeddings, and AI retagging."),
         (name = "speech", description = "Speech: which voice reads a message aloud and how the \
             text is shaped first. The browser speaks and listens, so only the settings are here."),
         (name = "translate", description = "Translation: its settings and keys, a text, and a \
@@ -195,6 +197,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::provider::connection::models::routes())
         .merge(routes::provider::connection::keys::routes())
         .merge(routes::provider::vectors::routes())
+        .merge(routes::provider::discover::routes())
         .merge(routes::provider::data_bank::routes())
         .merge(routes::provider::connection::profiles::routes())
         .merge(routes::provider::extensions::routes())

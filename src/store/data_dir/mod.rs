@@ -232,6 +232,12 @@ impl DataDir {
         self.user.with_file_name("_taverne").join("vectors.sqlite")
     }
 
+    /// Where taverne keeps durable Discover recommender state (swipe events and
+    /// AI tag cache): `<root>/_taverne/discover.sqlite`, beside the index.
+    pub fn discover(&self) -> PathBuf {
+        self.user.with_file_name("_taverne").join("discover.sqlite")
+    }
+
     /// Writes everything `source` reads to `path`, which [`Self::file`],
     /// [`Self::settings`] or [`Self::secrets`] named, making the folders above
     /// it. Fills a temp file beside `path` and renames it over `path`, so a
