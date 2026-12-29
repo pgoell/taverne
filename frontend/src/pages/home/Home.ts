@@ -46,6 +46,7 @@ import {
   chipsOf,
   filterAndSort,
   isCardFile,
+  manualImportHint,
   tagsOn,
   toggleTag,
 } from "./tagChips.ts";
@@ -451,7 +452,7 @@ export const HomeNoDeps = HomeDef.make({
     UpdatedUrl: ($, { text }) => $.evolve({ linking: text }),
     SubmittedUrl: ($) => {
       const url = $.model.linking?.trim() ?? "";
-      return url === "" || $.model.importing
+      return url === "" || $.model.importing || manualImportHint(url) !== null
         ? $.model
         : $.evolve({ importing: true, notice: "", status: "" }).run(ImportLinked.make({ url }));
     },

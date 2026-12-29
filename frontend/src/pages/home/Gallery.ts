@@ -26,6 +26,7 @@ import {
   chipStyle,
   dotStyle,
   hasTag,
+  manualImportHint,
   partitionChips,
   SORT_OPTIONS,
   type SortOrder,
@@ -418,8 +419,9 @@ export const UrlForm = <M>(
     readonly onInput: (text: string) => M;
     readonly onCancel: M;
   },
-) =>
-  h.form
+) => {
+  const manual = manualImportHint(options.url);
+  return h.form
     .class(cn("mb-3 flex flex-wrap items-center gap-2"))
     .on("submit", options.onSubmit)
     .children(
@@ -432,7 +434,7 @@ export const UrlForm = <M>(
         .attrs({
           type: "url",
           "aria-label": "Card link",
-          placeholder: "A Chub, JanitorAI, RisuRealm or PNG link",
+          placeholder: "A Chub, RisuRealm, Pygmalion or PNG link",
         })
         .value(options.url)
         .on("input", ({ value }) => options.onInput(value))
@@ -440,14 +442,34 @@ export const UrlForm = <M>(
       h.button
         .class(cn(button, "h-8 bg-primary text-primary-foreground hover:bg-primary/90"))
         .attr("type", "submit")
-        .disabled(options.importing || options.url.trim() === "")
+        .disabled(options.importing || options.url.trim() === "" || manual !== null)
         .children(options.importing ? "Importing…" : "Import link"),
       h.button
         .class(smallButton)
         .attr("type", "button")
         .on("click", options.onCancel)
         .children("Cancel"),
+      manual !== null &&
+        h.p
+          .class(cn("w-full text-xs text-muted-foreground"))
+          .attr("role", "status")
+          .children(
+            "JanitorAI links can’t be imported automatically. ",
+            manual.downloadPage !== null &&
+              h.a
+                .class(cn("font-medium text-primary underline underline-offset-2"))
+                .attrs({
+                  href: manual.downloadPage,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                })
+                .children("Open on JannyAI"),
+            manual.downloadPage !== null
+              ? " to download the PNG, then drop it here."
+              : "Download the card PNG in your browser, then drop it here.",
+          ),
     );
+};
 
 /** Prompt banner shown when the active provider has no configured key yet. */
 export const KeyBanner = <M>(h: Html.H<M>, provider: string) =>

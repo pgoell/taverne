@@ -223,6 +223,30 @@ export const filterAndSort = (
 };
 
 const CARD_EXTENSIONS = /\.(png|json|charx|byaf)$/i;
+const JANITOR_HOST = /(?:^|\.)(?:janitorai|jannyai)\.com$/i;
+const CHARACTER_UUID = /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/i;
 
 /** Whether a dropped file has a supported character card extension. */
 export const isCardFile = (file: Pick<File, "name">): boolean => CARD_EXTENSIONS.test(file.name);
+
+/**
+ * Detects a JanitorAI or JannyAI URL, which cannot be fetched server-side
+ * because of Cloudflare, and returns a browser download page when a character
+ * UUID is present.
+ */
+export const manualImportHint = (
+  input: string,
+): { readonly downloadPage: string | null } | null => {
+  let parsed: URL;
+  try {
+    parsed = new URL(input.trim());
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+  if (!JANITOR_HOST.test(parsed.hostname)) return null;
+  const match = CHARACTER_UUID.exec(parsed.pathname);
+  return {
+    downloadPage: match ? `https://jannyai.com/characters/${match[0].toLowerCase()}` : null,
+  };
+};

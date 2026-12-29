@@ -22,9 +22,8 @@ const DEFAULT_USER: &str = "User";
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = characters::Linked)]
 pub struct Linked {
-    /// A character's page on Chub, JanitorAI, Pygmalion, RisuRealm or AI
-    /// Character Cards, or a PNG or JSON card on Discord's CDN, catbox or raw
-    /// GitHub.
+    /// A character's page on Chub, Pygmalion, RisuRealm or AI Character Cards,
+    /// or a PNG or JSON card on Discord's CDN, catbox or raw GitHub.
     pub url: String,
 }
 
