@@ -15,6 +15,7 @@ export interface Said {
   readonly voice: string | undefined;
   readonly rate: number;
   readonly pitch: number;
+  readonly server?: boolean;
 }
 
 /** A piece the microphone heard: the words so far, and whether it has settled on them. */
@@ -96,6 +97,51 @@ export const voicesOf = (synthesis: Voices): Stream.Stream<ReadonlyArray<Voice>>
     ),
   );
 };
+
+/** Plays audio synthesized by the server's OpenAI-compatible `/api/speech` route. */
+const playServer = (said: Said) =>
+  Effect.callback<void>((resume) => {
+    const controller = new AbortController();
+    let audio: HTMLAudioElement | undefined;
+    let objectUrl: string | undefined;
+    const finish = () => {
+      if (objectUrl !== undefined) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = undefined;
+      }
+      resume(Effect.void);
+    };
+    void fetch("/api/speech", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        text: said.text,
+        ...(said.voice === undefined ? {} : { voice: said.voice }),
+      }),
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(String(res.status)))))
+      .then((blob) => {
+        objectUrl = URL.createObjectURL(blob);
+        audio = new Audio(objectUrl);
+        audio.onended = finish;
+        audio.onerror = finish;
+        return audio.play();
+      })
+      .catch(finish);
+    return Effect.sync(() => {
+      controller.abort();
+      if (audio !== undefined) {
+        audio.pause();
+        audio.onended = null;
+        audio.onerror = null;
+      }
+      if (objectUrl !== undefined) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = undefined;
+      }
+    });
+  });
 
 /** Reads one piece aloud, and ends when the browser has read it, failed over it, or was stopped. */
 const piece = (synthesis: SpeechSynthesis, said: Said, text: string) =>
@@ -189,12 +235,15 @@ export class Speaker extends Context.Service<
               removeEventListener: (event, listener) =>
                 synthesis.removeEventListener(event, listener),
             }),
-      say: (said: Said) =>
-        synthesis === undefined || said.text === ""
+      say: (said: Said) => {
+        if (said.text === "") return Effect.void;
+        if (said.server === true) return playServer(said);
+        return synthesis === undefined
           ? Effect.void
           : Effect.forEach(chunks(said.text), (text) => piece(synthesis, said, text), {
               discard: true,
-            }),
+            });
+      },
       hear: Ears === undefined ? Stream.empty : hearing(Ears),
     };
   });

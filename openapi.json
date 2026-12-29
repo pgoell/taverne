@@ -9132,6 +9132,47 @@
         }
       }
     },
+    "/api/regex/scripts": {
+      "post": {
+        "tags": [
+          "regex"
+        ],
+        "summary": "Creates a new global regex script in `extension_settings.regex`.",
+        "operationId": "createRegexScript",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/display.EditScript"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The updated overview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/display.Overview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing script name or pattern.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/regex/scripts/{id}": {
       "put": {
         "tags": [
@@ -9182,6 +9223,106 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "regex"
+        ],
+        "summary": "Deletes a global regex script from `extension_settings.regex`.",
+        "operationId": "deleteRegexScript",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The script's identifier.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The updated overview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/display.Overview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No global script with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "regex"
+        ],
+        "summary": "Updates an existing global regex script in `extension_settings.regex`.",
+        "operationId": "updateRegexScript",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The script's identifier.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/display.EditScript"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The updated overview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/display.Overview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing script name or pattern.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No global script with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/script/commands": {
@@ -9202,6 +9343,62 @@
                   "items": {
                     "$ref": "#/components/schemas/script.Listed"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/speech": {
+      "post": {
+        "tags": [
+          "speech"
+        ],
+        "summary": "Synthesizes spoken audio via the configured OpenAI-compatible `/audio/speech` endpoint.",
+        "operationId": "synthesizeSpeech",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/speech.Spoken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Synthesized audio stream.",
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty text or missing speech configuration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The speech server failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
                 }
               }
             }
@@ -12380,6 +12577,42 @@
         },
         "additionalProperties": false
       },
+      "display.EditScript": {
+        "type": "object",
+        "description": "Payload for creating or editing a global regex script.",
+        "required": [
+          "name",
+          "find"
+        ],
+        "properties": {
+          "disabled": {
+            "type": "boolean"
+          },
+          "find": {
+            "type": "string"
+          },
+          "markdown_only": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "placement": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "prompt_only": {
+            "type": "boolean"
+          },
+          "replace": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "display.ManagedScript": {
         "type": "object",
         "description": "One global regex script as the Display settings tab lists it.",
@@ -12387,6 +12620,8 @@
           "id",
           "name",
           "find",
+          "replace",
+          "placement",
           "disabled",
           "markdown_only",
           "prompt_only"
@@ -12407,8 +12642,18 @@
           "name": {
             "type": "string"
           },
+          "placement": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
           "prompt_only": {
             "type": "boolean"
+          },
+          "replace": {
+            "type": "string"
           }
         }
       },
@@ -15080,10 +15325,62 @@
         },
         "additionalProperties": false
       },
+      "speech.OpenAi": {
+        "type": "object",
+        "description": "Settings for an OpenAI-compatible `/audio/speech` TTS server.",
+        "properties": {
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Speech model id, e.g. `tts-1` or `kokoro`."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Full speech endpoint URL, e.g. `https://api.openai.com/v1/audio/speech`."
+          },
+          "voice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Default voice name, e.g. `alloy`."
+          },
+          "voiceMap": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Per-character voice mapping.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "speech.Settings": {
         "type": "object",
         "description": "The speech settings, under the names SillyTavern's `extension_settings.tts`\ngives them. An answer carries every one; a change carries only the ones it\nchanges, and keys taverne knows nothing about, other providers' among\nthem, stay in the file as they are.",
         "properties": {
+          "OpenAI": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/speech.OpenAi",
+                "description": "OpenAI-compatible server-side speech settings (OpenAI, Kokoro-FastAPI, Speaches, etc.)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "System": {
             "oneOf": [
               {
@@ -15164,6 +15461,25 @@
               "null"
             ],
             "description": "Whether a tag and everything between it and its close is dropped."
+          }
+        },
+        "additionalProperties": false
+      },
+      "speech.Spoken": {
+        "type": "object",
+        "description": "Request to synthesize spoken audio on the server.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "voice": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false

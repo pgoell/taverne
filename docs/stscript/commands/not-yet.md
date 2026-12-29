@@ -10,28 +10,16 @@ not fail silently and not fail the parse. A card from SillyTavern may well use
 
 ## Later
 
-Each row names what it waits on. Six of the seven `expression-*` commands wait
-on expression sprites. `/expression-classify` needs an emotion classifier
-instead.
+Each row names what it waits on.
 
 | Command | Aliases | What it does | Why this group |
 | --- | --- | --- | --- |
-| `/caption` |  | Captions an image, with an optional prompt. | taverne makes no multimodal captioning call. |
-| `/expression-classify` | `/classify` | Classifies the emotion of a text and returns a label. | taverne has no emotion classifier. |
-| `/expression-fallback` |  | Reads or sets the global fallback expression. | taverne has no expression sprites. |
-| `/expression-folder-override` | `/spriteoverride`, `/costume` | Overrides which sprite folder a character uses. | taverne has no expression sprites. |
-| `/expression-last` | `/lastsprite` | Returns the expression a character was last set to. | taverne has no expression sprites. |
-| `/expression-list` | `/expressions` | Lists the available expressions. | taverne has no expression sprites. |
-| `/expression-set` | `/sprite`, `/emote` | Forces the current character's expression. | taverne has no expression sprites. |
-| `/expression-upload` | `/uploadsprite` | Uploads a sprite from a URL under an expression label. | taverne has no expression sprites. |
-| `/imagine-comfy-workflow` | `/icw` | Selects the ComfyUI workflow images are generated with. | taverne generates no images. |
-| `/imagine-source` | `/sd-source`, `/img-source` | Reads or sets the image generation source. | taverne generates no images. |
-| `/imagine-style` | `/sd-style`, `/img-style` | Reads or sets the image generation style. | taverne generates no images. |
+| `/expression-upload` | `/uploadsprite` | Uploads a sprite from a URL under an expression label. | taverne does not fetch arbitrary sprite URLs from scripts. |
+| `/imagine-comfy-workflow` | `/icw` | Selects the ComfyUI workflow images are generated with. | taverne has no ComfyUI backend yet. |
+| `/imagine-source` | `/sd-source`, `/img-source` | Reads or sets the image generation source. | taverne uses OpenRouter for image generation. |
+| `/imagine-style` | `/sd-style`, `/img-style` | Reads or sets the image generation style. | taverne keeps no separate style presets. |
 | `/proxy` |  | Selects a proxy preset by name. | taverne keeps no proxy presets. A connection profile holds the target instead. |
-| `/speak` | `/narrate`, `/tts` | Narrates a text in a character's voice. | taverne has no text to speech. |
-| `/summarize` |  | Summarizes a text, or the current chat. | taverne keeps no chat summary. |
-| `/tempchat` |  | Opens a temporary chat with the built-in Assistant. | taverne has neither temporary chats nor a built-in Assistant card. |
-| `/translate` |  | Translates a text into a target language. | taverne has no translation provider. |
+| `/tempchat` |  | Opens a temporary chat with the built-in Assistant. | taverne has a dedicated Assistant page rather than temporary chats. |
 | `/yt-script` |  | Scrapes the transcript of a YouTube video. | taverne has no scrapers. |
 
 ## Skip

@@ -40,6 +40,11 @@ impl AutoMode {
     pub fn translates_replies(self) -> bool {
         matches!(self, Self::Replies | Self::Both)
     }
+
+    /// Whether user inputs are translated before being sent to the model.
+    pub fn translates_inputs(self) -> bool {
+        matches!(self, Self::Inputs | Self::Both)
+    }
 }
 
 /// Which service translates, `extension_settings.translate.provider`.

@@ -585,9 +585,9 @@ export type Display_SourceSummary = { readonly "allowed": boolean, readonly "api
 
 export const Display_SourceSummary = Schema.StructWithRest(Schema.Struct({ "allowed": Schema.Boolean, "api": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "display_count": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "kind": Display_SourceKind, "name": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A bundled regex script source (active preset or allowed card) for the\nDisplay settings tab.", "identifier": "display.SourceSummary" })
 
-export type Display_ManagedScript = { readonly "disabled": boolean, readonly "find": string, readonly "id": string, readonly "markdown_only": boolean, readonly "name": string, readonly "prompt_only": boolean } & { readonly [x: string]: Schema.Json }
+export type Display_ManagedScript = { readonly "disabled": boolean, readonly "find": string, readonly "id": string, readonly "markdown_only": boolean, readonly "name": string, readonly "placement": globalThis.ReadonlyArray<number>, readonly "prompt_only": boolean, readonly "replace": string } & { readonly [x: string]: Schema.Json }
 
-export const Display_ManagedScript = Schema.StructWithRest(Schema.Struct({ "disabled": Schema.Boolean, "find": Schema.String, "id": Schema.String, "markdown_only": Schema.Boolean, "name": Schema.String, "prompt_only": Schema.Boolean }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One global regex script as the Display settings tab lists it.", "identifier": "display.ManagedScript" })
+export const Display_ManagedScript = Schema.StructWithRest(Schema.Struct({ "disabled": Schema.Boolean, "find": Schema.String, "id": Schema.String, "markdown_only": Schema.Boolean, "name": Schema.String, "placement": Schema.Array(Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))), "prompt_only": Schema.Boolean, "replace": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One global regex script as the Display settings tab lists it.", "identifier": "display.ManagedScript" })
 
 export type Display_Overview = { readonly "active_preset"?: Display_SourceSummary | null, readonly "allowed_cards": globalThis.ReadonlyArray<string>, readonly "global": globalThis.ReadonlyArray<Display_ManagedScript> } & { readonly [x: string]: Schema.Json }
 
@@ -609,6 +609,10 @@ export type Display_Scripts = { readonly "scripts": globalThis.ReadonlyArray<Dis
 
 export const Display_Scripts = Schema.StructWithRest(Schema.Struct({ "scripts": Schema.Array(Display_Script), "unallowed": Schema.Array(Display_Unallowed) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The display scripts a chat runs, in the order they run, and any bundled\ndisplay scripts currently kept off by the allowlist.", "identifier": "display.Scripts" })
 
+export type Display_EditScript = { readonly "disabled"?: boolean, readonly "find": string, readonly "markdown_only"?: boolean, readonly "name": string, readonly "placement"?: globalThis.ReadonlyArray<number>, readonly "prompt_only"?: boolean, readonly "replace"?: string }
+
+export const Display_EditScript = Schema.Struct({ "disabled": Schema.optionalKey(Schema.Boolean), "find": Schema.String, "markdown_only": Schema.optionalKey(Schema.Boolean), "name": Schema.String, "placement": Schema.optionalKey(Schema.Array(Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })))), "prompt_only": Schema.optionalKey(Schema.Boolean), "replace": Schema.optionalKey(Schema.String) }).annotate({ "description": "Payload for creating or editing a global regex script.", "identifier": "display.EditScript" })
+
 export type Display_ToggleScript = { readonly "disabled": boolean }
 
 export const Display_ToggleScript = Schema.Struct({ "disabled": Schema.Boolean }).annotate({ "description": "Turns a global regex script on or off.", "identifier": "display.ToggleScript" })
@@ -621,13 +625,21 @@ export type Script_Listed = { readonly "command": string, readonly "name": strin
 
 export const Script_Listed = Schema.StructWithRest(Schema.Struct({ "command": Schema.String.annotate({ "description": "The name the command is registered under, which is `name` itself\nunless this one is an alias of it." }), "name": Schema.String.annotate({ "description": "The name as a script writes it, without its `/`." }), "named": Schema.Array(Script_Named).annotate({ "description": "Its `key=value` arguments, in the order the command declares them." }), "takes_text": Schema.Boolean.annotate({ "description": "Whether the command reads an unnamed argument of its own." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One name a script can call, and what the command under it reads.", "identifier": "script.Listed" })
 
+export type Speech_Spoken = { readonly "text": string, readonly "voice"?: string | null }
+
+export const Speech_Spoken = Schema.Struct({ "text": Schema.String, "voice": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])) }).annotate({ "description": "Request to synthesize spoken audio on the server.", "identifier": "speech.Spoken" })
+
+export type Speech_OpenAi = { readonly "model"?: string | null, readonly "url"?: string | null, readonly "voice"?: string | null, readonly "voiceMap"?: { readonly [x: string]: string } | null }
+
+export const Speech_OpenAi = Schema.Struct({ "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Speech model id, e.g. `tts-1` or `kokoro`." })), "url": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Full speech endpoint URL, e.g. `https://api.openai.com/v1/audio/speech`." })), "voice": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Default voice name, e.g. `alloy`." })), "voiceMap": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.String).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })), Schema.Null]).annotate({ "description": "Per-character voice mapping." })) }).annotate({ "description": "Settings for an OpenAI-compatible `/audio/speech` TTS server.", "identifier": "speech.OpenAi" })
+
 export type Speech_System = { readonly "pitch"?: number | null, readonly "rate"?: number | null, readonly "voiceMap"?: { readonly [x: string]: string } | null }
 
 export const Speech_System = Schema.Struct({ "pitch": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "How high, from 0 to 2.", "format": "double" })), "rate": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "How fast, from 0.1 to 2.", "format": "double" })), "voiceMap": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.String).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })), Schema.Null]).annotate({ "description": "The voice that reads for each character, by the name the browser lists\nit under. `[Default Voice]` sends a character to whatever the voice of\nthat name is, and `disabled` keeps it quiet. A change carries the whole\nmap, so a character can be taken out of it." })) }).annotate({ "description": "The `System` provider's settings: which of the browser's voices reads for\nwhom, and how fast and how high.", "identifier": "speech.System" })
 
-export type Speech_Settings = { readonly "System"?: Speech_System | null, readonly "auto_generation"?: boolean | null, readonly "currentProvider"?: string | null, readonly "enabled"?: boolean | null, readonly "narrate_dialogues_only"?: boolean | null, readonly "narrate_quoted_only"?: boolean | null, readonly "narrate_translated_only"?: boolean | null, readonly "narrate_user"?: boolean | null, readonly "pass_asterisks"?: boolean | null, readonly "skip_codeblocks"?: boolean | null, readonly "skip_tags"?: boolean | null }
+export type Speech_Settings = { readonly "OpenAI"?: Speech_OpenAi | null, readonly "System"?: Speech_System | null, readonly "auto_generation"?: boolean | null, readonly "currentProvider"?: string | null, readonly "enabled"?: boolean | null, readonly "narrate_dialogues_only"?: boolean | null, readonly "narrate_quoted_only"?: boolean | null, readonly "narrate_translated_only"?: boolean | null, readonly "narrate_user"?: boolean | null, readonly "pass_asterisks"?: boolean | null, readonly "skip_codeblocks"?: boolean | null, readonly "skip_tags"?: boolean | null }
 
-export const Speech_Settings = Schema.Struct({ "System": Schema.optionalKey(Schema.Union([Schema.suspend((): Schema.Codec<Speech_System> => Speech_System).annotate({ "description": "What the browser's own voices are set up with." }), Schema.Null], { mode: "oneOf" })), "auto_generation": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether each reply is read aloud as it arrives." })), "currentProvider": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Which provider speaks. taverne speaks with the browser's own voices,\n`System`, whatever this names." })), "enabled": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether the chat offers to speak at all." })), "narrate_dialogues_only": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether what stands between asterisks is dropped rather than read." })), "narrate_quoted_only": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether only what stands inside quotes is read." })), "narrate_translated_only": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a message that carries a translation is read in that\ntranslation." })), "narrate_user": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether what the user sends is read aloud too." })), "pass_asterisks": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether the asterisks are left in the text rather than taken out." })), "skip_codeblocks": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a fenced code block is dropped." })), "skip_tags": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a tag and everything between it and its close is dropped." })) }).annotate({ "description": "The speech settings, under the names SillyTavern's `extension_settings.tts`\ngives them. An answer carries every one; a change carries only the ones it\nchanges, and keys taverne knows nothing about, other providers' among\nthem, stay in the file as they are.", "identifier": "speech.Settings" })
+export const Speech_Settings = Schema.Struct({ "OpenAI": Schema.optionalKey(Schema.Union([Schema.suspend((): Schema.Codec<Speech_OpenAi> => Speech_OpenAi).annotate({ "description": "OpenAI-compatible server-side speech settings (OpenAI, Kokoro-FastAPI, Speaches, etc.)." }), Schema.Null], { mode: "oneOf" })), "System": Schema.optionalKey(Schema.Union([Schema.suspend((): Schema.Codec<Speech_System> => Speech_System).annotate({ "description": "What the browser's own voices are set up with." }), Schema.Null], { mode: "oneOf" })), "auto_generation": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether each reply is read aloud as it arrives." })), "currentProvider": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Which provider speaks. taverne speaks with the browser's own voices,\n`System`, whatever this names." })), "enabled": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether the chat offers to speak at all." })), "narrate_dialogues_only": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether what stands between asterisks is dropped rather than read." })), "narrate_quoted_only": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether only what stands inside quotes is read." })), "narrate_translated_only": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a message that carries a translation is read in that\ntranslation." })), "narrate_user": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether what the user sends is read aloud too." })), "pass_asterisks": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether the asterisks are left in the text rather than taken out." })), "skip_codeblocks": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a fenced code block is dropped." })), "skip_tags": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether a tag and everything between it and its close is dropped." })) }).annotate({ "description": "The speech settings, under the names SillyTavern's `extension_settings.tts`\ngives them. An answer carries every one; a change carries only the ones it\nchanges, and keys taverne knows nothing about, other providers' among\nthem, stay in the file as they are.", "identifier": "speech.Settings" })
 
 export type Stats_Usage = { readonly "chat_size"?: number | null, readonly "date_first_chat"?: number | null, readonly "date_last_chat"?: number | null, readonly "non_user_msg_count"?: number | null, readonly "non_user_word_count"?: number | null, readonly "total_gen_time"?: number | null, readonly "total_swipe_count"?: number | null, readonly "user_msg_count"?: number | null, readonly "user_word_count"?: number | null } & { readonly [x: string]: Schema.Json }
 
@@ -2981,6 +2993,18 @@ export type ReadRegexOverview200 = Display_Overview
 
 export const ReadRegexOverview200 = Display_Overview
 
+export type CreateRegexScriptRequestJson = Display_EditScript
+
+export const CreateRegexScriptRequestJson = Display_EditScript
+
+export type CreateRegexScript200 = Display_Overview
+
+export const CreateRegexScript200 = Display_Overview
+
+export type CreateRegexScript400 = Failure
+
+export const CreateRegexScript400 = Failure
+
 export type ToggleRegexScriptPathParams = { readonly "id": string }
 
 export const ToggleRegexScriptPathParams = Schema.Struct({ "id": Schema.String })
@@ -2997,9 +3021,53 @@ export type ToggleRegexScript404 = Failure
 
 export const ToggleRegexScript404 = Failure
 
+export type DeleteRegexScriptPathParams = { readonly "id": string }
+
+export const DeleteRegexScriptPathParams = Schema.Struct({ "id": Schema.String })
+
+export type DeleteRegexScript200 = Display_Overview
+
+export const DeleteRegexScript200 = Display_Overview
+
+export type DeleteRegexScript404 = Failure
+
+export const DeleteRegexScript404 = Failure
+
+export type UpdateRegexScriptPathParams = { readonly "id": string }
+
+export const UpdateRegexScriptPathParams = Schema.Struct({ "id": Schema.String })
+
+export type UpdateRegexScriptRequestJson = Display_EditScript
+
+export const UpdateRegexScriptRequestJson = Display_EditScript
+
+export type UpdateRegexScript200 = Display_Overview
+
+export const UpdateRegexScript200 = Display_Overview
+
+export type UpdateRegexScript400 = Failure
+
+export const UpdateRegexScript400 = Failure
+
+export type UpdateRegexScript404 = Failure
+
+export const UpdateRegexScript404 = Failure
+
 export type ListScriptCommands200 = globalThis.ReadonlyArray<Script_Listed>
 
 export const ListScriptCommands200 = Schema.Array(Script_Listed)
+
+export type SynthesizeSpeechRequestJson = Speech_Spoken
+
+export const SynthesizeSpeechRequestJson = Speech_Spoken
+
+export type SynthesizeSpeech400 = Failure
+
+export const SynthesizeSpeech400 = Failure
+
+export type SynthesizeSpeech502 = Failure
+
+export const SynthesizeSpeech502 = Failure
 
 export type ShowSpeechSettings200 = Speech_Settings
 
@@ -5160,6 +5228,14 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "createRegexScript": (options: Parameters<TaverneApi["createRegexScript"]>[0]) => HttpClientRequest.post("/api/regex/scripts").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(CreateRegexScript200),
+      "400": decodeError("CreateRegexScript400", CreateRegexScript400),
+      orElse: unexpectedStatus
+    }))
+    ),
     "toggleRegexScript": (id, options: Parameters<TaverneApi["toggleRegexScript"]>[1]) => __makePathRequest(HttpClientRequest.put, [id], () => "/api/regex/scripts/" + __encodePathParam("id", id, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
@@ -5170,11 +5246,44 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "deleteRegexScript": (id, options: Parameters<TaverneApi["deleteRegexScript"]>[1]) => __makePathRequest(HttpClientRequest.delete, [id], () => "/api/regex/scripts/" + __encodePathParam("id", id, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(DeleteRegexScript200),
+      "404": decodeError("DeleteRegexScript404", DeleteRegexScript404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "updateRegexScript": (id, options: Parameters<TaverneApi["updateRegexScript"]>[1]) => __makePathRequest(HttpClientRequest.patch, [id], () => "/api/regex/scripts/" + __encodePathParam("id", id, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(UpdateRegexScript200),
+      "400": decodeError("UpdateRegexScript400", UpdateRegexScript400),
+      "404": decodeError("UpdateRegexScript404", UpdateRegexScript404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "listScriptCommands": (options: Parameters<TaverneApi["listScriptCommands"]>[0]) => HttpClientRequest.get("/api/script/commands").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListScriptCommands200),
       orElse: unexpectedStatus
     }))
+    ),
+    "synthesizeSpeech": (options: Parameters<TaverneApi["synthesizeSpeech"]>[0]) => HttpClientRequest.post("/api/speech").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeBinary,
+      "400": decodeError("SynthesizeSpeech400", SynthesizeSpeech400),
+      "502": decodeError("SynthesizeSpeech502", SynthesizeSpeech502),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "synthesizeSpeechStream": (options) => HttpClientRequest.post("/api/speech").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      binaryRequest
     ),
     "showSpeechSettings": (options: Parameters<TaverneApi["showSpeechSettings"]>[0]) => HttpClientRequest.get("/api/speech/settings").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -7194,11 +7303,32 @@ readonly "readRegexOverview": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ReadRegexOverview200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Creates a new global regex script in `extension_settings.regex`.
+*/
+readonly "createRegexScript": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof CreateRegexScriptRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreateRegexScript200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"CreateRegexScript400", CreateRegexScript400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof CreateRegexScriptRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateRegexScript200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"CreateRegexScript400", CreateRegexScript400>, R>;
+  }
+  /**
 * Enables or disables one global regex script in `extension_settings.regex`.
 */
 readonly "toggleRegexScript": {
     <Config extends OperationConfig | undefined = undefined>(id: (typeof ToggleRegexScriptPathParams.Encoded)["id"], options: { readonly payload: typeof ToggleRegexScriptRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ToggleRegexScript200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ToggleRegexScript404", ToggleRegexScript404>, R>;
     <Config extends OperationConfig | undefined = undefined>(id: (typeof ToggleRegexScriptPathParams.Encoded)["id"], options: { readonly payload: typeof ToggleRegexScriptRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ToggleRegexScript200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ToggleRegexScript404", ToggleRegexScript404>, R>;
+  }
+  /**
+* Deletes a global regex script from `extension_settings.regex`.
+*/
+readonly "deleteRegexScript": {
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteRegexScriptPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<DeleteRegexScript200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DeleteRegexScript404", DeleteRegexScript404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteRegexScriptPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<DeleteRegexScript200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DeleteRegexScript404", DeleteRegexScript404>, R>;
+  }
+  /**
+* Updates an existing global regex script in `extension_settings.regex`.
+*/
+readonly "updateRegexScript": {
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof UpdateRegexScriptPathParams.Encoded)["id"], options: { readonly payload: typeof UpdateRegexScriptRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<UpdateRegexScript200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"UpdateRegexScript400", UpdateRegexScript400> | TaverneApiError<"UpdateRegexScript404", UpdateRegexScript404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof UpdateRegexScriptPathParams.Encoded)["id"], options: { readonly payload: typeof UpdateRegexScriptRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<UpdateRegexScript200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"UpdateRegexScript400", UpdateRegexScript400> | TaverneApiError<"UpdateRegexScript404", UpdateRegexScript404>, R>;
   }
   /**
 * Every name a script can call, sorted, each with the arguments its command
@@ -7214,6 +7344,17 @@ readonly "listScriptCommands": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListScriptCommands200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListScriptCommands200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
+  /**
+* Synthesizes spoken audio via the configured OpenAI-compatible `/audio/speech` endpoint.
+*/
+readonly "synthesizeSpeech": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SynthesizeSpeechRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SynthesizeSpeech400", SynthesizeSpeech400> | TaverneApiError<"SynthesizeSpeech502", SynthesizeSpeech502>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SynthesizeSpeechRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<Uint8Array, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SynthesizeSpeech400", SynthesizeSpeech400> | TaverneApiError<"SynthesizeSpeech502", SynthesizeSpeech502>, R>;
+  }
+  /**
+* Synthesizes spoken audio via the configured OpenAI-compatible `/audio/speech` endpoint.
+*/
+readonly "synthesizeSpeechStream": (options: { readonly payload: typeof SynthesizeSpeechRequestJson.Encoded }) => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
   /**
 * The speech settings, each at SillyTavern's default where `settings.json`
 * holds none.

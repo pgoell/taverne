@@ -11,14 +11,17 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use axum::extract::State;
+use axum::http::header;
+use axum::response::IntoResponse;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::error::{Error, Failure, Json};
+use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
+use crate::provider::key::Key;
 use crate::store::settings::file::Settings;
 
 const AT: [&str; 2] = ["extension_settings", "tts"];
@@ -26,6 +29,10 @@ const AT: [&str; 2] = ["extension_settings", "tts"];
 /// The key the `System` provider's own settings are under, which is the
 /// provider's name.
 const SYSTEM: &str = "System";
+const OPENAI: &str = "OpenAI";
+const DEFAULT_OPENAI_URL: &str = "https://api.openai.com/v1/audio/speech";
+const DEFAULT_OPENAI_MODEL: &str = "tts-1";
+const DEFAULT_OPENAI_VOICE: &str = "alloy";
 
 /// The speech settings, under the names SillyTavern's `extension_settings.tts`
 /// gives them. An answer carries every one; a change carries only the ones it
@@ -70,6 +77,38 @@ pub struct Speech {
     /// What the browser's own voices are set up with.
     #[serde(rename = "System", skip_serializing_if = "Option::is_none")]
     pub system: Option<System>,
+    /// OpenAI-compatible server-side speech settings (OpenAI, Kokoro-FastAPI, Speaches, etc.).
+    #[serde(rename = "OpenAI", skip_serializing_if = "Option::is_none")]
+    pub openai: Option<OpenAi>,
+}
+
+/// Settings for an OpenAI-compatible `/audio/speech` TTS server.
+#[derive(Debug, Default, Deserialize, Serialize, ToSchema)]
+#[schema(as = speech::OpenAi)]
+#[serde(deny_unknown_fields)]
+pub struct OpenAi {
+    /// Full speech endpoint URL, e.g. `https://api.openai.com/v1/audio/speech`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Speech model id, e.g. `tts-1` or `kokoro`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Default voice name, e.g. `alloy`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub voice: Option<String>,
+    /// Per-character voice mapping.
+    #[serde(rename = "voiceMap", skip_serializing_if = "Option::is_none")]
+    pub voice_map: Option<BTreeMap<String, String>>,
+}
+
+/// Request to synthesize spoken audio on the server.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = speech::Spoken)]
+#[serde(deny_unknown_fields)]
+pub struct Spoken {
+    pub text: String,
+    #[serde(default)]
+    pub voice: Option<String>,
 }
 
 /// The `System` provider's settings: which of the browser's voices reads for
@@ -187,6 +226,28 @@ fn system(held: &Map<String, Value>) -> Value {
     Value::Object(answer)
 }
 
+fn openai_settings(held: &Map<String, Value>) -> Value {
+    let inner = held
+        .get(OPENAI)
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let str_or = |key: &str, fallback: &str| {
+        inner
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or(fallback)
+            .to_owned()
+    };
+    json!({
+        "url": str_or("url", DEFAULT_OPENAI_URL),
+        "model": str_or("model", DEFAULT_OPENAI_MODEL),
+        "voice": str_or("voice", DEFAULT_OPENAI_VOICE),
+        "voiceMap": voices(inner.get("voiceMap")),
+    })
+}
+
 /// Every setting, each at SillyTavern's default where the file holds none.
 fn view(settings: &Settings) -> Map<String, Value> {
     let held = held(settings);
@@ -195,6 +256,7 @@ fn view(settings: &Settings) -> Map<String, Value> {
         .map(|(key, default)| (key.clone(), one(&held, key, default)))
         .collect();
     answer.insert(SYSTEM.to_owned(), system(&held));
+    answer.insert(OPENAI.to_owned(), openai_settings(&held));
     answer
 }
 
@@ -247,9 +309,86 @@ async fn change(
     shown(&shared)
 }
 
-/// The routes over the speech settings.
+/// Synthesizes spoken audio via the configured OpenAI-compatible `/audio/speech` endpoint.
+#[utoipa::path(
+    post,
+    path = "/speech",
+    operation_id = "synthesizeSpeech",
+    tag = "speech",
+    request_body = Spoken,
+    responses(
+        (status = OK, description = "Synthesized audio stream.", content_type = "audio/mpeg", body = Vec<u8>),
+        (status = BAD_REQUEST, description = "Empty text or missing speech configuration.", body = Failure),
+        (status = BAD_GATEWAY, description = "The speech server failed.", body = Failure),
+    ),
+)]
+async fn synthesize(
+    State(shared): State<Shared>,
+    Json(spoken): Json<Spoken>,
+) -> Result<impl IntoResponse, Error> {
+    if spoken.text.trim().is_empty() {
+        return Err(Error::new(Code::BadRequest, "speech text cannot be empty"));
+    }
+    let cfg = openai_settings(&held(&shared.settings()?));
+    let url = cfg["url"].as_str().unwrap_or(DEFAULT_OPENAI_URL);
+    let model = cfg["model"].as_str().unwrap_or(DEFAULT_OPENAI_MODEL);
+    let voice = spoken
+        .voice
+        .as_deref()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| cfg["voice"].as_str())
+        .unwrap_or(DEFAULT_OPENAI_VOICE);
+    let key =
+        Key::pick("OPENAI_API_KEY", shared.secrets()?.active("api_key_openai")).map(|(key, _)| key);
+    let client = reqwest::Client::new();
+    let mut request = client.post(url).json(&json!({
+        "model": model,
+        "input": spoken.text,
+        "voice": voice,
+        "response_format": "mp3",
+    }));
+    if let Some(ref key) = key
+        && !key.is_empty()
+    {
+        request = request.header(header::AUTHORIZATION, key.bearer());
+    }
+    let response = request.send().await.map_err(|error| {
+        let message = key.as_ref().map_or_else(
+            || error.to_string(),
+            |secret| secret.redact(&error.to_string()),
+        );
+        Error::new(Code::Upstream, format!("speech request failed: {message}"))
+    })?;
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        let clean = match key.as_ref() {
+            Some(secret) => secret.redact(&body),
+            None => body,
+        };
+        return Err(Error::new(
+            Code::Upstream,
+            format!("speech server answered {status}: {clean}"),
+        ));
+    }
+    let content_type = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("audio/mpeg")
+        .to_owned();
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|error| Error::new(Code::Upstream, format!("speech body failed: {error}")))?;
+    Ok(([(header::CONTENT_TYPE, content_type)], bytes))
+}
+
+/// The routes over the speech settings and server-side synthesis.
 pub fn routes() -> OpenApiRouter<Shared> {
-    OpenApiRouter::new().routes(routes!(show, change))
+    OpenApiRouter::new()
+        .routes(routes!(show, change))
+        .routes(routes!(synthesize))
 }
 
 #[cfg(test)]

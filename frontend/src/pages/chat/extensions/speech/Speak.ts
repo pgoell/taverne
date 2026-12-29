@@ -8,7 +8,7 @@ import { cn } from "../../../../components/ui/cn.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import { ReadSpeech } from "../../../../queries/settings/ReadSpeech.ts";
 import type { Message } from "../../messages/Message.ts";
-import { narrate, read, type Speech, spokenText, voiceFor } from "./narrate.ts";
+import { narrate, OPENAI, read, type Speech, spokenText, voiceFor } from "./narrate.ts";
 import { ListVoices, reading, type Said, Speaker } from "./Speaker.ts";
 
 const SpeakMessage = UiSchema.TaggedEnum({
@@ -52,18 +52,20 @@ const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined
  * while those are not read, or shaping that leaves nothing to read.
  */
 const voiceOver = (props: Spoken, speech: Speech, speaks: boolean): Said | undefined => {
-  if (!speaks || !speech.enabled) return undefined;
+  const server = speech.provider === OPENAI;
+  if ((!speaks && !server) || !speech.enabled) return undefined;
   if (props.user && !speech.narrateUser) return undefined;
-  const voice = voiceFor(speech.voiceMap, props.name);
+  const voice = voiceFor(server ? speech.openai.voiceMap : speech.voiceMap, props.name);
   if (voice.kind === "silent") return undefined;
   const text = narrate(spokenText(props.mes, props.display, speech), speech);
   return text === ""
     ? undefined
     : {
         text,
-        voice: voice.kind === "voice" ? voice.name : undefined,
+        voice: voice.kind === "voice" ? voice.name : server ? speech.openai.voice : undefined,
         rate: speech.rate,
         pitch: speech.pitch,
+        server,
       };
 };
 

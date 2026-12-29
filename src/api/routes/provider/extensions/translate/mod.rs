@@ -109,6 +109,37 @@ fn failed(error: TranslateError) -> Error {
     Error::new(code, error.to_string())
 }
 
+/// Translates `text` using the configured translation provider.
+pub(crate) async fn translate_text(
+    shared: &Shared,
+    text: &str,
+    to: Option<&str>,
+    from: Option<&str>,
+) -> Result<String, Error> {
+    let (translator, held) = translator(shared)?;
+    let target = to.unwrap_or(&held.target);
+    translator
+        .translate(text, target, from)
+        .await
+        .map_err(failed)
+}
+
+/// Translates user input into `internal_language` when `auto_mode` is `inputs`
+/// or `both`. Returns `None` when disabled or when translation fails so the
+/// user's message still goes through.
+pub(crate) async fn translate_input(shared: &Shared, text: &str) -> Option<String> {
+    let (translator, held) = translator(shared).ok()?;
+    if !held.auto_mode.translates_inputs() {
+        return None;
+    }
+    let target = held.internal.trim();
+    if target.is_empty() {
+        return None;
+    }
+    let from = (!held.target.trim().is_empty()).then_some(held.target.as_str());
+    translator.translate(text, target, from).await.ok()
+}
+
 /// The translator the settings and the stored keys name.
 fn translator(shared: &Shared) -> Result<(Translator, settings::Settings), Error> {
     let held = settings::Settings::read(&shared.settings()?);

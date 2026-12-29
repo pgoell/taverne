@@ -270,6 +270,18 @@ pub const COMMANDS: &[Command] = &[
         act: Act::Later(quiet),
     },
     Command {
+        names: &["expression-set", "sprite", "emote"],
+        shape: Shape::WHOLE,
+        named: &[Arg::text("type")],
+        act: Act::Later(tell),
+    },
+    Command {
+        names: &["speak", "narrate", "tts"],
+        shape: Shape::WHOLE,
+        named: &[Arg::text("voice")],
+        act: Act::Later(tell),
+    },
+    Command {
         names: &["theme"],
         shape: Shape::WHOLE,
         named: &[],
