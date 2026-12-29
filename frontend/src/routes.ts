@@ -23,6 +23,7 @@ export type SettingsSection = typeof SettingsSection.Type;
 /** Every page of the app. Build each URL with `AppRoute.print`. */
 export const AppRoute = Route.union({
   Home: Route.make("/"),
+  Discover: Route.make("/discover"),
   Chat: Route.make("/chat/:card", {
     params: { card: Schema.String },
     search: {

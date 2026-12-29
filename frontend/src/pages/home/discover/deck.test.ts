@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import type { Characters_Entry, Chats_RecentChat } from "../../../api/generated.ts";
+import { buildDeck, cardFields, classifySwipe, dragPreview, withoutStem } from "./deck.ts";
+
+const makeCard = (stem: string, overrides: Partial<Characters_Entry> = {}): Characters_Entry => ({
+  stem,
+  name: stem,
+  fav: false,
+  modified: 1000,
+  size: 100,
+  tag_ids: [],
+  tags: [],
+  ...overrides,
+});
+
+describe("discover deck helpers", () => {
+  const cards: ReadonlyArray<Characters_Entry> = [
+    makeCard("alpha", { fav: true }),
+    makeCard("beta"),
+    makeCard("gamma", { fav: true }),
+    makeCard("delta"),
+  ];
+  const recent: ReadonlyArray<Chats_RecentChat> = [
+    {
+      card: "alpha",
+      name: "c1",
+      last_date: "2026-01-01T00:00:00Z",
+      messages: 10,
+      last_message: "",
+      size: "1 KB",
+    },
+  ];
+
+  it("shuffles deterministically for a seed and filters unchatted or favourites", () => {
+    const first = buildDeck(cards, recent, "all", 42).map((c) => c.stem);
+    const second = buildDeck(cards, recent, "all", 42).map((c) => c.stem);
+    expect(first).toEqual(second);
+    expect(new Set(first)).toEqual(new Set(["alpha", "beta", "gamma", "delta"]));
+
+    const unchatted = buildDeck(cards, recent, "unchatted", 42).map((c) => c.stem);
+    expect(unchatted).not.toContain("alpha");
+    expect(unchatted).toHaveLength(3);
+
+    const favs = buildDeck(cards, recent, "favourites", 42).map((c) => c.stem);
+    expect(new Set(favs)).toEqual(new Set(["alpha", "gamma"]));
+  });
+
+  it("omits excluded stems such as passed or deleted cards", () => {
+    const remaining = buildDeck(cards, recent, "all", 7, new Set(["beta", "delta"]));
+    expect(new Set(remaining.map((c) => c.stem))).toEqual(new Set(["alpha", "gamma"]));
+    expect(withoutStem(["alpha", "beta", "gamma"], "beta")).toEqual(["alpha", "gamma"]);
+  });
+
+  it("classifies swipe left, right, and up gestures with clear thresholds", () => {
+    expect(classifySwipe(-110, 15, true)).toBe("pass");
+    expect(classifySwipe(110, -10, true)).toBe("chat");
+    expect(classifySwipe(10, -120, true)).toBe("fav");
+    expect(classifySwipe(10, -120, false)).toBeNull();
+    expect(classifySwipe(40, 5, true)).toBeNull();
+    expect(classifySwipe(-95, -95, true)).toBeNull();
+  });
+
+  it("computes drag stamp preview and strength", () => {
+    expect(dragPreview(-45, 0, true, 90)).toEqual({ outcome: "pass", strength: 0.5 });
+    expect(dragPreview(120, 10, true, 90)).toEqual({ outcome: "chat", strength: 1 });
+    expect(dragPreview(0, -90, true, 90)).toEqual({ outcome: "fav", strength: 1 });
+    expect(dragPreview(5, -5, true, 90)).toEqual({ outcome: null, strength: 0 });
+  });
+
+  it("extracts trimmed V2 card fields safely", () => {
+    const details = cardFields({
+      description: "  A wandering knight. ",
+      personality: "Stoic",
+      scenario: "",
+      first_mes: "*Draws sword*",
+      creator_notes: "Built for fantasy RP.",
+      creator: "Alice",
+      character_version: "1.2",
+    });
+    expect(details).toEqual({
+      description: "A wandering knight.",
+      personality: "Stoic",
+      scenario: "",
+      firstMes: "*Draws sword*",
+      creatorNotes: "Built for fantasy RP.",
+      creator: "Alice",
+      version: "1.2",
+    });
+    expect(cardFields(undefined).description).toBe("");
+  });
+});

@@ -2,7 +2,7 @@ import { Command, Component, Head, Mount, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Option, Queue, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { FileUp, Link, Plus } from "lucide";
+import { FileUp, Flame, Link, Plus } from "lucide";
 import type {
   Characters_Entry,
   Connection_Shown,
@@ -331,6 +331,14 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
               .class(smallButton)
               .attr("href", AppRoute.print(AppRoute.NewCharacter()))
               .children(Icon(h, Plus, "size-3.5"), "New"),
+            h.a
+              .class(
+                cn(
+                  "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15",
+                ),
+              )
+              .attr("href", AppRoute.print(AppRoute.Discover()))
+              .children(Icon(h, Flame, "size-3.5"), "Swipe"),
             Surprise(h, {
               props: {
                 candidates: shown.map(({ stem, name, fav, modified }) => ({

@@ -17,6 +17,9 @@ import { ReadMessageLook } from "./queries/settings/media/ReadMessageLook.ts";
 import { tagsOf } from "./queries/tags.ts";
 import { AppRoute } from "./routes.ts";
 
+const DiscoverPage = Component.lazy("DiscoverPage", () =>
+  import("./pages/home/discover/DiscoverPage.ts").then((module) => module.DiscoverPage),
+);
 const ChatPage = Component.lazy("ChatPage", () =>
   import("./pages/chat/ChatPage.ts").then((module) => module.ChatPage),
 );
@@ -180,6 +183,11 @@ export const AppNoDeps = Html.component({
             Rail(h, { props: { route } }),
             AppRoute.match(route, {
               Home: (route) => Home(h, { key: AppRoute.printPath(route) }),
+              Discover: () =>
+                DiscoverPage(h, {
+                  key: "discover",
+                  fallback: pageFallback(h, "discover"),
+                }),
               Chat: (route) =>
                 ChatPage(h, {
                   key: `${AppRoute.printPath(route)}?${route.search.chat ?? ""}`,
