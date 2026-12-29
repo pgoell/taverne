@@ -86,11 +86,13 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
     name: Schema.String,
   },
   ClickedToggleLook: { look: MessageLook },
-  ClickedDelete: { index: Schema.Number },
+  ClickedDelete: { index: Schema.Number, from: Schema.Boolean },
   ClickedAllowMedia: {},
   ClickedUndo: {},
   ClickedDeleteNow: {},
-  CompletedWaitForUndo: { index: Schema.Number, token: Schema.Number },
+  CompletedWaitForUndo: { index: Schema.Number, token: Schema.Number, from: Schema.Boolean },
+  ClickedSearch: {},
+  ClosedSearch: {},
   PickedSwipe: { index: Schema.Number, swipe: Schema.Number },
   ChangedChat: {},
   OpenedChat: { chat: Schema.String },
@@ -335,15 +337,15 @@ export class HideMessage extends Command.Service<HideMessage>()("chat/HideMessag
 }
 
 export class DeleteMessage extends Command.Service<DeleteMessage>()("chat/DeleteMessage", {
-  args: Change,
+  args: { ...Change, from: Schema.Boolean },
   success: ChatPageMessage,
   invalidates: () => [ChatsTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ owner, chat, revision, index }) => {
-        const options = { params: { revision } };
+      return ({ owner, chat, revision, index, from }) => {
+        const options = { params: { revision, ...(from ? { from: true } : {}) } };
         return changed(
           byOwner<Effect.Effect<unknown, unknown>>(owner, {
             card: (card) => taverne.deleteMessage(card, chat, index, options),
@@ -423,13 +425,13 @@ export class DeleteChat extends Command.Service<DeleteChat>()("chat/DeleteChat",
 export const undoWindow = Duration.seconds(6);
 
 export class WaitForUndo extends Command.Service<WaitForUndo>()("chat/WaitForUndo", {
-  args: { index: Schema.Number, token: Schema.Number },
+  args: { index: Schema.Number, token: Schema.Number, from: Schema.Boolean },
   success: ChatPageMessage,
 }) {
   static readonly layer = this.toLayer(
-    Effect.succeed(({ index, token }) =>
+    Effect.succeed(({ index, token, from }) =>
       Effect.sleep(undoWindow).pipe(
-        Effect.as(ChatPageMessage.CompletedWaitForUndo({ index, token })),
+        Effect.as(ChatPageMessage.CompletedWaitForUndo({ index, token, from })),
       ),
     ),
   );

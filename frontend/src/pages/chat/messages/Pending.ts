@@ -239,11 +239,20 @@ export const prependEarlier = (
   };
 };
 
+/** Pending deletion: one message, or every message from `index` onward when `from` is true. */
+export interface PendingDelete {
+  readonly index: number;
+  readonly from: boolean;
+}
+
+const hiddenByDelete = (index: number, deleting: PendingDelete | null) =>
+  deleting !== null && (deleting.from ? index >= deleting.index : index === deleting.index);
+
 /** The messages to draw: any loaded older messages matching the current revision, the page, and any live reply. */
 export const shownMessages = (
   page: ChatPage | undefined,
   reply: Reply | null,
-  deleting: number | null,
+  deleting: PendingDelete | null,
   earlier: Earlier | null = null,
 ): ReadonlyArray<Shown> => {
   const start = page?.start ?? 0;
@@ -262,7 +271,7 @@ export const shownMessages = (
               stored: true,
             }),
           )
-          .filter(({ index }) => index < start && index !== deleting);
+          .filter(({ index }) => index < start && !hiddenByDelete(index, deleting));
   const stored = [
     ...older,
     ...(page?.messages ?? [])
@@ -275,7 +284,7 @@ export const shownMessages = (
           stored: true,
         }),
       )
-      .filter(({ index }) => index !== deleting),
+      .filter(({ index }) => !hiddenByDelete(index, deleting)),
   ];
   if (reply === null || !replying(reply, page)) return stored;
   const pending = pendingOf(reply).map(

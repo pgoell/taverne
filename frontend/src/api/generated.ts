@@ -1213,9 +1213,9 @@ export type EditMessage409 = Failure
 
 export const EditMessage409 = Failure
 
-export type DeleteMessageParams = { readonly "revision": string }
+export type DeleteMessageParams = { readonly "revision": string, readonly "from"?: boolean }
 
-export const DeleteMessageParams = Schema.Struct({ "revision": Schema.String })
+export const DeleteMessageParams = Schema.Struct({ "revision": Schema.String, "from": Schema.optionalKey(Schema.Boolean) })
 
 export type DeleteMessagePathParams = { readonly "card": string, readonly "chat": string, readonly "index": number }
 
@@ -1945,9 +1945,9 @@ export type RecentChats200 = globalThis.ReadonlyArray<Chats_RecentChat>
 
 export const RecentChats200 = Schema.Array(Chats_RecentChat)
 
-export type SearchChatsParams = { readonly "q": string, readonly "limit"?: number }
+export type SearchChatsParams = { readonly "q": string, readonly "limit"?: number, readonly "card"?: string, readonly "group"?: string, readonly "chat"?: string }
 
-export const SearchChatsParams = Schema.Struct({ "q": Schema.String, "limit": Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" }))) })
+export const SearchChatsParams = Schema.Struct({ "q": Schema.String, "limit": Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" }))), "card": Schema.optionalKey(Schema.String), "group": Schema.optionalKey(Schema.String), "chat": Schema.optionalKey(Schema.String) })
 
 export type SearchChats200 = globalThis.ReadonlyArray<Chats_Found>
 
@@ -2217,9 +2217,9 @@ export type EditGroupMessage409 = Failure
 
 export const EditGroupMessage409 = Failure
 
-export type DeleteGroupMessageParams = { readonly "revision": string }
+export type DeleteGroupMessageParams = { readonly "revision": string, readonly "from"?: boolean }
 
-export const DeleteGroupMessageParams = Schema.Struct({ "revision": Schema.String })
+export const DeleteGroupMessageParams = Schema.Struct({ "revision": Schema.String, "from": Schema.optionalKey(Schema.Boolean) })
 
 export type DeleteGroupMessagePathParams = { readonly "group": string, readonly "chat": string, readonly "index": number }
 
@@ -3850,7 +3850,7 @@ export const make = <E, R>(
   ),
     "deleteMessage": (card, chat, index, options: Parameters<TaverneApi["deleteMessage"]>[3]) => __makePathRequest(HttpClientRequest.delete, [card, chat, index], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/messages/" + __encodePathParam("index", index, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
-      HttpClientRequest.setUrlParams({ "revision": options.params["revision"] as any }),
+      HttpClientRequest.setUrlParams({ "revision": options.params["revision"] as any, "from": options.params["from"] as any }),
       withResponse(options.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(DeleteMessage200),
       "404": decodeError("DeleteMessage404", DeleteMessage404),
@@ -4357,7 +4357,7 @@ export const make = <E, R>(
     }))
     ),
     "searchChats": (options: Parameters<TaverneApi["searchChats"]>[0]) => HttpClientRequest.get("/api/chats/search").pipe(
-      HttpClientRequest.setUrlParams({ "q": options.params["q"] as any, "limit": options.params["limit"] as any }),
+      HttpClientRequest.setUrlParams({ "q": options.params["q"] as any, "limit": options.params["limit"] as any, "card": options.params["card"] as any, "group": options.params["group"] as any, "chat": options.params["chat"] as any }),
       withResponse(options.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(SearchChats200),
       orElse: unexpectedStatus
@@ -4570,7 +4570,7 @@ export const make = <E, R>(
   ),
     "deleteGroupMessage": (group, chat, index, options: Parameters<TaverneApi["deleteGroupMessage"]>[3]) => __makePathRequest(HttpClientRequest.delete, [group, chat, index], () => "/api/groups/" + __encodePathParam("group", group, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/messages/" + __encodePathParam("index", index, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
-      HttpClientRequest.setUrlParams({ "revision": options.params["revision"] as any }),
+      HttpClientRequest.setUrlParams({ "revision": options.params["revision"] as any, "from": options.params["from"] as any }),
       withResponse(options.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(DeleteGroupMessage200),
       "404": decodeError("DeleteGroupMessage404", DeleteGroupMessage404),
@@ -5848,7 +5848,7 @@ readonly "editMessage": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof EditMessagePathParams.Encoded)["card"], chat: (typeof EditMessagePathParams.Encoded)["chat"], index: (typeof EditMessagePathParams.Encoded)["index"], options: { readonly payload: typeof EditMessageRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<EditMessage200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"EditMessage404", EditMessage404> | TaverneApiError<"EditMessage409", EditMessage409>, R>;
   }
   /**
-* Deletes a message. The messages after it move up by one.
+* Deletes a message, or rewinds the chat from that index onward when `from=true`.
 */
 readonly "deleteMessage": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof DeleteMessagePathParams.Encoded)["card"], chat: (typeof DeleteMessagePathParams.Encoded)["chat"], index: (typeof DeleteMessagePathParams.Encoded)["index"], options: { readonly params: typeof DeleteMessageParams.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<DeleteMessage200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DeleteMessage404", DeleteMessage404> | TaverneApiError<"DeleteMessage409", DeleteMessage409>, R>;
@@ -6592,8 +6592,8 @@ readonly "editGroupMessage": {
     <Config extends OperationConfig | undefined = undefined>(group: (typeof EditGroupMessagePathParams.Encoded)["group"], chat: (typeof EditGroupMessagePathParams.Encoded)["chat"], index: (typeof EditGroupMessagePathParams.Encoded)["index"], options: { readonly payload: typeof EditGroupMessageRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<EditGroupMessage200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"EditGroupMessage404", EditGroupMessage404> | TaverneApiError<"EditGroupMessage409", EditGroupMessage409>, R>;
   }
   /**
-* Deletes a message from a group's chat. The messages after it move up by
-* one.
+* Deletes a message from a group's chat, or rewinds from `index` onward when
+* `from=true`.
 */
 readonly "deleteGroupMessage": {
     <Config extends OperationConfig | undefined = undefined>(group: (typeof DeleteGroupMessagePathParams.Encoded)["group"], chat: (typeof DeleteGroupMessagePathParams.Encoded)["chat"], index: (typeof DeleteGroupMessagePathParams.Encoded)["index"], options: { readonly params: typeof DeleteGroupMessageParams.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<DeleteGroupMessage200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DeleteGroupMessage404", DeleteGroupMessage404> | TaverneApiError<"DeleteGroupMessage409", DeleteGroupMessage409>, R>;

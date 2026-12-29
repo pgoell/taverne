@@ -2,6 +2,7 @@ import type { Html } from "@effect/ui/html";
 import {
   BookOpenText,
   Check,
+  CornerLeftUp,
   Info,
   NotebookPen,
   Pencil,
@@ -9,6 +10,7 @@ import {
   Plus,
   Repeat,
   ScrollText,
+  Search,
   SendHorizontal,
   Square,
   Trash2,
@@ -56,10 +58,19 @@ const folded = "max-sm:hidden";
  */
 const nameWidth = "min-w-0 flex-1 sm:w-72 sm:grow-0 sm:basis-auto";
 
+const forkPattern = /^(.*) - (Branch|Checkpoint) #(\d+)$/;
+
+/** Formats a chat name in the picker, indenting branches and checkpoints visually. */
+const chatOptionLabel = (name: string) => {
+  const match = forkPattern.exec(name);
+  return match === null ? name : `↳ ${match[2]} #${match[3]} · ${match[1]}`;
+};
+
 const ChatPicker = (
   h: Html.H<ChatPageMessage>,
   chat: string | undefined,
   chats: ReadonlyArray<Chats_Summary>,
+  parentChat: string | undefined,
   confirmingDelete: boolean,
 ) =>
   h.div.class(cn("flex min-w-0 flex-1 items-center gap-1 sm:grow-0 sm:basis-auto")).children(
@@ -73,7 +84,20 @@ const ChatPicker = (
       .attr("aria-label", "Chat")
       .value(chat ?? "")
       .on("change", ({ value }) => ChatPageMessage.PickedChat({ chat: value }))
-      .children(...chats.map((one) => h.option.attr("value", one.name).children(one.name))),
+      .children(
+        ...chats.map((one) => h.option.attr("value", one.name).children(chatOptionLabel(one.name))),
+      ),
+    parentChat !== undefined &&
+      chats.some((one) => one.name === parentChat) &&
+      h.button
+        .class(cn(headerButton, folded))
+        .attrs({
+          type: "button",
+          "aria-label": `Back to ${parentChat}`,
+          title: `Parent chat: ${parentChat}`,
+        })
+        .on("click", ChatPageMessage.PickedChat({ chat: parentChat }))
+        .children(Icon(h, CornerLeftUp, "size-3.5")),
     h.button
       .class(cn(headerButton, folded))
       .attrs({ type: "button", "aria-label": "Rename chat", title: "Rename chat" })
@@ -125,6 +149,35 @@ const NameForm = (h: Html.H<ChatPageMessage>, name: string) =>
         .children(Icon(h, Check, "size-3.5")),
     );
 
+const AutoButton = (h: Html.H<ChatPageMessage>, auto: boolean | null) =>
+  auto !== null &&
+  h.button
+    .class(cn(headerButton, folded, auto && "bg-primary/20 text-foreground"))
+    .attrs({
+      type: "button",
+      "aria-label": "Auto mode",
+      "aria-pressed": auto ? "true" : "false",
+      title: "Let the members keep talking among themselves",
+    })
+    .on("click", ChatPageMessage.ClickedAuto())
+    .children(
+      Icon(h, Repeat, cn("size-3.5", auto && "animate-spin [animation-duration:3s]")),
+      h.span.class(cn("hidden sm:inline")).children("Auto"),
+    );
+
+const SearchButton = (h: Html.H<ChatPageMessage>, chat: string | undefined, open: boolean) =>
+  chat !== undefined &&
+  h.button
+    .class(cn(headerButton, folded, "ml-auto", open && "bg-accent text-foreground"))
+    .attrs({
+      type: "button",
+      "aria-label": "Search in chat",
+      "aria-pressed": open ? "true" : "false",
+      title: "Search messages in this chat (Ctrl+F)",
+    })
+    .on("click", ChatPageMessage.ClickedSearch())
+    .children(Icon(h, Search, "size-3.5"));
+
 /**
  * Opens the chat's running summary; nothing without a chat. Below `sm` it is
  * a row of the chat's menu.
@@ -156,7 +209,9 @@ export const Header = (
     readonly edit: string;
     readonly chat: string | undefined;
     readonly chats: ReadonlyArray<Chats_Summary>;
+    readonly parentChat: string | undefined;
     readonly total: number;
+    readonly searching: boolean;
     readonly inspecting: boolean;
     readonly noting: boolean;
     readonly summarizing: boolean;
@@ -194,7 +249,7 @@ export const Header = (
         ),
       options.chats.length > 0 &&
         (options.renaming === null
-          ? ChatPicker(h, options.chat, options.chats, options.confirmingDelete)
+          ? ChatPicker(h, options.chat, options.chats, options.parentChat, options.confirmingDelete)
           : NameForm(h, options.renaming)),
       h.button
         .class(cn(headerButton, folded))
@@ -204,23 +259,16 @@ export const Header = (
           Icon(h, Plus, "size-3.5"),
           h.span.class(cn("hidden sm:inline")).children("New chat"),
         ),
-      options.auto !== null &&
-        h.button
-          .class(cn(headerButton, folded, options.auto && "bg-primary/20 text-foreground"))
-          .attrs({
-            type: "button",
-            "aria-label": "Auto mode",
-            "aria-pressed": options.auto ? "true" : "false",
-            title: "Let the members keep talking among themselves",
-          })
-          .on("click", ChatPageMessage.ClickedAuto())
-          .children(
-            Icon(h, Repeat, cn("size-3.5", options.auto && "animate-spin [animation-duration:3s]")),
-            h.span.class(cn("hidden sm:inline")).children("Auto"),
-          ),
+      AutoButton(h, options.auto),
+      SearchButton(h, options.chat, options.searching),
       h.button
         .class(
-          cn(headerButton, folded, "ml-auto", options.inspecting && "bg-accent text-foreground"),
+          cn(
+            headerButton,
+            folded,
+            options.chat === undefined && "ml-auto",
+            options.inspecting && "bg-accent text-foreground",
+          ),
         )
         .attrs({
           type: "button",

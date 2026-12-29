@@ -12,7 +12,15 @@ import { ChatPageMessage } from "../actions.ts";
 import { Pictures } from "../extensions/images/pictures.ts";
 import { AutoTranslate } from "../extensions/translate/AutoTranslate.ts";
 import { initialsOf, PersonaFace, userPicture } from "../persona/Persona.ts";
-import { actionable, type Controls, Editor, type Shown, Swipes, Toolbar } from "./Controls.ts";
+import {
+  actionable,
+  type Controls,
+  Editor,
+  type Shown,
+  Swipes,
+  Toolbar,
+  TouchSwipe,
+} from "./Controls.ts";
 import { messageAttribute, ScrollToMessage } from "./jump.ts";
 import {
   authorOf,
@@ -25,7 +33,7 @@ import {
 import { Prose, render } from "./prose/Prose.ts";
 import { type Display, depthsOf, display, type Placement } from "./prose/scripts/display.ts";
 import { foldTrackers } from "./prose/scripts/trackers.ts";
-import { EarlierBar, SourceView } from "./UndoBar.ts";
+import { EarlierBar, ForkLinks, SourceView } from "./UndoBar.ts";
 
 type H = Html.H<ChatPageMessage>;
 
@@ -205,6 +213,14 @@ const Footer = (h: H, shown: Shown, controls: Controls) => {
     );
 };
 
+const swipeMount = (shown: Shown, controls: Controls) =>
+  TouchSwipe({
+    enabled: shown.index === controls.last && actionable(shown, controls),
+    index: shown.index,
+    at: shown.message.swipe_id ?? 0,
+    count: shown.message.swipes?.length ?? 1,
+  });
+
 const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const { controls, media } = options;
   const { message, streaming } = shown;
@@ -245,6 +261,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
             hidden && "opacity-55",
           ),
         )
+        .onMount(swipeMount(shown, controls))
         .children(
           card !== undefined &&
             h.div
@@ -273,6 +290,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
                 edited === undefined &&
                 SourceView(h, shown.index, message.mes, formatted),
               Pictures(h, message),
+              ForkLinks(h, media.card, message),
             ),
         ),
       Footer(h, shown, controls),
@@ -317,6 +335,7 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
             edited === undefined &&
             SourceView(h, shown.index, shown.message.mes, formatted),
           Pictures(h, shown.message),
+          ForkLinks(h, media.card, shown.message),
         ),
       actionable(shown, controls) &&
         h.div

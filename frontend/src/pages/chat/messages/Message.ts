@@ -33,6 +33,8 @@ export const Message = Schema.Struct({
       ),
       type: Schema.optionalKey(Schema.String),
       gen_id: Schema.optionalKey(Schema.Json),
+      branches: Schema.optionalKey(Schema.Array(Schema.String)),
+      bookmark_link: Schema.optionalKey(Schema.String),
       /** The pictures, videos and sounds the message carries. */
       media: Schema.optionalKey(
         Schema.Array(
@@ -98,6 +100,15 @@ export const authorOf = (message: Message): string | undefined =>
   message.original_avatar === undefined || message.original_avatar === ""
     ? undefined
     : stemOf(message.original_avatar);
+
+/** Parent chat name stored in `chat_metadata.main_chat` on branches and checkpoints. */
+export const parentChatOf = (header: unknown): string | undefined => {
+  if (typeof header !== "object" || header === null) return undefined;
+  const metadata = (header as Record<string, unknown>).chat_metadata;
+  if (typeof metadata !== "object" || metadata === null) return undefined;
+  const main = (metadata as Record<string, unknown>).main_chat;
+  return typeof main === "string" && main !== "" ? main : undefined;
+};
 
 /** Summary of a message's token and prompt-cache usage for its header badge. */
 export const usageBadge = (

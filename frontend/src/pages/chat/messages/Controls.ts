@@ -1,6 +1,6 @@
 import { Component, Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
-import { Effect } from "effect";
+import { Effect, Queue, Schema, Stream } from "effect";
 import {
   BookmarkPlus,
   ChevronLeft,
@@ -14,6 +14,7 @@ import {
   GitBranch,
   type IconNode,
   Pencil,
+  Rewind,
   RotateCcw,
   Trash2,
 } from "lucide";
@@ -155,9 +156,17 @@ const More = (h: H, shown: Shown, controls: Controls) => {
           h,
           Trash2,
           "Delete",
-          ChatPageMessage.ClickedDelete({ index }),
+          ChatPageMessage.ClickedDelete({ index, from: false }),
           "text-destructive hover:bg-destructive/15",
         ),
+        index < controls.last &&
+          Row(
+            h,
+            Rewind,
+            "Rewind from here",
+            ChatPageMessage.ClickedDelete({ index, from: true }),
+            "text-destructive hover:bg-destructive/15",
+          ),
       ),
   ];
 };
@@ -269,6 +278,84 @@ export const nextSwipe = (index: number, message: Message): ChatPageMessage => {
     ? ChatPageMessage.PickedSwipe({ index, swipe: at + 1 })
     : ChatPageMessage.AskedReply({ kind: "swipe" });
 };
+
+const swipeOutcome = (
+  dx: number,
+  dy: number,
+  state: { readonly index: number; readonly at: number; readonly count: number },
+): ChatPageMessage | undefined => {
+  if (Math.abs(dx) < 72 || Math.abs(dx) < Math.abs(dy) * 1.8) return undefined;
+  if (dx > 0) {
+    return state.at > 0
+      ? ChatPageMessage.PickedSwipe({ index: state.index, swipe: state.at - 1 })
+      : undefined;
+  }
+  return state.at < state.count - 1
+    ? ChatPageMessage.PickedSwipe({ index: state.index, swipe: state.at + 1 })
+    : ChatPageMessage.AskedReply({ kind: "swipe" });
+};
+
+/**
+ * Horizontal touch swipe gesture on the last character message: swiping left
+ * advances or generates a swipe; swiping right returns to the previous swipe.
+ */
+export const TouchSwipe = Mount.makeStream(
+  "TouchSwipe",
+  {
+    args: {
+      enabled: Schema.Boolean,
+      index: Schema.Number,
+      at: Schema.Number,
+      count: Schema.Number,
+    },
+  },
+  (node: HTMLElement, initial, changes) => {
+    let current = initial;
+    return Stream.callback<ChatPageMessage>((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          let startX = 0;
+          let startY = 0;
+          let tracking = false;
+          const onStart = (event: TouchEvent) => {
+            const touch =
+              current.enabled && event.touches.length === 1 ? event.touches[0] : undefined;
+            if (touch === undefined) return;
+            startX = touch.clientX;
+            startY = touch.clientY;
+            tracking = true;
+          };
+          const onEnd = (event: TouchEvent) => {
+            const touch = tracking && current.enabled ? event.changedTouches[0] : undefined;
+            tracking = false;
+            if (touch === undefined) return;
+            const action = swipeOutcome(touch.clientX - startX, touch.clientY - startY, current);
+            if (action !== undefined) Queue.offerUnsafe(queue, action);
+          };
+          node.addEventListener("touchstart", onStart, { passive: true });
+          node.addEventListener("touchend", onEnd, { passive: true });
+          return { onStart, onEnd };
+        }),
+        ({ onStart, onEnd }) =>
+          Effect.sync(() => {
+            node.removeEventListener("touchstart", onStart);
+            node.removeEventListener("touchend", onEnd);
+          }),
+      ),
+    ).pipe(
+      Stream.merge(
+        changes.pipe(
+          Stream.tap((next) =>
+            Effect.sync(() => {
+              current = next;
+            }),
+          ),
+          Stream.drain,
+        ),
+      ),
+    );
+  },
+);
 
 /** The ‹ n / m › of a character's message; past the last swipe of the chat's last message is a new one. */
 export const Swipes = (h: H, shown: Shown, controls: Controls) => {

@@ -2105,7 +2105,7 @@
         "tags": [
           "chats"
         ],
-        "summary": "Deletes a message. The messages after it move up by one.",
+        "summary": "Deletes a message, or rewinds the chat from that index onward when `from=true`.",
         "operationId": "deleteMessage",
         "parameters": [
           {
@@ -2143,6 +2143,15 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "When true, deletes this message and every message after it.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -5040,6 +5049,33 @@
               "type": "integer",
               "minimum": 0
             }
+          },
+          {
+            "name": "card",
+            "in": "query",
+            "description": "Optional character card stem to restrict search to.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "Optional group id to restrict search to.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "query",
+            "description": "Optional chat name to restrict search to (paired with `card` or `group`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6096,7 +6132,7 @@
         "tags": [
           "groups"
         ],
-        "summary": "Deletes a message from a group's chat. The messages after it move up by\none.",
+        "summary": "Deletes a message from a group's chat, or rewinds from `index` onward when\n`from=true`.",
         "operationId": "deleteGroupMessage",
         "parameters": [
           {
@@ -6134,6 +6170,15 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "When true, deletes this message and every message after it.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],

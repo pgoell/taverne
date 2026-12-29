@@ -10,12 +10,13 @@ import type { Character } from "../../../queries/characters/ReadCharacter.ts";
 import { byOwner, type Owner } from "../../../queries/chats/Owner.ts";
 import { policyOf } from "../../../queries/settings/media/ReadExternalMedia.ts";
 import { AppRoute } from "../../../routes.ts";
+import { ChatSearchBar } from "../../search/ChatSearchBar.ts";
 import { ChatPageMessage } from "../actions.ts";
 import { PictureRow } from "../extensions/caption/PictureRow.ts";
 import { Sprite } from "../extensions/expressions/Sprite.ts";
 import { QuickReplyBar } from "../extensions/quickReplies/QuickReplyBar.ts";
 import type { Controls, Shown } from "../messages/Controls.ts";
-import type { ChatPage as Page } from "../messages/Message.ts";
+import { type ChatPage as Page, parentChatOf } from "../messages/Message.ts";
 import { MessageList } from "../messages/MessageView.ts";
 import { replying, shownMessages, streaming, withRemote } from "../messages/Pending.ts";
 import { CacheBreakBanner, UndoBar } from "../messages/UndoBar.ts";
@@ -246,7 +247,7 @@ const olderCount = (page: Page | undefined, earlier: ChatPageModel["earlier"]) =
 };
 
 const Notices = (h: ViewH, model: ChatPageModel) => [
-  model.deleting !== null && UndoBar(h),
+  model.deleting !== null && UndoBar(h, model.deleting.from),
   model.cacheBreak !== null && CacheBreakBanner(h, model.cacheBreak),
   model.notice !== "" &&
     h.p
@@ -274,7 +275,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const busy = replying(model.reply, page);
   const remote = busy ? null : (orUndefined(h.queries.remote) ?? null);
   const shown = withRemote(
-    shownMessages(page, model.reply, model.deleting?.index ?? null, model.earlier),
+    shownMessages(page, model.reply, model.deleting, model.earlier),
     page,
     remote,
   );
@@ -309,7 +310,9 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         ),
         chat,
         chats,
+        parentChat: parentChatOf(page?.header),
         total,
+        searching: model.searching,
         inspecting: model.inspecting,
         noting: model.noting,
         about: model.about,
@@ -319,6 +322,13 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         summarizing: model.summarizing,
         auto,
       }),
+      model.searching &&
+        chat !== undefined &&
+        ChatSearchBar(h, {
+          key: "chat-search",
+          props: { owner: h.props.owner, chat },
+          onEmit: { RequestedClose: () => ChatPageMessage.ClosedSearch() },
+        }),
       UnallowedScripts(h, unallowed),
       Body(h, chat, page, shown, {
         portrait: who.portrait,
@@ -354,6 +364,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         card,
         chat,
         open: model.menu,
+        searching: model.searching,
         inspecting: model.inspecting,
         noting: model.noting,
         summarizing: model.summarizing,

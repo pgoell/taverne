@@ -1,3 +1,4 @@
+import { Command, Router } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -15,10 +16,11 @@ import { ListPersonas } from "../../../queries/settings/ListPersonas.ts";
 import { ListDisplayScripts } from "../../../queries/settings/media/ListDisplayScripts.ts";
 import { ReadExternalMedia } from "../../../queries/settings/media/ReadExternalMedia.ts";
 import { ReadMessageLook } from "../../../queries/settings/media/ReadMessageLook.ts";
+import { AppRoute, chatRoute } from "../../../routes.ts";
 import { ReadCaptionSettings } from "../../settings/extensions/caption/queries.ts";
 import { type AskedKind, ChatPageMessage, StreamReply } from "../actions.ts";
 import { Picture } from "../extensions/caption/PictureRow.ts";
-import type { ChatPage as Page } from "../messages/Message.ts";
+import type { Message, ChatPage as Page } from "../messages/Message.ts";
 import { Earlier, Reply, replying, started } from "../messages/Pending.ts";
 import { lockedPersona, personaFor, personaNameOf } from "../persona/Persona.ts";
 import { ScriptCommands } from "../script/Completion.ts";
@@ -40,7 +42,10 @@ export const ChatPageModel = Schema.Struct({
   reply: Schema.NullOr(Reply),
   notice: Schema.String,
   editing: Schema.NullOr(Schema.Struct({ index: Schema.Number, text: Schema.String })),
-  deleting: Schema.NullOr(Schema.Struct({ index: Schema.Number, token: Schema.Number })),
+  deleting: Schema.NullOr(
+    Schema.Struct({ index: Schema.Number, token: Schema.Number, from: Schema.Boolean }),
+  ),
+  searching: Schema.Boolean,
   inspecting: Schema.Boolean,
   noting: Schema.Boolean,
   summarizing: Schema.Boolean,
@@ -189,6 +194,7 @@ export const ChatPageDef = Html.component({
     sent: null,
     editing: null,
     deleting: null,
+    searching: false,
     impersonating: false,
     renaming: null,
     confirmingChatDelete: false,
@@ -274,4 +280,51 @@ export const asked = (
         : [],
   });
   return { reply, stream };
+};
+
+/**
+ * Asks the model to write the user's next turn into the draft without saving
+ * it to the chat. Offered only in a character chat.
+ */
+export const clickedImpersonate = ChatPageDef.update("ClickedImpersonate", ($) => {
+  const open = target($);
+  if (open === undefined || !("card" in open.owner) || occupied($, open.page)) return $.model;
+  return $.evolve({
+    draft: "",
+    notice: "",
+    impersonating: true,
+    sent: { draft: $.model.draft, picture: null },
+  }).run(
+    StreamReply.make({
+      owner: open.owner,
+      chat: open.chat,
+      revision: open.revision,
+      kind: "impersonate",
+      text: "",
+      member: null,
+      auto: false,
+      media: [],
+    }),
+  );
+});
+
+export const growStreamed =
+  (grow: (message: Message) => Message) =>
+  (reply: Reply | null): Reply | null =>
+    reply === null ? null : { ...reply, streamed: grow(reply.streamed) };
+
+/** The card whose macros a caption's template reads, which a group chat has none of. */
+export const cardOf = (owner: Owner) =>
+  byOwner<string | null>(owner, { card: (card) => card, group: () => null });
+
+export const openChat = (owner: Owner, chat: string) =>
+  Router.push(AppRoute, chatRoute(owner, chat)).pipe(Command.asNoop);
+
+/** Every side panel and the chat's menu shut, which opening one of the panels starts from. */
+export const closed = {
+  inspecting: () => false,
+  noting: () => false,
+  summarizing: () => false,
+  about: () => false,
+  menu: () => false,
 };

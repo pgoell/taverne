@@ -4,14 +4,13 @@ use utoipa_axum::routes;
 
 use super::filling::Place;
 use super::{
-    Added, Changed, Edited, Hidden, INDEX, Picked, Posted, Swiped, add_swipe_in, append_to,
+    Added, Changed, Edited, Hidden, INDEX, Picked, Posted, Remove, Swiped, add_swipe_in, append_to,
     delete_in, edit_in, hide_in, pick_swipe_in,
 };
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::routes::characters::groups::{GROUP, holding};
 use crate::api::routes::chats::CHAT;
 use crate::api::routes::chats::answer::{Asked, Rendered};
-use crate::api::routes::chats::files::Seen;
 use crate::api::state::Shared;
 use crate::store::chats::Folder;
 
@@ -81,14 +80,14 @@ async fn edit(
     edit_in(&shared, Place::Group(&held), &chat, index, edited)
 }
 
-/// Deletes a message from a group's chat. The messages after it move up by
-/// one.
+/// Deletes a message from a group's chat, or rewinds from `index` onward when
+/// `from=true`.
 #[utoipa::path(
     delete,
     path = "/groups/{group}/chats/{chat}/messages/{index}",
     tag = "groups",
     operation_id = "deleteGroupMessage",
-    params(("group" = String, Path, description = GROUP), ("chat" = String, Path, description = CHAT), ("index" = usize, Path, description = INDEX), Seen),
+    params(("group" = String, Path, description = GROUP), ("chat" = String, Path, description = CHAT), ("index" = usize, Path, description = INDEX), Remove),
     responses(
         (status = OK, description = "The message is gone.", body = Changed),
         (status = NOT_FOUND, description = "No such group, chat of it, or message.", body = Failure),
@@ -98,10 +97,10 @@ async fn edit(
 async fn delete(
     State(shared): State<Shared>,
     Path((group, chat, index)): Path<(String, String, usize)>,
-    Asked(seen): Asked<Seen>,
+    Asked(remove): Asked<Remove>,
 ) -> Result<Rendered<Changed>, Error> {
     holding(&shared, &group, &chat)?;
-    delete_in(&shared, Folder::Group, &chat, index, seen)
+    delete_in(&shared, Folder::Group, &chat, index, remove)
 }
 
 /// Keeps a message of a group's chat out of the prompt, or lets it back in.
