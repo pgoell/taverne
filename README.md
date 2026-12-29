@@ -132,11 +132,14 @@ or `major`), create the `vX.Y.Z` tag and GitHub Release with generated notes,
 and publish the container image—no release PR required. Pushing a `vX.Y.Z` tag
 directly also runs `.github/workflows/image.yml`.
 
-Each release builds the image, checks that it answers `/api/health` and serves
-the frontend, and pushes `ghcr.io/pgoell/taverne:X.Y.Z` plus `latest` for
-stable `X.Y.Z` tags (prerelease tags like `vX.Y.Z-rc.1` do not move `latest`).
-A pull request that touches the `Dockerfile`, the Rust build or the frontend
-builds and checks the image without pushing.
+Each release builds the image with the tag version baked into the binary's
+`/api/openapi.json` (`TAVERNE_VERSION`) and OCI labels—so `Cargo.toml` stays at
+`0.0.0-dev` with no version-bump PRs—checks that it answers `/api/health`,
+`/api/openapi.json`, and serves the frontend, and pushes
+`ghcr.io/pgoell/taverne:X.Y.Z` plus `latest` for stable `X.Y.Z` tags
+(prerelease tags like `vX.Y.Z-rc.1` do not move `latest`). A pull request that
+touches the `Dockerfile`, the Rust build or the frontend builds and checks the
+image without pushing.
 
 GHCR makes a package private on its first push. Either set it public under the
 package's settings, or log the server in once with a token that has

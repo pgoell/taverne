@@ -170,10 +170,18 @@ fn event(note: &Note) -> Event {
 )]
 struct Description;
 
+fn version() -> &'static str {
+    option_env!("TAVERNE_VERSION")
+        .filter(|value| !value.is_empty())
+        .unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
 fn parts() -> (Router<Shared>, utoipa::openapi::OpenApi) {
-    OpenApiRouter::with_openapi(Description::openapi())
+    let (router, mut api) = OpenApiRouter::with_openapi(Description::openapi())
         .nest("/api", under_api())
-        .split_for_parts()
+        .split_for_parts();
+    api.info.version = version().to_owned();
+    (router, api)
 }
 
 fn under_api() -> OpenApiRouter<Shared> {

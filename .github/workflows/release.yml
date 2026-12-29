@@ -62,14 +62,18 @@ jobs:
           esac
           mise trust
           mise install cocogitto
-          output=$(mise exec -- cog bump "--$BUMP" --dry-run 2>&1) || true
-          tag=$(printf '%s\n' "$output" | tr -d '\r' | tail -n 1)
+          stderr_file=$(mktemp)
+          stdout=$(mise exec -- cog bump "--$BUMP" --dry-run 2>"$stderr_file") || true
+          tag=$(printf '%s\n' "$stdout" | tr -d '\r' | tail -n 1)
           if [[ ! "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
             echo "No release version computed for bump '$BUMP'." >&2
-            printf '%s\n' "$output" >&2
+            printf '%s\n' "$stdout" >&2
+            cat "$stderr_file" >&2
+            rm -f "$stderr_file"
             echo "If only chore/docs commits landed since the last tag, pick patch, minor, or major." >&2
             exit 1
           fi
+          rm -f "$stderr_file"
           version="${BASH_REMATCH[1]}"
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             echo "Tag $tag already exists." >&2
