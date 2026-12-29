@@ -103,7 +103,7 @@ export const Characters_Doomed = Schema.StructWithRest(Schema.Struct({ "characte
 
 export type Characters_Linked = { readonly "url": string } & { readonly [x: string]: Schema.Json }
 
-export const Characters_Linked = Schema.StructWithRest(Schema.Struct({ "url": Schema.String.annotate({ "description": "A character's page on Chub, JanitorAI, Pygmalion, RisuRealm or AI\nCharacter Cards, or a PNG or JSON card on Discord's CDN, catbox or raw\nGitHub." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The page of a card site to import the character from.", "identifier": "characters.Linked" })
+export const Characters_Linked = Schema.StructWithRest(Schema.Struct({ "url": Schema.String.annotate({ "description": "A character's page on Chub, Pygmalion, RisuRealm or AI Character Cards,\nor a PNG or JSON card on Discord's CDN, catbox or raw GitHub." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The page of a card site to import the character from.", "identifier": "characters.Linked" })
 
 export type Chats_Backup = { readonly "name": string, readonly "size": number, readonly "stamp"?: string | null } & { readonly [x: string]: Schema.Json }
 

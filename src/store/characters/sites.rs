@@ -10,16 +10,15 @@ use serde_json::{Value, json};
 use crate::format::card::{self, Card};
 
 /// The sites a card is fetched from, each with its subdomains: the ones
-/// SillyTavern 1.19.0's `/importURL` knows by name, and the hosts its default
-/// `whitelistImportDomains` lists but `localhost`
+/// SillyTavern 1.19.0's `/importURL` knows by name (except JanitorAI and
+/// JannyAI, whose download API sits behind a Cloudflare challenge), and the
+/// hosts its default `whitelistImportDomains` lists but `localhost`
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/content-manager.js#L978>).
 /// `charhub.io` serves Chub's pictures.
-pub const HOSTS: [&str; 11] = [
+pub const HOSTS: [&str; 9] = [
     "chub.ai",
     "characterhub.org",
     "charhub.io",
-    "janitorai.com",
-    "jannyai.com",
     "pygmalion.chat",
     "aicharactercards.com",
     "realm.risuai.net",
@@ -117,8 +116,6 @@ impl Sites {
         let site = |name: &str| host == name || host.ends_with(&format!(".{name}"));
         if site("pygmalion.chat") {
             self.pygmalion(&uuid(url)?).await
-        } else if site("janitorai.com") || site("jannyai.com") {
-            self.janny(&uuid(url)?).await
         } else if site("aicharactercards.com") {
             self.aicc(&page).await
         } else if site("chub.ai") || site("characterhub.org") {
@@ -145,24 +142,6 @@ impl Sites {
             None => None,
         };
         Ok(packed(character, picture.as_deref()))
-    }
-
-    async fn janny(&self, id: &str) -> Result<Vec<u8>, SiteError> {
-        let address = "https://api.jannyai.com/api/v1/download";
-        let request = self
-            .http
-            .post(self.served(link(address)?))
-            .json(&json!({"characterId": id}));
-        let answer: Value =
-            self.json(read(send(request, address).await?, address).await?, address)?;
-        if answer.get("status").and_then(Value::as_str) != Some("ok") {
-            return Err(upstream(address, "the site turned the download down"));
-        }
-        let download = answer
-            .get("downloadUrl")
-            .and_then(Value::as_str)
-            .ok_or_else(|| upstream(address, "the answer names no download"))?;
-        self.get(link(download)?).await
     }
 
     async fn aicc(&self, page: &Url) -> Result<Vec<u8>, SiteError> {

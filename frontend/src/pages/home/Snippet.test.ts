@@ -7,6 +7,7 @@ import {
   chipsOf,
   filterAndSort,
   isCardFile,
+  manualImportHint,
   partitionChips,
   toggleTag,
 } from "./tagChips.ts";
@@ -163,5 +164,36 @@ describe("library filtering and sorting", () => {
     const noOrphan = partitionChips(all, [], all.length - 1);
     expect(noOrphan.hiddenCount).toBe(0);
     expect(noOrphan.visible).toHaveLength(all.length);
+  });
+
+  it("detects JanitorAI and JannyAI URLs and builds a browser download link", () => {
+    expect(
+      manualImportHint(
+        "https://janitorai.com/characters/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d_character-jan",
+      ),
+    ).toEqual({
+      downloadPage: "https://jannyai.com/characters/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+    });
+    expect(
+      manualImportHint(
+        "  https://www.JANITORAI.com/characters/1A2B3C4D-5E6F-7A8B-9C0D-1E2F3A4B5C6D_character-jan  ",
+      ),
+    ).toEqual({
+      downloadPage: "https://jannyai.com/characters/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+    });
+    expect(
+      manualImportHint("https://jannyai.com/characters/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d"),
+    ).toEqual({
+      downloadPage: "https://jannyai.com/characters/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+    });
+    expect(manualImportHint("https://janitorai.com/")).toEqual({ downloadPage: null });
+    expect(
+      manualImportHint(
+        "https://janitorai.com.example.com/characters/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      ),
+    ).toBeNull();
+    expect(manualImportHint("https://chub.ai/characters/kate/test-card")).toBeNull();
+    expect(manualImportHint("javascript:alert(1)")).toBeNull();
+    expect(manualImportHint("not a url")).toBeNull();
   });
 });

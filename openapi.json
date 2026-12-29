@@ -12099,7 +12099,7 @@
         "properties": {
           "url": {
             "type": "string",
-            "description": "A character's page on Chub, JanitorAI, Pygmalion, RisuRealm or AI\nCharacter Cards, or a PNG or JSON card on Discord's CDN, catbox or raw\nGitHub."
+            "description": "A character's page on Chub, Pygmalion, RisuRealm or AI Character Cards,\nor a PNG or JSON card on Discord's CDN, catbox or raw GitHub."
           }
         }
       },

@@ -38,7 +38,6 @@ fn recorded() -> Vec<(&'static str, Response)> {
         "spec": "chara_card_v2",
         "data": {"name": "Pip", "description": "A sprite.", "avatar": "https://assets.pygmalion.chat/pip.png"},
     }});
-    let janny = json!({"status": "ok", "downloadUrl": "https://image.jannyai.com/bots/jan.png"});
     vec![
         ("/api/characters/kate/test-card", json_answer(&chub)),
         (
@@ -50,8 +49,6 @@ fn recorded() -> Vec<(&'static str, Response)> {
             json_answer(&pygmalion),
         ),
         ("/pip.png", png(&picture(4, 4, [1, 1, 1]))),
-        ("/api/v1/download", json_answer(&janny)),
-        ("/bots/jan.png", png(&card_png("Jan"))),
         ("/wp-json/pngapi/v1/image/ann/rook", png(&card_png("Rook"))),
         (
             "/api/v1/download/png-v3/7adb0ed8d818",
@@ -121,17 +118,13 @@ async fn import_url(fixture: &Fixture, sites: Sites, url: &str) -> (StatusCode, 
 }
 
 #[tokio::test]
-async fn imports_from_every_site_sillytavern_supports() {
+async fn imports_from_every_supported_site() {
     let fixture = Fixture::new("import-url");
     for (url, stem) in [
         ("https://chub.ai/characters/kate/test-card", "Lyra"),
         (
             "https://pygmalion.chat/character/0e1d2c3b-4a59-6877-8695-a4b3c2d1e0f9",
             "Pip",
-        ),
-        (
-            "https://janitorai.com/characters/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d_character-jan",
-            "Jan",
         ),
         (
             "https://aicharactercards.com/charactercards/ann/rook/",
@@ -182,6 +175,8 @@ async fn refuses_a_host_outside_the_allowlist_without_asking_it() {
     for url in [
         "https://example.com/card.png",
         "https://chub.ai.example.com/kate/test-card",
+        "https://janitorai.com/characters/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d_character-jan",
+        "https://jannyai.com/characters/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
         "http://raw.githubusercontent.com/user/repo/main/gale.png",
         "file:///etc/passwd",
     ] {
