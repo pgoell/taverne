@@ -2,11 +2,13 @@ import { Command, Component, Head, Query, Router, Subscription, UiSchema } from 
 import { Html, HtmlHead } from "@effect/ui/html";
 import { Effect, Layer, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
+import { LogIn } from "lucide";
 import { Changes } from "./api/Changes.ts";
-import { portraitUrl, Taverne } from "./api/Taverne.ts";
+import { authExpired, portraitUrl, Taverne } from "./api/Taverne.ts";
 import { Rail } from "./components/Rail.ts";
 import { cn } from "./components/ui/cn.ts";
 import { glass } from "./components/ui/glass.ts";
+import { Icon } from "./components/ui/Icon.ts";
 import { Scene } from "./components/ui/Scene.ts";
 import { ToastProvider, ToastStack, toastLayer } from "./components/ui/Toasts.ts";
 import { Home } from "./pages/home/Home.ts";
@@ -41,6 +43,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   ClickedHome: {},
   ChangedData: { tags: Schema.Array(Schema.String) },
+  ChangedSession: { expired: Schema.Boolean },
+  ClickedSignIn: {},
 });
 
 /** Refetches every query under `tags` that is on screen. */
@@ -49,6 +53,15 @@ export class RefetchChanged extends Command.Service<RefetchChanged>()("app/Refet
   invalidates: ({ tags }) => tags.map(Query.Tag),
 }) {
   static readonly layer = this.toLayer(() => Effect.void);
+}
+
+/** Reloads the document so a reverse-proxy auth gate can refresh the session. */
+export class ReloadPage extends Command.Service<ReloadPage>()("app/ReloadPage", {}) {
+  static readonly layer = this.toLayer(() =>
+    Effect.sync(() => {
+      window.location.reload();
+    }),
+  );
 }
 
 const changedData = Subscription.make(
@@ -64,10 +77,51 @@ const changedData = Subscription.make(
   ),
 );
 
+const sessionStatus = Subscription.make(
+  "session",
+  authExpired.pipe(Stream.map((expired) => AppMessage.ChangedSession({ expired }))),
+);
+
 const sceneOf = (route: AppRoute, recent: ReadonlyArray<{ readonly card: string }>) => {
   const card = route._tag === "Chat" ? route.params.card : recent[0]?.card;
   return card === undefined ? undefined : portraitUrl(card);
 };
+
+const pageFallback =
+  <M>(h: Html.H<M>, label: string) =>
+  (result: { readonly _tag: string }) =>
+    h.main
+      .class(cn(glass, "flex flex-1 items-center justify-center text-sm text-muted-foreground"))
+      .children(result._tag === "Failure" ? `Failed to load ${label}.` : "Loading…");
+
+const SessionBanner = <M>(h: Html.H<M>, onSignIn: M) =>
+  h.div
+    .class(
+      cn(
+        "fixed inset-x-3 top-3 z-40 mx-auto flex max-w-xl flex-wrap items-center gap-3 rounded-xl border border-primary/40 bg-popover px-4 py-3 text-sm shadow-2xl shadow-black/60 backdrop-blur-md",
+      ),
+    )
+    .attr("role", "alert")
+    .children(
+      Icon(h, LogIn, "size-4 shrink-0 text-primary"),
+      h.div
+        .class(cn("min-w-0 flex-1"))
+        .children(
+          h.p.class(cn("font-semibold")).children("Your session expired"),
+          h.p
+            .class(cn("text-xs text-muted-foreground"))
+            .children("Sign in again to reconnect. Anything already on screen stays visible."),
+        ),
+      h.button
+        .class(
+          cn(
+            "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90",
+          ),
+        )
+        .attr("type", "button")
+        .on("click", onSignIn)
+        .children("Sign in"),
+    );
 
 /**
  * The window: the scene behind everything, the rail at the left edge and the
@@ -76,26 +130,29 @@ const sceneOf = (route: AppRoute, recent: ReadonlyArray<{ readonly card: string 
 export const AppNoDeps = Html.component({
   name: "App",
   props: Schema.Struct({ route: AppRoute }),
-  model: Schema.Struct({ route: AppRoute }),
+  model: Schema.Struct({ route: AppRoute, sessionExpired: Schema.Boolean }),
   message: AppMessage,
   queries: {
     recent: { query: RecentChats, args: () => ({}) },
     look: { query: ReadMessageLook, args: () => ({}) },
   },
 }).make({
-  init: ($) => ({ route: $.props.route }),
+  init: ($) => ({ route: $.props.route, sessionExpired: false }),
   update: ($, message) =>
     AppMessage.match(message, {
-      ChangedRoute: ({ route }) => ({ route }),
+      ChangedRoute: ({ route }) => $.evolve({ route }),
       ClickedHome: () => $.run(Router.push(AppRoute, AppRoute.Home()).pipe(Command.asNoop)),
       ChangedData: ({ tags }) => $.run(RefetchChanged.make({ tags })),
+      ChangedSession: ({ expired }) => $.evolve({ sessionExpired: expired }),
+      ClickedSignIn: () => $.run(ReloadPage.make({})),
     }),
   subscriptions: ({ model }) => [
     Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
     changedData,
+    sessionStatus,
   ],
   head: () => [Head.titleTemplate((title) => `${title} · Taverne`), HtmlHead.lang("en")],
-  view: (h, { route }) =>
+  view: (h, { route, sessionExpired }) =>
     ToastProvider(h, {
       key: "toasts",
       props: {},
@@ -111,6 +168,7 @@ export const AppNoDeps = Html.component({
             AsyncResult.getOrElse(h.queries.look, () => ({ look: "theme" as const })).look,
           )
           .children(
+            sessionExpired && SessionBanner(h, AppMessage.ClickedSignIn()),
             ToastStack(h, { key: "toasts" }),
             Scene(
               h,
@@ -130,15 +188,7 @@ export const AppNoDeps = Html.component({
                     ...(route.search.chat === undefined ? {} : { chat: route.search.chat }),
                     ...(route.search.at === undefined ? {} : { at: route.search.at }),
                   },
-                  fallback: (result) =>
-                    h.main
-                      .class(
-                        cn(
-                          glass,
-                          "flex flex-1 items-center justify-center text-sm text-muted-foreground",
-                        ),
-                      )
-                      .children(result._tag === "Failure" ? "Failed to load chat." : "Loading…"),
+                  fallback: pageFallback(h, "chat"),
                 }),
               GroupChat: (route) =>
                 ChatPage(h, {
@@ -148,135 +198,55 @@ export const AppNoDeps = Html.component({
                     ...(route.search.chat === undefined ? {} : { chat: route.search.chat }),
                     ...(route.search.at === undefined ? {} : { at: route.search.at }),
                   },
-                  fallback: (result) =>
-                    h.main
-                      .class(
-                        cn(
-                          glass,
-                          "flex flex-1 items-center justify-center text-sm text-muted-foreground",
-                        ),
-                      )
-                      .children(result._tag === "Failure" ? "Failed to load chat." : "Loading…"),
+                  fallback: pageFallback(h, "chat"),
                 }),
               Search: (route) =>
                 SearchPage(h, {
                   key: "search",
                   props: { q: route.search.q ?? "" },
-                  fallback: (result) =>
-                    h.main
-                      .class(
-                        cn(
-                          glass,
-                          "flex flex-1 items-center justify-center text-sm text-muted-foreground",
-                        ),
-                      )
-                      .children(result._tag === "Failure" ? "Failed to load search." : "Loading…"),
+                  fallback: pageFallback(h, "search"),
                 }),
               NewCharacter: () =>
                 CharacterPage(h, {
                   key: "new",
                   props: { card: null },
-                  fallback: (result) =>
-                    h.main
-                      .class(
-                        cn(
-                          glass,
-                          "flex flex-1 items-center justify-center text-sm text-muted-foreground",
-                        ),
-                      )
-                      .children(result._tag === "Failure" ? "Failed to load editor." : "Loading…"),
+                  fallback: pageFallback(h, "editor"),
                 }),
               Character: (route) =>
                 CharacterPage(h, {
                   key: route.params.card,
                   props: { card: route.params.card },
-                  fallback: (result) =>
-                    h.main
-                      .class(
-                        cn(
-                          glass,
-                          "flex flex-1 items-center justify-center text-sm text-muted-foreground",
-                        ),
-                      )
-                      .children(
-                        result._tag === "Failure" ? "Failed to load character." : "Loading…",
-                      ),
+                  fallback: pageFallback(h, "character"),
                 }),
               NewGroup: () =>
                 GroupPage(h, {
                   key: "new-group",
                   props: { group: null },
-                  fallback: (result) =>
-                    h.main
-                      .class(
-                        cn(
-                          glass,
-                          "flex flex-1 items-center justify-center text-sm text-muted-foreground",
-                        ),
-                      )
-                      .children(result._tag === "Failure" ? "Failed to load group." : "Loading…"),
+                  fallback: pageFallback(h, "group"),
                 }),
               Group: (route) =>
                 GroupPage(h, {
                   key: `group/${route.params.group}`,
                   props: { group: route.params.group },
-                  fallback: (result) =>
-                    h.main
-                      .class(
-                        cn(
-                          glass,
-                          "flex flex-1 items-center justify-center text-sm text-muted-foreground",
-                        ),
-                      )
-                      .children(result._tag === "Failure" ? "Failed to load group." : "Loading…"),
+                  fallback: pageFallback(h, "group"),
                 }),
               Assistant: (route) =>
                 AssistantPage(h, {
                   key: `assistant?${route.search.card ?? ""}`,
                   props: { card: route.search.card ?? null },
-                  fallback: (result) =>
-                    h.main
-                      .class(
-                        cn(
-                          glass,
-                          "flex flex-1 items-center justify-center text-sm text-muted-foreground",
-                        ),
-                      )
-                      .children(
-                        result._tag === "Failure" ? "Failed to load assistant." : "Loading…",
-                      ),
+                  fallback: pageFallback(h, "assistant"),
                 }),
               Worlds: (route) =>
                 WorldsPage(h, {
                   key: `worlds?${route.search.name ?? ""}`,
                   props: { name: route.search.name ?? null },
-                  fallback: (result) =>
-                    h.main
-                      .class(
-                        cn(
-                          glass,
-                          "flex flex-1 items-center justify-center text-sm text-muted-foreground",
-                        ),
-                      )
-                      .children(
-                        result._tag === "Failure" ? "Failed to load lorebooks." : "Loading…",
-                      ),
+                  fallback: pageFallback(h, "lorebooks"),
                 }),
               Settings: (route) =>
                 SettingsPage(h, {
                   key: "settings",
                   props: { section: route.search.section ?? "connection" },
-                  fallback: (result) =>
-                    h.main
-                      .class(
-                        cn(
-                          glass,
-                          "flex flex-1 items-center justify-center text-sm text-muted-foreground",
-                        ),
-                      )
-                      .children(
-                        result._tag === "Failure" ? "Failed to load settings." : "Loading…",
-                      ),
+                  fallback: pageFallback(h, "settings"),
                 }),
               NotFound: () =>
                 h.main
@@ -303,6 +273,7 @@ export const App = AppNoDeps.pipe(
     Layer.mergeAll(
       Layer.mergeAll(RecentChats.layer, ReadMessageLook.layer).pipe(Layer.provide(Taverne.layer())),
       RefetchChanged.layer,
+      ReloadPage.layer,
       Changes.layer,
       toastLayer,
     ),

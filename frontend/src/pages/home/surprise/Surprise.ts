@@ -2,7 +2,7 @@ import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Duration, Effect, Layer, Schema } from "effect";
 import { Dices, Star, X } from "lucide";
-import { portraitUrl } from "../../../api/Taverne.ts";
+import { portraitUrl, thumbnailUrl } from "../../../api/Taverne.ts";
 import { ago } from "../../../components/ago.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
@@ -31,7 +31,8 @@ export const SurpriseMessage = UiSchema.TaggedEnum({
     now: Schema.Number,
   },
   CompletedWaitForFrame: { round: Schema.Number },
-  CompletedPreload: { round: Schema.Number },
+  CompletedPreload: { round: Schema.Number, ready: Schema.Array(Schema.String) },
+  FailedPortrait: { stem: Schema.String },
 });
 type SurpriseMessage = typeof SurpriseMessage.Type;
 
@@ -40,6 +41,10 @@ const SurpriseModel = Schema.Struct({
   open: Schema.Boolean,
   drawn: Schema.Array(Schema.String),
   frames: Schema.Array(Schema.String),
+  /** Every stem kept mounted in the portrait stage for this round so bitmaps stay decoded. */
+  stage: Schema.Array(Schema.String),
+  /** Stems whose 512x768 portrait failed to load and should fall back to their thumbnail. */
+  fallback: Schema.Array(Schema.String),
   loading: Schema.Boolean,
   pick: Schema.NullOr(Candidate),
 });
@@ -82,32 +87,63 @@ class WaitForFrame extends Command.Service<WaitForFrame>()("home/WaitForFrame", 
   );
 }
 
-/** How long a shuffle waits for its faces to load before it starts anyway. */
-const PATIENCE = 1500;
+/** How long shuffle frames wait before starting, and how long the landed pick waits. */
+const SHUFFLE_PATIENCE = 1200;
+const PICK_PATIENCE = 4000;
 
-const loaded = (url: string) =>
-  new Promise<void>((done) => {
+const preloadOne = (stem: string, url: string): Promise<string | null> =>
+  new Promise<string | null>((done) => {
     const picture = new Image();
     picture.onload = () => {
-      picture.decode().then(done, done);
+      picture.decode().then(
+        () => done(stem),
+        () => done(stem),
+      );
     };
-    picture.onerror = () => done();
+    picture.onerror = () => done(null);
     picture.src = url;
   });
 
+const raceTimeout = <A>(promise: Promise<A>, ms: number, fallback: A): Promise<A> =>
+  Promise.race([promise, new Promise<A>((done) => setTimeout(() => done(fallback), ms))]);
+
+const PreloadItem = Schema.Struct({ stem: Schema.String, url: Schema.String });
+
 class Preload extends Command.Service<Preload>()("home/Preload", {
-  args: { round: Schema.Number, urls: Schema.Array(Schema.String) },
+  args: {
+    round: Schema.Number,
+    pick: PreloadItem,
+    frames: Schema.Array(PreloadItem),
+  },
   success: SurpriseMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.succeed(
-      ({ round, urls }: { readonly round: number; readonly urls: ReadonlyArray<string> }) =>
-        Effect.promise(() =>
-          Promise.race([
-            Promise.all(urls.map(loaded)),
-            new Promise((done) => setTimeout(done, PATIENCE)),
-          ]),
-        ).pipe(Effect.as(SurpriseMessage.CompletedPreload({ round }))),
+      ({
+        round,
+        pick,
+        frames,
+      }: {
+        readonly round: number;
+        readonly pick: typeof PreloadItem.Type;
+        readonly frames: ReadonlyArray<typeof PreloadItem.Type>;
+      }) =>
+        Effect.promise(async () => {
+          const ready = new Set<string>();
+          const pickPromise = preloadOne(pick.stem, pick.url).then((ok) => {
+            if (ok !== null) ready.add(ok);
+          });
+          const framePromises = frames.map((item) =>
+            preloadOne(item.stem, item.url).then((ok) => {
+              if (ok !== null) ready.add(ok);
+            }),
+          );
+          await raceTimeout(Promise.all([pickPromise, ...framePromises]), SHUFFLE_PATIENCE, null);
+          if (!ready.has(pick.stem)) {
+            await raceTimeout(pickPromise, PICK_PATIENCE - SHUFFLE_PATIENCE, null);
+          }
+          return [...ready];
+        }).pipe(Effect.map((ready) => SurpriseMessage.CompletedPreload({ round, ready }))),
     ),
   );
 }
@@ -171,38 +207,79 @@ const Actions = (h: Html.H<SurpriseMessage>, landed: Candidate | null) =>
       .children(Icon(h, Dices, "size-4"), "Another"),
   );
 
+/** The portrait URL the gallery shows for `stem`, so a shuffle reuses the pictures it already loaded. */
+const urlOf = (candidates: ReadonlyMap<string, Candidate>, stem: string) =>
+  portraitUrl(stem, candidates.get(stem)?.modified);
+
+const srcOf = (
+  candidates: ReadonlyMap<string, Candidate>,
+  stem: string,
+  fallback: ReadonlyArray<string>,
+) =>
+  fallback.includes(stem)
+    ? thumbnailUrl(stem, candidates.get(stem)?.modified)
+    : urlOf(candidates, stem);
+
 const Portrait = (
   h: Html.H<SurpriseMessage>,
-  face: string,
-  landed: Candidate | null,
-  url: string,
-) =>
-  h.div
+  options: {
+    readonly face: string;
+    readonly landed: Candidate | null;
+    readonly loading: boolean;
+    readonly stage: ReadonlyArray<string>;
+    readonly fallback: ReadonlyArray<string>;
+    readonly candidates: ReadonlyMap<string, Candidate>;
+  },
+) => {
+  const { face, landed, loading, stage, fallback, candidates } = options;
+  return h.div
     .class(
       cn(
-        "relative mx-auto aspect-[2/3] w-full max-w-60 overflow-hidden rounded-xl border border-border bg-muted bg-cover bg-center bg-(image:--picture) shadow-xl shadow-black/50",
+        "relative mx-auto aspect-[2/3] w-full max-w-60 overflow-hidden rounded-xl border border-border bg-muted shadow-xl shadow-black/50",
         landed !== null && "surprise-landed",
       ),
     )
-    .style(face === "" ? {} : { "--picture": `url("${url}")` })
     .children(
+      loading &&
+        h.div
+          .class(cn("absolute inset-0 flex items-center justify-center text-muted-foreground/60"))
+          .attr("aria-hidden", "true")
+          .children(Icon(h, Dices, "size-10 animate-pulse")),
+      ...stage.map((stem) =>
+        h.img
+          .class(
+            cn(
+              "pointer-events-none absolute inset-0 size-full object-cover",
+              stem === face && !loading ? "opacity-100" : "opacity-0",
+            ),
+          )
+          .attrs({
+            loading: "eager",
+            decoding: "sync",
+            src: srcOf(candidates, stem, fallback),
+            alt: stem === face ? (candidates.get(stem)?.name ?? stem) : "",
+          })
+          .on("error", SurpriseMessage.FailedPortrait({ stem }))
+          .key(`${stem}:${fallback.includes(stem) ? "thumb" : "portrait"}`),
+      ),
       landed?.fav === true &&
         h.span
           .class(
             cn(
-              "absolute top-2.5 right-2.5 flex size-7 items-center justify-center rounded-full bg-black/45 text-dialogue",
+              "absolute top-2.5 right-2.5 z-10 flex size-7 items-center justify-center rounded-full bg-black/45 text-dialogue",
             ),
           )
           .attr("aria-hidden", "true")
           .children(Icon(h, Star, "size-3.5 fill-current")),
     );
+};
 
 const Reveal = (
   h: Html.H<SurpriseMessage>,
   model: SurpriseModel,
   candidates: ReadonlyMap<string, Candidate>,
 ) => {
-  const landed = model.frames.length === 0 ? model.pick : null;
+  const landed = !model.loading && model.frames.length === 0 ? model.pick : null;
   const face = model.loading ? "" : (model.frames[0] ?? model.pick?.stem ?? "");
   return h.dialog
     .class(
@@ -229,7 +306,14 @@ const Reveal = (
           .on("click", SurpriseMessage.DismissedReveal())
           .children(Icon(h, X, "size-4")),
       ),
-      Portrait(h, face, landed, urlOf(candidates, face)),
+      Portrait(h, {
+        face,
+        landed,
+        loading: model.loading,
+        stage: model.stage,
+        fallback: model.fallback,
+        candidates,
+      }),
       h.div
         .class(cn("mt-4 min-h-14 text-center"))
         .attr("aria-live", "polite")
@@ -252,23 +336,21 @@ const Reveal = (
     );
 };
 
-/** The portrait URL the gallery shows for `stem`, so a shuffle reuses the pictures it already loaded. */
-const urlOf = (candidates: ReadonlyMap<string, Candidate>, stem: string) =>
-  portraitUrl(stem, candidates.get(stem)?.modified);
-
 const SurpriseDef = Html.component({
   name: "Surprise",
   props: SurpriseProps,
   model: SurpriseModel,
   message: SurpriseMessage,
-  restore: (model) => ({ ...model, open: false, frames: [], loading: false }),
+  restore: (model) => ({ ...model, open: false, frames: [], stage: [], loading: false }),
 });
 
 const rolled = (model: SurpriseModel) => ({
   round: model.round + 1,
   open: true,
   frames: [],
-  loading: false,
+  stage: [],
+  fallback: [],
+  loading: true,
   pick: null,
 });
 
@@ -278,33 +360,63 @@ const rolled = (model: SurpriseModel) => ({
  * back a recent pick, revealed after a short shuffle of faces.
  */
 export const Surprise = SurpriseDef.make({
-  init: () => ({ round: 0, open: false, drawn: [], frames: [], loading: false, pick: null }),
+  init: () => ({
+    round: 0,
+    open: false,
+    drawn: [],
+    frames: [],
+    stage: [],
+    fallback: [],
+    loading: false,
+    pick: null,
+  }),
   update: {
     ClickedSurprise: ($) => $.evolve(rolled($.model)).run(Roll.make({ round: $.model.round + 1 })),
     ClickedAnother: ($) => $.evolve(rolled($.model)).run(Roll.make({ round: $.model.round + 1 })),
-    DismissedReveal: ($) => $.evolve({ open: false, frames: [], loading: false }),
+    DismissedReveal: ($) => $.evolve({ open: false, frames: [], stage: [], loading: false }),
     CompletedRoll: ($, { round, rolls, still, now }) => {
       const candidates = $.props.candidates;
       if (round !== $.model.round || !$.model.open) return $.model;
       const pick = draw(candidates, $.model.drawn, rolls.at(-1) ?? 0, now);
-      if (pick === undefined) return $.evolve({ open: false });
+      if (pick === undefined) return $.evolve({ open: false, loading: false });
       const frames = still ? [] : shuffleOf(candidates, rolls.slice(0, -1), pick.stem);
-      const step = $.evolve({
+      const byStem = new Map(candidates.map((candidate) => [candidate.stem, candidate]));
+      const uniqueFrames = [...new Set(frames)].filter((stem) => stem !== pick.stem);
+      const stage = [pick.stem, ...uniqueFrames];
+      return $.evolve({
         pick,
         frames,
+        stage,
+        loading: true,
         drawn: remember($.model.drawn, pick.stem, candidates.length),
-      });
-      if (frames.length === 0) return step;
-      const byStem = new Map(candidates.map((candidate) => [candidate.stem, candidate]));
-      const urls = [...new Set([pick.stem, ...frames])].map((stem) => urlOf(byStem, stem));
-      return step.evolve({ loading: true }).run(Preload.make({ round, urls }));
+      }).run(
+        Preload.make({
+          round,
+          pick: { stem: pick.stem, url: urlOf(byStem, pick.stem) },
+          frames: uniqueFrames.map((stem) => ({ stem, url: urlOf(byStem, stem) })),
+        }),
+      );
     },
-    CompletedPreload: ($, { round }) => {
+    CompletedPreload: ($, { round, ready }) => {
       if (round !== $.model.round || !$.model.open) return $.model;
-      const step = $.evolve({ loading: false });
-      return $.model.frames.length === 0
+      const readySet = new Set(ready);
+      const pickStem = $.model.pick?.stem;
+      const frames: Array<string> = [];
+      for (const stem of $.model.frames) {
+        if (!readySet.has(stem) || frames.at(-1) === stem) continue;
+        frames.push(stem);
+      }
+      if (frames.at(-1) === pickStem) frames.pop();
+      const stage =
+        pickStem === undefined
+          ? []
+          : [pickStem, ...new Set(frames)].filter(
+              (stem, index, all) => all.indexOf(stem) === index,
+            );
+      const step = $.evolve({ loading: false, frames, stage });
+      return frames.length === 0
         ? step
-        : step.run(WaitForFrame.make({ round, pause: pauseBefore($.model.frames.length) }));
+        : step.run(WaitForFrame.make({ round, pause: pauseBefore(frames.length) }));
     },
     CompletedWaitForFrame: ($, { round }) => {
       if (round !== $.model.round || !$.model.open) return $.model;
@@ -314,6 +426,8 @@ export const Surprise = SurpriseDef.make({
         ? step
         : step.run(WaitForFrame.make({ round, pause: pauseBefore(frames.length) }));
     },
+    FailedPortrait: ($, { stem }) =>
+      $.model.fallback.includes(stem) ? $.model : $.evolve({ fallback: (held) => [...held, stem] }),
   },
   view: SurpriseDef.fragment((h, model: SurpriseModel) =>
     h.span.class(cn("contents")).children(

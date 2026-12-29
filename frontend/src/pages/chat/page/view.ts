@@ -1,5 +1,5 @@
 import { AsyncResult } from "effect/reactivity";
-import { Sparkles } from "lucide";
+import { RefreshCw, Sparkles } from "lucide";
 import type { Display_Unallowed } from "../../../api/generated.ts";
 import { Lightbox } from "../../../components/lightbox/Lightbox.ts";
 import { cn } from "../../../components/ui/cn.ts";
@@ -105,19 +105,55 @@ const QuickReplies = (h: ViewH, who: Who, chat: string | undefined, draft: strin
     },
   });
 
+const RefreshError = (h: ViewH) =>
+  h.div
+    .class(
+      cn(
+        "mx-3 mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-foreground sm:mx-7",
+      ),
+    )
+    .attr("role", "alert")
+    .children(
+      h.span.class(cn("min-w-0 flex-1 text-destructive")).children("Couldn't refresh this chat."),
+      h.button
+        .class(
+          cn(
+            "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-muted px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent",
+          ),
+        )
+        .attr("type", "button")
+        .on("click", ChatPageMessage.ClickedRetryLoad())
+        .children(Icon(h, RefreshCw, "size-3"), "Retry"),
+    );
+
 const Body = (
   h: ViewH,
   chat: string | undefined,
+  page: Page | undefined,
   shown: ReadonlyArray<Shown>,
   drawn: Parameters<typeof MessageList>[2],
 ) => {
-  if (AsyncResult.isFailure(h.queries.page) || AsyncResult.isFailure(h.queries.chats))
-    return h.p
-      .class(cn("m-auto text-destructive"))
+  const failed = AsyncResult.isFailure(h.queries.page) || AsyncResult.isFailure(h.queries.chats);
+  if (failed && page === undefined)
+    return h.div
+      .class(cn("m-auto flex flex-col items-center gap-3 px-4 text-center"))
       .attr("role", "alert")
-      .children("This chat could not be read.");
+      .children(
+        h.p.class(cn("text-destructive")).children("This chat could not be read."),
+        h.button
+          .class(
+            cn(
+              "inline-flex h-9 items-center gap-2 rounded-md border border-border bg-muted px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent",
+            ),
+          )
+          .attr("type", "button")
+          .on("click", ChatPageMessage.ClickedRetryLoad())
+          .children(Icon(h, RefreshCw, "size-4"), "Try again"),
+      );
   if (AsyncResult.isSuccess(h.queries.chats) && chat === undefined) return NoChats(h);
-  return MessageList(h, shown, drawn);
+  return h.div
+    .class(cn("contents"))
+    .children(failed && RefreshError(h), MessageList(h, shown, drawn));
 };
 
 const UnallowedScripts = (h: ViewH, items: ReadonlyArray<Display_Unallowed>) =>
@@ -251,7 +287,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         auto,
       }),
       UnallowedScripts(h, unallowed),
-      Body(h, chat, shown, {
+      Body(h, chat, page, shown, {
         portrait: who.portrait,
         controls: controlsOf(model, page, card, chat),
         persona,

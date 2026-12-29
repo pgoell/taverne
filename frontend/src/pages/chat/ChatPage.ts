@@ -31,6 +31,7 @@ import {
   HideMessage,
   PickSwipe,
   RenameChat,
+  RetryChat,
   SettleExternalMedia,
   StopReply,
   StreamReply,
@@ -436,6 +437,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     FailedChange: ($, { reason }) => $.evolve({ notice: reason }),
     ClickedInspectImage: ($, { state }) => $.evolve({ lightbox: state }),
     ClosedLightbox: ($) => $.evolve({ lightbox: null }),
+    ClickedRetryLoad: ($) => $.run(RetryChat.make({})),
   },
   subscriptions: ($) => {
     const open = target($);
@@ -496,6 +498,7 @@ export const ChatPage = ChatPageNoDeps.pipe(
       PickSwipe.layer,
       WaitForUndo.layer,
       CopyText.layer,
+      RetryChat.layer,
       RemoteReply.layer,
       SettleExternalMedia.layer,
       AllowDisplayScripts.layer,

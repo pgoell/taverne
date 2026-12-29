@@ -1,8 +1,8 @@
 import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { FileUp, KeyRound, Link, Plus } from "lucide";
+import { FileUp, KeyRound, Link, Plus, RefreshCw } from "lucide";
 import type { Characters_Entry, Connection_Shown, Keys_Provider } from "../../api/generated.ts";
 import { pictureUrl, portraitUrl, Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
 import { ago } from "../../components/ago.ts";
@@ -49,6 +49,7 @@ export const HomeMessage = UiSchema.TaggedEnum({
   FailedImport: { reason: Schema.String },
   ClickedInspectImage: { state: LightboxState },
   ClosedLightbox: {},
+  ClickedRetry: {},
 });
 type HomeMessage = typeof HomeMessage.Type;
 
@@ -92,6 +93,12 @@ class ImportLinked extends Command.Service<ImportLinked>()("home/ImportLinked", 
         );
     }),
   );
+}
+
+class RetryCharacters extends Command.Service<RetryCharacters>()("home/RetryCharacters", {
+  invalidates: () => [CharactersTag],
+}) {
+  static readonly layer = this.toLayer(() => Effect.void);
 }
 
 const HomeModel = Schema.Struct({
@@ -240,109 +247,141 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
             },
           }),
         ),
-      AsyncResult.match(h.queries.characters, {
-        onInitial: () => h.p.class(cn("text-muted-foreground")).children("Loading characters…"),
-        onFailure: ({ cause }) =>
-          h.p.class(cn("text-destructive")).attr("role", "alert").children(String(cause)),
-        onSuccess: ({ value: characters }) => {
-          const chips = chipsOf(characters, tags);
-          const shown = characters.filter(keep(model.filter, chips));
-          const gallery = shown.map((character) =>
-            lightboxItemOf(character, last.get(character.stem)?.chat),
-          );
-          return h.section.children(
-            h.div.class(cn("mb-3 flex flex-wrap items-center gap-2")).children(
-              h.h2.class(cn("text-base font-semibold")).children("Characters"),
-              h.span.class(cn("text-sm text-muted-foreground")).children(String(characters.length)),
-              h.label.class(cn(smallButton, "cursor-pointer")).children(
-                Icon(h, FileUp, "size-3.5"),
-                "Import",
-                h.input
-                  .class(cn("sr-only"))
-                  .attrs({
-                    type: "file",
-                    accept: ".png,.json,.charx,.byaf,image/png,application/json",
-                  })
-                  .value("")
-                  .on("change", ({ files }) => HomeMessage.ChoseCard({ files })),
-              ),
-              h.button
-                .class(smallButton)
-                .attr("type", "button")
-                .on("click", HomeMessage.ClickedFromUrl())
-                .children(Icon(h, Link, "size-3.5"), "From link"),
-              h.a
-                .class(smallButton)
-                .attr("href", AppRoute.print(AppRoute.NewCharacter()))
-                .children(Icon(h, Plus, "size-3.5"), "New"),
-              Surprise(h, {
-                props: {
-                  candidates: shown.map(({ stem, name, fav, modified }) => ({
-                    stem,
-                    name,
-                    fav,
-                    modified,
-                    last: last.get(stem)?.time ?? null,
-                  })),
-                },
-              }),
-              model.notice !== "" &&
-                h.span
-                  .class(cn("text-sm text-destructive"))
-                  .attr("role", "alert")
-                  .children(model.notice),
-              h.div
-                .class(
-                  cn(
-                    "-mx-4 flex w-[calc(100%+2rem)] gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:ml-auto sm:w-auto sm:max-w-full sm:flex-wrap sm:justify-end sm:overflow-visible sm:px-0 sm:pb-0",
-                  ),
-                )
-                .children(
-                  ...filters(chips).map((filter) =>
-                    h.button
-                      .class(
-                        cn(
-                          "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
-                          sameFilter(filter, model.filter) && "bg-primary/20 text-foreground",
-                        ),
-                      )
-                      .attrs({
-                        type: "button",
-                        "aria-pressed": String(sameFilter(filter, model.filter)),
-                      })
-                      .on("click", HomeMessage.ClickedFilter({ filter }))
-                      .children(
-                        filter._tag === "Tag" &&
-                          h.span
-                            .class(cn("size-2 rounded-full bg-muted-foreground/50"))
-                            .style(dotStyle(chips, filter.tag)),
-                        label(filter),
-                      ),
-                  ),
+      (() => {
+        const characters = Option.getOrUndefined(AsyncResult.value(h.queries.characters));
+        if (characters === undefined) {
+          if (AsyncResult.isFailure(h.queries.characters)) {
+            return h.div
+              .class(cn("flex flex-col items-start gap-3"))
+              .attr("role", "alert")
+              .children(
+                h.p.class(cn("text-destructive")).children("Characters could not be loaded."),
+                h.button
+                  .class(
+                    cn(button, "border border-border bg-muted text-foreground hover:bg-accent"),
+                  )
+                  .attr("type", "button")
+                  .on("click", HomeMessage.ClickedRetry())
+                  .children(Icon(h, RefreshCw, "size-4"), "Try again"),
+              );
+          }
+          return h.p.class(cn("text-muted-foreground")).children("Loading characters…");
+        }
+        const chips = chipsOf(characters, tags);
+        const shown = characters.filter(keep(model.filter, chips));
+        const gallery = shown.map((character) =>
+          lightboxItemOf(character, last.get(character.stem)?.chat),
+        );
+        return h.section.children(
+          AsyncResult.isFailure(h.queries.characters) &&
+            h.div
+              .class(
+                cn(
+                  "mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs",
                 ),
+              )
+              .attr("role", "alert")
+              .children(
+                h.span
+                  .class(cn("min-w-0 flex-1 text-destructive"))
+                  .children("Couldn't refresh characters."),
+                h.button
+                  .class(smallButton)
+                  .attr("type", "button")
+                  .on("click", HomeMessage.ClickedRetry())
+                  .children(Icon(h, RefreshCw, "size-3.5"), "Retry"),
+              ),
+          h.div.class(cn("mb-3 flex flex-wrap items-center gap-2")).children(
+            h.h2.class(cn("text-base font-semibold")).children("Characters"),
+            h.span.class(cn("text-sm text-muted-foreground")).children(String(characters.length)),
+            h.label.class(cn(smallButton, "cursor-pointer")).children(
+              Icon(h, FileUp, "size-3.5"),
+              "Import",
+              h.input
+                .class(cn("sr-only"))
+                .attrs({
+                  type: "file",
+                  accept: ".png,.json,.charx,.byaf,image/png,application/json",
+                })
+                .value("")
+                .on("change", ({ files }) => HomeMessage.ChoseCard({ files })),
             ),
-            model.linking !== null && UrlForm(h, model.linking, model.importing),
-            h.div.class(grid).children(
-              ...shown.map((character, index) => {
-                const entry = last.get(character.stem);
-                return CharacterCard(
-                  h,
-                  character,
-                  {
-                    time: entry === undefined ? "" : ago(entry.time),
-                    chat: entry?.chat,
-                  },
-                  tagsOn(character.stem, chips, tags),
-                  HomeMessage.ClickedInspectImage({
-                    state: { items: gallery, index },
-                  }),
-                );
-              }),
-            ),
-          );
-        },
-      }),
-      AsyncResult.isSuccess(h.queries.characters) &&
+            h.button
+              .class(smallButton)
+              .attr("type", "button")
+              .on("click", HomeMessage.ClickedFromUrl())
+              .children(Icon(h, Link, "size-3.5"), "From link"),
+            h.a
+              .class(smallButton)
+              .attr("href", AppRoute.print(AppRoute.NewCharacter()))
+              .children(Icon(h, Plus, "size-3.5"), "New"),
+            Surprise(h, {
+              props: {
+                candidates: shown.map(({ stem, name, fav, modified }) => ({
+                  stem,
+                  name,
+                  fav,
+                  modified,
+                  last: last.get(stem)?.time ?? null,
+                })),
+              },
+            }),
+            model.notice !== "" &&
+              h.span
+                .class(cn("text-sm text-destructive"))
+                .attr("role", "alert")
+                .children(model.notice),
+            h.div
+              .class(
+                cn(
+                  "-mx-4 flex w-[calc(100%+2rem)] gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:ml-auto sm:w-auto sm:max-w-full sm:flex-wrap sm:justify-end sm:overflow-visible sm:px-0 sm:pb-0",
+                ),
+              )
+              .children(
+                ...filters(chips).map((filter) =>
+                  h.button
+                    .class(
+                      cn(
+                        "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
+                        sameFilter(filter, model.filter) && "bg-primary/20 text-foreground",
+                      ),
+                    )
+                    .attrs({
+                      type: "button",
+                      "aria-pressed": String(sameFilter(filter, model.filter)),
+                    })
+                    .on("click", HomeMessage.ClickedFilter({ filter }))
+                    .children(
+                      filter._tag === "Tag" &&
+                        h.span
+                          .class(cn("size-2 rounded-full bg-muted-foreground/50"))
+                          .style(dotStyle(chips, filter.tag)),
+                      label(filter),
+                    ),
+                ),
+              ),
+          ),
+          model.linking !== null && UrlForm(h, model.linking, model.importing),
+          h.div.class(grid).children(
+            ...shown.map((character, index) => {
+              const entry = last.get(character.stem);
+              return CharacterCard(
+                h,
+                character,
+                {
+                  time: entry === undefined ? "" : ago(entry.time),
+                  chat: entry?.chat,
+                },
+                tagsOn(character.stem, chips, tags),
+                HomeMessage.ClickedInspectImage({
+                  state: { items: gallery, index },
+                }),
+              );
+            }),
+          ),
+        );
+      })(),
+      Option.isSome(AsyncResult.value(h.queries.characters)) &&
         Groups(
           h,
           AsyncResult.getOrElse(h.queries.groups, () => []),
@@ -387,6 +426,7 @@ export const HomeNoDeps = HomeDef.make({
     FailedImport: ($, { reason }) => $.evolve({ notice: reason, importing: false }),
     ClickedInspectImage: ($, { state }) => $.evolve({ viewing: state }),
     ClosedLightbox: ($) => $.evolve({ viewing: null }),
+    ClickedRetry: ($) => $.run(RetryCharacters.make({})),
   },
   head: () => [Head.title("Home")],
   view,
@@ -403,6 +443,7 @@ export const Home = HomeNoDeps.pipe(
       ListTags.layer,
       ImportCard.layer,
       ImportLinked.layer,
+      RetryCharacters.layer,
     ).pipe(Layer.provide(Taverne.layer())),
   ),
 );
