@@ -88,7 +88,11 @@ export const ScrollToMessage = Mount.make(
 /** Creates the DOM auto-scroll controller used by [`ScrollToEnd`]. */
 export const createAutoScroller = (
   node: HTMLElement,
-  initial: { readonly first: number; readonly streaming: boolean },
+  initial: {
+    readonly first: number;
+    readonly streaming: boolean;
+    readonly replyKey: string | null;
+  },
 ) => {
   let pinned = true;
   let expectedTop = 0;
@@ -96,6 +100,7 @@ export const createAutoScroller = (
   let lastHeight = node.scrollHeight;
   let lastClientHeight = node.clientHeight;
   let isStreaming = initial.streaming;
+  let lastReplyKey = initial.replyKey;
   let rafId: number | null = null;
   let lastFrameAt: number | null = null;
   let lastTouchY: number | null = null;
@@ -244,18 +249,23 @@ export const createAutoScroller = (
     }
   };
 
-  const update = (next: { readonly first: number; readonly streaming: boolean }) => {
+  const update = (next: {
+    readonly first: number;
+    readonly streaming: boolean;
+    readonly replyKey: string | null;
+  }) => {
     if (next.first < lastFirst && !pinned) {
       const delta = node.scrollHeight - lastHeight;
       if (delta > 0) node.scrollTop += delta;
       expectedTop = node.scrollTop;
       lastHeight = node.scrollHeight;
     } else {
-      if (next.streaming && !isStreaming) pinned = true;
+      if (next.replyKey !== null && next.replyKey !== lastReplyKey) pinned = true;
       isStreaming = next.streaming;
       follow(isStreaming);
     }
     lastFirst = next.first;
+    lastReplyKey = next.replyKey;
   };
 
   const dispose = () => {
@@ -280,7 +290,14 @@ export const createAutoScroller = (
  */
 export const ScrollToEnd = Mount.make(
   "ScrollToEnd",
-  { args: { size: Schema.Number, first: Schema.Number, streaming: Schema.Boolean } },
+  {
+    args: {
+      size: Schema.Number,
+      first: Schema.Number,
+      streaming: Schema.Boolean,
+      replyKey: Schema.NullOr(Schema.String),
+    },
+  },
   (node: HTMLElement, initial, changes) =>
     Effect.scoped(
       Effect.acquireRelease(

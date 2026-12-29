@@ -122,7 +122,7 @@ describe("ScrollToEnd mount", () => {
     vi.restoreAllMocks();
   });
 
-  it("unpins on upward wheel without snapping back, then re-pins on new stream", () => {
+  it("unpins on upward wheel, ignores group/remote streaming edges, and re-pins only on a new local reply", () => {
     const rafCallbacks: Array<FrameRequestCallback> = [];
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
       rafCallbacks.push(cb);
@@ -131,26 +131,33 @@ describe("ScrollToEnd mount", () => {
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
 
     const { node, setScrollHeight } = makeScrollBox(1000, 400);
-    const scroller = createAutoScroller(node, { first: 0, streaming: false });
+    const scroller = createAutoScroller(node, { first: 0, streaming: false, replyKey: null });
     scroller.start();
     expect(node.scrollTop).toBe(600);
 
-    scroller.update({ first: 0, streaming: true });
+    scroller.update({ first: 0, streaming: true, replyKey: "r1:2" });
     setScrollHeight(1100);
-    scroller.update({ first: 0, streaming: true });
+    scroller.update({ first: 0, streaming: true, replyKey: "r1:2" });
 
     node.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
     node.scrollTop = 580;
     node.dispatchEvent(new Event("scroll"));
 
     setScrollHeight(1300);
-    scroller.update({ first: 0, streaming: true });
+    scroller.update({ first: 0, streaming: false, replyKey: "r1:2" });
+    scroller.update({ first: 0, streaming: true, replyKey: "r1:2" });
     while (rafCallbacks.length > 0) rafCallbacks.shift()?.(performance.now());
     expect(node.scrollTop).toBe(580);
 
-    scroller.update({ first: 0, streaming: false });
+    scroller.update({ first: 0, streaming: false, replyKey: null });
+    setScrollHeight(1350);
+    scroller.update({ first: 0, streaming: true, replyKey: null });
+    while (rafCallbacks.length > 0) rafCallbacks.shift()?.(performance.now());
+    expect(node.scrollTop).toBe(580);
+
+    scroller.update({ first: 0, streaming: false, replyKey: null });
     setScrollHeight(1400);
-    scroller.update({ first: 0, streaming: true });
+    scroller.update({ first: 0, streaming: true, replyKey: "r2:4" });
     let now = 16;
     for (let step = 0; step < 80 && rafCallbacks.length > 0; step++) {
       now += 16;
@@ -163,7 +170,7 @@ describe("ScrollToEnd mount", () => {
 
   it("preserves scroll offset when older messages prepend while unpinned", () => {
     const { node, setScrollHeight } = makeScrollBox(1000, 400);
-    const scroller = createAutoScroller(node, { first: 10, streaming: false });
+    const scroller = createAutoScroller(node, { first: 10, streaming: false, replyKey: null });
     scroller.start();
     expect(node.scrollTop).toBe(600);
 
@@ -171,7 +178,7 @@ describe("ScrollToEnd mount", () => {
     node.dispatchEvent(new Event("scroll"));
 
     setScrollHeight(1500);
-    scroller.update({ first: 0, streaming: false });
+    scroller.update({ first: 0, streaming: false, replyKey: null });
     expect(node.scrollTop).toBe(600);
 
     scroller.dispose();

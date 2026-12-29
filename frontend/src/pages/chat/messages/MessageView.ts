@@ -414,8 +414,16 @@ const sizeOf = (shown: ReadonlyArray<Shown>) =>
   );
 
 /** The scroller the list opens with: to the message a search hit names, else to the end. */
-const scrollerFor = (at: number | undefined, size: number, first: number, streaming: boolean) =>
-  at === undefined ? ScrollToEnd({ size, first, streaming }) : ScrollToMessage({ at, size });
+const scrollerFor = (
+  at: number | undefined,
+  size: number,
+  first: number,
+  streaming: boolean,
+  replyKey: string | null,
+) =>
+  at === undefined
+    ? ScrollToEnd({ size, first, streaming, replyKey })
+    : ScrollToMessage({ at, size });
 
 const Rows = (h: H, shown: ReadonlyArray<Shown>, options: Drawn) => {
   const { editing } = options.controls;
@@ -455,6 +463,8 @@ export const MessageList = (
     /** How many older messages sit before the first shown message. */
     readonly older: number;
     readonly loadingEarlier: boolean;
+    /** Stable identity of an active reply started on this page, or null when none is streaming locally. */
+    readonly replyKey: string | null;
   },
 ) =>
   h.div
@@ -465,6 +475,7 @@ export const MessageList = (
         sizeOf(shown),
         shown[0]?.index ?? 0,
         shown.some((row) => row.streaming),
+        options.replyKey,
       ),
     )
     .children(

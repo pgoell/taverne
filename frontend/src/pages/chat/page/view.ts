@@ -339,6 +339,10 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         at: h.props.at,
         older,
         loadingEarlier: model.loadingEarlier,
+        replyKey:
+          model.reply !== null && streaming(model.reply)
+            ? `${model.reply.from}:${model.reply.base}`
+            : null,
       }),
       ...Notices(h, model),
       Expression(h, who, chat, page),

@@ -98,8 +98,7 @@ type Pending<A> =
 
 const flushListeners = new Map<string, Set<() => void>>();
 
-/** Subscribes to manual flush requests for `key` (such as clicking Stop) and returns an unsubscribe handle. */
-export const registerReplyFlush = (key: string, onFlush: () => void): (() => void) => {
+const registerReplyFlush = (key: string, onFlush: () => void): (() => void) => {
   let set = flushListeners.get(key);
   if (set === undefined) {
     set = new Set();
