@@ -29,6 +29,7 @@ import {
   usageBadge,
 } from "./Message.ts";
 import { Prose, render } from "./prose/Prose.ts";
+import { closeInternalStates } from "./prose/repair/repair.ts";
 import { type Display, depthsOf, display, type Placement } from "./prose/scripts/display.ts";
 import { foldTrackers } from "./prose/scripts/trackers.ts";
 import { messageAttribute, ScrollToEnd, ScrollToMessage } from "./scroll/scroll.ts";
@@ -72,9 +73,10 @@ const formattedCharacter = (
   char: string,
   streaming: boolean,
 ): string => {
-  const afterDisplay = shownAs(text, options, 2, char);
-  if (afterDisplay !== text) return foldTrackers(afterDisplay, streaming);
-  return shownAs(foldTrackers(text, streaming), options, 2, char);
+  const prepared = closeInternalStates(text, streaming);
+  const afterDisplay = shownAs(prepared, options, 2, char);
+  if (afterDisplay !== prepared) return foldTrackers(afterDisplay, streaming);
+  return shownAs(foldTrackers(prepared, streaming), options, 2, char);
 };
 
 /**
@@ -164,7 +166,12 @@ const Reasoning = (h: H, shown: Shown, options: Drawn) => {
         ),
       Prose(
         h,
-        render(reasoning, options.media.policy, `m-${shown.index}-r`),
+        render(
+          reasoning,
+          options.media.policy,
+          `m-${shown.index}-r`,
+          streaming && shownText(message) === "",
+        ),
         "px-3 pb-3 text-muted-foreground",
       ),
     );
@@ -229,7 +236,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const card = authorOf(message) ?? options.portrait;
   const text = shownText(message);
   const formatted = formattedCharacter(text, options, message.name, streaming);
-  const prose = render(formatted, media.policy, `m-${shown.index}`);
+  const prose = render(formatted, media.policy, `m-${shown.index}`, streaming);
   const edited = editingText(shown, controls);
   const hidden = message.is_system === true;
   const rich = prose.rich;

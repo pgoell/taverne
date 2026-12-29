@@ -11,6 +11,8 @@ pub(in crate::api::routes::chats::reply) mod ask;
 mod kept;
 /// A generation with no chat behind it.
 pub(in crate::api::routes::chats::reply) mod raw;
+/// Auto-repair of malformed LLM markup before saving AI replies.
+mod repair;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
