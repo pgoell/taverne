@@ -1,13 +1,14 @@
 # syntax=docker/dockerfile:1
 
 FROM rust:1.100-slim-trixie@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67 AS build
+ARG VERSION=""
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src src
 COPY benches benches
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked --bin taverne \
+    TAVERNE_VERSION="$VERSION" cargo build --release --locked --bin taverne \
     && cp target/release/taverne /taverne \
     && mkdir /data
 

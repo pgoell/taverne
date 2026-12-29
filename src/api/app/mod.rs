@@ -170,10 +170,18 @@ fn event(note: &Note) -> Event {
 )]
 struct Description;
 
+fn version() -> &'static str {
+    option_env!("TAVERNE_VERSION")
+        .filter(|value| !value.is_empty())
+        .unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
 fn parts() -> (Router<Shared>, utoipa::openapi::OpenApi) {
-    OpenApiRouter::with_openapi(Description::openapi())
+    let (router, mut api) = OpenApiRouter::with_openapi(Description::openapi())
         .nest("/api", under_api())
-        .split_for_parts()
+        .split_for_parts();
+    api.info.version = version().to_owned();
+    (router, api)
 }
 
 fn under_api() -> OpenApiRouter<Shared> {
@@ -212,8 +220,9 @@ static DOCUMENT: LazyLock<String> = LazyLock::new(|| {
     json
 });
 
-/// taverne's OpenAPI description, byte for byte as `openapi.json` at the root
-/// of the repository holds it. `taverne openapi` writes that file and
+/// taverne's OpenAPI description, matching `openapi.json` at the root of the
+/// repository byte for byte except `info.version`, which a release build sets
+/// from `TAVERNE_VERSION`. `taverne openapi` writes that file and
 /// `GET /api/openapi.json` serves this, so the file, the running server and
 /// the code it came from cannot drift apart.
 pub fn document() -> &'static str {
