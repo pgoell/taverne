@@ -186,8 +186,10 @@ const saved = (speech: Settings, model: SpeechModel): Record<string, Schema.Json
     "OpenAI Compatible": {
       provider_endpoint: model.openai.url ?? speech.openai.url,
       model: model.openai.model ?? speech.openai.model,
-      voice: model.openai.voice ?? speech.openai.voice,
-      voiceMap: speech.openai.voiceMap,
+      voiceMap: {
+        ...speech.openai.voiceMap,
+        [DEFAULT_VOICE]: model.openai.voice ?? speech.openai.voice,
+      },
     },
   };
 };

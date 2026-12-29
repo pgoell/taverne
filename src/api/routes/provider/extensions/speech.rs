@@ -33,6 +33,7 @@ const OPENAI_COMPATIBLE: &str = "OpenAI Compatible";
 const DEFAULT_OPENAI_URL: &str = "https://api.openai.com/v1/audio/speech";
 const DEFAULT_OPENAI_MODEL: &str = "tts-1";
 const DEFAULT_OPENAI_VOICE: &str = "alloy";
+const DEFAULT_VOICE_KEY: &str = "[Default Voice]";
 
 /// The speech settings, under the names SillyTavern's `extension_settings.tts`
 /// gives them. An answer carries every one; a change carries only the ones it
@@ -83,7 +84,8 @@ pub struct Speech {
 }
 
 /// Settings for an OpenAI-compatible `/audio/speech` TTS server, stored under
-/// SillyTavern's `OpenAI Compatible` provider key so `OpenAI` stays untouched.
+/// SillyTavern's `OpenAI Compatible` provider key using only its `defaultSettings`
+/// fields (`provider_endpoint`, `model`, `voiceMap`).
 #[derive(Debug, Default, Deserialize, Serialize, ToSchema)]
 #[schema(as = speech::OpenAi)]
 #[serde(deny_unknown_fields)]
@@ -94,10 +96,7 @@ pub struct OpenAi {
     /// Speech model id, e.g. `tts-1` or `kokoro`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
-    /// Default voice name, e.g. `alloy`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub voice: Option<String>,
-    /// Per-character voice mapping.
+    /// Per-character voice mapping (`[Default Voice]` sets the default voice).
     #[serde(rename = "voiceMap", skip_serializing_if = "Option::is_none")]
     pub voice_map: Option<BTreeMap<String, String>>,
 }
@@ -244,7 +243,6 @@ fn openai_settings(held: &Map<String, Value>) -> Value {
     json!({
         "provider_endpoint": str_or("provider_endpoint", DEFAULT_OPENAI_URL),
         "model": str_or("model", DEFAULT_OPENAI_MODEL),
-        "voice": str_or("voice", DEFAULT_OPENAI_VOICE),
         "voiceMap": voices(inner.get("voiceMap")),
     })
 }
@@ -364,7 +362,12 @@ async fn synthesize(
         .voice
         .as_deref()
         .filter(|v| !v.trim().is_empty())
-        .or_else(|| cfg["voice"].as_str())
+        .or_else(|| {
+            cfg["voiceMap"]
+                .get(DEFAULT_VOICE_KEY)
+                .and_then(Value::as_str)
+                .filter(|v| !v.trim().is_empty())
+        })
         .unwrap_or(DEFAULT_OPENAI_VOICE);
     let key = tts_key(&shared, &parsed_url)?;
     let client = reqwest::Client::new();
