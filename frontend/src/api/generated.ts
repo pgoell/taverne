@@ -377,6 +377,74 @@ export type Data_bank_Switched = { readonly "disabled": boolean, readonly "url":
 
 export const Data_bank_Switched = Schema.StructWithRest(Schema.Struct({ "disabled": Schema.Boolean, "url": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A file switched off or back on.", "identifier": "data_bank.Switched" })
 
+export type Discover_DeckFilter = "all" | "unchatted" | "favourites"
+
+export const Discover_DeckFilter = Schema.Literals(["all", "unchatted", "favourites"]).annotate({ "description": "Which subset of cards enters the Discover deck.", "identifier": "discover.DeckFilter" })
+
+export type Discover_DeckMode = "for_you" | "shuffle"
+
+export const Discover_DeckMode = Schema.Literals(["for_you", "shuffle"]).annotate({ "description": "How the Discover deck orders eligible cards.", "identifier": "discover.DeckMode" })
+
+export type Discover_DeckRequest = { readonly "exclude"?: globalThis.ReadonlyArray<string>, readonly "filter"?: Discover_DeckFilter, readonly "limit"?: number | null, readonly "mode"?: Discover_DeckMode, readonly "seed"?: number, readonly "session_id"?: string }
+
+export const Discover_DeckRequest = Schema.Struct({ "exclude": Schema.optionalKey(Schema.Array(Schema.String).annotate({ "default": [] })), "filter": Schema.optionalKey(Schema.suspend((): Schema.Codec<Discover_DeckFilter> => Discover_DeckFilter).annotate({ "default": "all" })), "limit": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "default": null })), "mode": Schema.optionalKey(Schema.suspend((): Schema.Codec<Discover_DeckMode> => Discover_DeckMode).annotate({ "default": "for_you" })), "seed": Schema.optionalKey(Schema.Number.annotate({ "default": 0, "format": "int32" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" }))), "session_id": Schema.optionalKey(Schema.String.annotate({ "default": "" })) }).annotate({ "description": "Request body for fetching the next ranked batch of Discover cards.", "identifier": "discover.DeckRequest" })
+
+export type Discover_DeckCard = { readonly "ai_tags": globalThis.ReadonlyArray<string>, readonly "reason": string, readonly "score": number, readonly "stem": string, readonly "summary": string } & { readonly [x: string]: Schema.Json }
+
+export const Discover_DeckCard = Schema.StructWithRest(Schema.Struct({ "ai_tags": Schema.Array(Schema.String), "reason": Schema.String, "score": Schema.Number.annotate({ "format": "float" }).check(Schema.isFinite().annotate({ "expected": "a finite number" })), "stem": Schema.String, "summary": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One ranked card entry returned by `POST /api/discover/deck`.", "identifier": "discover.DeckCard" })
+
+export type Discover_DeckResponse = { readonly "ai_tags_active": boolean, readonly "cards": globalThis.ReadonlyArray<Discover_DeckCard>, readonly "embeddings_active": boolean, readonly "mode": Discover_DeckMode, readonly "total": number } & { readonly [x: string]: Schema.Json }
+
+export const Discover_DeckResponse = Schema.StructWithRest(Schema.Struct({ "ai_tags_active": Schema.Boolean, "cards": Schema.Array(Discover_DeckCard), "embeddings_active": Schema.Boolean, "mode": Discover_DeckMode, "total": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Ranked Discover deck slice plus metadata on active recommender signals.", "identifier": "discover.DeckResponse" })
+
+export type Discover_StartEmbed = { readonly "force"?: boolean, readonly "model"?: string | null }
+
+export const Discover_StartEmbed = Schema.Struct({ "force": Schema.optionalKey(Schema.Boolean.annotate({ "default": false })), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "default": null })) }).annotate({ "description": "Request body to start or resume card embedding generation.", "identifier": "discover.StartEmbed" })
+
+export type Discover_JobKind = "embed" | "retag"
+
+export const Discover_JobKind = Schema.Literals(["embed", "retag"]).annotate({ "description": "Which background enrichment job is currently active or ran last.", "identifier": "discover.JobKind" })
+
+export type Discover_JobStatus = { readonly "cancelled": boolean, readonly "done": number, readonly "failed": number, readonly "kind"?: Discover_JobKind | null, readonly "last_error"?: string | null, readonly "model": string, readonly "running": boolean, readonly "total": number } & { readonly [x: string]: Schema.Json }
+
+export const Discover_JobStatus = Schema.StructWithRest(Schema.Struct({ "cancelled": Schema.Boolean, "done": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "failed": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "kind": Schema.optionalKey(Schema.Union([Discover_JobKind, Schema.Null], { mode: "oneOf" })), "last_error": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "model": Schema.String, "running": Schema.Boolean, "total": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Live progress snapshot for Discover's background embedding or retagging job.", "identifier": "discover.JobStatus" })
+
+export type Discover_EventAction = "pass" | "chat" | "fav" | "delete"
+
+export const Discover_EventAction = Schema.Literals(["pass", "chat", "fav", "delete"]).annotate({ "description": "Swipe action reported by the Discover deck UI.", "identifier": "discover.EventAction" })
+
+export type Discover_RecordEvent = { readonly "action": Discover_EventAction, readonly "dwell_ms"?: number | null, readonly "scrolled"?: boolean, readonly "session_id"?: string, readonly "stem": string }
+
+export const Discover_RecordEvent = Schema.Struct({ "action": Discover_EventAction, "dwell_ms": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "format": "int64" })), "scrolled": Schema.optionalKey(Schema.Boolean), "session_id": Schema.optionalKey(Schema.String), "stem": Schema.String }).annotate({ "description": "Request body for recording a Discover swipe interaction.", "identifier": "discover.RecordEvent" })
+
+export type Discover_RecordedEvent = { readonly "id": number } & { readonly [x: string]: Schema.Json }
+
+export const Discover_RecordedEvent = Schema.StructWithRest(Schema.Struct({ "id": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Confirmation returned when a Discover swipe event is recorded.", "identifier": "discover.RecordedEvent" })
+
+export type Discover_UndoneEvent = { readonly "undone": boolean } & { readonly [x: string]: Schema.Json }
+
+export const Discover_UndoneEvent = Schema.StructWithRest(Schema.Struct({ "undone": Schema.Boolean }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Confirmation returned when undoing a Discover swipe event.", "identifier": "discover.UndoneEvent" })
+
+export type Discover_ResetResult = { readonly "cleared": number } & { readonly [x: string]: Schema.Json }
+
+export const Discover_ResetResult = Schema.StructWithRest(Schema.Struct({ "cleared": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Confirmation returned when resetting Discover swipe history.", "identifier": "discover.ResetResult" })
+
+export type Discover_ApplyMode = "recommender_only" | "merge_card_tags" | "replace_card_tags"
+
+export const Discover_ApplyMode = Schema.Literals(["recommender_only", "merge_card_tags", "replace_card_tags"]).annotate({ "description": "How AI-generated tags are written after GLM-5.2 produces them.", "identifier": "discover.ApplyMode" })
+
+export type Discover_StartRetag = { readonly "apply_mode"?: Discover_ApplyMode, readonly "max_card_chars"?: number | null, readonly "model"?: string | null, readonly "only_missing"?: boolean }
+
+export const Discover_StartRetag = Schema.Struct({ "apply_mode": Schema.optionalKey(Schema.suspend((): Schema.Codec<Discover_ApplyMode> => Discover_ApplyMode).annotate({ "default": "recommender_only" })), "max_card_chars": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "default": null })), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "default": null })), "only_missing": Schema.optionalKey(Schema.Boolean.annotate({ "default": false })) }).annotate({ "description": "Request body to start or resume GLM-5.2 library retagging.", "identifier": "discover.StartRetag" })
+
+export type Discover_CostEstimate = { readonly "embed_estimated_tokens": number, readonly "embed_estimated_usd": number, readonly "embed_pending_cards": number, readonly "retag_all_estimated_usd": number, readonly "retag_estimated_input_tokens": number, readonly "retag_estimated_output_tokens": number, readonly "retag_estimated_usd": number, readonly "retag_pending_cards": number } & { readonly [x: string]: Schema.Json }
+
+export const Discover_CostEstimate = Schema.StructWithRest(Schema.Struct({ "embed_estimated_tokens": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "embed_estimated_usd": Schema.Number.annotate({ "format": "double" }).check(Schema.isFinite().annotate({ "expected": "a finite number" })), "embed_pending_cards": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "retag_all_estimated_usd": Schema.Number.annotate({ "format": "double" }).check(Schema.isFinite().annotate({ "expected": "a finite number" })), "retag_estimated_input_tokens": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "retag_estimated_output_tokens": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "retag_estimated_usd": Schema.Number.annotate({ "format": "double" }).check(Schema.isFinite().annotate({ "expected": "a finite number" })), "retag_pending_cards": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Token and USD cost estimates for embedding and GLM-5.2 retagging.", "identifier": "discover.CostEstimate" })
+
+export type Discover_Status = { readonly "ai_tagged_cards": number, readonly "embed_model": string, readonly "embedded_cards": number, readonly "estimate": Discover_CostEstimate, readonly "event_count": number, readonly "job": Discover_JobStatus, readonly "retag_model": string, readonly "total_cards": number } & { readonly [x: string]: Schema.Json }
+
+export const Discover_Status = Schema.StructWithRest(Schema.Struct({ "ai_tagged_cards": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "embed_model": Schema.String, "embedded_cards": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "estimate": Discover_CostEstimate, "event_count": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "job": Discover_JobStatus, "retag_model": Schema.String, "total_cards": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Library coverage, cost estimates, and active background job status.", "identifier": "discover.Status" })
+
 export type Change = { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "chat", readonly "revision"?: string | null } & { readonly [x: string]: Schema.Json } | { readonly "card": string, readonly "kind": "character" } & { readonly [x: string]: Schema.Json } | { readonly "group": string, readonly "kind": "group" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "world", readonly "world": string } & { readonly [x: string]: Schema.Json } | { readonly "kind": "preset", readonly "preset": string } & { readonly [x: string]: Schema.Json } | { readonly "kind": "quick_reply_set", readonly "set": string } & { readonly [x: string]: Schema.Json } | { readonly "kind": "persona" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "background" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "settings" } & { readonly [x: string]: Schema.Json } | { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "replying", readonly "reasoning": string, readonly "speaker": string, readonly "text": string } & { readonly [x: string]: Schema.Json } | { readonly "card"?: string | null, readonly "chat": string, readonly "kind": "replied" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "assistant" } & { readonly [x: string]: Schema.Json } | { readonly "kind": "resync" } & { readonly [x: string]: Schema.Json }
 
 export const Change = Schema.Union([Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("chat"), "revision": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The chat's revision now, or none once it is gone." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A chat was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.String.annotate({ "description": "The card's file name without `.png`." }), "kind": Schema.Literal("character") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A card, or the folder of its chats, was written, made, renamed or\ndeleted." }), Schema.StructWithRest(Schema.Struct({ "group": Schema.String.annotate({ "description": "The group's id." }), "kind": Schema.Literal("group") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A group was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("world"), "world": Schema.String.annotate({ "description": "The lorebook's name." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A lorebook was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("preset"), "preset": Schema.String.annotate({ "description": "The preset's name." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A chat completion preset was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("quick_reply_set"), "set": Schema.String.annotate({ "description": "The set's name." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A quick reply set was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("persona") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A persona's picture was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("background") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A background was written, made or deleted." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("settings") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The settings or the keys changed." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("replying"), "reasoning": Schema.String, "speaker": Schema.String.annotate({ "description": "The name of the character who replies." }), "text": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A reply to a chat is arriving: all of it that arrived so far. These\ncome at most a few times a second, and are never sent again to a\nreader that reconnects." }), Schema.StructWithRest(Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card's file name without `.png`, or none for a group chat." })), "chat": Schema.String.annotate({ "description": "The chat's file name without `.jsonl`." }), "kind": Schema.Literal("replied") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The reply to a chat ended. When it went into the chat, a `chat`\nchange comes too, before this one or after it." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("assistant") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The conversation with the assistant was saved." }), Schema.StructWithRest(Schema.Struct({ "kind": Schema.Literal("resync") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Changes were missed, so whatever the reader holds may be stale: read\nit all again." })], { mode: "oneOf" }).annotate({ "description": "Something in the data folder changed, by taverne or by any other writer,\nSillyTavern and hand edits included; or a reply is arriving.", "identifier": "Change" })
@@ -2052,6 +2120,82 @@ export const RemoveGlobalDataBank404 = Failure
 export type SwitchDataBankRequestJson = Data_bank_Switched
 
 export const SwitchDataBankRequestJson = Data_bank_Switched
+
+export type DiscoverDeckRequestJson = Discover_DeckRequest
+
+export const DiscoverDeckRequestJson = Discover_DeckRequest
+
+export type DiscoverDeck200 = Discover_DeckResponse
+
+export const DiscoverDeck200 = Discover_DeckResponse
+
+export type DiscoverDeck400 = Failure
+
+export const DiscoverDeck400 = Failure
+
+export type StartDiscoverEmbedRequestJson = Discover_StartEmbed
+
+export const StartDiscoverEmbedRequestJson = Discover_StartEmbed
+
+export type StartDiscoverEmbed200 = Discover_JobStatus
+
+export const StartDiscoverEmbed200 = Discover_JobStatus
+
+export type StartDiscoverEmbed400 = Failure
+
+export const StartDiscoverEmbed400 = Failure
+
+export type StartDiscoverEmbed409 = Failure
+
+export const StartDiscoverEmbed409 = Failure
+
+export type RecordDiscoverEventRequestJson = Discover_RecordEvent
+
+export const RecordDiscoverEventRequestJson = Discover_RecordEvent
+
+export type RecordDiscoverEvent200 = Discover_RecordedEvent
+
+export const RecordDiscoverEvent200 = Discover_RecordedEvent
+
+export type RecordDiscoverEvent400 = Failure
+
+export const RecordDiscoverEvent400 = Failure
+
+export type UndoDiscoverEventPathParams = { readonly "id": number }
+
+export const UndoDiscoverEventPathParams = Schema.Struct({ "id": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) })
+
+export type UndoDiscoverEvent200 = Discover_UndoneEvent
+
+export const UndoDiscoverEvent200 = Discover_UndoneEvent
+
+export type CancelDiscoverJob200 = Discover_JobStatus
+
+export const CancelDiscoverJob200 = Discover_JobStatus
+
+export type ResetDiscoverEvents200 = Discover_ResetResult
+
+export const ResetDiscoverEvents200 = Discover_ResetResult
+
+export type StartDiscoverRetagRequestJson = Discover_StartRetag
+
+export const StartDiscoverRetagRequestJson = Discover_StartRetag
+
+export type StartDiscoverRetag200 = Discover_JobStatus
+
+export const StartDiscoverRetag200 = Discover_JobStatus
+
+export type StartDiscoverRetag400 = Failure
+
+export const StartDiscoverRetag400 = Failure
+
+export type StartDiscoverRetag409 = Failure
+
+export const StartDiscoverRetag409 = Failure
+
+export type DiscoverStatus200 = Discover_Status
+
+export const DiscoverStatus200 = Discover_Status
 
 export type EventsParams = { readonly "Last-Event-ID"?: string | null }
 
@@ -4505,6 +4649,66 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "discoverDeck": (options: Parameters<TaverneApi["discoverDeck"]>[0]) => HttpClientRequest.post("/api/discover/deck").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(DiscoverDeck200),
+      "400": decodeError("DiscoverDeck400", DiscoverDeck400),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "startDiscoverEmbed": (options: Parameters<TaverneApi["startDiscoverEmbed"]>[0]) => HttpClientRequest.post("/api/discover/embed").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(StartDiscoverEmbed200),
+      "400": decodeError("StartDiscoverEmbed400", StartDiscoverEmbed400),
+      "409": decodeError("StartDiscoverEmbed409", StartDiscoverEmbed409),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "recordDiscoverEvent": (options: Parameters<TaverneApi["recordDiscoverEvent"]>[0]) => HttpClientRequest.post("/api/discover/events").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(RecordDiscoverEvent200),
+      "400": decodeError("RecordDiscoverEvent400", RecordDiscoverEvent400),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "undoDiscoverEvent": (id, options: Parameters<TaverneApi["undoDiscoverEvent"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/api/discover/events/" + __encodePathParam("id", id, "simple", false) + "/undo").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(UndoDiscoverEvent200),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "cancelDiscoverJob": (options: Parameters<TaverneApi["cancelDiscoverJob"]>[0]) => HttpClientRequest.post("/api/discover/jobs/cancel").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(CancelDiscoverJob200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "resetDiscoverEvents": (options: Parameters<TaverneApi["resetDiscoverEvents"]>[0]) => HttpClientRequest.post("/api/discover/reset").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ResetDiscoverEvents200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "startDiscoverRetag": (options: Parameters<TaverneApi["startDiscoverRetag"]>[0]) => HttpClientRequest.post("/api/discover/retag").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(StartDiscoverRetag200),
+      "400": decodeError("StartDiscoverRetag400", StartDiscoverRetag400),
+      "409": decodeError("StartDiscoverRetag409", StartDiscoverRetag409),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "discoverStatus": (options: Parameters<TaverneApi["discoverStatus"]>[0]) => HttpClientRequest.get("/api/discover/status").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(DiscoverStatus200),
+      orElse: unexpectedStatus
+    }))
+    ),
     "events": (options: Parameters<TaverneApi["events"]>[0]) => HttpClientRequest.get("/api/events").pipe(
       HttpClientRequest.setHeaders({ "Last-Event-ID": options?.params?.["Last-Event-ID"] ?? undefined }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -6555,6 +6759,63 @@ readonly "removeGlobalDataBank": {
 readonly "switchDataBank": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SwitchDataBankRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SwitchDataBankRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Returns the next ranked batch of character stems for the Discover deck.
+*/
+readonly "discoverDeck": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof DiscoverDeckRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<DiscoverDeck200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DiscoverDeck400", DiscoverDeck400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof DiscoverDeckRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<DiscoverDeck200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DiscoverDeck400", DiscoverDeck400>, R>;
+  }
+  /**
+* Starts or resumes background embedding generation for all pending cards.
+*/
+readonly "startDiscoverEmbed": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof StartDiscoverEmbedRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<StartDiscoverEmbed200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"StartDiscoverEmbed400", StartDiscoverEmbed400> | TaverneApiError<"StartDiscoverEmbed409", StartDiscoverEmbed409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof StartDiscoverEmbedRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<StartDiscoverEmbed200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"StartDiscoverEmbed400", StartDiscoverEmbed400> | TaverneApiError<"StartDiscoverEmbed409", StartDiscoverEmbed409>, R>;
+  }
+  /**
+* Logs one Discover swipe interaction into durable storage.
+*/
+readonly "recordDiscoverEvent": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof RecordDiscoverEventRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<RecordDiscoverEvent200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RecordDiscoverEvent400", RecordDiscoverEvent400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof RecordDiscoverEventRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<RecordDiscoverEvent200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RecordDiscoverEvent400", RecordDiscoverEvent400>, R>;
+  }
+  /**
+* Retracts a previously recorded Discover swipe event so Undo does not poison
+* taste weights or cooldowns.
+*/
+readonly "undoDiscoverEvent": {
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof UndoDiscoverEventPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<UndoDiscoverEvent200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof UndoDiscoverEventPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<UndoDiscoverEvent200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Cancels any active Discover embedding or retagging background job.
+*/
+readonly "cancelDiscoverJob": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<CancelDiscoverJob200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<CancelDiscoverJob200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Clears all persisted Discover swipe events without touching AI tags or embeddings.
+*/
+readonly "resetDiscoverEvents": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ResetDiscoverEvents200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ResetDiscoverEvents200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Starts or resumes background GLM-5.2 library retagging.
+*/
+readonly "startDiscoverRetag": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof StartDiscoverRetagRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<StartDiscoverRetag200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"StartDiscoverRetag400", StartDiscoverRetag400> | TaverneApiError<"StartDiscoverRetag409", StartDiscoverRetag409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof StartDiscoverRetagRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<StartDiscoverRetag200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"StartDiscoverRetag400", StartDiscoverRetag400> | TaverneApiError<"StartDiscoverRetag409", StartDiscoverRetag409>, R>;
+  }
+  /**
+* Reports recommender coverage, cost estimates, and active background job progress.
+*/
+readonly "discoverStatus": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<DiscoverStatus200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<DiscoverStatus200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
 * Sends every change to the data folder as it happens, whoever made it:

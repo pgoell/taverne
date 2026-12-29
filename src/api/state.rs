@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::Notify;
 
 use crate::api::error::{Code, Error};
+use crate::api::routes::provider::discover::jobs::DiscoverJobs;
 use crate::extensions::script::quick_replies::Automatic;
 use crate::extensions::script::run::effect::Answers;
 use crate::extensions::script::tools::Registered;
@@ -43,6 +44,7 @@ pub struct Shared {
     inputs: Arc<Mutex<Kept>>,
     changes: Changes,
     bases: Arc<HashMap<Api, String>>,
+    discover_jobs: Arc<DiscoverJobs>,
 }
 
 /// What the models of the provider whose list was read last take besides
@@ -71,6 +73,7 @@ impl Shared {
             inputs: Arc::default(),
             bases: Arc::default(),
             tools: Arc::default(),
+            discover_jobs: Arc::default(),
         }
     }
 
@@ -220,6 +223,11 @@ impl Shared {
     /// The tools scripts registered, which last as long as the server runs.
     pub fn tools(&self) -> &Registered {
         &self.tools
+    }
+
+    /// Background embedding and AI retagging job state for the Discover deck.
+    pub(crate) fn discover_jobs(&self) -> &Arc<DiscoverJobs> {
+        &self.discover_jobs
     }
 
     /// The settings as the file holds them, or none set when the data folder

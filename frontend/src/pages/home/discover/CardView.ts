@@ -1,16 +1,6 @@
+import { Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
-import {
-  ChevronDown,
-  ChevronUp,
-  Maximize2,
-  MessageCircle,
-  Pencil,
-  RotateCcw,
-  Shuffle,
-  Star,
-  Trash2,
-  X,
-} from "lucide";
+import { ChevronDown, ChevronUp, Maximize2, Pencil, Sparkles, Star } from "lucide";
 import type { Characters_Entry } from "../../../api/generated.ts";
 import { portraitUrl } from "../../../api/Taverne.ts";
 import { ago } from "../../../components/ago.ts";
@@ -19,54 +9,15 @@ import { Icon } from "../../../components/ui/Icon.ts";
 import { AppRoute } from "../../../routes.ts";
 import { Snippet } from "../Snippet.ts";
 import { type Chip, chipStyle } from "../tagChips.ts";
-import { type CardDetails, type DeckFilter, dragPreview, type SwipeOutcome } from "./deck.ts";
-
-const filterOptions: ReadonlyArray<{ readonly id: DeckFilter; readonly label: string }> = [
-  { id: "all", label: "All" },
-  { id: "unchatted", label: "Unchatted" },
-  { id: "favourites", label: "Favourites" },
-];
-
-/** Top header bar with filter pills, remaining counter, and shuffle button. */
-export const DeckHeader = <M>(
-  h: Html.H<M>,
-  options: {
-    readonly filter: DeckFilter;
-    readonly remaining: number;
-    readonly total: number;
-    readonly onFilter: (filter: DeckFilter) => M;
-    readonly onShuffle: M;
-  },
-) =>
-  h.header.class(cn("flex flex-wrap items-center gap-2")).children(
-    h.h1.class(cn("font-serif text-xl font-semibold sm:text-2xl")).children("Discover"),
-    h.span
-      .class(cn("text-xs text-muted-foreground"))
-      .children(options.total === 0 ? "0 cards" : `${options.remaining} / ${options.total} left`),
-    h.div.class(cn("ml-auto flex flex-wrap items-center gap-1.5")).children(
-      ...filterOptions.map((item) =>
-        h.button
-          .class(
-            cn(
-              "rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground",
-              options.filter === item.id && "bg-primary/20 text-foreground",
-            ),
-          )
-          .attrs({ type: "button", "aria-pressed": String(options.filter === item.id) })
-          .on("click", options.onFilter(item.id))
-          .children(item.label),
-      ),
-      h.button
-        .class(
-          cn(
-            "inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-muted/70 px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-          ),
-        )
-        .attrs({ type: "button", title: "Shuffle deck" })
-        .on("click", options.onShuffle)
-        .children(Icon(h, Shuffle, "size-3.5"), "Shuffle"),
-    ),
-  );
+import { EmptyDeck } from "./DeckControls.ts";
+import {
+  type CardDetails,
+  type DeckFilter,
+  dragPreview,
+  type QueueItem,
+  type SwipeOutcome,
+} from "./deck.ts";
+import { type CardGestureEvent, CardGestures } from "./gestures.ts";
 
 const Stamp = <M>(h: Html.H<M>, outcome: SwipeOutcome, strength: number) => {
   if (outcome === null || strength <= 0) return false;
@@ -102,29 +53,55 @@ const DetailSection = <M>(h: Html.H<M>, heading: string, text: string) =>
             .children(text),
         );
 
-const TagList = <M>(h: Html.H<M>, chips: ReadonlyArray<Chip>, rawTags: ReadonlyArray<string>) => {
-  const items =
-    chips.length > 0
-      ? chips.map((chip) => ({ name: chip.name, style: chipStyle(chip) }))
-      : rawTags
-          .map((tag) => tag.trim())
-          .filter((tag) => tag !== "")
-          .map((name) => ({ name, style: {} }));
+interface DisplayTag {
+  readonly name: string;
+  readonly style: Record<string, string>;
+  readonly ai: boolean;
+}
+
+const collectDisplayTags = (
+  chips: ReadonlyArray<Chip>,
+  aiTags: ReadonlyArray<string>,
+  rawTags: ReadonlyArray<string>,
+): ReadonlyArray<DisplayTag> => {
+  const seen = new Set<string>();
+  const items: Array<DisplayTag> = [];
+  const add = (name: string, style: Record<string, string>, ai: boolean) => {
+    const trimmed = name.trim();
+    const key = trimmed.toLowerCase();
+    if (key === "" || seen.has(key)) return;
+    seen.add(key);
+    items.push({ name: trimmed, style, ai });
+  };
+  for (const chip of chips) add(chip.name, chipStyle(chip), false);
+  for (const tag of aiTags) add(tag, {}, true);
+  if (items.length === 0) {
+    for (const tag of rawTags) add(tag, {}, false);
+  }
+  return items;
+};
+
+const TagList = <M>(
+  h: Html.H<M>,
+  chips: ReadonlyArray<Chip>,
+  aiTags: ReadonlyArray<string>,
+  rawTags: ReadonlyArray<string>,
+) => {
+  const items = collectDisplayTags(chips, aiTags, rawTags);
   if (items.length === 0) return false;
-  return h.div
-    .class(cn("flex flex-wrap gap-1.5"))
-    .children(
-      ...items.map((item) =>
-        h.span
-          .class(
-            cn(
-              "rounded-full border border-white/10 bg-muted/80 px-2.5 py-0.5 text-xs text-foreground/90",
-            ),
-          )
-          .style(item.style)
-          .children(item.name),
-      ),
-    );
+  return h.div.class(cn("flex flex-wrap gap-1.5")).children(
+    ...items.map((item) =>
+      h.span
+        .class(
+          cn(
+            "rounded-full border border-white/10 bg-muted/80 px-2.5 py-0.5 text-xs text-foreground/90",
+            item.ai && "border-primary/30 bg-primary/15 text-foreground",
+          ),
+        )
+        .style(item.style)
+        .children(item.name),
+    ),
+  );
 };
 
 /** Subtle card peeking underneath the active card so the deck feels stacked. */
@@ -152,6 +129,9 @@ export const SwipeCardBody = <M>(
   options: {
     readonly card: Characters_Entry;
     readonly chips: ReadonlyArray<Chip>;
+    readonly reason: string;
+    readonly aiTags: ReadonlyArray<string>;
+    readonly aiSummary: string;
     readonly details: CardDetails | undefined;
     readonly loadingDetails: boolean;
     readonly lastChatTime: number | null | undefined;
@@ -159,7 +139,8 @@ export const SwipeCardBody = <M>(
     readonly onInspectImage: M;
   },
 ) => {
-  const { card, chips, details, loadingDetails, lastChatTime, drag } = options;
+  const { card, chips, reason, aiTags, aiSummary, details, loadingDetails, lastChatTime, drag } =
+    options;
   const preview = dragPreview(drag.dx, drag.dy, drag.allowUp);
   const metaParts = [
     details?.creator ? `by ${details.creator}` : "",
@@ -235,7 +216,20 @@ export const SwipeCardBody = <M>(
           ),
       ),
     h.div.class(cn("flex flex-col gap-4 bg-background/95 px-4 pt-2 pb-6")).children(
-      TagList(h, chips, card.tags),
+      reason !== "" &&
+        h.div
+          .class(
+            cn(
+              "inline-flex w-fit max-w-full items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary",
+            ),
+          )
+          .children(
+            Icon(h, Sparkles, "size-3 shrink-0"),
+            h.span.class(cn("truncate")).children(reason),
+          ),
+      aiSummary !== "" &&
+        h.p.class(cn("text-sm leading-snug text-foreground/95")).children(aiSummary),
+      TagList(h, chips, aiTags, card.tags),
       loadingDetails &&
         h.p.class(cn("text-xs text-muted-foreground")).children("Loading character details…"),
       details !== undefined &&
@@ -294,178 +288,88 @@ export const SwipeCardBody = <M>(
   );
 };
 
-/** Inline delete confirmation bar shown before permanently removing a character card. */
-export const DeleteConfirmBar = <M>(
-  h: Html.H<M>,
-  options: {
-    readonly name: string;
-    readonly busy: boolean;
-    readonly onConfirm: M;
-    readonly onCancel: M;
-  },
-) =>
-  h.div
-    .class(
-      cn(
-        "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/15 px-3.5 py-2.5 text-xs",
-      ),
-    )
-    .attr("role", "alertdialog")
-    .children(
-      h.span
-        .class(cn("min-w-0 flex-1 text-foreground"))
-        .children(`Delete ${options.name}? Chat logs stay intact.`),
-      h.div.class(cn("flex items-center gap-1.5")).children(
-        h.button
-          .class(
-            cn(
-              "rounded-md bg-destructive px-2.5 py-1 font-semibold text-primary-foreground transition-colors hover:bg-destructive/90 disabled:opacity-50",
-            ),
-          )
-          .attr("type", "button")
-          .disabled(options.busy)
-          .on("click", options.onConfirm)
-          .children(options.busy ? "Deleting…" : "Delete"),
-        h.button
-          .class(
-            cn(
-              "rounded-md border border-border bg-muted px-2.5 py-1 text-foreground transition-colors hover:bg-accent",
-            ),
-          )
-          .attr("type", "button")
-          .disabled(options.busy)
-          .on("click", options.onCancel)
-          .children("Cancel"),
-      ),
-    );
+const dragTransform = (drag: {
+  readonly dx: number;
+  readonly dy: number;
+  readonly allowUp: boolean;
+  readonly active: boolean;
+}) => {
+  if (!drag.active) return {};
+  const x = drag.allowUp ? drag.dx * 0.2 : drag.dx;
+  const y = drag.allowUp ? Math.min(0, drag.dy) : drag.dy * 0.14;
+  const angle = drag.allowUp ? 0 : Math.max(-16, Math.min(16, drag.dx * 0.045));
+  return {
+    transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${angle.toFixed(2)}deg)`,
+  };
+};
 
-/** Tinder-style bottom controls: Undo, Pass (left), Delete, Favourite (up), and Chat (right). */
-export const ActionBar = <M>(
+/** Renders loading state, empty deck, or the draggable active card stacked over its peek card. */
+export const CardStage = <M>(
   h: Html.H<M>,
   options: {
-    readonly canUndo: boolean;
-    readonly hasCard: boolean;
-    readonly isFav: boolean;
-    readonly busy: boolean;
-    readonly onUndo: M;
-    readonly onPass: M;
-    readonly onDelete: M;
-    readonly onFavourite: M;
-    readonly onChat: M;
-  },
-) =>
-  h.div.class(cn("flex items-center justify-center gap-3 pt-1 sm:gap-4")).children(
-    h.button
-      .class(
-        cn(
-          "flex size-10 items-center justify-center rounded-full border border-border bg-muted/80 text-muted-foreground shadow-md transition hover:scale-105 hover:text-foreground disabled:pointer-events-none disabled:opacity-35",
-        ),
-      )
-      .attrs({ type: "button", "aria-label": "Undo pass", title: "Undo (Z)" })
-      .disabled(!options.canUndo || options.busy)
-      .on("click", options.onUndo)
-      .children(Icon(h, RotateCcw, "size-4")),
-    h.button
-      .class(
-        cn(
-          "flex size-14 items-center justify-center rounded-full border border-destructive/40 bg-destructive/15 text-destructive shadow-lg transition hover:scale-105 hover:bg-destructive/25 disabled:pointer-events-none disabled:opacity-35",
-        ),
-      )
-      .attrs({ type: "button", "aria-label": "Pass (swipe left)", title: "Pass (←)" })
-      .disabled(!options.hasCard || options.busy)
-      .on("click", options.onPass)
-      .children(Icon(h, X, "size-7")),
-    h.button
-      .class(
-        cn(
-          "flex size-11 items-center justify-center rounded-full border border-destructive/35 bg-destructive/10 text-destructive shadow-md transition hover:scale-105 hover:bg-destructive/20 disabled:pointer-events-none disabled:opacity-35",
-        ),
-      )
-      .attrs({ type: "button", "aria-label": "Delete character", title: "Delete character" })
-      .disabled(!options.hasCard || options.busy)
-      .on("click", options.onDelete)
-      .children(Icon(h, Trash2, "size-4")),
-    h.button
-      .class(
-        cn(
-          "flex size-12 items-center justify-center rounded-full border border-dialogue/40 bg-dialogue/15 text-dialogue shadow-lg transition hover:scale-105 hover:bg-dialogue/25 disabled:pointer-events-none disabled:opacity-35",
-        ),
-      )
-      .attrs({
-        type: "button",
-        "aria-label": "Favourite (swipe up)",
-        title: "Favourite (↑)",
-      })
-      .disabled(!options.hasCard || options.busy)
-      .on("click", options.onFavourite)
-      .children(Icon(h, Star, cn("size-5", options.isFav && "fill-current"))),
-    h.button
-      .class(
-        cn(
-          "flex size-14 items-center justify-center rounded-full border border-positive/45 bg-positive/20 text-positive shadow-lg transition hover:scale-105 hover:bg-positive/30 disabled:pointer-events-none disabled:opacity-35",
-        ),
-      )
-      .attrs({ type: "button", "aria-label": "Chat (swipe right)", title: "Start chat (→)" })
-      .disabled(!options.hasCard || options.busy)
-      .on("click", options.onChat)
-      .children(Icon(h, MessageCircle, "size-6")),
-  );
-
-/** Shown when the deck has no cards left to swipe. */
-export const EmptyDeck = <M>(
-  h: Html.H<M>,
-  options: {
+    readonly loaded: boolean;
+    readonly failed: boolean;
     readonly total: number;
     readonly filter: DeckFilter;
+    readonly active: { readonly card: Characters_Entry; readonly meta: QueueItem } | undefined;
+    readonly next: { readonly card: Characters_Entry; readonly meta: QueueItem } | undefined;
+    readonly chips: ReadonlyArray<Chip>;
+    readonly details: CardDetails | undefined;
+    readonly loadingDetails: boolean;
+    readonly lastChatTime: number | null | undefined;
+    readonly drag: {
+      readonly dx: number;
+      readonly dy: number;
+      readonly allowUp: boolean;
+      readonly active: boolean;
+    };
+    readonly onScroll: M;
+    readonly onGesture: (event: CardGestureEvent) => M;
+    readonly onInspectImage: M;
     readonly onReset: M;
     readonly onShowAll: M;
   },
-) =>
-  h.div
-    .class(
-      cn(
-        "flex h-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border bg-muted/25 p-6 text-center",
-      ),
-    )
-    .children(
-      h.p
-        .class(cn("font-serif text-2xl"))
-        .children(options.total === 0 ? "No characters here yet" : "You've seen the whole deck"),
-      h.p
-        .class(cn("max-w-xs text-xs text-muted-foreground"))
-        .children(
-          options.total === 0 && options.filter !== "all"
-            ? "Try switching the filter back to All characters."
-            : "Shuffle again for a fresh stack, or head back home.",
+) => {
+  if (!options.loaded) {
+    return h.div
+      .class(cn("flex flex-1 items-center justify-center text-sm text-muted-foreground"))
+      .children(options.failed ? "Characters could not be loaded." : "Loading characters…");
+  }
+  if (options.active === undefined) {
+    return EmptyDeck(h, {
+      total: options.total,
+      filter: options.filter,
+      onReset: options.onReset,
+      onShowAll: options.onShowAll,
+    });
+  }
+  const { active, next } = options;
+  return h.div.class(cn("relative min-h-0 flex-1")).children(
+    next !== undefined && NextCardPeek(h, next.card),
+    h.article
+      .key(active.card.stem)
+      .class(
+        cn(
+          "relative z-10 h-full touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background shadow-2xl shadow-black/50",
+          !options.drag.active && "transition-transform duration-200 ease-out",
         ),
-      h.div.class(cn("mt-1 flex flex-wrap justify-center gap-2")).children(
-        options.total > 0 &&
-          h.button
-            .class(
-              cn(
-                "inline-flex h-9 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90",
-              ),
-            )
-            .attr("type", "button")
-            .on("click", options.onReset)
-            .children(Icon(h, Shuffle, "size-4"), "Shuffle again"),
-        options.filter !== "all" &&
-          h.button
-            .class(
-              cn(
-                "inline-flex h-9 items-center gap-2 rounded-md border border-border bg-muted px-4 text-sm font-semibold text-foreground transition-colors hover:bg-accent",
-              ),
-            )
-            .attr("type", "button")
-            .on("click", options.onShowAll)
-            .children("Show all"),
-        h.a
-          .class(
-            cn(
-              "inline-flex h-9 items-center gap-2 rounded-md border border-border bg-muted px-4 text-sm font-semibold text-foreground transition-colors hover:bg-accent",
-            ),
-          )
-          .attr("href", AppRoute.print(AppRoute.Home()))
-          .children("Back home"),
+      )
+      .style(dragTransform(options.drag))
+      .on("scroll", options.onScroll)
+      .onMount(CardGestures().pipe(Mount.map(options.onGesture)))
+      .children(
+        SwipeCardBody(h, {
+          card: active.card,
+          chips: options.chips,
+          reason: active.meta.reason,
+          aiTags: active.meta.ai_tags,
+          aiSummary: active.meta.summary,
+          details: options.details,
+          loadingDetails: options.loadingDetails,
+          lastChatTime: options.lastChatTime,
+          drag: options.drag,
+          onInspectImage: options.onInspectImage,
+        }),
       ),
-    );
+  );
+};

@@ -91,9 +91,17 @@ pub(super) fn cards(
             continue;
         };
         let read = card::read(&raw).ok();
+        let profile = read.as_ref().map(profile_text).unwrap_or_default();
+        let profile_hash = read
+            .as_ref()
+            .map(|card| fnv1a_hash(&profile, card))
+            .unwrap_or_default();
         tx.prepare_cached(
-            "INSERT OR REPLACE INTO card (file, modified, size, name, tags, fav, create_date)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT OR REPLACE INTO card (
+                file, modified, size, name, tags, fav, create_date,
+                creator, profile, profile_hash, has_lorebook, alt_greetings
+             )
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         )?
         .execute(params![
             file.file,
@@ -105,6 +113,16 @@ pub(super) fn cards(
             read.as_ref()
                 .and_then(|card| card.unknown.get("create_date"))
                 .map(json),
+            read.as_ref()
+                .map(|card| card.creator.trim())
+                .unwrap_or_default(),
+            profile,
+            profile_hash,
+            read.as_ref()
+                .is_some_and(|card| card.character_book.is_some()),
+            read.as_ref()
+                .map(|card| i64::try_from(card.alternate_greetings.len()).unwrap_or(i64::MAX))
+                .unwrap_or_default(),
         ])?;
         updated.insert(file.file, file.seen);
     }
@@ -323,4 +341,66 @@ fn seen_of(found: &Metadata) -> Seen {
 
 fn json(value: &impl serde::Serialize) -> String {
     serde_json::to_string(value).unwrap_or_default()
+}
+
+const MAX_PROFILE_BYTES: usize = 6_000;
+const MAX_FIRST_MES_BYTES: usize = 1_200;
+
+fn push_section(out: &mut String, label: &str, text: &str, max_bytes: usize) {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || out.len() >= MAX_PROFILE_BYTES {
+        return;
+    }
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    out.push_str(label);
+    out.push_str(": ");
+    let budget = (MAX_PROFILE_BYTES.saturating_sub(out.len())).min(max_bytes);
+    out.push_str(truncate_utf8(trimmed, budget));
+}
+
+fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+fn profile_text(card: &card::Card) -> String {
+    let mut out = String::new();
+    push_section(&mut out, "Name", &card.name, 200);
+    if !card.creator.trim().is_empty() {
+        push_section(&mut out, "Creator", &card.creator, 120);
+    }
+    if !card.tags.is_empty() {
+        let joined = card.tags.join(", ");
+        push_section(&mut out, "Tags", &joined, 400);
+    }
+    push_section(&mut out, "Description", &card.description, 3_000);
+    push_section(&mut out, "Personality", &card.personality, 1_200);
+    push_section(&mut out, "Scenario", &card.scenario, 1_200);
+    push_section(&mut out, "Greeting", &card.first_mes, MAX_FIRST_MES_BYTES);
+    out
+}
+
+/// Stable 64-bit FNV-1a hash of the indexed card profile so embedding and AI
+/// tag caches invalidate when card text or tags change.
+fn fnv1a_hash(profile: &str, card: &card::Card) -> i64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in profile.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    for tag in &card.tags {
+        for byte in tag.as_bytes() {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    hash as i64
 }

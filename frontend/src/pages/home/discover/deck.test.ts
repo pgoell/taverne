@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Characters_Entry, Chats_RecentChat } from "../../../api/generated.ts";
-import { buildDeck, cardFields, classifySwipe, dragPreview, withoutStem } from "./deck.ts";
+import {
+  buildDeck,
+  cardFields,
+  classifySwipe,
+  dragPreview,
+  formatUsd,
+  mergeQueueTail,
+  type QueueItem,
+  withoutStem,
+} from "./deck.ts";
 
 const makeCard = (stem: string, overrides: Partial<Characters_Entry> = {}): Characters_Entry => ({
   stem,
@@ -98,5 +107,27 @@ describe("discover deck helpers", () => {
       version: "1.2",
     });
     expect(cardFields(undefined).description).toBe("");
+  });
+
+  it("pins the visible top and peek cards while merging a refreshed ranked tail", () => {
+    const item = (stem: string, reason = ""): QueueItem => ({
+      stem,
+      score: 1,
+      reason,
+      ai_tags: [],
+      summary: "",
+    });
+    const current = [item("a", "top"), item("b", "peek"), item("c", "old-tail")];
+    const incoming = [item("b", "dup"), item("d", "fresh"), item("e", "fresh2")];
+    const merged = mergeQueueTail(current, incoming, new Set(["c"]), 2);
+    expect(merged.map((entry) => entry.stem)).toEqual(["a", "b", "d", "e"]);
+    expect(merged[0]?.reason).toBe("top");
+    expect(merged[1]?.reason).toBe("peek");
+  });
+
+  it("formats USD estimates compactly", () => {
+    expect(formatUsd(0)).toBe("$0.00");
+    expect(formatUsd(0.004)).toBe("<$0.01");
+    expect(formatUsd(2.356)).toBe("$2.36");
   });
 });
