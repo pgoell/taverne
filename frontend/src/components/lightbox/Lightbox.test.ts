@@ -1,7 +1,12 @@
+import type { View } from "@effect/ui";
+import { Locator, Scene } from "@effect/ui/testing";
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
-import { clampScale, shouldStartPan, stepScale } from "./Lightbox.ts";
+import { clampScale, Lightbox, stepScale } from "./Lightbox.ts";
 
-describe("Lightbox zoom helpers", () => {
+type RenderedElement = View.Element<unknown, unknown>;
+
+describe("Lightbox", () => {
   it("clamps zoom scale between 0.5x and 5x", () => {
     expect(clampScale(0.1)).toBe(0.5);
     expect(clampScale(10)).toBe(5);
@@ -15,11 +20,43 @@ describe("Lightbox zoom helpers", () => {
     expect(stepScale(0.5, "out")).toBe(0.5);
   });
 
-  it("does not hijack clicks on control buttons while zoomed in", () => {
-    const button = { closest: (sel: string) => (sel.includes("button") ? {} : null) };
-    const img = { closest: () => null };
-    expect(shouldStartPan(button, 2)).toBe(false);
-    expect(shouldStartPan(img, 2)).toBe(true);
-    expect(shouldStartPan(img, 1)).toBe(false);
+  it("mounts StageGestures on the image container rather than the dialog so controls stay clickable when zoomed", () => {
+    Effect.gen(function* () {
+      const s = yield* Scene.make(Lightbox, {
+        items: [{ src: "/img/mira.png", title: "Mira" }],
+        initialIndex: 0,
+      });
+
+      const dialog = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      expect(dialog.mount).toBeUndefined();
+
+      const stage = dialog.children.find(
+        (child): child is RenderedElement =>
+          typeof child === "object" &&
+          child !== null &&
+          "_tag" in child &&
+          child._tag === "Element" &&
+          child.mount?.name === "StageGestures",
+      );
+      expect(stage).toBeDefined();
+      expect(
+        stage?.children.some(
+          (child) =>
+            typeof child === "object" &&
+            child !== null &&
+            "_tag" in child &&
+            child._tag === "Element" &&
+            child.tag === "img",
+        ),
+      ).toBe(true);
+      if (stage?.mount === undefined) throw new Error("expected StageGestures mount");
+
+      s.expectMount(stage.mount)
+        .click(Locator.attr("aria-label", "Zoom in"))
+        .expect(Locator.text("125%"))
+        .toExist()
+        .click(Locator.attr("aria-label", "Close"))
+        .emitted({ _tag: "Closed" });
+    }).pipe(Effect.scoped, Effect.runSync);
   });
 });
