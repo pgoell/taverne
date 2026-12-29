@@ -166,10 +166,12 @@ const Budget = (h: H, prompt: Reply_Prompt) => {
     );
 };
 
-const ShownRow = (h: H, shown: Reply_Shown, total: number, expanded: boolean) => {
+const ShownRow = (h: H, shown: Reply_Shown, total: number, expanded: boolean, cached: boolean) => {
   const label = labelOf(shown, total);
   return h.details
-    .class(cn("group rounded-md border border-border bg-black/15"))
+    .class(
+      cn("group rounded-md border bg-black/15", cached ? "border-primary/35" : "border-border"),
+    )
     .attr("open", expanded ? "" : undefined)
     .children(
       h.summary
@@ -179,6 +181,13 @@ const ShownRow = (h: H, shown: Reply_Shown, total: number, expanded: boolean) =>
             .class(cn("w-16 shrink-0 text-xs uppercase tracking-wide", roleTone[shown.role]))
             .children(shown.role),
           h.span.class(cn("min-w-0 flex-1 truncate")).attr("title", label).children(label),
+          cached &&
+            h.span
+              .class(
+                cn("shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] text-primary"),
+              )
+              .attr("title", "Inside the cached prompt prefix")
+              .children("cached"),
           h.span
             .class(cn("shrink-0 text-xs text-muted-foreground tabular-nums"))
             .children(`${shown.tokens}`),
@@ -269,13 +278,31 @@ const Toolbar = (h: H, prompt: Reply_Prompt, model: PromptPanelModel, total: num
   );
 };
 
+const CacheDivider = (h: H, tokens: number) =>
+  h.div
+    .class(cn("my-1 flex items-center gap-2 text-[11px] text-primary"))
+    .attr("title", "Messages above this line are marked for provider prompt caching")
+    .children(
+      h.span.class(cn("h-px flex-1 bg-primary/40")),
+      h.span
+        .class(cn("shrink-0 font-medium"))
+        .children(`Cached prefix · ${tokens.toLocaleString()}t`),
+      h.span.class(cn("h-px flex-1 bg-primary/40")),
+    );
+
 const Body = (h: H, prompt: Reply_Prompt, model: PromptPanelModel, total: number) => {
   const needle = model.filter.trim().toLowerCase();
+  const cachedUntil = typeof prompt.cached_until === "number" ? prompt.cached_until : null;
+  const cachedTokens =
+    cachedUntil === null
+      ? 0
+      : prompt.messages.slice(0, cachedUntil + 1).reduce((sum, item) => sum + item.tokens, 0);
+  const indexed = prompt.messages.map((shown, index) => ({ shown, index }));
   const messages =
     needle === ""
-      ? prompt.messages
-      : prompt.messages.filter(
-          (shown) =>
+      ? indexed
+      : indexed.filter(
+          ({ shown }) =>
             labelOf(shown, total).toLowerCase().includes(needle) ||
             shown.role.toLowerCase().includes(needle) ||
             shown.content.toLowerCase().includes(needle),
@@ -302,7 +329,10 @@ const Body = (h: H, prompt: Reply_Prompt, model: PromptPanelModel, total: number
               .class(cn("py-4 text-center text-xs text-muted-foreground"))
               .children(needle === "" ? "This prompt is empty." : "No sections match that filter."),
           ]
-        : messages.map((shown) => ShownRow(h, shown, total, model.expanded))),
+        : messages.flatMap(({ shown, index }) => [
+            ShownRow(h, shown, total, model.expanded, cachedUntil !== null && index <= cachedUntil),
+            needle === "" && cachedUntil === index ? CacheDivider(h, cachedTokens) : undefined,
+          ])),
   ];
 };
 

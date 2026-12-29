@@ -18,12 +18,13 @@ import type { Controls, Shown } from "../messages/Controls.ts";
 import type { ChatPage as Page } from "../messages/Message.ts";
 import { MessageList } from "../messages/MessageView.ts";
 import { replying, shownMessages, streaming, withRemote } from "../messages/Pending.ts";
-import { UndoBar } from "../messages/UndoBar.ts";
+import { CacheBreakBanner, UndoBar } from "../messages/UndoBar.ts";
 import { lockedPersona, personaFor } from "../persona/Persona.ts";
 import { offering, Running } from "../script/composing.ts";
 import { Composer, Header, NoChats } from "./ChatFrame.ts";
 import { ChatPageDef, type ChatPageModel, chatName, orUndefined } from "./def.ts";
 import { ChatBackground } from "./menu/BackgroundPicker.ts";
+import { BackupPicker } from "./menu/BackupPicker.ts";
 import { lockedBackground } from "./menu/background.ts";
 import { ChatMenu } from "./menu/ChatMenu.ts";
 import { castOf, type Member, MemberStrip } from "./panels/MembersPanel.ts";
@@ -225,6 +226,33 @@ const writtenIn = (
     group: () => ({ persona: undefined, impersonating: null }),
   });
 
+const Backups = (h: ViewH, restoring: boolean, card: string | undefined) =>
+  restoring &&
+  card !== undefined &&
+  BackupPicker(h, {
+    key: "backups",
+    props: { card },
+    onEmit: {
+      RequestedClose: () => ChatPageMessage.ClosedBackups(),
+      RestoredChat: ({ chat }) => ChatPageMessage.RestoredBackupChat({ chat }),
+    },
+  });
+
+const olderCount = (page: Page | undefined, earlier: ChatPageModel["earlier"]) =>
+  Math.min(page?.start ?? 0, earlier?.start ?? page?.start ?? 0);
+
+const Notices = (h: ViewH, model: ChatPageModel) => [
+  model.deleting !== null && UndoBar(h),
+  model.cacheBreak !== null && CacheBreakBanner(h, model.cacheBreak),
+  model.notice !== "" &&
+    h.p
+      .class(
+        cn("mx-2 mb-2 rounded-md bg-destructive/15 px-3 py-2 text-sm text-destructive sm:mx-5"),
+      )
+      .attr("role", "alert")
+      .children(model.notice),
+];
+
 const Viewer = (h: ViewH, lightbox: ChatPageModel["lightbox"]) =>
   lightbox !== null &&
   Lightbox(h, {
@@ -242,10 +270,11 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const busy = replying(model.reply, page);
   const remote = busy ? null : (orUndefined(h.queries.remote) ?? null);
   const shown = withRemote(
-    shownMessages(page, model.reply, model.deleting?.index ?? null),
+    shownMessages(page, model.reply, model.deleting?.index ?? null, model.earlier),
     page,
     remote,
   );
+  const older = olderCount(page, model.earlier);
   const ready = page !== undefined && model.deleting === null;
   const locked = lockedPersona(page?.header);
   const persona = personaFor(orUndefined(h.queries.personas), locked);
@@ -294,15 +323,10 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         media,
         display,
         at: h.props.at,
+        older,
+        loadingEarlier: model.loadingEarlier,
       }),
-      model.deleting !== null && UndoBar(h),
-      model.notice !== "" &&
-        h.p
-          .class(
-            cn("mx-2 mb-2 rounded-md bg-destructive/15 px-3 py-2 text-sm text-destructive sm:mx-5"),
-          )
-          .attr("role", "alert")
-          .children(model.notice),
+      ...Notices(h, model),
       Expression(h, who, chat, page),
       who.group !== undefined && MemberStrip(h, who.cast, ready && !busy),
       QuickReplies(h, who, chat, model.draft),
@@ -353,5 +377,6 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
       media: media.policy,
     }),
     Viewer(h, model.lightbox),
+    Backups(h, model.restoring, card),
   );
 });

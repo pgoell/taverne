@@ -7,7 +7,7 @@ import { ListCharacters } from "../../../queries/characters/ListCharacters.ts";
 import { ReadCharacter } from "../../../queries/characters/ReadCharacter.ts";
 import { ReadGroup } from "../../../queries/characters/ReadGroup.ts";
 import { ListChats } from "../../../queries/chats/ListChats.ts";
-import { Owner } from "../../../queries/chats/Owner.ts";
+import { byOwner, Owner } from "../../../queries/chats/Owner.ts";
 import { ReadChat } from "../../../queries/chats/ReadChat.ts";
 import { ReadPrompt } from "../../../queries/chats/ReadPrompt.ts";
 import { RemoteReply } from "../../../queries/chats/RemoteReply.ts";
@@ -16,11 +16,11 @@ import { ListDisplayScripts } from "../../../queries/settings/media/ListDisplayS
 import { ReadExternalMedia } from "../../../queries/settings/media/ReadExternalMedia.ts";
 import { ReadMessageLook } from "../../../queries/settings/media/ReadMessageLook.ts";
 import { ReadCaptionSettings } from "../../settings/extensions/caption/queries.ts";
-import { ChatPageMessage } from "../actions.ts";
+import { type AskedKind, ChatPageMessage, StreamReply } from "../actions.ts";
 import { Picture } from "../extensions/caption/PictureRow.ts";
 import type { ChatPage as Page } from "../messages/Message.ts";
-import { Reply, replying } from "../messages/Pending.ts";
-import { lockedPersona, personaFor } from "../persona/Persona.ts";
+import { Earlier, Reply, replying, started } from "../messages/Pending.ts";
+import { lockedPersona, personaFor, personaNameOf } from "../persona/Persona.ts";
 import { ScriptCommands } from "../script/Completion.ts";
 import { Composing, forgotten } from "../script/composing.ts";
 
@@ -65,6 +65,13 @@ export const ChatPageModel = Schema.Struct({
    */
   sent: Schema.NullOr(Sent),
   lightbox: Schema.NullOr(LightboxState),
+  /** Older pages loaded ahead of `queries.page`, reset when switching chats. */
+  earlier: Schema.NullOr(Earlier),
+  loadingEarlier: Schema.Boolean,
+  /** Notice from the latest reply when its prefix missed the provider cache. */
+  cacheBreak: Schema.NullOr(Schema.String),
+  /** Whether the restore-backup dialog is open. */
+  restoring: Schema.Boolean,
 });
 export type ChatPageModel = typeof ChatPageModel.Type;
 
@@ -190,6 +197,10 @@ export const ChatPageDef = Html.component({
     source: null,
     picking: false,
     lightbox: null,
+    earlier: null,
+    loadingEarlier: false,
+    cacheBreak: null,
+    restoring: false,
   }),
 });
 
@@ -228,3 +239,39 @@ export const writerOf = ($: State) =>
   personaFor(orUndefined($.queries.personas), lockedPersona(orUndefined($.queries.page)?.header));
 
 export const lastOf = (page: Page) => page.messages[page.messages.length - 1];
+
+/** The reply an ask starts and the stream that brings it, or undefined when none can start now. */
+export const asked = (
+  $: State,
+  kind: "send" | AskedKind,
+  options: { readonly text: string; readonly member: string | null; readonly auto: boolean },
+) => {
+  const open = target($);
+  if (open === undefined || occupied($, open.page)) return undefined;
+  const reply = started({
+    kind,
+    text: options.text,
+    page: open.page,
+    speaker: byOwner<string | null>(open.owner, {
+      card: (card) => orUndefined($.queries.character)?.name ?? card,
+      group: () => null,
+    }),
+    user: personaNameOf(writerOf($)),
+    auto: options.auto,
+  });
+  if (reply === undefined) return undefined;
+  const stream = StreamReply.make({
+    owner: open.owner,
+    chat: open.chat,
+    revision: open.revision,
+    kind,
+    text: kind === "send" ? options.text.trim() : "",
+    member: options.member,
+    auto: options.auto,
+    media:
+      kind === "send" && $.model.picture !== null
+        ? [{ url: $.model.picture.url, type: $.model.picture.kind }]
+        : [],
+  });
+  return { reply, stream };
+};

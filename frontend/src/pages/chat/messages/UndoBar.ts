@@ -1,5 +1,5 @@
 import type { Html } from "@effect/ui/html";
-import { Undo2, X } from "lucide";
+import { AlertTriangle, ChevronUp, Code2, Undo2, X } from "lucide";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { ChatPageMessage } from "../actions.ts";
@@ -33,4 +33,104 @@ export const UndoBar = (h: Html.H<ChatPageMessage>) =>
         .attrs({ type: "button", "aria-label": "Delete now", title: "Delete now" })
         .on("click", ChatPageMessage.ClickedDeleteNow())
         .children(Icon(h, X, "size-3.5")),
+    );
+
+/** Button at the top of a long chat to load the previous page of messages. */
+export const EarlierBar = (h: Html.H<ChatPageMessage>, remaining: number, loading: boolean) =>
+  remaining > 0 &&
+  h.div.class(cn("flex justify-center pb-2")).children(
+    h.button
+      .class(
+        cn(
+          "inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-black/20 px-4 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50",
+        ),
+      )
+      .attr("type", "button")
+      .disabled(loading)
+      .on("click", ChatPageMessage.ClickedLoadEarlier())
+      .children(
+        Icon(h, ChevronUp, "size-3.5"),
+        loading
+          ? "Loading earlier messages…"
+          : `Load earlier messages (${remaining.toLocaleString()} older)`,
+      ),
+  );
+
+/** Dismissible notice shown when a reply missed the cached prompt prefix. */
+export const CacheBreakBanner = (h: Html.H<ChatPageMessage>, text: string) =>
+  h.div
+    .class(
+      cn(
+        "mx-2 mb-2 flex items-center gap-2 rounded-lg border border-dialogue/35 bg-dialogue/10 px-3 py-2 text-xs text-foreground sm:mx-5",
+      ),
+    )
+    .attr("role", "status")
+    .children(
+      Icon(h, AlertTriangle, "size-3.5 shrink-0 text-dialogue"),
+      h.span.class(cn("min-w-0 flex-1 text-muted-foreground")).children(text),
+      h.button
+        .class(
+          cn(
+            "flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+          ),
+        )
+        .attrs({ type: "button", "aria-label": "Dismiss cache notice" })
+        .on("click", ChatPageMessage.ClickedDismissCacheBreak())
+        .children(Icon(h, X, "size-3.5")),
+    );
+
+/** Raw and post-display-script source inspection panel inside a message card. */
+export const SourceView = (
+  h: Html.H<ChatPageMessage>,
+  index: number,
+  raw: string,
+  formatted: string,
+) =>
+  h.div
+    .class(
+      cn(
+        "mt-3 flex flex-col gap-2 rounded-lg border border-border bg-black/30 p-3 text-xs text-muted-foreground",
+      ),
+    )
+    .children(
+      h.div.class(cn("flex items-center gap-2 text-foreground")).children(
+        Icon(h, Code2, "size-3.5 text-primary"),
+        h.span.class(cn("font-medium")).children("Message source"),
+        h.button
+          .class(
+            cn(
+              "ml-auto inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            ),
+          )
+          .attr("type", "button")
+          .on("click", ChatPageMessage.ClickedToggleSource({ index }))
+          .children(Icon(h, X, "size-3"), "Close"),
+      ),
+      h.div
+        .class(cn("flex flex-col gap-1"))
+        .children(
+          h.span.class(cn("text-[11px] uppercase tracking-wide")).children("Raw"),
+          h.pre
+            .class(
+              cn(
+                "max-h-56 overflow-y-auto rounded border border-border bg-black/30 p-2 font-mono text-[11px] leading-5 whitespace-pre-wrap",
+              ),
+            )
+            .children(raw === "" ? "(empty)" : raw),
+        ),
+      formatted !== raw &&
+        h.div
+          .class(cn("flex flex-col gap-1"))
+          .children(
+            h.span
+              .class(cn("text-[11px] uppercase tracking-wide"))
+              .children("After display scripts & folding"),
+            h.pre
+              .class(
+                cn(
+                  "max-h-56 overflow-y-auto rounded border border-border bg-black/30 p-2 font-mono text-[11px] leading-5 whitespace-pre-wrap",
+                ),
+              )
+              .children(formatted),
+          ),
     );

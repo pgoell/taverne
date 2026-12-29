@@ -16,7 +16,7 @@ use crate::api::routes::chats::reply::turn::Turn;
 use crate::provider::backend::{Caching, Lifetime};
 use crate::store::settings::file::Settings;
 
-const PATH: [&str; 3] = ["extension_settings", "taverne", "caching"];
+pub(crate) const PATH: [&str; 3] = ["extension_settings", "taverne", "caching"];
 
 /// Two changes of role into the history moves with the turns, so that each
 /// request reads the prefix the one before it wrote.
@@ -25,7 +25,7 @@ const AT_DEPTH: usize = 2;
 /// Returns where the settings say to mark the prompt, the end of the system
 /// prompts and two changes of role into the history, for five minutes, when
 /// they say nothing.
-pub(super) fn read(settings: &Settings) -> Caching {
+pub(crate) fn read(settings: &Settings) -> Caching {
     let block = settings.at(&PATH);
     let key = |name: &str| block.and_then(|block| block.get(name));
     Caching {

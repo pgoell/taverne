@@ -1,3 +1,4 @@
+mod backups;
 mod forks;
 
 use axum::extract::{Path, State};
@@ -519,6 +520,7 @@ async fn export(
 /// The routes over whole chats, branching them included.
 pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
+        .merge(backups::routes())
         .merge(forks::routes())
         .routes(routes!(list, create))
         .routes(routes!(recent))

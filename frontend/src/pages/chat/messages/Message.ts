@@ -23,6 +23,14 @@ export const Message = Schema.Struct({
       display_text: Schema.optionalKey(Schema.String),
       reasoning_display_text: Schema.optionalKey(Schema.String),
       token_count: Schema.optionalKey(Schema.Number),
+      model: Schema.optionalKey(Schema.String),
+      usage: Schema.optionalKey(
+        Schema.Struct({
+          prompt: Schema.Number,
+          cached: Schema.Number,
+          completion: Schema.Number,
+        }),
+      ),
       type: Schema.optionalKey(Schema.String),
       gen_id: Schema.optionalKey(Schema.Json),
       /** The pictures, videos and sounds the message carries. */
@@ -90,3 +98,31 @@ export const authorOf = (message: Message): string | undefined =>
   message.original_avatar === undefined || message.original_avatar === ""
     ? undefined
     : stemOf(message.original_avatar);
+
+/** Summary of a message's token and prompt-cache usage for its header badge. */
+export const usageBadge = (
+  message: Message,
+): { readonly label: string; readonly title: string; readonly cached: boolean } | undefined => {
+  const usage = message.extra?.usage;
+  const tokens = message.extra?.token_count ?? usage?.completion;
+  if (tokens === undefined) return undefined;
+  const model = message.extra?.model;
+  if (usage === undefined || usage.prompt <= 0) {
+    return {
+      label: `${tokens}t`,
+      title: model === undefined ? `${tokens} completion tokens` : `${tokens} tokens · ${model}`,
+      cached: false,
+    };
+  }
+  const pct = Math.min(100, Math.round((usage.cached / usage.prompt) * 100));
+  const detail = [
+    `${usage.prompt.toLocaleString()} prompt (${usage.cached.toLocaleString()} cached, ${pct}%)`,
+    `${usage.completion.toLocaleString()} completion`,
+    ...(model === undefined ? [] : [model]),
+  ].join(" · ");
+  return {
+    label: usage.cached > 0 ? `${tokens}t · ${pct}% cached` : `${tokens}t`,
+    title: detail,
+    cached: usage.cached > 0,
+  };
+};

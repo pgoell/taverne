@@ -38,6 +38,7 @@ use media::LeftOut;
 pub(crate) use run::ask::{Answered, Asking, generate, interrupt};
 pub(crate) use run::raw::{Bare, bare, connected};
 use turn::cast::{Cast, Home};
+pub(crate) use turn::chat::caching::{PATH as CACHING_PATH, read as read_caching};
 use turn::shown::{Origin, Prompt};
 use turn::tools::Called;
 

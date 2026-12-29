@@ -49,6 +49,7 @@ pub struct Listed {
 
 /// Which file a removal or a switch names.
 #[derive(Debug, Deserialize, IntoParams, ToSchema)]
+#[into_params(parameter_in = Query)]
 #[schema(as = data_bank::Named)]
 pub struct Named {
     /// The file's URL, `/user/files/<name>`.

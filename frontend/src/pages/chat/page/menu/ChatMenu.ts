@@ -4,6 +4,8 @@ import {
   EllipsisVertical,
   FileJson,
   FileText,
+  FileUp,
+  History,
   type IconNode,
   Info,
   NotebookPen,
@@ -142,6 +144,23 @@ const Files = (h: H, card: string, chat: string) => [
     .attr("type", "button")
     .on("click", ChatPageMessage.ClickedBackgrounds())
     .children(Icon(h, Wallpaper, "size-4 text-muted-foreground"), "Background…"),
+  h.label
+    .class(cn(item, "cursor-pointer"))
+    .attr("role", "menuitem")
+    .children(
+      Icon(h, FileUp, "size-4 text-muted-foreground"),
+      "Import chat…",
+      h.input
+        .class(cn("sr-only"))
+        .attrs({ type: "file", accept: ".jsonl,.json,application/jsonl,application/json" })
+        .value("")
+        .on("change", ({ files }) => ChatPageMessage.ChoseChatImport({ files })),
+    ),
+  h.button
+    .class(cn(item))
+    .attrs({ type: "button", role: "menuitem" })
+    .on("click", ChatPageMessage.ClickedBackups())
+    .children(Icon(h, History, "size-4 text-muted-foreground"), "Restore backup…"),
   Download(h, card, chat, "txt", FileText, "Export as text"),
   Download(h, card, chat, "jsonl", FileJson, "Export as JSON Lines"),
 ];

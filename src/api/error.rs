@@ -143,7 +143,9 @@ impl From<ChatError> for Error {
             ChatError::Missing(_) => {
                 Self::new(Code::NotFound, "no chat of that name for that card")
             }
-            ChatError::NoMessage(_) => Self::new(Code::NotFound, error.to_string()),
+            ChatError::NoMessage(_) | ChatError::NoBackup(_) => {
+                Self::new(Code::NotFound, error.to_string())
+            }
             ChatError::Integrity(_) | ChatError::Stale(_) => {
                 Self::new(Code::Conflict, error.to_string())
             }

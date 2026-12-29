@@ -2,6 +2,7 @@ import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Schema } from "effect";
 import {
+  Database,
   type IconNode,
   ImagePlus,
   KeyRound,
@@ -54,6 +55,9 @@ const Images = Component.lazy("Images", () =>
 );
 const Caption = Component.lazy("Caption", () =>
   import("./extensions/caption/Caption.ts").then((module) => module.Caption),
+);
+const Vectors = Component.lazy("Vectors", () =>
+  import("./extensions/vectors/Vectors.ts").then((module) => module.Vectors),
 );
 
 interface SectionItem {
@@ -138,6 +142,12 @@ const groups: ReadonlyArray<SectionGroup> = [
         label: "Captioning",
         hint: "Automatic picture descriptions",
         icon: ScanText,
+      },
+      {
+        section: "vectors",
+        label: "Memory & Data Bank",
+        hint: "Semantic recall and reference files",
+        icon: Database,
       },
     ],
   },
@@ -287,6 +297,8 @@ const view = SettingsDef.fragment((h) => {
                 return Media(s, { key: "media", fallback });
               case "caption":
                 return Caption(s, { key: "caption", fallback });
+              case "vectors":
+                return Vectors(s, { key: "vectors", fallback });
             }
           }),
         ),

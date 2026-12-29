@@ -479,6 +479,66 @@
         }
       }
     },
+    "/api/caching/settings": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Reads prompt caching settings with defaults filled in.",
+        "operationId": "showCachingSettings",
+        "responses": {
+          "200": {
+            "description": "Prompt caching settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/caching.Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Updates prompt caching settings under `extension_settings.taverne.caching`.",
+        "operationId": "changeCachingSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/caching.Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated prompt caching settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/caching.Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown setting or invalid value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/caption": {
       "post": {
         "tags": [
@@ -1045,6 +1105,102 @@
         }
       }
     },
+    "/api/characters/{card}/backups": {
+      "get": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Lists every backup kept for a character, newest first.",
+        "operationId": "listBackups",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The character's chat backups.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/chats.Backup"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/characters/{card}/backups/{backup}/restore": {
+      "post": {
+        "tags": [
+          "chats"
+        ],
+        "summary": "Restores a character backup as a new chat, leaving existing chats as they are.",
+        "operationId": "restoreBackup",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "backup",
+            "in": "path",
+            "description": "The backup's file name under `backups/`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Restored"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The backup is restored as a new chat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/chats.Named"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such backup for that character.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{card}/chats": {
       "get": {
         "tags": [
@@ -1481,7 +1637,7 @@
           },
           {
             "name": "url",
-            "in": "path",
+            "in": "query",
             "description": "The file's URL, `/user/files/<name>`.",
             "required": true,
             "schema": {
@@ -3806,7 +3962,7 @@
           },
           {
             "name": "url",
-            "in": "path",
+            "in": "query",
             "description": "The file's URL, `/user/files/<name>`.",
             "required": true,
             "schema": {
@@ -5183,7 +5339,7 @@
         "parameters": [
           {
             "name": "url",
-            "in": "path",
+            "in": "query",
             "description": "The file's URL, `/user/files/<name>`.",
             "required": true,
             "schema": {
@@ -11149,6 +11305,56 @@
           }
         }
       },
+      "caching.Change": {
+        "type": "object",
+        "description": "Partial update for prompt caching settings.",
+        "properties": {
+          "cachingAtDepth": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "enableSystemPromptCache": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "extendedTTL": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "caching.Settings": {
+        "type": "object",
+        "description": "Prompt caching settings kept under `extension_settings.taverne.caching`.",
+        "required": [
+          "cachingAtDepth",
+          "enableSystemPromptCache",
+          "extendedTTL"
+        ],
+        "properties": {
+          "cachingAtDepth": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many role changes from the end of history to place a breakpoint, or\n`-1` to disable the history breakpoint."
+          },
+          "enableSystemPromptCache": {
+            "type": "boolean",
+            "description": "Whether the system prompt block carries a cache breakpoint."
+          },
+          "extendedTTL": {
+            "type": "boolean",
+            "description": "Whether to ask for an extended one-hour cache TTL where supported."
+          }
+        }
+      },
       "caption.Asked": {
         "type": "object",
         "description": "What the caption of a picture is asked for.",
@@ -11430,6 +11636,33 @@
               "null"
             ],
             "description": "The file name of a background, or nothing to show the chat on the\nbackground every chat is shown on."
+          }
+        }
+      },
+      "chats.Backup": {
+        "type": "object",
+        "description": "One chat backup kept on disk for a character.",
+        "required": [
+          "name",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The backup's file name in `backups/`."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The file's length in bytes.",
+            "minimum": 0
+          },
+          "stamp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `YYYYMMDD-HHMMSS` timestamp from the file name, when present."
           }
         }
       },
@@ -11822,6 +12055,19 @@
           },
           "revision": {
             "type": "string"
+          }
+        }
+      },
+      "chats.Restored": {
+        "type": "object",
+        "description": "Optional name for the restored chat.",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chat name to restore under; defaults to `<card> - Restored <timestamp>`."
           }
         }
       },
@@ -13982,6 +14228,14 @@
           "left_out"
         ],
         "properties": {
+          "cached_until": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Index into `messages` of the deepest cache breakpoint, when caching marks\nthe prompt.",
+            "minimum": 0
+          },
           "exceeded": {
             "type": [
               "string",

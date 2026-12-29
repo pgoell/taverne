@@ -35,6 +35,8 @@ pub enum ChatError {
     NoSwipe(usize),
     #[error("the card has no greeting {0}")]
     NoGreeting(usize),
+    #[error("the character has no backup {0:?}")]
+    NoBackup(String),
     #[error(transparent)]
     Import(#[from] ImportError),
     #[error("{}: {source}", path.display())]

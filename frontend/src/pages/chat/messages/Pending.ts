@@ -1,8 +1,11 @@
-import { Schema } from "effect";
+import { Command } from "@effect/ui";
+import { Effect, Schema } from "effect";
+import { Taverne, withReason } from "../../../api/Taverne.ts";
+import { byOwner, Owner } from "../../../queries/chats/Owner.ts";
 import type { Arriving } from "../../../queries/chats/RemoteReply.ts";
-import type { AskedKind } from "../actions.ts";
+import { type AskedKind, ChatPageMessage } from "../actions.ts";
 import type { Shown } from "./Controls.ts";
-import { type ChatPage, Message } from "./Message.ts";
+import { ChatPage, Message } from "./Message.ts";
 
 /**
  * A reply this page asked for and shows before the page holds it: the user's
@@ -176,24 +179,87 @@ export const ended = (reply: Reply | null, revision: string | null): Reply | nul
   return at === reply.from ? null : { ...reply, done: true, revision: at };
 };
 
-/** The messages to draw: the page's, and over and after them the reply it does not hold yet. */
+/** Older messages loaded ahead of the latest page, starting at `start`. */
+export const Earlier = Schema.Struct({
+  start: Schema.Number,
+  messages: Schema.Array(Message),
+});
+export type Earlier = typeof Earlier.Type;
+
+/** Fetches the page of messages ending before index `before`. */
+export class LoadEarlier extends Command.Service<LoadEarlier>()("chat/LoadEarlier", {
+  args: { owner: Owner, chat: Schema.String, before: Schema.Number },
+  success: ChatPageMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ owner, chat, before }) => {
+        const options = { params: { before, limit: 200 } };
+        return byOwner<Effect.Effect<unknown, unknown>>(owner, {
+          card: (card) => taverne.readChat(card, chat, options),
+          group: (group) => taverne.readGroupChat(group, chat, options),
+        }).pipe(
+          Effect.flatMap(Schema.decodeUnknownEffect(ChatPage)),
+          withReason,
+          Effect.match({
+            onSuccess: (page) =>
+              ChatPageMessage.SucceededLoadEarlier({ start: page.start, messages: page.messages }),
+            onFailure: (reason) => ChatPageMessage.FailedLoadEarlier({ reason }),
+          }),
+        );
+      };
+    }),
+  );
+}
+
+/** Merges newly fetched older messages before any already-loaded older messages. */
+export const prependEarlier = (
+  current: Earlier | null,
+  loaded: { readonly start: number; readonly messages: ReadonlyArray<Message> },
+): Earlier => {
+  if (current === null) return { start: loaded.start, messages: [...loaded.messages] };
+  const loadedEnd = loaded.start + loaded.messages.length;
+  const kept = current.messages.filter((_, offset) => current.start + offset >= loadedEnd);
+  return { start: loaded.start, messages: [...loaded.messages, ...kept] };
+};
+
+/** The messages to draw: any loaded older messages, the current page, and any live reply. */
 export const shownMessages = (
   page: ChatPage | undefined,
   reply: Reply | null,
   deleting: number | null,
+  earlier: Earlier | null = null,
 ): ReadonlyArray<Shown> => {
   const start = page?.start ?? 0;
-  const stored = (page?.messages ?? [])
-    .map(
-      (message, offset): Shown => ({
-        key: String(start + offset),
-        index: start + offset,
-        message,
-        streaming: false,
-        stored: true,
-      }),
-    )
-    .filter(({ index }) => index !== deleting);
+  const older =
+    earlier === null || page === undefined
+      ? []
+      : earlier.messages
+          .map(
+            (message, offset): Shown => ({
+              key: String(earlier.start + offset),
+              index: earlier.start + offset,
+              message,
+              streaming: false,
+              stored: true,
+            }),
+          )
+          .filter(({ index }) => index < start && index !== deleting);
+  const stored = [
+    ...older,
+    ...(page?.messages ?? [])
+      .map(
+        (message, offset): Shown => ({
+          key: String(start + offset),
+          index: start + offset,
+          message,
+          streaming: false,
+          stored: true,
+        }),
+      )
+      .filter(({ index }) => index !== deleting),
+  ];
   if (reply === null || !replying(reply, page)) return stored;
   const pending = pendingOf(reply).map(
     (message, offset): Shown => ({

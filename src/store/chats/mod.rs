@@ -5,7 +5,7 @@ mod info;
 mod origin;
 mod revision;
 
-pub use backup::{Backups, backup_time};
+pub use backup::{BackupEntry, Backups, backup_time};
 pub use folder::{ChatError, Chats, Folder, Opened, Overwrite};
 pub use groups::{Activation, Generation, Group, GroupError, Groups, NewGroup};
 pub use info::ChatInfo;
