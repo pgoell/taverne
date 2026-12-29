@@ -31,6 +31,7 @@ const VectorsMessage = UiSchema.TaggedEnum({
   ToggledFile: { url: Schema.String, disabled: Schema.Boolean },
   ClickedRemoveFile: { url: Schema.String },
   SucceededSave: { what: Schema.String },
+  SucceededBank: { what: Schema.String },
   FailedSave: { reason: Schema.String },
 });
 type VectorsMessage = typeof VectorsMessage.Type;
@@ -81,7 +82,7 @@ class UploadDataBankFile extends Command.Service<UploadDataBankFile>()(
             );
           }),
           Effect.match({
-            onSuccess: () => VectorsMessage.SucceededSave({ what: "Added to Data Bank." }),
+            onSuccess: () => VectorsMessage.SucceededBank({ what: "Added to Data Bank." }),
             onFailure: (reason) => VectorsMessage.FailedSave({ reason }),
           }),
         );
@@ -103,7 +104,7 @@ class ToggleDataBankFile extends Command.Service<ToggleDataBankFile>()(
       return ({ url, disabled }) =>
         withReason(taverne.switchDataBank({ payload: { url, disabled } })).pipe(
           Effect.match({
-            onSuccess: () => VectorsMessage.SucceededSave({ what: "" }),
+            onSuccess: () => VectorsMessage.SucceededBank({ what: "" }),
             onFailure: (reason) => VectorsMessage.FailedSave({ reason }),
           }),
         );
@@ -121,7 +122,7 @@ class RemoveDataBankFile extends Command.Service<RemoveDataBankFile>()(
       return ({ url }) =>
         withReason(taverne.removeGlobalDataBank({ params: { url } })).pipe(
           Effect.match({
-            onSuccess: () => VectorsMessage.SucceededSave({ what: "Removed from Data Bank." }),
+            onSuccess: () => VectorsMessage.SucceededBank({ what: "Removed from Data Bank." }),
             onFailure: (reason) => VectorsMessage.FailedSave({ reason }),
           }),
         );
@@ -591,6 +592,7 @@ export const VectorsNoDeps = VectorsDef.make({
       $.evolve({ error: "" }).run(RemoveDataBankFile.make({ url })),
     SucceededSave: ($, { what }) =>
       $.evolve({ draft: {}, uploading: false, status: what, error: "" }),
+    SucceededBank: ($, { what }) => $.evolve({ uploading: false, status: what, error: "" }),
     FailedSave: ($, { reason }) => $.evolve({ uploading: false, error: reason }),
   },
   view,

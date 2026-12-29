@@ -125,11 +125,11 @@ pub(super) fn list(data: &DataDir, card: &str) -> Result<Vec<BackupEntry>, DataD
     for entry in read {
         let entry = entry.map_err(|source| failed(&folder, source))?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.starts_with(&prefix) || !name.ends_with(".jsonl") {
+        let Some(stamp) = backup_stamp(&name, &prefix) else {
             continue;
-        }
+        };
         let size = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
-        let stamp = stamp_of(&name).map(str::to_owned);
+        let stamp = Some(stamp.to_owned());
         found.push(BackupEntry { name, stamp, size });
     }
     found.sort_by(|a, b| b.stamp.cmp(&a.stamp).then_with(|| b.name.cmp(&a.name)));
@@ -139,7 +139,7 @@ pub(super) fn list(data: &DataDir, card: &str) -> Result<Vec<BackupEntry>, DataD
 /// Reads the JSONL content of backup `name` if it belongs to `card`.
 pub(super) fn read(data: &DataDir, card: &str, name: &str) -> Result<Option<String>, DataDirError> {
     let prefix = prefix_of(data, card)?;
-    if !name.starts_with(&prefix) || !name.ends_with(".jsonl") {
+    if backup_stamp(name, &prefix).is_none() {
         return Ok(None);
     }
     let path = data.file(Kind::Backups, &[name])?;
@@ -148,6 +148,13 @@ pub(super) fn read(data: &DataDir, card: &str, name: &str) -> Result<Option<Stri
         Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(source) => Err(failed(&path, source)),
     }
+}
+
+fn backup_stamp<'a>(name: &'a str, prefix: &str) -> Option<&'a str> {
+    let tail = name.strip_prefix(prefix)?;
+    let body = tail.strip_suffix(".jsonl")?;
+    (body.len() == STAMP_WIDTH).then_some(())?;
+    stamp_of(tail)
 }
 
 fn prefix_of(data: &DataDir, card: &str) -> Result<String, DataDirError> {

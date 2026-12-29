@@ -238,8 +238,12 @@ const Backups = (h: ViewH, restoring: boolean, card: string | undefined) =>
     },
   });
 
-const olderCount = (page: Page | undefined, earlier: ChatPageModel["earlier"]) =>
-  Math.min(page?.start ?? 0, earlier?.start ?? page?.start ?? 0);
+const olderCount = (page: Page | undefined, earlier: ChatPageModel["earlier"]) => {
+  if (page === undefined) return 0;
+  const freshStart =
+    earlier !== null && earlier.revision === page.revision ? earlier.start : page.start;
+  return Math.min(page.start, freshStart);
+};
 
 const Notices = (h: ViewH, model: ChatPageModel) => [
   model.deleting !== null && UndoBar(h),

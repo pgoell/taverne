@@ -42,9 +42,17 @@ describe("restored", () => {
 const msg = (mes: string): Message => ({ name: "Mira", mes });
 
 describe("prependEarlier and shownMessages", () => {
-  it("prepends older pages without duplicating overlapping indices", () => {
-    const first = prependEarlier(null, { start: 2, messages: [msg("m2"), msg("m3")] });
-    const merged = prependEarlier(first, { start: 0, messages: [msg("m0"), msg("m1"), msg("m2")] });
+  it("prepends older pages without duplicating overlapping indices and drops stale revisions", () => {
+    const first = prependEarlier(null, {
+      revision: "r1",
+      start: 2,
+      messages: [msg("m2"), msg("m3")],
+    });
+    const merged = prependEarlier(first, {
+      revision: "r1",
+      start: 0,
+      messages: [msg("m0"), msg("m1"), msg("m2")],
+    });
     expect(merged.start).toBe(0);
     expect(merged.messages.map((m) => m.mes)).toEqual(["m0", "m1", "m2", "m3"]);
 
@@ -62,6 +70,12 @@ describe("prependEarlier and shownMessages", () => {
       [2, "m2"],
       [3, "m3"],
       [4, "m4"],
+    ]);
+
+    const shifted = shownMessages({ ...page, revision: "r2", start: 4 }, null, null, merged);
+    expect(shifted.map((row) => [row.index, row.message.mes])).toEqual([
+      [4, "m3"],
+      [5, "m4"],
     ]);
   });
 });

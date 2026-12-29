@@ -105,7 +105,11 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ClosedLightbox: {},
   ClickedRetryLoad: {},
   ClickedLoadEarlier: {},
-  SucceededLoadEarlier: { start: Schema.Number, messages: Schema.Array(Message) },
+  SucceededLoadEarlier: {
+    revision: Schema.String,
+    start: Schema.Number,
+    messages: Schema.Array(Message),
+  },
   FailedLoadEarlier: { reason: Schema.String },
   ClickedDismissCacheBreak: {},
   ChoseChatImport: { files: Schema.Array(Schema.instanceOf(File)) },

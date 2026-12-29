@@ -90,6 +90,16 @@ async fn backups_list_and_restore_isolated_per_card() {
         })
         .unwrap();
 
+    let bell_folder = scratch.data.file(Kind::Chats, &["Mira Bell"]).unwrap();
+    fs::create_dir_all(&bell_folder).unwrap();
+    fs::write(bell_folder.join("Morning.jsonl"), SAMPLE_CHAT).unwrap();
+    let ((), _) = chats
+        .change("Mira Bell", "Morning", &seen, t1, |chat| {
+            assert!(chat.edit(0, "Bell edit!"));
+            Ok(())
+        })
+        .unwrap();
+
     let (status, listed) = send(
         scratch.app(),
         Request::builder()
@@ -103,7 +113,34 @@ async fn backups_list_and_restore_isolated_per_card() {
     assert_eq!(entries.len(), 1);
     let backup_name = entries[0]["name"].as_str().unwrap().to_owned();
     assert!(backup_name.starts_with("chat_mira_"));
+    assert!(!backup_name.starts_with("chat_mira_bell_"));
     assert!(entries[0]["stamp"].as_str().is_some());
+
+    let (bell_status, bell_listed) = send(
+        scratch.app(),
+        Request::builder()
+            .uri("/api/characters/Mira%20Bell/backups")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(bell_status, StatusCode::OK);
+    let bell_backup = bell_listed.as_array().unwrap()[0]["name"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(bell_backup.starts_with("chat_mira_bell_"));
+
+    let (prefix_status, _) = send(
+        scratch.app(),
+        json_req(
+            "POST",
+            &format!("/api/characters/Mira/backups/{bell_backup}/restore"),
+            &json!({}),
+        ),
+    )
+    .await;
+    assert_eq!(prefix_status, StatusCode::NOT_FOUND);
 
     let (other_status, _) = send(
         scratch.app(),

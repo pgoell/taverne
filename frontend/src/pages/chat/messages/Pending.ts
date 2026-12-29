@@ -179,8 +179,9 @@ export const ended = (reply: Reply | null, revision: string | null): Reply | nul
   return at === reply.from ? null : { ...reply, done: true, revision: at };
 };
 
-/** Older messages loaded ahead of the latest page, starting at `start`. */
+/** Older messages loaded ahead of the latest page, pinned to `revision`. */
 export const Earlier = Schema.Struct({
+  revision: Schema.String,
   start: Schema.Number,
   messages: Schema.Array(Message),
 });
@@ -204,7 +205,11 @@ export class LoadEarlier extends Command.Service<LoadEarlier>()("chat/LoadEarlie
           withReason,
           Effect.match({
             onSuccess: (page) =>
-              ChatPageMessage.SucceededLoadEarlier({ start: page.start, messages: page.messages }),
+              ChatPageMessage.SucceededLoadEarlier({
+                revision: page.revision,
+                start: page.start,
+                messages: page.messages,
+              }),
             onFailure: (reason) => ChatPageMessage.FailedLoadEarlier({ reason }),
           }),
         );
@@ -213,18 +218,28 @@ export class LoadEarlier extends Command.Service<LoadEarlier>()("chat/LoadEarlie
   );
 }
 
-/** Merges newly fetched older messages before any already-loaded older messages. */
+/** Merges newly fetched older messages before any already-loaded older messages of the same revision. */
 export const prependEarlier = (
   current: Earlier | null,
-  loaded: { readonly start: number; readonly messages: ReadonlyArray<Message> },
+  loaded: {
+    readonly revision: string;
+    readonly start: number;
+    readonly messages: ReadonlyArray<Message>;
+  },
 ): Earlier => {
-  if (current === null) return { start: loaded.start, messages: [...loaded.messages] };
+  if (current === null || current.revision !== loaded.revision) {
+    return { revision: loaded.revision, start: loaded.start, messages: [...loaded.messages] };
+  }
   const loadedEnd = loaded.start + loaded.messages.length;
   const kept = current.messages.filter((_, offset) => current.start + offset >= loadedEnd);
-  return { start: loaded.start, messages: [...loaded.messages, ...kept] };
+  return {
+    revision: loaded.revision,
+    start: loaded.start,
+    messages: [...loaded.messages, ...kept],
+  };
 };
 
-/** The messages to draw: any loaded older messages, the current page, and any live reply. */
+/** The messages to draw: any loaded older messages matching the current revision, the page, and any live reply. */
 export const shownMessages = (
   page: ChatPage | undefined,
   reply: Reply | null,
@@ -232,14 +247,16 @@ export const shownMessages = (
   earlier: Earlier | null = null,
 ): ReadonlyArray<Shown> => {
   const start = page?.start ?? 0;
+  const freshEarlier =
+    earlier !== null && page !== undefined && earlier.revision === page.revision ? earlier : null;
   const older =
-    earlier === null || page === undefined
+    freshEarlier === null
       ? []
-      : earlier.messages
+      : freshEarlier.messages
           .map(
             (message, offset): Shown => ({
-              key: String(earlier.start + offset),
-              index: earlier.start + offset,
+              key: String(freshEarlier.start + offset),
+              index: freshEarlier.start + offset,
               message,
               streaming: false,
               stored: true,
