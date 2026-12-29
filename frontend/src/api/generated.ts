@@ -411,7 +411,7 @@ export const Discover_JobStatus = Schema.StructWithRest(Schema.Struct({ "cancell
 
 export type Discover_EventAction = "pass" | "chat" | "fav" | "delete"
 
-export const Discover_EventAction = Schema.Literals(["pass", "chat", "fav", "delete"]).annotate({ "description": "Swipe action reported by the Discover deck UI.", "identifier": "discover.EventAction" })
+export const Discover_EventAction = Schema.Literals(["pass", "chat", "fav", "delete"]).annotate({ "description": "A user interaction logged from the Discover swipe deck.", "identifier": "discover.EventAction" })
 
 export type Discover_RecordEvent = { readonly "action": Discover_EventAction, readonly "dwell_ms"?: number | null, readonly "scrolled"?: boolean, readonly "session_id"?: string, readonly "stem": string }
 

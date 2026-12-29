@@ -13011,7 +13011,7 @@
       },
       "discover.EventAction": {
         "type": "string",
-        "description": "Swipe action reported by the Discover deck UI.",
+        "description": "A user interaction logged from the Discover swipe deck.",
         "enum": [
           "pass",
           "chat",

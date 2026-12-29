@@ -25,6 +25,15 @@ use crate::store::settings::secrets::Service;
 
 const EMBED_BATCH: usize = 32;
 const RETAG_BATCH: usize = 5;
+const META_EMBED_MODEL: &str = "embed_model";
+
+/// Resolved embedding source, vector storage space key, and model identifier.
+#[derive(Clone, Debug)]
+pub struct ResolvedEmbed {
+    pub source: Source,
+    pub space: String,
+    pub model: String,
+}
 
 /// How AI-generated tags are written after GLM-5.2 produces them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -143,37 +152,62 @@ impl DiscoverJobs {
     }
 }
 
-/// Resolves which embedding source and model Discover uses, preferring
-/// configured vector settings when supported and falling back to OpenRouter.
+/// Resolves which embedding source and model Discover uses, preferring an
+/// explicit override, then any previously persisted Discover embed model, then
+/// configured vector settings, falling back to OpenRouter.
 pub fn resolve_embed_source(
     shared: &Shared,
     model_override: Option<&str>,
-) -> Result<(Source, String), Error> {
+) -> Result<ResolvedEmbed, Error> {
     let settings = shared.settings()?;
     let configured = VectorSettings::read(&settings).source;
-    let override_model = model_override
+    let persisted = DiscoverStore::new(shared.data())
+        .get_meta(META_EMBED_MODEL)
+        .ok()
+        .flatten()
+        .filter(|text| !text.trim().is_empty());
+    let chosen = model_override
         .map(str::trim)
         .filter(|text| !text.is_empty())
-        .map(str::to_owned);
+        .map(str::to_owned)
+        .or(persisted);
 
-    let source = match (configured, override_model) {
-        (Source::OpenRouter { model }, over) => Source::OpenRouter {
-            model: over.unwrap_or(model),
-        },
-        (Source::OpenAi { model, url }, over) => Source::OpenAi {
-            model: over.unwrap_or(model),
-            url,
-        },
-        (Source::Vllm { model, url }, over) => Source::Vllm {
-            model: over.unwrap_or(model),
-            url,
-        },
-        (Source::Other(_), over) => Source::OpenRouter {
-            model: over.unwrap_or_else(|| DEFAULT_EMBED_MODEL.to_owned()),
-        },
+    let (source, model) = match (configured, chosen) {
+        (Source::OpenRouter { model }, over) => {
+            let m = over.unwrap_or(model);
+            (Source::OpenRouter { model: m.clone() }, m)
+        }
+        (Source::OpenAi { model, url }, over) => {
+            let m = over.unwrap_or(model);
+            (
+                Source::OpenAi {
+                    model: m.clone(),
+                    url,
+                },
+                m,
+            )
+        }
+        (Source::Vllm { model, url }, over) => {
+            let m = over.unwrap_or(model);
+            (
+                Source::Vllm {
+                    model: m.clone(),
+                    url,
+                },
+                m,
+            )
+        }
+        (Source::Other(_), over) => {
+            let m = over.unwrap_or_else(|| DEFAULT_EMBED_MODEL.to_owned());
+            (Source::OpenRouter { model: m.clone() }, m)
+        }
     };
-    let label = source.space();
-    Ok((source, label))
+    let space = source.space();
+    Ok(ResolvedEmbed {
+        source,
+        space,
+        model,
+    })
 }
 
 /// Starts a background job that embeds all pending (or all, if `force`) cards
@@ -183,16 +217,22 @@ pub fn start_embed_job(
     model_override: Option<String>,
     force: bool,
 ) -> Result<JobStatus, Error> {
-    let (source, space) = resolve_embed_source(&shared, model_override.as_deref())?;
+    let resolved = resolve_embed_source(&shared, model_override.as_deref())?;
     let client = shared
-        .embeddings(&source)
+        .embeddings(&resolved.source)
         .map_err(|reason| Error::new(Code::BadRequest, reason))?;
+    if model_override
+        .as_deref()
+        .is_some_and(|text| !text.trim().is_empty())
+    {
+        DiscoverStore::new(shared.data()).set_meta(META_EMBED_MODEL, &resolved.model)?;
+    }
     let cards = shared.index()?.card_profiles()?;
     let vectors = Vectors::new(shared.data());
     let existing = if force {
         HashSet::new()
     } else {
-        vectors.hashes(&space, DISCOVER_COLLECTION)?
+        vectors.hashes(&resolved.space, DISCOVER_COLLECTION)?
     };
     let pending: Vec<CardProfile> = cards
         .into_iter()
@@ -204,7 +244,7 @@ pub fn start_embed_job(
     let snapshot = jobs.snapshot();
 
     tokio::spawn(async move {
-        run_embed_job(shared, client, space, pending, cancel).await;
+        run_embed_job(shared, client, resolved.space, pending, cancel).await;
     });
     Ok(snapshot)
 }
@@ -382,6 +422,10 @@ fn persist_batch(
         let Some(&card) = by_stem.get(item.stem.as_str()) else {
             continue;
         };
+        if item.tags.is_empty() {
+            last_error = Some(format!("model returned no usable tags for {}", card.stem));
+            continue;
+        }
         if options.apply_mode != ApplyMode::RecommenderOnly {
             match apply_tags_to_card(shared, &card.stem, &item.tags, options.apply_mode) {
                 Ok(()) => edited_any = true,
@@ -427,6 +471,9 @@ fn apply_tags_to_card(
     new_tags: &[String],
     mode: ApplyMode,
 ) -> Result<(), Error> {
+    if new_tags.is_empty() || mode == ApplyMode::RecommenderOnly {
+        return Ok(());
+    }
     let characters = Characters::new(shared.data().clone());
     let mut found = characters.read(stem)?;
     found.card.tags = match mode {

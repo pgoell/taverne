@@ -3,13 +3,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use crate::store::data_dir::DataDir;
 use crate::store::index::IndexError;
 
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 const BUSY: Duration = Duration::from_secs(5);
 
 const SCHEMA: &str = "
@@ -33,11 +34,16 @@ const SCHEMA: &str = "
         summary TEXT NOT NULL DEFAULT '',
         updated_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
 ";
 
 /// A user interaction logged from the Discover swipe deck.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = discover::EventAction)]
 pub enum Action {
     Pass,
     Chat,
@@ -229,6 +235,26 @@ impl DiscoverStore {
             );
         }
         Ok(out)
+    }
+
+    /// Reads a persisted Discover setting value by key.
+    pub fn get_meta(&self, key: &str) -> Result<Option<String>, IndexError> {
+        let db = self.connect()?;
+        Ok(db
+            .query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
+    /// Persists a Discover setting value by key.
+    pub fn set_meta(&self, key: &str, value: &str) -> Result<(), IndexError> {
+        let db = self.connect()?;
+        db.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
+            params![key, value],
+        )?;
+        Ok(())
     }
 
     fn connect(&self) -> Result<Connection, IndexError> {

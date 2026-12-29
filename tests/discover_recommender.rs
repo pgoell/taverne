@@ -316,13 +316,14 @@ async fn background_embed_and_glm_retag_jobs_enrich_deck_and_cards() {
         json_req(
             "POST",
             "/api/discover/embed",
-            &json!({"model": "openai/text-embedding-3-small", "force": false}),
+            &json!({"model": "qwen/qwen3-embedding-8b", "force": false}),
         ),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(job["kind"], "embed");
     let info = wait_for_job_done(&shared).await;
+    assert_eq!(info["embed_model"], "qwen/qwen3-embedding-8b");
     assert_eq!(info["embedded_cards"], 1);
     assert_eq!(info["estimate"]["embed_pending_cards"], 0);
 
@@ -366,4 +367,71 @@ async fn background_embed_and_glm_retag_jobs_enrich_deck_and_cards() {
         deck["cards"][0]["summary"],
         format!("Sharp hook for {stem}.")
     );
+}
+
+#[tokio::test]
+async fn replace_card_tags_preserves_existing_tags_when_model_returns_no_usable_tags() {
+    let scratch = Scratch::new("empty-tags-guard");
+    let stem = scratch.seed_card(
+        "Alice",
+        "TestAuthor",
+        &["keep-me", "fantasy"],
+        "A knight guarding an ancient library.",
+        false,
+    );
+    let mut secrets = Secrets::read(&scratch.data).unwrap();
+    secrets.add("api_key_openrouter", "sk-test-discover", "test");
+    secrets.save(&scratch.data).unwrap();
+
+    let mock = Router::new().route(
+        "/chat/completions",
+        post(|axum::Json(_body): axum::Json<Value>| async move {
+            let content = json!({
+                "cards": [{
+                    "stem": "Alice",
+                    "tags": ["奇幻", "恋爱"],
+                    "summary": "Non-ASCII only."
+                }]
+            })
+            .to_string();
+            let chunk = json!({
+                "choices": [{
+                    "delta": {"content": content},
+                    "finish_reason": "stop"
+                }]
+            });
+            (
+                [(header::CONTENT_TYPE, "text/event-stream")],
+                format!("data: {chunk}\n\ndata: [DONE]\n\n"),
+            )
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, mock).await.unwrap();
+    });
+
+    let shared = scratch.shared(&format!("http://{addr}"));
+    let (status, _) = send(
+        router(shared.clone(), Hosts::default()),
+        json_req(
+            "POST",
+            "/api/discover/retag",
+            &json!({
+                "model": "z-ai/glm-5.2",
+                "apply_mode": "replace_card_tags",
+                "only_missing": true
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let info = wait_for_job_done(&shared).await;
+    assert_eq!(info["job"]["done"], 0);
+    assert_eq!(info["job"]["failed"], 1);
+    assert_eq!(info["ai_tagged_cards"], 0);
+
+    let card = Characters::new(scratch.data.clone()).read(&stem).unwrap();
+    assert_eq!(card.card.tags, vec!["keep-me", "fantasy"]);
 }

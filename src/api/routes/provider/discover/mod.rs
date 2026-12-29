@@ -17,8 +17,7 @@ use self::jobs::{
     ApplyMode, JobStatus, RetagOptions, resolve_embed_source, start_embed_job, start_retag_job,
 };
 use self::taxonomy::{
-    CostEstimate, DEFAULT_EMBED_MODEL, DEFAULT_MAX_CARD_CHARS, DEFAULT_RETAG_MODEL,
-    DISCOVER_COLLECTION, estimate_costs,
+    CostEstimate, DEFAULT_MAX_CARD_CHARS, DEFAULT_RETAG_MODEL, DISCOVER_COLLECTION, estimate_costs,
 };
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
@@ -63,35 +62,13 @@ pub struct DeckResponse {
     pub ai_tags_active: bool,
 }
 
-/// Swipe action reported by the Discover deck UI.
-#[derive(Clone, Copy, Debug, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[schema(as = discover::EventAction)]
-pub enum EventAction {
-    Pass,
-    Chat,
-    Fav,
-    Delete,
-}
-
-impl From<EventAction> for Action {
-    fn from(value: EventAction) -> Self {
-        match value {
-            EventAction::Pass => Self::Pass,
-            EventAction::Chat => Self::Chat,
-            EventAction::Fav => Self::Fav,
-            EventAction::Delete => Self::Delete,
-        }
-    }
-}
-
 /// Request body for recording a Discover swipe interaction.
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = discover::RecordEvent)]
 #[serde(deny_unknown_fields)]
 pub struct RecordEvent {
     pub stem: String,
-    pub action: EventAction,
+    pub action: Action,
     #[serde(default)]
     pub session_id: String,
     #[serde(default)]
@@ -245,7 +222,7 @@ async fn record_event(
     let store = DiscoverStore::new(shared.data());
     let id = store.record_event(&NewEvent {
         stem: asked.stem,
-        action: asked.action.into(),
+        action: asked.action,
         session_id: asked.session_id,
         dwell_ms: asked.dwell_ms,
         scrolled: asked.scrolled,
@@ -299,17 +276,9 @@ async fn status(State(shared): State<Shared>) -> Result<axum::Json<Status>, Erro
     let store = DiscoverStore::new(shared.data());
     let ai_tags = store.all_ai_tags()?;
     let events = store.active_events()?;
-    let (source, space) = resolve_embed_source(&shared, None)?;
-    let embed_model = match &source {
-        crate::prompt::injection::vectors::settings::Source::OpenRouter { model }
-        | crate::prompt::injection::vectors::settings::Source::OpenAi { model, .. }
-        | crate::prompt::injection::vectors::settings::Source::Vllm { model, .. } => model.clone(),
-        crate::prompt::injection::vectors::settings::Source::Other(_) => {
-            DEFAULT_EMBED_MODEL.to_owned()
-        }
-    };
+    let resolved = resolve_embed_source(&shared, None)?;
     let embedded_hashes = Vectors::new(shared.data())
-        .hashes(&space, DISCOVER_COLLECTION)
+        .hashes(&resolved.space, DISCOVER_COLLECTION)
         .unwrap_or_default();
     let embedded_cards = cards
         .iter()
@@ -330,7 +299,7 @@ async fn status(State(shared): State<Shared>) -> Result<axum::Json<Status>, Erro
         embedded_cards,
         ai_tagged_cards,
         event_count: events.len(),
-        embed_model,
+        embed_model: resolved.model,
         retag_model: DEFAULT_RETAG_MODEL.to_owned(),
         estimate,
         job: shared.discover_jobs().snapshot(),
@@ -403,11 +372,11 @@ async fn cancel_job(State(shared): State<Shared>) -> Result<axum::Json<JobStatus
 }
 
 fn load_embeddings(shared: &Shared) -> Result<HashMap<String, Vec<f32>>, Error> {
-    let Ok((_, space)) = resolve_embed_source(shared, None) else {
+    let Ok(resolved) = resolve_embed_source(shared, None) else {
         return Ok(HashMap::new());
     };
     Ok(Vectors::new(shared.data())
-        .collection_vectors(&space, DISCOVER_COLLECTION)
+        .collection_vectors(&resolved.space, DISCOVER_COLLECTION)
         .unwrap_or_default())
 }
 
