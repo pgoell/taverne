@@ -114,6 +114,40 @@ export const chatStats = (
   return map;
 };
 
+/** Default number of tag chips shown before collapsing behind a "more" toggle. */
+export const COLLAPSED_TAG_LIMIT = 8;
+
+/** Ordered tag chips split into the collapsed preview and the remaining count. */
+export interface ChipPartition {
+  readonly ordered: ReadonlyArray<Chip>;
+  readonly visible: ReadonlyArray<Chip>;
+  readonly hiddenCount: number;
+}
+
+/**
+ * Orders gallery tags by character count descending (then name), keeping any
+ * active filter tags visible even when the tag bar is collapsed.
+ */
+export const partitionChips = (
+  chips: ReadonlyArray<Chip>,
+  selected: ReadonlyArray<string>,
+  limit = COLLAPSED_TAG_LIMIT,
+): ChipPartition => {
+  const ordered = [...chips].sort(
+    (a, b) =>
+      b.cards.size - a.cards.size ||
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+  );
+  const picked = ordered.filter((chip) => hasTag(selected, chip.name));
+  const rest = ordered.filter((chip) => !hasTag(selected, chip.name));
+  const slots = Math.max(0, limit - picked.length);
+  const collapsed = [...picked, ...rest.slice(0, slots)];
+  if (ordered.length <= collapsed.length + 1) {
+    return { ordered, visible: ordered, hiddenCount: 0 };
+  }
+  return { ordered, visible: collapsed, hiddenCount: ordered.length - collapsed.length };
+};
+
 /** Checks whether `name` is currently active in the multi-tag filter list. */
 export const hasTag = (selected: ReadonlyArray<string>, name: string): boolean => {
   const lower = name.toLowerCase();

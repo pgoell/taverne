@@ -2,7 +2,14 @@ import type { Html } from "@effect/ui/html";
 import { describe, expect, it } from "vitest";
 import type { Characters_Entry, Chats_RecentChat } from "../../api/generated.ts";
 import { Snippet } from "./Snippet.ts";
-import { chatStats, chipsOf, filterAndSort, isCardFile, toggleTag } from "./tagChips.ts";
+import {
+  chatStats,
+  chipsOf,
+  filterAndSort,
+  isCardFile,
+  partitionChips,
+  toggleTag,
+} from "./tagChips.ts";
 
 const tag = (name: string) => ({
   class: () => ({ children: (text: string) => `<${name}>${text}</${name}>` }),
@@ -133,5 +140,28 @@ describe("library filtering and sorting", () => {
     expect(isCardFile({ name: "card.charx" })).toBe(true);
     expect(isCardFile({ name: "export.byaf" })).toBe(true);
     expect(isCardFile({ name: "notes.txt" })).toBe(false);
+  });
+
+  it("orders tag chips by popularity, keeps active selections visible, and avoids +1 orphans", () => {
+    const many = [
+      entry({ stem: "c1", name: "C1", tags: ["Common", "Alpha", "Rare1"] }),
+      entry({ stem: "c2", name: "C2", tags: ["Common", "Beta", "Rare2"] }),
+      entry({ stem: "c3", name: "C3", tags: ["Common", "Alpha", "Rare3"] }),
+      entry({ stem: "c4", name: "C4", tags: ["Rare4", "Rare5"] }),
+    ];
+    const all = chipsOf(many, []);
+
+    const collapsed = partitionChips(all, ["Rare5"], 3);
+    expect(collapsed.ordered.slice(0, 3).map((chip) => chip.name)).toEqual([
+      "Common",
+      "Alpha",
+      "Beta",
+    ]);
+    expect(collapsed.visible.map((chip) => chip.name)).toEqual(["Rare5", "Common", "Alpha"]);
+    expect(collapsed.hiddenCount).toBe(all.length - 3);
+
+    const noOrphan = partitionChips(all, [], all.length - 1);
+    expect(noOrphan.hiddenCount).toBe(0);
+    expect(noOrphan.visible).toHaveLength(all.length);
   });
 });

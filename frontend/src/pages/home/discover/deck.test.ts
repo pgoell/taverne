@@ -3,12 +3,14 @@ import type { Characters_Entry, Chats_RecentChat } from "../../../api/generated.
 import {
   buildDeck,
   cardFields,
+  cardMotionStyle,
   classifySwipe,
   dragPreview,
   formatUsd,
   mergeQueueTail,
   type QueueItem,
   withoutStem,
+  zeroDrag,
 } from "./deck.ts";
 
 const makeCard = (stem: string, overrides: Partial<Characters_Entry> = {}): Characters_Entry => ({
@@ -129,5 +131,28 @@ describe("discover deck helpers", () => {
     expect(formatUsd(0)).toBe("$0.00");
     expect(formatUsd(0.004)).toBe("<$0.01");
     expect(formatUsd(2.356)).toBe("$2.36");
+  });
+
+  it("computes resting, dragging, and directional exit card motion styles", () => {
+    expect(cardMotionStyle(zeroDrag, null)).toEqual({
+      transform: "translate3d(0px, 0px, 0) rotate(0deg)",
+      opacity: "1",
+    });
+    expect(cardMotionStyle(zeroDrag, { stem: "a", outcome: "pass", id: 1 })).toEqual({
+      transform: "translate3d(-125%, 24px, 0) rotate(-18deg)",
+      opacity: "0",
+    });
+    expect(cardMotionStyle(zeroDrag, { stem: "a", outcome: "chat", id: 2 })).toEqual({
+      transform: "translate3d(125%, 24px, 0) rotate(18deg)",
+      opacity: "0",
+    });
+    expect(cardMotionStyle(zeroDrag, { stem: "a", outcome: "fav", id: 3 })).toEqual({
+      transform: "translate3d(0, -120%, 0) scale(0.95)",
+      opacity: "0",
+    });
+    expect(cardMotionStyle({ dx: 100, dy: 0, allowUp: false, active: true }, null)).toEqual({
+      transform: "translate3d(100.0px, 0.0px, 0) rotate(4.50deg)",
+      opacity: "1",
+    });
   });
 });

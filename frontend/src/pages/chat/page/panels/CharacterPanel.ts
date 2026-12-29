@@ -82,7 +82,7 @@ export const CharacterPanel = (
             "group/portrait relative mx-auto aspect-[2/3] h-[45dvh] shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-muted bg-cover bg-center bg-(image:--picture) text-left shadow-2xl shadow-black/50 xl:h-auto xl:w-full",
           ),
         )
-        .style({ "--picture": `url("${portraitUrl(options.card)}")` })
+        .style({ "--picture": `url("${pictureUrl(options.card)}")` })
         .attrs({
           type: "button",
           "aria-label": `View full image of ${options.character?.name ?? options.card}`,
@@ -157,14 +157,12 @@ export const CharacterPanel = (
         options.character.creator_notes.trim() !== "" &&
         CreatorNotes(h, options.card, options.character.creator_notes, options.media),
       options.character !== undefined &&
-        options.character.description !== "" &&
-        h.p
-          .class(
-            cn(
-              "border-t border-border pt-4 text-sm leading-relaxed whitespace-pre-line text-muted-foreground",
-            ),
-          )
-          .children(options.character.description),
+        options.character.description.trim() !== "" &&
+        Prose(
+          h,
+          render(options.character.description, options.media, "char-desc"),
+          "min-w-0 border-t border-border pt-4 text-sm text-muted-foreground",
+        ),
       h.div
         .class(cn("mt-1 flex flex-col gap-2.5 border-t border-border pt-4"))
         .children(

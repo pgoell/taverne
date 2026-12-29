@@ -1,14 +1,8 @@
 import { Command, Component, Head, Mount, Router } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Layer, Option, Schema } from "effect";
+import { Layer, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import {
-  type Discover_DeckFilter,
-  type Discover_DeckMode,
-  type Discover_EventAction,
-  Discover_DeckFilter as DiscoverDeckFilterSchema,
-  Discover_DeckMode as DiscoverDeckModeSchema,
-} from "../../../api/generated.ts";
+import type { Discover_EventAction } from "../../../api/generated.ts";
 import { pictureUrl, portraitUrl, Taverne } from "../../../api/Taverne.ts";
 import { Lightbox } from "../../../components/lightbox/Lightbox.ts";
 import { cn } from "../../../components/ui/cn.ts";
@@ -17,6 +11,7 @@ import { ListCharacters } from "../../../queries/characters/ListCharacters.ts";
 import { ListTags } from "../../../queries/characters/ListTags.ts";
 import { type CardData, ReadCard } from "../../../queries/characters/ReadCard.ts";
 import { RecentChats } from "../../../queries/chats/RecentChats.ts";
+import { policyOf, ReadExternalMedia } from "../../../queries/settings/media/ReadExternalMedia.ts";
 import { AppRoute } from "../../../routes.ts";
 import { chatStats, chipsOf, tagsOn } from "../tagChips.ts";
 import { CardStage } from "./CardView.ts";
@@ -26,61 +21,29 @@ import {
   classifySwipe,
   DeleteCharacter,
   DiscoverMessage,
+  type DiscoverModel,
+  DiscoverModelSchema,
+  dwellOf,
+  excludedStems,
   FavouriteCard,
+  findLastUnassigned,
+  initialDiscoverModel,
   LoadDeck,
   mergeQueueTail,
   NextSeed,
-  type PassedEntry,
-  PassedEntrySchema,
-  type QueueItem,
-  QueueItemSchema,
   RecordEvent,
+  resetDeckFields,
   resolvedDeck,
+  type SwipeDirection,
   UndoEvent,
+  WaitSwipe,
   withoutStem,
+  zeroDrag,
 } from "./deck.ts";
 import { type CardGestureEvent, type DeckKeyEvent, DeckKeys } from "./gestures.ts";
 import { TuningPanel } from "./TuningPanel.ts";
 
 export { DiscoverMessage };
-
-const DragState = Schema.Struct({
-  dx: Schema.Number,
-  dy: Schema.Number,
-  allowUp: Schema.Boolean,
-  active: Schema.Boolean,
-});
-
-const DiscoverModel = Schema.Struct({
-  filter: DiscoverDeckFilterSchema,
-  mode: DiscoverDeckModeSchema,
-  seed: Schema.Number,
-  sessionId: Schema.String,
-  generation: Schema.Number,
-  queue: Schema.Array(QueueItemSchema),
-  deckLoaded: Schema.Boolean,
-  deckTotal: Schema.Number,
-  passed: Schema.Array(PassedEntrySchema),
-  deleted: Schema.Array(Schema.String),
-  swipesSinceSync: Schema.Number,
-  cardShownAt: Schema.Number,
-  scrolledCard: Schema.Boolean,
-  tuningOpen: Schema.Boolean,
-  drag: DragState,
-  confirmingDelete: Schema.Boolean,
-  busy: Schema.Boolean,
-  viewing: Schema.Boolean,
-  status: Schema.String,
-  error: Schema.String,
-});
-type DiscoverModel = typeof DiscoverModel.Type;
-
-const zeroDrag = { dx: 0, dy: 0, allowUp: false, active: false };
-
-const excludedStems = (model: Pick<DiscoverModel, "passed" | "deleted">): ReadonlyArray<string> => [
-  ...model.deleted,
-  ...model.passed.map((entry) => entry.stem),
-];
 
 const gestureToMessage = (event: CardGestureEvent): DiscoverMessage =>
   event._tag === "Move"
@@ -100,12 +63,13 @@ const keyToMessage = (event: DeckKeyEvent): DiscoverMessage =>
 
 const DiscoverDef = Html.component({
   name: "DiscoverPage",
-  model: DiscoverModel,
+  model: DiscoverModelSchema,
   message: DiscoverMessage,
   queries: {
     characters: { query: ListCharacters, args: () => ({}) },
     recent: { query: RecentChats, args: () => ({}) },
     tags: { query: ListTags, args: () => ({}) },
+    media: { query: ReadExternalMedia, args: () => ({}) },
     card: {
       query: ReadCard,
       args: ({ model, queries }) => {
@@ -161,6 +125,10 @@ const view = DiscoverDef.fragment((h, model: DiscoverModel) => {
   const details = rawDetails === undefined ? undefined : cardFields(rawDetails);
   const loadingDetails =
     active !== undefined && rawDetails === undefined && AsyncResult.isWaiting(h.queries.card);
+  const media = policyOf(
+    AsyncResult.getOrElse(h.queries.media, () => undefined),
+    active?.card.stem,
+  );
 
   return h.main
     .class(cn(glass, "flex min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:gap-4 sm:p-5"))
@@ -210,8 +178,11 @@ const view = DiscoverDef.fragment((h, model: DiscoverModel) => {
           chips: active === undefined ? [] : tagsOn(active.card.stem, chips, tags),
           details,
           loadingDetails,
+          media,
           lastChatTime: active === undefined ? undefined : stats.get(active.card.stem)?.time,
           drag: model.drag,
+          exiting: model.exiting,
+          enteringUndo: active !== undefined && model.undoStem === active.card.stem,
           onScroll: DiscoverMessage.ScrolledCard(),
           onGesture: gestureToMessage,
           onInspectImage: DiscoverMessage.ClickedInspectImage(),
@@ -228,7 +199,7 @@ const view = DiscoverDef.fragment((h, model: DiscoverModel) => {
           onCancel: DiscoverMessage.CancelledDelete(),
         }),
       ActionBar(h, {
-        canUndo: model.passed.length > 0,
+        canUndo: model.passed.length > 0 || (model.exiting !== null && !model.busy),
         hasCard: active !== undefined,
         isFav: active?.card.fav === true,
         busy: model.busy,
@@ -260,131 +231,112 @@ const view = DiscoverDef.fragment((h, model: DiscoverModel) => {
     );
 });
 
-const dwellOf = (shownAt: number): number | null =>
-  shownAt > 0 ? Math.max(0, Math.min(3_600_000, Date.now() - shownAt)) : null;
-
 const maybeRefill = (nextModel: DiscoverModel, remainingAfter: number) =>
   remainingAfter <= 5 ||
   (nextModel.mode === "for_you" && nextModel.swipesSinceSync >= 2 && remainingAfter > 2)
     ? [fetchDeckCmd(nextModel, false)]
     : [];
 
-const findLastUnassigned = (list: ReadonlyArray<PassedEntry>, stem: string): number => {
-  for (let index = list.length - 1; index >= 0; index -= 1) {
-    const entry = list[index];
-    if (entry !== undefined && entry.stem === stem && entry.eventId === null) return index;
-  }
-  return -1;
-};
-
-const resetDeckFields = (model: DiscoverModel): DiscoverModel => ({
-  ...model,
-  generation: model.generation + 1,
-  queue: [],
-  deckLoaded: false,
-  passed: [],
-  swipesSinceSync: 0,
-  scrolledCard: false,
-  drag: zeroDrag,
-  confirmingDelete: false,
-  status: "",
-  error: "",
-});
-
 /** Tinder-style character discovery deck backed by the hybrid recommender and AI retagger. */
 export const DiscoverPageNoDeps = DiscoverDef.make({
-  init: ($) =>
-    $.set({
-      filter: "all" as Discover_DeckFilter,
-      mode: "for_you" as Discover_DeckMode,
-      seed: 1,
-      sessionId: "s-init",
-      generation: 1,
-      queue: [] as ReadonlyArray<QueueItem>,
-      deckLoaded: false,
-      deckTotal: 0,
-      passed: [] as ReadonlyArray<PassedEntry>,
-      deleted: [] as ReadonlyArray<string>,
-      swipesSinceSync: 0,
-      cardShownAt: 0,
-      scrolledCard: false,
-      tuningOpen: false,
-      drag: zeroDrag,
-      confirmingDelete: false,
-      busy: false,
-      viewing: false,
-      status: "",
-      error: "",
-    }).run(NextSeed.make({})),
+  init: ($) => $.set(initialDiscoverModel()).run(NextSeed.make({})),
   update: ($, message) => {
     const current = resolvedDeck($.queries.characters, $.queries.recent, $.model);
     const top = current.items[0];
-    const logEvent = (stem: string, action: Discover_EventAction) =>
+    const logEvent = (model: DiscoverModel, stem: string, action: Discover_EventAction) =>
       RecordEvent.make({
         stem,
         action,
-        sessionId: $.model.sessionId,
-        dwellMs: dwellOf($.model.cardShownAt),
-        scrolled: $.model.scrolledCard,
+        sessionId: model.sessionId,
+        dwellMs: dwellOf(model.cardShownAt),
+        scrolled: model.scrolledCard,
       });
 
-    const passTop = () => {
-      if (top === undefined) return $.evolve({ drag: zeroDrag });
+    const commitSwipe = (
+      model: DiscoverModel,
+      cardItem: (typeof current.items)[number] | undefined,
+      remainingAfter: number,
+      outcome: SwipeDirection,
+    ) => {
+      if (cardItem === undefined)
+        return { model: { ...model, drag: zeroDrag, exiting: null }, cmds: [] };
+      if (outcome === "chat") {
+        const recent = AsyncResult.getOrElse($.queries.recent, () => []);
+        const chat = chatStats(recent).get(cardItem.card.stem)?.chat;
+        return {
+          model: { ...model, busy: true, drag: zeroDrag, confirmingDelete: false },
+          cmds: [
+            logEvent(model, cardItem.card.stem, "chat"),
+            openChatCommand(cardItem.card.stem, chat),
+          ],
+        };
+      }
+      if (outcome === "fav" && !cardItem.card.fav) {
+        return {
+          model: {
+            ...model,
+            busy: true,
+            drag: zeroDrag,
+            confirmingDelete: false,
+            status: "",
+            error: "",
+          },
+          cmds: [FavouriteCard.make({ stem: cardItem.card.stem, name: cardItem.card.name })],
+        };
+      }
       const next: DiscoverModel = {
-        ...$.model,
-        queue: $.model.queue.filter((item) => item.stem !== top.card.stem),
-        passed: [...$.model.passed, { stem: top.card.stem, eventId: null, item: top.meta }],
-        swipesSinceSync: $.model.swipesSinceSync + 1,
+        ...model,
+        queue: model.queue.filter((item) => item.stem !== cardItem.card.stem),
+        passed: [...model.passed, { stem: cardItem.card.stem, eventId: null, item: cardItem.meta }],
+        swipesSinceSync: model.swipesSinceSync + 1,
         cardShownAt: Date.now(),
         scrolledCard: false,
         drag: zeroDrag,
+        exiting: null,
+        undoStem: null,
         confirmingDelete: false,
-        status: "",
+        status: outcome === "fav" ? `${cardItem.card.name} is already a favourite.` : "",
         error: "",
       };
-      return $.set(next).run(
-        logEvent(top.card.stem, "pass"),
-        ...maybeRefill(next, Math.max(0, current.items.length - 1)),
-      );
+      return {
+        model: next,
+        cmds: [logEvent(model, cardItem.card.stem, outcome), ...maybeRefill(next, remainingAfter)],
+      };
     };
 
-    const chatTop = () => {
-      if (top === undefined) return $.evolve({ drag: zeroDrag });
-      const recent = AsyncResult.getOrElse($.queries.recent, () => []);
-      const chat = chatStats(recent).get(top.card.stem)?.chat;
-      return $.evolve({ drag: zeroDrag, confirmingDelete: false }).run(
-        logEvent(top.card.stem, "chat"),
-        openChatCommand(top.card.stem, chat),
-      );
-    };
-
-    const favTop = () => {
+    const startSwipe = (outcome: SwipeDirection) => {
       if (top === undefined || $.model.busy) return $.evolve({ drag: zeroDrag });
-      if (top.card.fav) {
-        const next: DiscoverModel = {
-          ...$.model,
-          queue: $.model.queue.filter((item) => item.stem !== top.card.stem),
-          passed: [...$.model.passed, { stem: top.card.stem, eventId: null, item: top.meta }],
-          swipesSinceSync: $.model.swipesSinceSync + 1,
-          cardShownAt: Date.now(),
-          scrolledCard: false,
-          drag: zeroDrag,
-          confirmingDelete: false,
-          status: `${top.card.name} is already a favourite.`,
-          error: "",
-        };
-        return $.set(next).run(
-          logEvent(top.card.stem, "fav"),
-          ...maybeRefill(next, Math.max(0, current.items.length - 1)),
+      const activeExit = $.model.exiting;
+      if (activeExit !== null && activeExit.stem === top.card.stem) {
+        if (activeExit.outcome === "chat") return $.model;
+        const settled = commitSwipe(
+          $.model,
+          top,
+          Math.max(0, current.items.length - 1),
+          activeExit.outcome,
         );
+        const nextTarget = current.items[1];
+        if (settled.model.busy || nextTarget === undefined) {
+          return $.set(settled.model).run(...settled.cmds);
+        }
+        const id = settled.model.exitSeq + 1;
+        return $.set({
+          ...settled.model,
+          drag: zeroDrag,
+          exiting: { stem: nextTarget.card.stem, outcome, id },
+          exitSeq: id,
+          undoStem: null,
+          confirmingDelete: false,
+        }).run(...settled.cmds, WaitSwipe.make({ id }));
       }
+      const id = $.model.exitSeq + 1;
       return $.evolve({
-        busy: true,
         drag: zeroDrag,
+        exiting: { stem: top.card.stem, outcome, id },
+        exitSeq: id,
+        undoStem: null,
         confirmingDelete: false,
-        status: "",
-        error: "",
-      }).run(FavouriteCard.make({ stem: top.card.stem, name: top.card.name }));
+      }).run(WaitSwipe.make({ id }));
     };
 
     return DiscoverMessage.match(message, {
@@ -436,8 +388,12 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
       },
       FailedLoadDeck: ({ reason }) => $.evolve({ error: reason }),
       ScrolledCard: () => ($.model.scrolledCard ? $.model : $.evolve({ scrolledCard: true })),
-      ClickedPass: passTop,
+      ClickedPass: () => startSwipe("pass"),
       ClickedUndo: () => {
+        if ($.model.busy) return $.model;
+        if ($.model.exiting !== null) {
+          return $.evolve({ exiting: null, drag: zeroDrag });
+        }
         const last = $.model.passed[$.model.passed.length - 1];
         if (last === undefined) return $.model;
         const restored =
@@ -451,6 +407,8 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
           cardShownAt: Date.now(),
           scrolledCard: false,
           drag: zeroDrag,
+          exiting: null,
+          undoStem: last.stem,
           confirmingDelete: false,
           status: "",
           error: "",
@@ -459,26 +417,44 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
           ? $.set(next).run(UndoEvent.make({ id: last.eventId }))
           : $.set(next);
       },
-      ClickedChat: chatTop,
-      ClickedFavourite: favTop,
-      ClickedDelete: () => $.evolve({ confirmingDelete: true, error: "" }),
+      ClickedChat: () => startSwipe("chat"),
+      ClickedFavourite: () => startSwipe("fav"),
+      ClickedDelete: () => $.evolve({ confirmingDelete: true, exiting: null, error: "" }),
       CancelledDelete: () => $.evolve({ confirmingDelete: false }),
       ConfirmedDelete: () =>
         top === undefined || $.model.busy
           ? $.evolve({ confirmingDelete: false })
-          : $.evolve({ busy: true, error: "", status: "" }).run(
+          : $.evolve({ busy: true, exiting: null, error: "", status: "" }).run(
               DeleteCharacter.make({ stem: top.card.stem, name: top.card.name }),
             ),
       MovedDrag: ({ dx, dy, allowUp }) =>
-        $.evolve({ drag: { dx, dy, allowUp, active: true }, confirmingDelete: false }),
+        $.model.exiting !== null
+          ? $.model
+          : $.evolve({
+              drag: { dx, dy, allowUp, active: true },
+              undoStem: null,
+              confirmingDelete: false,
+            }),
       EndedDrag: ({ dx, dy, allowUp }) => {
         const outcome = classifySwipe(dx, dy, allowUp);
-        if (outcome === "pass") return passTop();
-        if (outcome === "chat") return chatTop();
-        if (outcome === "fav") return favTop();
+        if (outcome !== null) return startSwipe(outcome);
         return $.evolve({ drag: zeroDrag });
       },
       CancelledDrag: () => $.evolve({ drag: zeroDrag }),
+      CompletedSwipe: ({ id }) => {
+        const activeExit = $.model.exiting;
+        if (activeExit === null || activeExit.id !== id || $.model.busy) return $.model;
+        if (top === undefined || top.card.stem !== activeExit.stem) {
+          return $.evolve({ exiting: null });
+        }
+        const settled = commitSwipe(
+          $.model,
+          top,
+          Math.max(0, current.items.length - 1),
+          activeExit.outcome,
+        );
+        return $.set(settled.model).run(...settled.cmds);
+      },
       ClickedInspectImage: () => $.evolve({ viewing: true }),
       ClosedLightbox: () => $.evolve({ viewing: false }),
       SucceededRecordEvent: ({ stem, eventId }) => {
@@ -499,6 +475,8 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
         const next: DiscoverModel = {
           ...$.model,
           busy: false,
+          exiting: null,
+          undoStem: null,
           queue: $.model.queue.filter((q) => q.stem !== stem),
           passed: [...$.model.passed, { stem, eventId: null, item }],
           swipesSinceSync: $.model.swipesSinceSync + 1,
@@ -508,7 +486,7 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
           error: "",
         };
         return $.set(next).run(
-          logEvent(stem, "fav"),
+          logEvent($.model, stem, "fav"),
           ...maybeRefill(next, Math.max(0, current.items.length - 1)),
         );
       },
@@ -531,12 +509,12 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
           error: "",
         };
         return $.set(next).run(
-          logEvent(stem, "delete"),
+          logEvent($.model, stem, "delete"),
           ...maybeRefill(next, Math.max(0, current.items.length - 1)),
         );
       },
       FailedAction: ({ reason }) =>
-        $.evolve({ busy: false, confirmingDelete: false, error: reason }),
+        $.evolve({ busy: false, exiting: null, confirmingDelete: false, error: reason }),
     });
   },
   head: () => [Head.title("Discover")],
@@ -549,8 +527,10 @@ export const DiscoverPage = DiscoverPageNoDeps.pipe(
       ListCharacters.layer,
       RecentChats.layer,
       ListTags.layer,
+      ReadExternalMedia.layer,
       ReadCard.layer,
       NextSeed.layer,
+      WaitSwipe.layer,
       LoadDeck.layer,
       RecordEvent.layer,
       UndoEvent.layer,

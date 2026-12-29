@@ -2,19 +2,23 @@ import { Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 import { ChevronDown, ChevronUp, Maximize2, Pencil, Sparkles, Star } from "lucide";
 import type { Characters_Entry } from "../../../api/generated.ts";
-import { portraitUrl } from "../../../api/Taverne.ts";
+import { pictureUrl } from "../../../api/Taverne.ts";
 import { ago } from "../../../components/ago.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
+import type { MediaPolicy } from "../../../queries/settings/media/ReadExternalMedia.ts";
 import { AppRoute } from "../../../routes.ts";
-import { Snippet } from "../Snippet.ts";
+import { Prose, render } from "../../chat/messages/prose/Prose.ts";
 import { type Chip, chipStyle } from "../tagChips.ts";
 import { EmptyDeck } from "./DeckControls.ts";
 import {
   type CardDetails,
+  cardMotionStyle,
   type DeckFilter,
+  type DragState,
   dragPreview,
   type QueueItem,
+  type SwipeExit,
   type SwipeOutcome,
 } from "./deck.ts";
 import { type CardGestureEvent, CardGestures } from "./gestures.ts";
@@ -39,7 +43,13 @@ const Stamp = <M>(h: Html.H<M>, outcome: SwipeOutcome, strength: number) => {
     .children(label);
 };
 
-const DetailSection = <M>(h: Html.H<M>, heading: string, text: string) =>
+const DetailSection = <M>(
+  h: Html.H<M>,
+  heading: string,
+  text: string,
+  media: MediaPolicy,
+  scope: string,
+) =>
   text === ""
     ? false
     : h.section
@@ -48,9 +58,11 @@ const DetailSection = <M>(h: Html.H<M>, heading: string, text: string) =>
           h.h3
             .class(cn("text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"))
             .children(heading),
-          h.p
-            .class(cn("whitespace-pre-wrap text-sm leading-relaxed text-foreground/90"))
-            .children(text),
+          Prose(
+            h,
+            render(text, media, scope),
+            "min-w-0 text-sm leading-relaxed text-foreground/90",
+          ),
         );
 
 interface DisplayTag {
@@ -105,22 +117,37 @@ const TagList = <M>(
 };
 
 /** Subtle card peeking underneath the active card so the deck feels stacked. */
-export const NextCardPeek = <M>(h: Html.H<M>, next: Characters_Entry) =>
+export const NextCardPeek = <M>(h: Html.H<M>, next: Characters_Entry, promoting: boolean) =>
   h.div
     .class(
       cn(
-        "pointer-events-none absolute inset-0 translate-y-2.5 scale-[0.95] overflow-hidden rounded-2xl border border-border/70 bg-muted/80 opacity-60 shadow-xl",
+        "pointer-events-none absolute inset-0 overflow-hidden rounded-2xl border border-border/70 bg-muted/80 shadow-xl transition-[transform,opacity] duration-200 ease-out",
+        promoting
+          ? "translate-y-0 scale-100 opacity-100"
+          : "translate-y-2.5 scale-[0.95] opacity-60",
       ),
     )
     .attr("aria-hidden", "true")
     .children(
-      h.img.class(cn("size-full object-cover object-top opacity-70")).attrs({
-        loading: "eager",
-        decoding: "async",
-        src: portraitUrl(next.stem, next.modified),
-        alt: "",
-      }),
-      h.div.class(cn("absolute inset-0 bg-background/45")),
+      h.img
+        .class(
+          cn(
+            "size-full object-cover object-top transition-opacity duration-200",
+            promoting ? "opacity-100" : "opacity-70",
+          ),
+        )
+        .attrs({
+          loading: "eager",
+          decoding: "async",
+          src: pictureUrl(next.stem, next.modified),
+          alt: "",
+        }),
+      h.div.class(
+        cn(
+          "absolute inset-0 bg-background/45 transition-opacity duration-200",
+          promoting && "opacity-0",
+        ),
+      ),
     );
 
 /** Scrollable portrait + details card for the active character on top of the deck. */
@@ -134,14 +161,30 @@ export const SwipeCardBody = <M>(
     readonly aiSummary: string;
     readonly details: CardDetails | undefined;
     readonly loadingDetails: boolean;
+    readonly media: MediaPolicy;
     readonly lastChatTime: number | null | undefined;
-    readonly drag: { readonly dx: number; readonly dy: number; readonly allowUp: boolean };
+    readonly drag: DragState;
+    readonly exiting: SwipeExit | null;
     readonly onInspectImage: M;
   },
 ) => {
-  const { card, chips, reason, aiTags, aiSummary, details, loadingDetails, lastChatTime, drag } =
-    options;
-  const preview = dragPreview(drag.dx, drag.dy, drag.allowUp);
+  const {
+    card,
+    chips,
+    reason,
+    aiTags,
+    aiSummary,
+    details,
+    loadingDetails,
+    media,
+    lastChatTime,
+    drag,
+    exiting,
+  } = options;
+  const preview =
+    exiting !== null
+      ? { outcome: exiting.outcome, strength: 1 }
+      : dragPreview(drag.dx, drag.dy, drag.allowUp);
   const metaParts = [
     details?.creator ? `by ${details.creator}` : "",
     details?.version ? `v${details.version}` : "",
@@ -163,7 +206,8 @@ export const SwipeCardBody = <M>(
       )
       .children(
         h.img.class(cn("size-full select-none object-cover object-top")).attrs({
-          src: portraitUrl(card.stem, card.modified),
+          decoding: "async",
+          src: pictureUrl(card.stem, card.modified),
           alt: card.name,
           draggable: "false",
         }),
@@ -236,9 +280,9 @@ export const SwipeCardBody = <M>(
         h.div
           .class(cn("flex flex-col gap-4"))
           .children(
-            DetailSection(h, "Description", details.description),
-            DetailSection(h, "Personality", details.personality),
-            DetailSection(h, "Scenario", details.scenario),
+            DetailSection(h, "Description", details.description, media, "discover-desc"),
+            DetailSection(h, "Personality", details.personality, media, "discover-pers"),
+            DetailSection(h, "Scenario", details.scenario, media, "discover-scen"),
             details.firstMes !== "" &&
               h.section
                 .class(cn("space-y-1"))
@@ -251,14 +295,16 @@ export const SwipeCardBody = <M>(
                     )
                     .children("First message"),
                   h.blockquote
-                    .class(
-                      cn(
-                        "whitespace-pre-wrap rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm leading-relaxed text-foreground/90",
+                    .class(cn("rounded-lg border border-border bg-muted/40 px-3 py-2.5"))
+                    .children(
+                      Prose(
+                        h,
+                        render(details.firstMes, media, "discover-first"),
+                        "min-w-0 text-sm leading-relaxed text-foreground/90",
                       ),
-                    )
-                    .children(...Snippet(h, details.firstMes)),
+                    ),
                 ),
-            DetailSection(h, "Creator notes", details.creatorNotes),
+            DetailSection(h, "Creator notes", details.creatorNotes, media, "discover-notes"),
             !hasDetails &&
               h.p
                 .class(cn("text-xs text-muted-foreground"))
@@ -288,21 +334,6 @@ export const SwipeCardBody = <M>(
   );
 };
 
-const dragTransform = (drag: {
-  readonly dx: number;
-  readonly dy: number;
-  readonly allowUp: boolean;
-  readonly active: boolean;
-}) => {
-  if (!drag.active) return {};
-  const x = drag.allowUp ? drag.dx * 0.2 : drag.dx;
-  const y = drag.allowUp ? Math.min(0, drag.dy) : drag.dy * 0.14;
-  const angle = drag.allowUp ? 0 : Math.max(-16, Math.min(16, drag.dx * 0.045));
-  return {
-    transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${angle.toFixed(2)}deg)`,
-  };
-};
-
 /** Renders loading state, empty deck, or the draggable active card stacked over its peek card. */
 export const CardStage = <M>(
   h: Html.H<M>,
@@ -316,13 +347,11 @@ export const CardStage = <M>(
     readonly chips: ReadonlyArray<Chip>;
     readonly details: CardDetails | undefined;
     readonly loadingDetails: boolean;
+    readonly media: MediaPolicy;
     readonly lastChatTime: number | null | undefined;
-    readonly drag: {
-      readonly dx: number;
-      readonly dy: number;
-      readonly allowUp: boolean;
-      readonly active: boolean;
-    };
+    readonly drag: DragState;
+    readonly exiting: SwipeExit | null;
+    readonly enteringUndo: boolean;
     readonly onScroll: M;
     readonly onGesture: (event: CardGestureEvent) => M;
     readonly onInspectImage: M;
@@ -344,17 +373,21 @@ export const CardStage = <M>(
     });
   }
   const { active, next } = options;
+  const activeExit =
+    options.exiting !== null && options.exiting.stem === active.card.stem ? options.exiting : null;
   return h.div.class(cn("relative min-h-0 flex-1")).children(
-    next !== undefined && NextCardPeek(h, next.card),
+    next !== undefined && NextCardPeek(h, next.card, activeExit !== null),
     h.article
       .key(active.card.stem)
       .class(
         cn(
-          "relative z-10 h-full touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background shadow-2xl shadow-black/50",
-          !options.drag.active && "transition-transform duration-200 ease-out",
+          "relative z-10 h-full touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background shadow-2xl shadow-black/50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          !options.drag.active && "transition-[transform,opacity] duration-200 ease-out",
+          activeExit !== null && "pointer-events-none",
+          options.enteringUndo && "discover-undo-in",
         ),
       )
-      .style(dragTransform(options.drag))
+      .style(cardMotionStyle(options.drag, activeExit))
       .on("scroll", options.onScroll)
       .onMount(CardGestures().pipe(Mount.map(options.onGesture)))
       .children(
@@ -366,8 +399,10 @@ export const CardStage = <M>(
           aiSummary: active.meta.summary,
           details: options.details,
           loadingDetails: options.loadingDetails,
+          media: options.media,
           lastChatTime: options.lastChatTime,
           drag: options.drag,
+          exiting: activeExit,
           onInspectImage: options.onInspectImage,
         }),
       ),

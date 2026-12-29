@@ -94,6 +94,25 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: oklch(1 0 0 / 16%) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: oklch(1 0 0 / 16%);
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: oklch(1 0 0 / 28%);
+  }
+  *::-webkit-scrollbar-corner {
+    background: transparent;
   }
   html,
   body {
@@ -503,6 +522,27 @@
 
 @media (prefers-reduced-motion: reduce) {
   .surprise-landed {
+    animation: none;
+  }
+}
+
+@keyframes discover-undo-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-40%, 12px, 0) rotate(-8deg) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+.discover-undo-in {
+  animation: discover-undo-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .discover-undo-in {
     animation: none;
   }
 }
