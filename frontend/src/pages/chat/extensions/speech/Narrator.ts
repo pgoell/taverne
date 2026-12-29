@@ -100,7 +100,7 @@ const view = NarratorDef.view((h, model) =>
   h.button
     .class(
       cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-xl text-primary transition-colors hover:bg-accent",
+        "flex size-10 shrink-0 items-center justify-center rounded-sm text-primary transition-colors hover:bg-accent",
         model.reading === "" && "hidden",
       ),
     )

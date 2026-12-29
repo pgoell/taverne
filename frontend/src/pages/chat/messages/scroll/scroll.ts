@@ -10,8 +10,13 @@ export const BOTTOM_THRESHOLD = 24;
 /** Time constant in milliseconds for exponential smooth-scroll easing while streaming. */
 export const SMOOTH_TAU_MS = 110;
 
+/** Grace period after an upward scroll gesture during which jitter cannot re-pin auto-scroll. */
+export const UPWARD_COOLDOWN_MS = 200;
+
 /** The class that marks the message jumped to; `theme.css` plays it once. */
 const found = "message-found";
+
+const upwardKeys = new Set(["ArrowUp", "PageUp", "Home"]);
 
 /** Snapshot of scroll geometry evaluated when a DOM `scroll` event fires. */
 export interface ScrollSnapshot {
@@ -21,23 +26,32 @@ export interface ScrollSnapshot {
   readonly scrollHeight: number;
   readonly lastHeight: number;
   readonly clientHeight: number;
+  readonly lastClientHeight: number;
+  readonly upwardActive?: boolean;
 }
 
 /**
  * Decides whether the scroller stays pinned after a `scroll` event.
  * Programmatic writes within subpixel tolerance leave `pinned` untouched;
- * scrolling upward unpins immediately unless content merely shrank while at
- * the bottom (e.g. a tracker folding into `<details>`).
+ * scrolling upward unpins immediately unless the scroll range merely shrank
+ * at the bottom (e.g. a tracker folding into `<details>` or the composer
+ * shrinking on send). Re-pinning requires moving closer to the bottom outside
+ * an active upward gesture so browser scroll anchoring never pulls the reader
+ * back down.
  */
 export const nextPinnedOnScroll = (snapshot: ScrollSnapshot): boolean => {
   const maxScroll = Math.max(0, snapshot.scrollHeight - snapshot.clientHeight);
+  const prevMaxScroll = Math.max(0, snapshot.lastHeight - snapshot.lastClientHeight);
   if (Math.abs(snapshot.scrollTop - snapshot.expectedTop) <= 1.5) return snapshot.pinned;
   if (snapshot.scrollTop < snapshot.expectedTop - 1.5) {
-    const shrankAtBottom =
-      snapshot.scrollHeight < snapshot.lastHeight && maxScroll - snapshot.scrollTop <= 2;
-    return shrankAtBottom ? snapshot.pinned : false;
+    const clampedAtBottom = maxScroll < prevMaxScroll && maxScroll - snapshot.scrollTop <= 2;
+    return clampedAtBottom ? snapshot.pinned : false;
   }
-  return maxScroll - snapshot.scrollTop <= BOTTOM_THRESHOLD ? true : snapshot.pinned;
+  if (snapshot.upwardActive === true) return false;
+  const prevDistance = prevMaxScroll - snapshot.expectedTop;
+  const nextDistance = maxScroll - snapshot.scrollTop;
+  if (nextDistance >= prevDistance - 1.5) return snapshot.pinned;
+  return nextDistance <= BOTTOM_THRESHOLD ? true : snapshot.pinned;
 };
 
 /** Computes the next `scrollTop` value for frame-rate-independent exponential chase. */
@@ -103,7 +117,10 @@ export const createAutoScroller = (
   let lastReplyKey = initial.replyKey;
   let rafId: number | null = null;
   let lastFrameAt: number | null = null;
-  let lastTouchY: number | null = null;
+  let touchAnchorY: number | null = null;
+  let upwardGestureUntil = 0;
+
+  const nowMs = () => globalThis.performance?.now?.() ?? Date.now();
 
   const stopLoop = () => {
     if (rafId !== null) {
@@ -113,17 +130,42 @@ export const createAutoScroller = (
     lastFrameAt = null;
   };
 
-  const unpin = () => {
+  const syncMetrics = () => {
+    expectedTop = node.scrollTop;
+    lastHeight = node.scrollHeight;
+    lastClientHeight = node.clientHeight;
+  };
+
+  const userScrolledUp = () => {
+    const top = node.scrollTop;
+    if (top >= expectedTop - 1.5) return false;
+    const maxScroll = maxScrollOf(node);
+    const prevMaxScroll = Math.max(0, lastHeight - lastClientHeight);
+    const clampedAtBottom = maxScroll < prevMaxScroll && maxScroll - top <= 2;
+    return !clampedAtBottom;
+  };
+
+  const unpin = (fromUpwardGesture = false) => {
     pinned = false;
     stopLoop();
+    syncMetrics();
+    if (fromUpwardGesture) upwardGestureUntil = nowMs() + UPWARD_COOLDOWN_MS;
   };
 
   const snap = () => {
     stopLoop();
-    if (pinned) node.scrollTop = maxScrollOf(node);
-    expectedTop = node.scrollTop;
-    lastHeight = node.scrollHeight;
-    lastClientHeight = node.clientHeight;
+    if (pinned && userScrolledUp()) {
+      pinned = false;
+    } else if (pinned) {
+      node.scrollTop = maxScrollOf(node);
+    }
+    syncMetrics();
+  };
+
+  const finishChase = (target: number) => {
+    if (target > node.scrollTop) node.scrollTop = target;
+    syncMetrics();
+    lastFrameAt = null;
   };
 
   const stepFrame = (now: number) => {
@@ -132,38 +174,33 @@ export const createAutoScroller = (
       lastFrameAt = null;
       return;
     }
+    if (userScrolledUp()) {
+      unpin();
+      return;
+    }
     const target = maxScrollOf(node);
     const before = node.scrollTop;
-    if (target - before <= 0.5) {
-      if (target > before) node.scrollTop = target;
-      expectedTop = node.scrollTop;
-      lastHeight = node.scrollHeight;
-      lastFrameAt = null;
-      return;
-    }
+    if (target - before <= 0.5) return finishChase(target);
     const dt = lastFrameAt === null ? 16 : now - lastFrameAt;
     lastFrameAt = now;
-    const next = computeSmoothStep(before, target, dt);
-    node.scrollTop = next;
-    if (node.scrollTop <= before) {
-      node.scrollTop = target;
-      expectedTop = node.scrollTop;
-      lastHeight = node.scrollHeight;
-      lastFrameAt = null;
-      return;
-    }
-    expectedTop = node.scrollTop;
-    lastHeight = node.scrollHeight;
-    if (target - node.scrollTop > 0.5) {
-      rafId = globalThis.requestAnimationFrame(stepFrame);
-    } else {
-      lastFrameAt = null;
-    }
+    node.scrollTop = computeSmoothStep(before, target, dt);
+    if (node.scrollTop <= before) return finishChase(target);
+    syncMetrics();
+    rafId = target - node.scrollTop > 0.5 ? globalThis.requestAnimationFrame(stepFrame) : null;
+    if (rafId === null) lastFrameAt = null;
   };
 
   const follow = (smooth: boolean) => {
     if (!pinned) {
+      const heightDelta = maxScrollOf(node) - Math.max(0, lastHeight - lastClientHeight);
+      const topDelta = node.scrollTop - expectedTop;
+      if (heightDelta > 0 && Math.abs(topDelta - heightDelta) <= 2) expectedTop = node.scrollTop;
       lastHeight = node.scrollHeight;
+      lastClientHeight = node.clientHeight;
+      return;
+    }
+    if (userScrolledUp()) {
+      unpin();
       return;
     }
     if (
@@ -176,7 +213,7 @@ export const createAutoScroller = (
     }
     const target = maxScrollOf(node);
     if (target <= node.scrollTop + 0.5) {
-      lastHeight = node.scrollHeight;
+      syncMetrics();
       return;
     }
     if (rafId === null) {
@@ -193,39 +230,55 @@ export const createAutoScroller = (
       scrollHeight: node.scrollHeight,
       lastHeight,
       clientHeight: node.clientHeight,
+      lastClientHeight,
+      upwardActive: nowMs() < upwardGestureUntil,
     });
     if (!next && pinned) stopLoop();
     pinned = next;
-    expectedTop = node.scrollTop;
-    lastHeight = node.scrollHeight;
+    syncMetrics();
   };
 
   const onWheel = (event: WheelEvent) => {
-    if (event.deltaY < 0) unpin();
+    if (event.deltaY < 0) unpin(true);
+    else if (event.deltaY > 0) upwardGestureUntil = 0;
   };
 
   const onTouchStart = (event: TouchEvent) => {
-    lastTouchY = event.touches[0]?.clientY ?? null;
+    touchAnchorY = event.touches[0]?.clientY ?? null;
   };
 
   const onTouchMove = (event: TouchEvent) => {
     const y = event.touches[0]?.clientY;
-    if (y !== undefined && lastTouchY !== null && y > lastTouchY + 2) unpin();
-    if (y !== undefined) lastTouchY = y;
+    if (y === undefined) return;
+    if (touchAnchorY === null) {
+      touchAnchorY = y;
+      return;
+    }
+    if (y > touchAnchorY + 2) {
+      unpin(true);
+      touchAnchorY = y;
+    } else if (y < touchAnchorY - 2) {
+      upwardGestureUntil = 0;
+      touchAnchorY = y;
+    }
   };
 
   const onTouchEnd = () => {
-    lastTouchY = null;
+    touchAnchorY = null;
   };
 
   const onPointerDown = (event: PointerEvent) => {
     const rect = node.getBoundingClientRect();
-    if (rect.width > node.clientWidth && event.clientX >= rect.left + node.clientWidth) unpin();
+    const hitZone = Math.max(16, rect.width - node.clientWidth);
+    if (rect.width > 0 && event.clientX >= rect.right - hitZone) unpin();
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (upwardKeys.has(event.key) || (event.key === " " && event.shiftKey)) unpin(true);
   };
 
   const onResize = () => {
     const containerChanged = node.clientHeight !== lastClientHeight;
-    lastClientHeight = node.clientHeight;
     if (containerChanged) {
       snap();
     } else {
@@ -243,6 +296,7 @@ export const createAutoScroller = (
     node.addEventListener("touchmove", onTouchMove, { passive: true });
     node.addEventListener("touchend", onTouchEnd, { passive: true });
     node.addEventListener("pointerdown", onPointerDown, { passive: true });
+    node.addEventListener("keydown", onKeyDown, { passive: true });
     if (observer !== null) {
       observer.observe(node);
       for (const child of node.children) observer.observe(child);
@@ -256,11 +310,15 @@ export const createAutoScroller = (
   }) => {
     if (next.first < lastFirst && !pinned) {
       const delta = node.scrollHeight - lastHeight;
-      if (delta > 0) node.scrollTop += delta;
-      expectedTop = node.scrollTop;
-      lastHeight = node.scrollHeight;
+      const alreadyShifted = Math.max(0, node.scrollTop - expectedTop);
+      const remaining = delta - alreadyShifted;
+      if (remaining > 0) node.scrollTop += remaining;
+      syncMetrics();
     } else {
-      if (next.replyKey !== null && next.replyKey !== lastReplyKey) pinned = true;
+      if (next.replyKey !== null && next.replyKey !== lastReplyKey) {
+        pinned = true;
+        upwardGestureUntil = 0;
+      }
       isStreaming = next.streaming;
       follow(isStreaming);
     }
@@ -277,6 +335,7 @@ export const createAutoScroller = (
     node.removeEventListener("touchmove", onTouchMove);
     node.removeEventListener("touchend", onTouchEnd);
     node.removeEventListener("pointerdown", onPointerDown);
+    node.removeEventListener("keydown", onKeyDown);
   };
 
   return { start, update, dispose };

@@ -42,7 +42,7 @@ const view = DictationDef.view((h, model) => {
   return h.button
     .class(
       cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors",
+        "flex size-10 shrink-0 items-center justify-center rounded-sm transition-colors",
         !listens && "hidden",
         on
           ? "animate-pulse bg-primary/20 text-primary"

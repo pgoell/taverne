@@ -342,7 +342,7 @@ const typed = (
 };
 
 const tool = cn(
-  "flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
+  "flex size-10 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
 );
 
 /**
@@ -463,7 +463,7 @@ export const Composer = (
           ? h.button
               .class(
                 cn(
-                  "flex size-10 shrink-0 items-center justify-center rounded-xl bg-foreground text-background transition-opacity hover:opacity-90",
+                  "flex size-10 shrink-0 items-center justify-center rounded-sm bg-foreground text-background transition-opacity hover:opacity-90",
                 ),
               )
               .attrs({ type: "button", "aria-label": "Stop" })
@@ -472,7 +472,7 @@ export const Composer = (
           : h.button
               .class(
                 cn(
-                  "flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
+                  "flex size-10 shrink-0 items-center justify-center rounded-sm bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
                 ),
               )
               .attrs({ type: "submit", "aria-label": "Send" })
