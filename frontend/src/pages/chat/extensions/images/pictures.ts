@@ -35,7 +35,9 @@ export const Pictures = (h: Html.H<ChatPageMessage>, message: Message) => {
         .children(
           h.img
             .class(
-              cn("max-h-[60vh] w-full rounded-lg border border-border object-contain sm:max-w-md"),
+              cn(
+                "max-h-[60vh] w-auto max-w-full rounded-lg border border-border object-contain sm:max-w-md",
+              ),
             )
             .attrs({
               loading: "lazy",

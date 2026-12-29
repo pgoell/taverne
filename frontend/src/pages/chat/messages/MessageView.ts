@@ -270,7 +270,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
                   "pointer-events-none absolute right-0 bg-cover bg-[center_20%] bg-(image:--picture)",
                   rich
                     ? "mask-fade-corner top-0 h-44 w-48 opacity-15 sm:h-52 sm:w-64 sm:opacity-20"
-                    : "mask-fade-left inset-y-0 w-44 opacity-25 sm:w-64 sm:opacity-85",
+                    : "mask-fade-portrait top-0 h-full max-h-64 w-44 opacity-25 sm:max-h-96 sm:w-64 sm:opacity-85",
                 ),
               )
               .style({ "--picture": `url("${portraitUrl(card)}")` }),
