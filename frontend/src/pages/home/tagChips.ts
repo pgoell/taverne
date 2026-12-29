@@ -22,7 +22,7 @@ export const SORT_OPTIONS: ReadonlyArray<{ readonly id: SortOrder; readonly labe
 
 /** Aggregated chat activity for one character across the recent chats feed. */
 export interface ChatStats {
-  readonly time: number;
+  readonly time: number | null;
   readonly chat: string;
   readonly messages: number;
 }
@@ -97,16 +97,13 @@ export const chatStats = (
 ): ReadonlyMap<string, ChatStats> => {
   const map = new Map<string, ChatStats>();
   for (const chat of chats) {
-    const time = timeOf(chat.last_date);
+    const parsed = timeOf(chat.last_date);
+    const time = Number.isNaN(parsed) ? null : parsed;
     const prev = map.get(chat.card);
     if (prev === undefined) {
-      map.set(chat.card, {
-        time: Number.isNaN(time) ? 0 : time,
-        chat: chat.name,
-        messages: chat.messages,
-      });
+      map.set(chat.card, { time, chat: chat.name, messages: chat.messages });
     } else {
-      const newer = !Number.isNaN(time) && time > prev.time;
+      const newer = time !== null && (prev.time === null || time > prev.time);
       map.set(chat.card, {
         time: newer ? time : prev.time,
         chat: newer ? chat.name : prev.chat,
@@ -152,8 +149,14 @@ const compareBy = (
   const byName = (a: Characters_Entry, b: Characters_Entry) =>
     a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
   const byRecent = (a: Characters_Entry, b: Characters_Entry) => {
-    const diff = (stats.get(b.stem)?.time ?? 0) - (stats.get(a.stem)?.time ?? 0);
-    return diff !== 0 ? diff : b.modified - a.modified || byName(a, b);
+    const at = stats.get(a.stem)?.time ?? null;
+    const bt = stats.get(b.stem)?.time ?? null;
+    if (at !== bt) {
+      if (bt === null) return -1;
+      if (at === null) return 1;
+      return bt - at;
+    }
+    return b.modified - a.modified || byName(a, b);
   };
   if (sort === "name") return byName;
   if (sort === "modified") return (a, b) => b.modified - a.modified || byName(a, b);

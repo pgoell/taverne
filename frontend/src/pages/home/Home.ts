@@ -39,7 +39,16 @@ import {
   UrlForm,
 } from "./Gallery.ts";
 import { Surprise } from "./surprise/Surprise.ts";
-import { chatStats, chipsOf, filterAndSort, isCardFile, tagsOn, toggleTag } from "./tagChips.ts";
+import {
+  type ChatStats,
+  type Chip,
+  chatStats,
+  chipsOf,
+  filterAndSort,
+  isCardFile,
+  tagsOn,
+  toggleTag,
+} from "./tagChips.ts";
 
 const SortOrderSchema = Schema.Literals(["recent", "name", "modified", "messages"]);
 
@@ -211,11 +220,8 @@ const CharacterGrid = (
     readonly shown: ReadonlyArray<Characters_Entry>;
     readonly total: number;
     readonly gallery: ReadonlyArray<ReturnType<typeof lightboxItemOf>>;
-    readonly stats: ReadonlyMap<
-      string,
-      ReturnType<typeof chatStats> extends ReadonlyMap<string, infer V> ? V : never
-    >;
-    readonly chips: ReadonlyArray<ReturnType<typeof chipsOf>[number]>;
+    readonly stats: ReadonlyMap<string, ChatStats>;
+    readonly chips: ReadonlyArray<Chip>;
     readonly tags: ReadonlyArray<Tags_Shown>;
   },
 ) =>
@@ -228,7 +234,7 @@ const CharacterGrid = (
             h,
             character,
             {
-              time: entry === undefined || entry.time === 0 ? "" : ago(entry.time),
+              time: entry === undefined || entry.time === null ? "" : ago(entry.time),
               chat: entry?.chat,
             },
             tagsOn(character.stem, options.chips, options.tags),
@@ -413,6 +419,7 @@ export const HomeNoDeps = HomeDef.make({
     ToggledTag: ($, { tag }) => $.evolve({ selectedTags: (selected) => toggleTag(selected, tag) }),
     ChangedDragging: ($, { active }) => $.evolve({ dragging: active }),
     ChoseCard: ($, { files }) => {
+      if ($.model.importing) return $.model;
       const supported = files.filter(isCardFile);
       if (supported.length === 0) {
         return files.length === 0
