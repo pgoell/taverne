@@ -1,12 +1,15 @@
 //! What the assistant proposes, and writing the part of it the user keeps.
 
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+
 use axum::extract::State;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
 use super::areas::{characters, personas, prompts, quick_replies, regex, worlds};
-use crate::api::error::{Error, Failure, Json};
+use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
 
 /// What a proposal changes. Each area of the app the assistant writes is one
@@ -48,6 +51,31 @@ pub enum Target {
     },
     /// One of the user's personas.
     Persona { avatar: String },
+}
+
+impl Target {
+    /// Key identifying the underlying file so concurrent applies to the same
+    /// file serialize instead of losing updates.
+    fn lock_key(&self, root: &std::path::Path) -> String {
+        let prefix = root.display();
+        match self {
+            Self::Character { card } => {
+                format!("{prefix}:character:{}", card.as_deref().unwrap_or("_new"))
+            }
+            Self::LorebookEntry { lorebook, .. } => format!("{prefix}:world:{lorebook}"),
+            Self::Prompt { preset, .. } | Self::Preset { preset } => {
+                format!("{prefix}:preset:{preset}")
+            }
+            Self::QuickReply { set, .. } => format!("{prefix}:quick_reply:{set}"),
+            Self::Regex { .. } | Self::Persona { .. } => format!("{prefix}:settings"),
+        }
+    }
+}
+
+fn target_lock(key: &str) -> Arc<Mutex<()>> {
+    static LOCKS: LazyLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> = LazyLock::new(Mutex::default);
+    let mut locks = LOCKS.lock().unwrap_or_else(PoisonError::into_inner);
+    Arc::clone(locks.entry(key.to_owned()).or_default())
 }
 
 /// One field a proposal changes: what it held when the assistant proposed the
@@ -118,18 +146,27 @@ pub(super) async fn apply(
     State(shared): State<Shared>,
     Json(chosen): Json<Chosen>,
 ) -> Result<axum::Json<Applied>, Error> {
-    let applied = match &chosen.target {
-        Target::Character { card } => characters::apply(&shared, card.as_deref(), &chosen.fields)?,
+    let applied = tokio::task::spawn_blocking(move || apply_locked(&shared, &chosen))
+        .await
+        .map_err(|_| Error::new(Code::Internal, "the server failed to apply the change"))??;
+    Ok(axum::Json(applied))
+}
+
+fn apply_locked(shared: &Shared, chosen: &Chosen) -> Result<Applied, Error> {
+    let key = chosen.target.lock_key(shared.data().user());
+    let lock = target_lock(&key);
+    let _held = lock.lock().unwrap_or_else(PoisonError::into_inner);
+    match &chosen.target {
+        Target::Character { card } => characters::apply(shared, card.as_deref(), &chosen.fields),
         Target::LorebookEntry { lorebook, uid } => {
-            worlds::apply(&shared, lorebook, *uid, &chosen.fields)?
+            worlds::apply(shared, lorebook, *uid, &chosen.fields)
         }
         Target::Prompt { preset, identifier } => {
-            prompts::apply_prompt(&shared, preset, identifier.as_deref(), &chosen.fields)?
+            prompts::apply_prompt(shared, preset, identifier.as_deref(), &chosen.fields)
         }
-        Target::Preset { preset } => prompts::apply_samplers(&shared, preset, &chosen.fields)?,
-        Target::Regex { id } => regex::apply(&shared, id.as_deref(), &chosen.fields)?,
-        Target::QuickReply { set, id } => quick_replies::apply(&shared, set, *id, &chosen.fields)?,
-        Target::Persona { avatar } => personas::apply(&shared, avatar, &chosen.fields)?,
-    };
-    Ok(axum::Json(applied))
+        Target::Preset { preset } => prompts::apply_samplers(shared, preset, &chosen.fields),
+        Target::Regex { id } => regex::apply(shared, id.as_deref(), &chosen.fields),
+        Target::QuickReply { set, id } => quick_replies::apply(shared, set, *id, &chosen.fields),
+        Target::Persona { avatar } => personas::apply(shared, avatar, &chosen.fields),
+    }
 }

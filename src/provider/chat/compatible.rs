@@ -12,7 +12,9 @@ use std::collections::VecDeque;
 use futures_util::StreamExt;
 use serde_json::{Map, Value, json};
 
-use crate::provider::backend::{Backend, Event, Events, Inputs, Model, Price, Request, Role};
+use crate::provider::backend::{
+    Backend, Event, Events, Inputs, Message, Model, Price, Request, Role,
+};
 use crate::provider::chat::openrouter::cache;
 use crate::provider::error::ProviderError;
 use crate::provider::http::{self, stream};
@@ -314,7 +316,7 @@ pub(crate) fn body(dialect: Dialect, request: &Request) -> Value {
     if matches!(dialect, Dialect::OpenAi | Dialect::Custom) && !request.logit_bias.is_empty() {
         put("logit_bias", Some(json!(request.logit_bias)));
     }
-    if !request.tools.is_empty() {
+    if !request.tools.is_empty() && dialect != Dialect::Perplexity {
         let tools: Vec<Value> = request
             .tools
             .iter()
@@ -355,7 +357,7 @@ pub(crate) fn body(dialect: Dialect, request: &Request) -> Value {
                 body.insert("top_p".into(), json!(f64::EPSILON));
             }
             if let Some(reasoning) = request.reasoning {
-                let kind = if reasoning.include {
+                let kind = if reasoning.include && !in_tool_round(&request.messages) {
                     "enabled"
                 } else {
                     "disabled"
@@ -374,6 +376,17 @@ pub(crate) fn body(dialect: Dialect, request: &Request) -> Value {
         Dialect::SubQ => subq(&mut body, effort),
     }
     Value::Object(body)
+}
+
+/// Whether the prompt ends on tool results after an assistant tool-call turn.
+/// DeepSeek rejects thinking mode during tool rounds unless `reasoning_content`
+/// is echoed on the assistant turn.
+fn in_tool_round(messages: &[Message]) -> bool {
+    messages
+        .iter()
+        .rev()
+        .find(|message| message.role != Role::Tool)
+        .is_some_and(|message| message.role == Role::Assistant && !message.tool_calls.is_empty())
 }
 
 fn put_some(body: &mut Map<String, Value>, key: &str, value: Option<Value>) {

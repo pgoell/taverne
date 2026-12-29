@@ -345,3 +345,240 @@ async fn updating_a_lorebook_entry_keeps_its_existing_map_key() {
     assert_eq!(entries.len(), 1);
     assert_eq!(entries["entry_zero"]["content"], "After");
 }
+
+#[tokio::test]
+async fn new_entity_preserves_explicit_overrides_of_non_zero_defaults() {
+    let scene = Scene::new(
+        "assistant-defaults-preserved",
+        vec![
+            calling(&[
+                (
+                    "c1",
+                    "propose_lorebook_entry",
+                    json!({
+                        "lorebook": "DefaultsBook",
+                        "summary": "Entry overriding defaults.",
+                        "fields": {
+                            "comment": "Dock",
+                            "key": ["dock"],
+                            "content": "Quiet dock.",
+                            "selective": false,
+                            "useProbability": false,
+                            "order": 0,
+                            "depth": 0,
+                        },
+                    }),
+                ),
+                (
+                    "c2",
+                    "propose_prompt",
+                    json!({
+                        "summary": "Disabled draft prompt.",
+                        "fields": {
+                            "name": "Draft",
+                            "content": "Keep brief.",
+                            "enabled": false,
+                        },
+                    }),
+                ),
+                (
+                    "c3",
+                    "propose_regex_script",
+                    json!({
+                        "summary": "Script with runOnEdit off.",
+                        "fields": {
+                            "scriptName": "Strip",
+                            "findRegex": "/foo/g",
+                            "runOnEdit": false,
+                        },
+                    }),
+                ),
+            ]),
+            quick(&["Proposed all three."], 0),
+        ],
+    )
+    .await;
+
+    let events = scene.ask(asking("Create all three with overrides.")).await;
+    let proposals = named(&events, "proposal");
+    assert_eq!(proposals.len(), 3);
+
+    for proposal in &proposals {
+        let (status, applied) = scene
+            .apply(json!({"target": proposal["target"], "fields": proposal["fields"]}))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{applied}");
+    }
+
+    let book = read(&scene, Kind::Worlds, "DefaultsBook.json");
+    let entry = &book["entries"]["0"];
+    assert_eq!(entry["selective"], false);
+    assert_eq!(entry["useProbability"], false);
+    assert_eq!(entry["order"], 0);
+    assert_eq!(entry["depth"], 0);
+
+    let preset = read(&scene, Kind::OpenAiSettings, "Default.json");
+    let draft = preset["prompts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "Draft")
+        .unwrap();
+    let order = preset["prompt_order"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["character_id"] == 100_001)
+        .unwrap()["order"]
+        .as_array()
+        .unwrap();
+    let entry_order = order
+        .iter()
+        .find(|item| item["identifier"] == draft["identifier"])
+        .unwrap();
+    assert_eq!(entry_order["enabled"], false);
+
+    let scripts = scene.fixture.settings()["extension_settings"]["regex"].clone();
+    assert_eq!(scripts[0]["runOnEdit"], false);
+}
+
+#[tokio::test]
+async fn parallel_lorebook_applies_never_drop_entries() {
+    let scene = Scene::new("assistant-parallel-worlds", vec![]).await;
+    let handles: Vec<_> = (0..5)
+        .map(|i| {
+            let payload = json!({
+                "target": {"area": "lorebook_entry", "lorebook": "Concurrent"},
+                "fields": [
+                    {"key": "comment", "before": "", "after": format!("Entry {i}")},
+                    {"key": "key", "before": [], "after": [format!("k{i}")]},
+                    {"key": "content", "before": "", "after": format!("Fact {i}")},
+                ],
+            });
+            scene.apply(payload)
+        })
+        .collect();
+    let results = futures_util::future::join_all(handles).await;
+    for (status, body) in results {
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let book = read(&scene, Kind::Worlds, "Concurrent.json");
+    assert_eq!(book["entries"].as_object().unwrap().len(), 5);
+}
+
+#[tokio::test]
+async fn validates_regex_syntax_test_tool_and_apply_guards() {
+    let scene = Scene::new(
+        "assistant-regex-and-guards",
+        vec![
+            calling(&[
+                (
+                    "c1",
+                    "test_regex",
+                    json!({
+                        "findRegex": "/\\*([^*]+)\\*/g",
+                        "replaceString": "$1",
+                        "samples": ["*waves* hello", "plain text"],
+                    }),
+                ),
+                (
+                    "c2",
+                    "propose_regex_script",
+                    json!({
+                        "summary": "Broken regex.",
+                        "fields": {"scriptName": "Bad", "findRegex": "/[unclosed/g"},
+                    }),
+                ),
+                (
+                    "c3",
+                    "propose_prompt",
+                    json!({
+                        "summary": "Bad role.",
+                        "fields": {"name": "Bad", "role": "developer", "content": "hi"},
+                    }),
+                ),
+            ]),
+            quick(&["Checked."], 0),
+        ],
+    )
+    .await;
+
+    let events = scene
+        .ask(asking("Test regex and try invalid fields."))
+        .await;
+    let tools = named(&events, "tool");
+    assert_eq!(tools[0]["error"], Value::Null);
+    assert!(
+        tools[1]["error"]
+            .as_str()
+            .unwrap()
+            .contains("not a valid regex")
+    );
+    assert!(
+        tools[2]["error"]
+            .as_str()
+            .unwrap()
+            .contains("must be one of")
+    );
+
+    let (status, _) = scene
+        .apply(json!({
+            "target": {"area": "prompt", "preset": "Default", "identifier": "chatHistory"},
+            "fields": [{"key": "content", "before": "", "after": "hijack"}],
+        }))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = scene
+        .apply(json!({
+            "target": {"area": "lorebook_entry", "lorebook": "Harbour"},
+            "fields": [{"key": "content", "before": "", "after": "No title"}],
+        }))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = scene
+        .apply(json!({
+            "target": {"area": "character", "card": "Bea"},
+            "fields": [{"key": "world", "before": "", "after": "Harbour"}],
+        }))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let bea = taverne::store::characters::Characters::new(scene.fixture.data())
+        .read("Bea")
+        .unwrap();
+    assert_eq!(bea.card.extensions.world, "Harbour");
+}
+
+#[tokio::test]
+async fn corrupted_lorebook_is_not_wiped_and_custom_map_keys_update_in_place() {
+    let scene = Scene::new("assistant-worlds-safety", vec![]).await;
+    let bad_path = file_named(&scene.fixture.data(), Kind::Worlds, "Broken.json");
+    std::fs::write(&bad_path, "{not valid json").unwrap();
+
+    let (status, _) = scene
+        .apply(json!({
+            "target": {"area": "lorebook_entry", "lorebook": "Broken"},
+            "fields": [{"key": "comment", "before": "", "after": "Fresh"}],
+        }))
+        .await;
+    assert_ne!(status, StatusCode::OK);
+    assert_eq!(scene.fixture.text(&bad_path), "{not valid json");
+
+    let custom_path = file_named(&scene.fixture.data(), Kind::Worlds, "CustomKeys.json");
+    std::fs::write(
+        &custom_path,
+        r#"{"entries":{"entry_alpha":{"uid":7,"comment":"Old","key":["a"],"content":"Body"}}}"#,
+    )
+    .unwrap();
+    let (status, applied) = scene
+        .apply(json!({
+            "target": {"area": "lorebook_entry", "lorebook": "CustomKeys", "uid": 7},
+            "fields": [{"key": "comment", "before": "Old", "after": "New"}],
+        }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let book = read(&scene, Kind::Worlds, "CustomKeys.json");
+    assert_eq!(book["entries"].as_object().unwrap().len(), 1);
+    assert_eq!(book["entries"]["entry_alpha"]["comment"], "New");
+}

@@ -64,7 +64,7 @@ use crate::store::settings::personas::Position;
 use crate::store::settings::profiles::source::Source;
 use chat::preset::{Inlining, builder_settings, model_of, preset_fields};
 
-pub(super) static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
+pub(crate) static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
 
 /// A turn ready to send: the prompt, the request that carries it, and what
 /// the build changed that the chat and the settings keep.

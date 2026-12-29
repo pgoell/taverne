@@ -268,3 +268,48 @@ async fn proposals_from_repeated_call_ids_are_told_apart() {
     assert_eq!(ids.len(), 2);
     assert_ne!(ids[0], ids[1]);
 }
+
+#[tokio::test]
+async fn assistant_sanitizes_rp_preset_settings_and_rejects_empty_messages() {
+    let scene = Scene::new("assistant-sanitizes", vec![quick(&["Done."], 0)]).await;
+
+    let (status, _) = ask(
+        scene.app.clone(),
+        "POST",
+        "/api/assistant",
+        Some(json!({"messages": []})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let events = scene.ask(asking("Check my setup.")).await;
+    assert_eq!(events.last().unwrap().0, "done");
+
+    let body = &scene.fake.bodies()[0];
+    let temp = body["temperature"].as_f64().unwrap();
+    assert!(
+        temp <= 0.7,
+        "assistant should clamp high RP temperature: {temp}"
+    );
+    assert!(body.get("repetition_penalty").is_none());
+    assert!(body.get("frequency_penalty").is_none());
+    assert!(body.get("presence_penalty").is_none());
+    assert!(body.get("plugins").is_none());
+    assert!(body["max_tokens"].as_u64().unwrap() >= 4096);
+}
+
+#[tokio::test]
+async fn model_refusal_without_text_emits_error_event() {
+    let refused = Answer::Stream {
+        pieces: vec![
+            data(&json!({
+                "choices": [{"index": 0, "delta": {}, "finish_reason": "content_filter"}],
+            })),
+            "data: [DONE]\n\n".to_owned(),
+        ],
+        pause: std::time::Duration::from_millis(2),
+    };
+    let scene = Scene::new("assistant-refused", vec![refused]).await;
+    let events = scene.ask(asking("Say something.")).await;
+    assert_eq!(events.last().unwrap().0, "error");
+}

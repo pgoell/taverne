@@ -11,6 +11,7 @@ pub(super) mod worlds;
 use serde_json::{Map, Value};
 
 use super::tools::{Ran, Refusal};
+use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
 use crate::provider::backend::Tool;
 
@@ -50,12 +51,32 @@ pub(super) const AREAS: [Area; 6] = [
 
 /// The text argument `key`, which the call must give.
 fn text(arguments: &Value, key: &str) -> Result<String, Refusal> {
+    opt_text(arguments, key).ok_or_else(|| Refusal(format!("give {key}")))
+}
+
+/// Optional text argument `key`, treating null and blank strings as omitted.
+fn opt_text(arguments: &Value, key: &str) -> Option<String> {
     arguments
         .get(key)
         .and_then(Value::as_str)
-        .filter(|given| !given.trim().is_empty())
+        .map(str::trim)
+        .filter(|given| !given.is_empty())
         .map(str::to_owned)
-        .ok_or_else(|| Refusal(format!("give {key}")))
+}
+
+/// Ensures `key` is present and non-blank in `afters` when creating a new item,
+/// or non-blank whenever present on an update.
+fn require_text(
+    afters: &Map<String, Value>,
+    key: &str,
+    creating: bool,
+    message: &str,
+) -> Result<(), Error> {
+    match afters.get(key).and_then(Value::as_str) {
+        Some(value) if value.trim().is_empty() => Err(Error::new(Code::BadRequest, message)),
+        None if creating => Err(Error::new(Code::BadRequest, message)),
+        _ => Ok(()),
+    }
 }
 
 /// The `summary` and the `fields` of a proposal.

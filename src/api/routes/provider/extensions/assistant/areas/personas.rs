@@ -4,7 +4,7 @@
 use serde_json::{Map, Value, json};
 
 use super::super::change::{Applied, Field, Target};
-use super::super::fields::{self, Kind, Spec};
+use super::super::fields::{self, Spec, text, whole};
 use super::super::tools::{Ran, Refusal, tool};
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
@@ -12,14 +12,27 @@ use crate::provider::backend::Tool;
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona, Position, Role};
 
+const POSITIONS: &[i64] = &[0, 1, 2, 3, 4, 9];
+const ROLES: &[i64] = &[0, 1, 2];
+
 const SPEC: Spec = &[
-    ("name", Kind::Text),
-    ("title", Kind::Text),
-    ("description", Kind::Text),
-    ("position", Kind::Whole),
-    ("depth", Kind::Whole),
-    ("role", Kind::Whole),
-    ("lorebook", Kind::Text),
+    text("name").description("The user's name under this persona."),
+    text("title").description("Short label shown in the persona list."),
+    text("description").description("Persona description injected into the prompt."),
+    whole("position")
+        .default_whole(0)
+        .allowed(POSITIONS)
+        .description(
+            "0 in prompt, 1 after char, 2 top of AN, 3 bottom of AN, 4 at depth, 9 nowhere.",
+        ),
+    whole("depth")
+        .default_whole(2)
+        .description("Chat depth when position is 4."),
+    whole("role")
+        .default_whole(0)
+        .allowed(ROLES)
+        .description("0 system, 1 user, 2 assistant."),
+    text("lorebook").description("Lorebook name attached to this persona."),
 ];
 
 pub(in super::super) fn tools() -> Vec<Tool> {
@@ -87,6 +100,11 @@ fn list(shared: &Shared) -> Result<Ran, Refusal> {
 fn propose(shared: &Shared, arguments: &Value) -> Result<Ran, Refusal> {
     let (summary, given) = super::proposal_of(arguments)?;
     let avatar = super::text(arguments, "avatar")?;
+    if let Some(name) = given.get("name").and_then(Value::as_str)
+        && name.trim().is_empty()
+    {
+        return Err(Refusal::from("a persona's `name` cannot be empty"));
+    }
     let persona = personas::by_avatar(&shared.settings()?, &avatar)
         .ok_or_else(|| Refusal(format!("there is no persona {avatar:?}")))?;
     let fields = fields::proposed(SPEC, Some(&fields_of(&persona)), given)?;
@@ -107,6 +125,7 @@ pub(in super::super) fn apply(
         let mut persona = personas::by_avatar(settings, avatar)
             .ok_or_else(|| Error::new(Code::NotFound, "the persona is gone"))?;
         let afters = fields::chosen(SPEC, Some(&fields_of(&persona)), fields)?;
+        super::require_text(&afters, "name", false, "a persona's `name` cannot be empty")?;
         let text = |key: &str| afters.get(key).and_then(Value::as_str).map(str::to_owned);
         let whole = |key: &str| afters.get(key).and_then(Value::as_i64);
         if let Some(name) = text("name") {

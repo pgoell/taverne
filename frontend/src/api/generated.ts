@@ -17,9 +17,9 @@ export type Assistant_Said = { readonly "role": Assistant_Speaker, readonly "tex
 
 export const Assistant_Said = Schema.Struct({ "role": Assistant_Speaker, "text": Schema.String }).annotate({ "description": "One message of the conversation so far.", "identifier": "assistant.Said" })
 
-export type Assistant_Asked = { readonly "card"?: string | null, readonly "chat"?: string | null, readonly "messages": globalThis.ReadonlyArray<Assistant_Said>, readonly "model"?: string | null, readonly "world"?: string | null }
+export type Assistant_Asked = { readonly "card"?: string | null, readonly "chat"?: string | null, readonly "group"?: string | null, readonly "messages": globalThis.ReadonlyArray<Assistant_Said>, readonly "model"?: string | null, readonly "world"?: string | null }
 
-export const Assistant_Asked = Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card id of the character the user has open, which \"this\ncharacter\" means." })), "chat": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The chat name the user has open for `card`, which \"this chat\" means." })), "messages": Schema.Array(Assistant_Said).annotate({ "description": "The conversation, oldest first, ending in the user's message." }), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The model to ask, over the one the chat replies with." })), "world": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The lorebook name the user has open, which \"this lorebook\" means." })) }).annotate({ "description": "What the assistant is asked.", "identifier": "assistant.Asked" })
+export const Assistant_Asked = Schema.Struct({ "card": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The card id of the character the user has open, which \"this\ncharacter\" means." })), "chat": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The chat name the user has open for `card` or `group`, which \"this\nchat\" means." })), "group": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The group id of the group chat the user has open, which \"this group\"\nmeans." })), "messages": Schema.Array(Assistant_Said).annotate({ "description": "The conversation, oldest first, ending in the user's message." }), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The model to ask, over the one the chat replies with." })), "world": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The lorebook name the user has open, which \"this lorebook\" means." })) }).annotate({ "description": "What the assistant is asked.", "identifier": "assistant.Asked" })
 
 export type Assistant_Field = { readonly "after": Schema.Json, readonly "before": Schema.Json, readonly "key": string } & { readonly [x: string]: Schema.Json }
 
@@ -841,9 +841,17 @@ export type ApplyAssistantChange409 = Failure
 
 export const ApplyAssistantChange409 = Failure
 
+export type ReadAssistantConversationParams = { readonly "scope"?: string }
+
+export const ReadAssistantConversationParams = Schema.Struct({ "scope": Schema.optionalKey(Schema.String) })
+
 export type ReadAssistantConversation200 = Assistant_Conversation
 
 export const ReadAssistantConversation200 = Assistant_Conversation
+
+export type SaveAssistantConversationParams = { readonly "scope"?: string }
+
+export const SaveAssistantConversationParams = Schema.Struct({ "scope": Schema.optionalKey(Schema.String) })
 
 export type SaveAssistantConversationRequestJson = Assistant_Saved
 
@@ -3861,12 +3869,14 @@ export const make = <E, R>(
     }))
     ),
     "readAssistantConversation": (options: Parameters<TaverneApi["readAssistantConversation"]>[0]) => HttpClientRequest.get("/api/assistant/conversation").pipe(
+      HttpClientRequest.setUrlParams({ "scope": options?.params?.["scope"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ReadAssistantConversation200),
       orElse: unexpectedStatus
     }))
     ),
     "saveAssistantConversation": (options: Parameters<TaverneApi["saveAssistantConversation"]>[0]) => HttpClientRequest.put("/api/assistant/conversation").pipe(
+      HttpClientRequest.setUrlParams({ "scope": options.params?.["scope"] as any }),
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(SaveAssistantConversation200),
@@ -6045,16 +6055,16 @@ readonly "applyAssistantChange": {
 * The conversation as it was saved last.
 */
 readonly "readAssistantConversation": {
-    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadAssistantConversation200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ReadAssistantConversation200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly params?: typeof ReadAssistantConversationParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadAssistantConversation200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly params?: typeof ReadAssistantConversationParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ReadAssistantConversation200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
 * Saves the conversation, unless another device saved one since the page
 * read `base`: then it answers 409, and the page reads the newer one.
 */
 readonly "saveAssistantConversation": {
-    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SaveAssistantConversationRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SaveAssistantConversation200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SaveAssistantConversation409", SaveAssistantConversation409>, R>;
-    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SaveAssistantConversationRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SaveAssistantConversation200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SaveAssistantConversation409", SaveAssistantConversation409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly params?: typeof SaveAssistantConversationParams.Encoded | undefined; readonly payload: typeof SaveAssistantConversationRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<SaveAssistantConversation200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SaveAssistantConversation409", SaveAssistantConversation409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly params?: typeof SaveAssistantConversationParams.Encoded | undefined; readonly payload: typeof SaveAssistantConversationRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SaveAssistantConversation200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SaveAssistantConversation409", SaveAssistantConversation409>, R>;
   }
   /**
 * The file names of every background, sorted.

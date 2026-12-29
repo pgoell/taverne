@@ -2,7 +2,7 @@ import { Component } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { ChevronDown, ChevronUp, GripVertical, Pencil, Plus, Trash2 } from "lucide";
+import { ChevronDown, ChevronUp, GripVertical, Pencil, Plus, Trash2, WandSparkles } from "lucide";
 import { Taverne } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
@@ -10,6 +10,7 @@ import { input, Note, Panel, quietButton } from "../../../components/ui/Panel.ts
 import { Unsaved } from "../../../components/unsaved/Unsaved.ts";
 import { ListPresets } from "../../../queries/settings/presets/ListPresets.ts";
 import { type Preset, ReadPreset } from "../../../queries/settings/presets/ReadPreset.ts";
+import { assistantUrl } from "../../../routes.ts";
 import {
   ChangePrompt,
   DeletePrompt,
@@ -284,6 +285,10 @@ const view = PromptsDef.fragment((h, model: PromptsModel) => {
           .disabled(name === "")
           .on("click", PromptsMessage.ClickedAdd())
           .children(Icon(h, Plus, "size-4"), "Add prompt"),
+        h.a
+          .class(cn(quietButton, "inline-flex items-center gap-1.5"))
+          .attr("href", assistantUrl())
+          .children(Icon(h, WandSparkles, "size-3.5 text-primary"), "Assistant"),
       ),
       h.div.class(cn("flex flex-wrap items-center gap-2")).children(
         h.input

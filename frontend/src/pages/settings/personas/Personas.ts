@@ -2,7 +2,7 @@ import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { BookOpen, ImageUp, Plus, Search, Star } from "lucide";
+import { BookOpen, ImageUp, Plus, Search, Star, WandSparkles } from "lucide";
 import type { Personas_Shown } from "../../../api/generated.ts";
 import {
   personaPictureUrl,
@@ -18,6 +18,7 @@ import { input, Note, Panel, quietButton, saveButton } from "../../../components
 import { ListPersonas } from "../../../queries/settings/ListPersonas.ts";
 import { SettingsTag } from "../../../queries/tags.ts";
 import { ListWorlds } from "../../../queries/worlds/ListWorlds.ts";
+import { assistantUrl } from "../../../routes.ts";
 import { blankEditing, Editing, PersonaEditor } from "./PersonaEditor.ts";
 
 const PersonasMessage = UiSchema.TaggedEnum({
@@ -357,8 +358,12 @@ const view = PersonasDef.fragment((h, model: PersonasModel) => {
               .value(model.search)
               .on("input", ({ value }) => PersonasMessage.UpdatedSearch({ text: value })),
           ),
+        h.a
+          .class(cn(quietButton, personas.length <= 3 && "ml-auto"))
+          .attr("href", assistantUrl())
+          .children(Icon(h, WandSparkles, "size-3.5 text-primary"), "Assistant"),
         h.button
-          .class(cn(saveButton, personas.length <= 3 && "ml-auto"))
+          .class(cn(saveButton))
           .attr("type", "button")
           .on("click", PersonasMessage.ClickedNew())
           .children(Icon(h, Plus, "size-4"), "New persona"),

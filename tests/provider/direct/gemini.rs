@@ -190,6 +190,54 @@ async fn function_calls_come_back_as_tool_calls_and_go_back_with_their_names() {
 }
 
 #[tokio::test]
+async fn duplicate_call_ids_in_one_round_keep_their_distinct_function_names() {
+    let pieces = vec![data(json!({
+        "candidates": [{"content": {"role": "model", "parts": [{"text": "ok"}]}, "finishReason": "STOP"}],
+    }))];
+    let fake = Fake::start(Answer::Stream(pieces)).await;
+    let request = Request::new(
+        MODEL,
+        vec![
+            Message::text(Role::User, "do both"),
+            Message {
+                tool_calls: vec![
+                    ToolCall {
+                        id: "dup".to_owned(),
+                        name: "first_tool".to_owned(),
+                        arguments: "{}".to_owned(),
+                    },
+                    ToolCall {
+                        id: "dup".to_owned(),
+                        name: "second_tool".to_owned(),
+                        arguments: "{}".to_owned(),
+                    },
+                ],
+                ..Message::text(Role::Assistant, "")
+            },
+            Message {
+                tool_call_id: Some("dup".to_owned()),
+                ..Message::text(Role::Tool, "one")
+            },
+            Message {
+                tool_call_id: Some("dup".to_owned()),
+                ..Message::text(Role::Tool, "two")
+            },
+        ],
+    );
+
+    let _ = drain(&client(&fake), &request).await.expect("a reply");
+    let body: Value = serde_json::from_str(&fake.body()).expect("JSON");
+    assert_eq!(
+        body["contents"][2]["parts"][0]["functionResponse"]["name"],
+        "first_tool"
+    );
+    assert_eq!(
+        body["contents"][2]["parts"][1]["functionResponse"]["name"],
+        "second_tool"
+    );
+}
+
+#[tokio::test]
 async fn a_blocked_prompt_is_refused() {
     let fake = Fake::start(Answer::Stream(vec![data(
         json!({"promptFeedback": {"blockReason": "PROHIBITED_CONTENT"}}),

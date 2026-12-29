@@ -5,7 +5,7 @@
 //! and `sendMakerSuiteRequest` of `src/endpoints/backends/chat-completions.js`.
 //! <https://ai.google.dev/api/generate-content>
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -223,7 +223,7 @@ fn convert(
         rest = &rest[1..];
     }
     let gemini_3 = model.contains("gemini-3");
-    let mut names: HashMap<&str, &str> = HashMap::new();
+    let mut names: HashMap<&str, VecDeque<&str>> = HashMap::new();
     let mut contents: Vec<Value> = Vec::new();
     for (index, message) in rest.iter().enumerate() {
         let role = match message.role {
@@ -243,10 +243,16 @@ fn convert(
                     part["thoughtSignature"] = json!(SKIP_SIGNATURE);
                 }
                 parts.push(part);
-                names.insert(&call.id, &call.name);
+                names
+                    .entry(call.id.as_str())
+                    .or_default()
+                    .push_back(call.name.as_str());
             }
         } else if let Some(id) = &message.tool_call_id {
-            let name = names.get(id.as_str()).copied().unwrap_or("unknown");
+            let name = names
+                .get_mut(id.as_str())
+                .and_then(VecDeque::pop_front)
+                .unwrap_or("unknown");
             parts.push(json!({
                 "functionResponse": {
                     "name": name,

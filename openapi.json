@@ -121,6 +121,17 @@
         ],
         "summary": "The conversation as it was saved last.",
         "operationId": "readAssistantConversation",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "Logical scope key (e.g. `card:Bea`, `chat:Bea:Dock`, `world:Harbour`).\nOmitted or empty selects the default global conversation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The conversation.",
@@ -140,6 +151,17 @@
         ],
         "summary": "Saves the conversation, unless another device saved one since the page\nread `base`: then it answers 409, and the page reads the newer one.",
         "operationId": "saveAssistantConversation",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "Logical scope key (e.g. `card:Bea`, `chat:Bea:Dock`, `world:Harbour`).\nOmitted or empty selects the default global conversation.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -11771,7 +11793,14 @@
               "string",
               "null"
             ],
-            "description": "The chat name the user has open for `card`, which \"this chat\" means."
+            "description": "The chat name the user has open for `card` or `group`, which \"this\nchat\" means."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The group id of the group chat the user has open, which \"this group\"\nmeans."
           },
           "messages": {
             "type": "array",

@@ -1,5 +1,5 @@
 import type { Html } from "@effect/ui/html";
-import { MicOff, Pencil, X } from "lucide";
+import { MicOff, Pencil, WandSparkles, X } from "lucide";
 import type { Characters_Entry } from "../../../../api/generated.ts";
 import { pictureUrl, portraitUrl, thumbnailUrl } from "../../../../api/Taverne.ts";
 import type { LightboxItem } from "../../../../components/lightbox/Lightbox.ts";
@@ -8,7 +8,7 @@ import { glass } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import type { Group } from "../../../../queries/characters/ListGroups.ts";
 import { type Owner, stemOf } from "../../../../queries/chats/Owner.ts";
-import { AppRoute } from "../../../../routes.ts";
+import { AppRoute, assistantUrl } from "../../../../routes.ts";
 import { ChatWorldPicker } from "../../../worlds/ChatWorldPicker.ts";
 import { ChatPageMessage } from "../../actions.ts";
 
@@ -197,18 +197,32 @@ export const MembersPanel = (
               `${options.cast.length} members · ${options.messages} messages · ${strategyNames[options.group.strategy]}`,
             ),
         ),
-        h.a
-          .class(
-            cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-            ),
-          )
-          .attrs({
-            href: AppRoute.print(AppRoute.Group({ params: { group: options.group.id } })),
-            "aria-label": "Edit group",
-            title: "Edit group",
-          })
-          .children(Icon(h, Pencil, "size-4")),
+        h.div.class(cn("flex shrink-0 items-center gap-1")).children(
+          h.a
+            .class(
+              cn(
+                "flex size-8 shrink-0 items-center justify-center rounded-md text-primary transition-colors hover:bg-accent",
+              ),
+            )
+            .attrs({
+              href: assistantUrl(undefined, { group: options.group.id, chat: options.chat }),
+              "aria-label": "Open assistant for this group",
+              title: "Assistant",
+            })
+            .children(Icon(h, WandSparkles, "size-4")),
+          h.a
+            .class(
+              cn(
+                "flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              ),
+            )
+            .attrs({
+              href: AppRoute.print(AppRoute.Group({ params: { group: options.group.id } })),
+              "aria-label": "Edit group",
+              title: "Edit group",
+            })
+            .children(Icon(h, Pencil, "size-4")),
+        ),
       ),
       h.ul
         .class(cn("flex flex-col gap-3 border-t border-border pt-4"))

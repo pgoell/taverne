@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::areas::AREAS;
 use super::change::{Field, Proposal, Target};
+use super::fields;
 use crate::api::error::Error;
 use crate::api::state::Shared;
 use crate::provider::backend::Tool;
@@ -41,12 +42,37 @@ impl Ran {
         summary: String,
         fields: Vec<Field>,
     ) -> Self {
+        Self::proposed_with_note(target, title, summary, fields, None)
+    }
+
+    pub(super) fn proposed_with_note(
+        target: Target,
+        title: String,
+        summary: String,
+        fields: Vec<Field>,
+        extra_note: Option<String>,
+    ) -> Self {
         let keys: Vec<&str> = fields.iter().map(|field| field.key.as_str()).collect();
+        let removed = fields::removed_list_items(&fields);
+        let mut result = json!({
+            "proposed": keys,
+            "note": "The user now sees this proposal and decides. Nothing is saved yet.",
+        });
+        if !removed.is_empty() {
+            let parts: Vec<String> = removed
+                .iter()
+                .map(|(key, count)| format!("{key} drops {count} existing item(s)"))
+                .collect();
+            result["warning"] = json!(format!(
+                "List replacement removes existing items ({}). Double-check this was intended.",
+                parts.join(", ")
+            ));
+        }
+        if let Some(note) = extra_note {
+            result["hint"] = json!(note);
+        }
         Self {
-            result: json!({
-                "proposed": keys,
-                "note": "The user now sees this proposal and decides. Nothing is saved yet.",
-            }),
+            result,
             shown: format!("Proposed changes to {title}"),
             proposal: Some(Proposal {
                 id: String::new(),
