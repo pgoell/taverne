@@ -45,9 +45,20 @@ describe("discover deck helpers", () => {
     expect(new Set(favs)).toEqual(new Set(["alpha", "gamma"]));
   });
 
-  it("omits excluded stems such as passed or deleted cards", () => {
+  it("omits excluded stems and keeps the relative order of remaining cards", () => {
+    const full = buildDeck(cards, recent, "all", 7).map((c) => c.stem);
+    const withoutBeta = buildDeck(
+      cards.filter((c) => c.stem !== "beta"),
+      recent,
+      "all",
+      7,
+    ).map((c) => c.stem);
+    expect(withoutBeta).toEqual(full.filter((stem) => stem !== "beta"));
+
     const remaining = buildDeck(cards, recent, "all", 7, new Set(["beta", "delta"]));
-    expect(new Set(remaining.map((c) => c.stem))).toEqual(new Set(["alpha", "gamma"]));
+    expect(remaining.map((c) => c.stem)).toEqual(
+      full.filter((stem) => stem !== "beta" && stem !== "delta"),
+    );
     expect(withoutStem(["alpha", "beta", "gamma"], "beta")).toEqual(["alpha", "gamma"]);
   });
 
