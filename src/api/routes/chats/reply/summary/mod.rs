@@ -181,19 +181,21 @@ async fn summarize(
 ) -> Result<Option<Shown>, Error> {
     let settings = Summaries::read(&shared.settings()?);
     let slot = who.slot(chat);
-    let Some(stop) = shared.replies().start(&slot) else {
-        return if force {
-            Err(Error::new(
-                Code::Conflict,
-                "a summary of this chat is under way",
-            ))
-        } else {
-            Ok(None)
-        };
+    let stop = match shared.replies().start(&slot) {
+        Ok(stop) => stop,
+        Err(busy) => {
+            return if force {
+                Err(busy.into_error("a summary of this chat is under way"))
+            } else {
+                Ok(None)
+            };
+        }
     };
-    let made = ask(shared, who, chat, (force, model), &settings, &slot, stop).await;
-    shared.replies().finish(&slot);
-    made
+    let _guard = super::Slot {
+        replies: std::sync::Arc::clone(shared.replies()),
+        key: slot.clone(),
+    };
+    ask(shared, who, chat, (force, model), &settings, &slot, stop).await
 }
 
 async fn ask(

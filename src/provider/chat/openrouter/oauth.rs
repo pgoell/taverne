@@ -9,6 +9,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::provider::chat::openrouter::client::REFERER;
+use crate::provider::http;
 use crate::provider::key::Key;
 
 /// OpenRouter's OAuth PKCE authorization page.
@@ -30,6 +31,8 @@ pub enum OAuthError {
     Rejected { status: u16, message: String },
     #[error("could not reach OpenRouter to finish connecting: {0}")]
     Transport(#[from] reqwest::Error),
+    #[error(transparent)]
+    Blocked(#[from] http::Blocked),
     #[error("OpenRouter returned no API key")]
     EmptyKey,
 }
@@ -123,14 +126,25 @@ struct ExchangeResponse {
 }
 
 /// Exchanges an OpenRouter OAuth authorization `code` and its server-held
-/// `verifier` at `{base}/auth/keys` for a user API key.
+/// `verifier` at `{base}/auth/keys` for a user API key using
+/// [`http::Policy::from_env`].
 /// <https://openrouter.ai/docs/guides/overview/auth/oauth>
 pub async fn exchange(base: &str, code: &str, verifier: &Key) -> Result<Key, OAuthError> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let http = reqwest::Client::new();
+    exchange_with_policy(base, code, verifier, http::Policy::from_env()).await
+}
+
+/// Exchanges an OpenRouter OAuth authorization `code` and `verifier` while
+/// enforcing outbound HTTP `policy`.
+pub async fn exchange_with_policy(
+    base: &str,
+    code: &str,
+    verifier: &Key,
+    policy: http::Policy,
+) -> Result<Key, OAuthError> {
+    let http = http::Client::with_policy(policy);
     let url = format!("{}/auth/keys", base.trim_end_matches('/'));
     let response = http
-        .post(url)
+        .post(&url)?
         .header("HTTP-Referer", REFERER)
         .header("X-Title", crate::NAME)
         .json(&ExchangeRequest {

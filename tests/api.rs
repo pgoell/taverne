@@ -318,6 +318,9 @@ fn the_document_describes_the_health_route_and_the_one_error_shape() {
             "not_found",
             "forbidden",
             "conflict",
+            "payload_too_large",
+            "quota_exceeded",
+            "too_many_requests",
             "internal",
             "upstream"
         ])

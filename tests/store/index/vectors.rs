@@ -96,3 +96,29 @@ fn a_file_that_is_no_store_is_replaced_by_an_empty_one() {
     store.insert("m", "a", &[item(1, 0, "north")]).unwrap();
     assert_eq!(store.hashes("m", "a").unwrap().len(), 1);
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn run_offloads_vector_queries_to_blocking_pool() {
+    let scratch = Scratch::new("vectors-blocking");
+    let store = Vectors::new(&scratch.open());
+    let worker_thread = std::thread::current().id();
+
+    let insert_thread = store
+        .run(|store| {
+            store.insert("m", "a", &[item(1, 0, "north"), item(2, 1, "east")])?;
+            Ok(std::thread::current().id())
+        })
+        .await
+        .unwrap();
+    assert_ne!(insert_thread, worker_thread);
+
+    let (query_thread, found) = store
+        .run(|store| {
+            let found = store.query("m", &["a".to_owned()], &[1.0, 0.0], 1, 0.5)?;
+            Ok((std::thread::current().id(), found))
+        })
+        .await
+        .unwrap();
+    assert_ne!(query_thread, worker_thread);
+    assert_eq!(texts(&found), ["north"]);
+}

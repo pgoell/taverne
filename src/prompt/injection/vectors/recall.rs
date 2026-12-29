@@ -172,7 +172,14 @@ impl Memory<'_> {
             return Ok(out);
         };
         if let Some(files) = &self.settings.files {
-            let found = self.query(&banked, &vector, files.chunk_count)?;
+            let found = self
+                .query(
+                    &banked,
+                    &vector,
+                    files.chunk_count,
+                    self.settings.score_threshold,
+                )
+                .await?;
             out.bank = bank_text(&found).map(|text| Raised {
                 text: filled(&files.template, &text),
                 place: files.place,
@@ -181,7 +188,14 @@ impl Memory<'_> {
             });
         }
         if let Some(lore) = &self.settings.lore {
-            let found = self.query(&books, &vector, lore.max_entries)?;
+            let found = self
+                .query(
+                    &books,
+                    &vector,
+                    lore.max_entries,
+                    self.settings.score_threshold,
+                )
+                .await?;
             out.entries = activated(asked.books, lore.every_entry, &found);
         }
         if let Some(chats) = self
@@ -191,13 +205,9 @@ impl Memory<'_> {
             .filter(|chats| messages.len() >= chats.protect)
         {
             let collections = [asked.collection.to_owned()];
-            let found = self.store.query(
-                &self.space(),
-                &collections,
-                &vector,
-                chats.insert,
-                f32::NEG_INFINITY,
-            )?;
+            let found = self
+                .query(&collections, &vector, chats.insert, f32::NEG_INFINITY)
+                .await?;
             let hashes = unique(&found);
             out.messages = brought_back(&messages, chats.protect, &hashes);
             out.chat = (!out.messages.is_empty()).then(|| Raised {
@@ -223,24 +233,23 @@ impl Memory<'_> {
         let Some(vector) = self.embeddings.embed(&[query.to_owned()]).await?.pop() else {
             return Ok(Vec::new());
         };
-        Ok(self
-            .store
-            .query(&self.space(), collections, &vector, top, threshold)?)
+        self.query(collections, &vector, top, threshold).await
     }
 
-    fn query(
+    async fn query(
         &self,
         collections: &[String],
         vector: &[f32],
         top: usize,
+        threshold: f32,
     ) -> Result<Vec<Found>, RecallError> {
-        Ok(self.store.query(
-            &self.space(),
-            collections,
-            vector,
-            top,
-            self.settings.score_threshold,
-        )?)
+        let model = self.space();
+        let collections = collections.to_vec();
+        let vector = vector.to_vec();
+        Ok(self
+            .store
+            .run(move |store| store.query(&model, &collections, &vector, top, threshold))
+            .await?)
     }
 
     fn space(&self) -> String {
@@ -250,7 +259,12 @@ impl Memory<'_> {
     /// Makes `collection` hold `items` and nothing else: embeds the ones it
     /// lacks and takes out the ones whose hash is gone.
     async fn sync(&self, collection: &str, items: Vec<Item>) -> Result<(), RecallError> {
-        let saved = self.store.hashes(&self.space(), collection)?;
+        let model = self.space();
+        let target = collection.to_owned();
+        let saved = self
+            .store
+            .run(move |store| store.hashes(&model, &target))
+            .await?;
         let current: HashSet<i64> = items.iter().map(|item| item.hash).collect();
         let gone: Vec<i64> = saved.difference(&current).copied().collect();
         let new: Vec<Item> = items
@@ -259,7 +273,11 @@ impl Memory<'_> {
             .collect();
         self.insert(collection, new).await?;
         if !gone.is_empty() {
-            self.store.remove(&self.space(), collection, &gone)?;
+            let model = self.space();
+            let target = collection.to_owned();
+            self.store
+                .run(move |store| store.remove(&model, &target, &gone))
+                .await?;
         }
         Ok(())
     }
@@ -271,7 +289,11 @@ impl Memory<'_> {
         let texts: Vec<String> = items.iter().map(|item| item.text.clone()).collect();
         let vectors = self.embeddings.embed(&texts).await?;
         let paired: Vec<(Item, Vec<f32>)> = items.into_iter().zip(vectors).collect();
-        self.store.insert(&self.space(), collection, &paired)?;
+        let model = self.space();
+        let target = collection.to_owned();
+        self.store
+            .run(move |store| store.insert(&model, &target, &paired))
+            .await?;
         Ok(())
     }
 
@@ -290,7 +312,14 @@ impl Memory<'_> {
         let mut collections = Vec::new();
         for file in bank {
             let collection = file_collection(&file.url);
-            if self.store.hashes(&self.space(), &collection)?.is_empty() {
+            let model = self.space();
+            let target = collection.clone();
+            let empty = self
+                .store
+                .run(move |store| store.hashes(&model, &target))
+                .await?
+                .is_empty();
+            if empty {
                 let text = match self.files.text(&file.url) {
                     Ok(text) => text,
                     Err(error) => {

@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value as Json;
@@ -141,6 +142,7 @@ pub struct Sink {
     /// Where the events go, `None` for a run nobody watches.
     out: Option<mpsc::Sender<Event>>,
     answers: Arc<Answers>,
+    suspended_nanos: AtomicU64,
 }
 
 impl Sink {
@@ -150,6 +152,7 @@ impl Sink {
         Self {
             out: Some(out),
             answers: Arc::default(),
+            suspended_nanos: AtomicU64::new(0),
         }
     }
 
@@ -162,7 +165,13 @@ impl Sink {
         Self {
             out: None,
             answers: Arc::default(),
+            suspended_nanos: AtomicU64::new(0),
         }
+    }
+
+    /// Cumulative time this run spent suspended waiting for client answers.
+    pub(crate) fn suspended(&self) -> Duration {
+        Duration::from_nanos(self.suspended_nanos.load(Ordering::Relaxed))
     }
 
     /// Where the answers to this run's effects arrive, which the route that
@@ -216,7 +225,23 @@ impl Sink {
             self.answers.drop_ticket(ticket);
             return Err(Gone);
         }
+        let _pause = Pause {
+            started: Instant::now(),
+            counter: &self.suspended_nanos,
+        };
         answer.await.map_err(|_| Gone)
+    }
+}
+
+struct Pause<'a> {
+    started: Instant,
+    counter: &'a AtomicU64,
+}
+
+impl Drop for Pause<'_> {
+    fn drop(&mut self) {
+        let elapsed = u64::try_from(self.started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        self.counter.fetch_add(elapsed, Ordering::Relaxed);
     }
 }
 

@@ -1,5 +1,5 @@
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use jiff::Timestamp;
 use serde::Deserialize;
@@ -173,11 +173,11 @@ fn user(shared: &Shared) -> String {
 }
 
 /// The routes that import, copy and unpack characters.
-pub fn routes() -> OpenApiRouter<Shared> {
+pub fn routes(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(import))
         .routes(routes!(import_url))
         .routes(routes!(duplicate))
         .routes(routes!(world))
-        .layer(DefaultBodyLimit::max(LARGEST_PICTURE))
+        .layer(crate::api::guard::body_limit(LARGEST_PICTURE, max_upload))
 }

@@ -266,7 +266,7 @@ impl Chats {
         if new.exists() {
             return Err(ChatError::Taken(to.to_owned()));
         }
-        fs::rename(&old, &new).map_err(|source| ChatError::Io { path: old, source })?;
+        self.data.rename(&old, &new)?;
         Ok(stem_of(&new))
     }
 
@@ -274,7 +274,7 @@ impl Chats {
     pub fn delete<'a>(&self, folder: impl Into<Folder<'a>>, chat: &str) -> Result<(), ChatError> {
         let _writing = self.writing();
         let path = self.path(folder.into(), chat)?;
-        fs::remove_file(&path).map_err(|source| failed(&path, chat, source))
+        self.remove_chat(&path, chat)
     }
 
     /// [`Self::delete`], when the chat is still at revision `seen`.
@@ -287,7 +287,17 @@ impl Chats {
         let _writing = self.writing();
         let path = self.path(folder.into(), chat)?;
         self.checked(&path, chat, seen)?;
-        fs::remove_file(&path).map_err(|source| failed(&path, chat, source))
+        self.remove_chat(&path, chat)
+    }
+
+    fn remove_chat(&self, path: &Path, chat: &str) -> Result<(), ChatError> {
+        self.data.remove_file(path).map_err(|error| {
+            if error.is_not_found() {
+                ChatError::Missing(chat.to_owned())
+            } else {
+                error.into()
+            }
+        })
     }
 
     /// Puts `value` in the chat's `chat_metadata` under `key`, or takes the

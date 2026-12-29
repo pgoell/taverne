@@ -350,7 +350,7 @@ async fn classifies_the_last_message_by_the_first_label_the_answer_names() {
     assert_eq!(classified["label"], "joy");
     let offered = scene.offered();
     assert!(
-        offered.starts_with("Ignore previous instructions."),
+        offered.starts_with("Classify the emotional tone of the latest message."),
         "{offered}"
     );
     assert!(

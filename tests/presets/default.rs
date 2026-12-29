@@ -1,14 +1,15 @@
 use std::fs;
 
-use serde_json::json;
+use serde_json::{Map, Value, json};
 use taverne::store::data_dir::Kind;
+use taverne::store::presets::chat_completion::Preset;
 use taverne::store::presets::default::{NAME, seed};
 use taverne::store::presets::folder::Folder;
 use taverne::store::settings::file::Settings;
 
 use crate::{Scratch, file, saved};
 
-const SHIPPED: &str = include_str!("openai/Default.json");
+const SHIPPED: &str = include_str!("../../src/store/presets/Default.json");
 
 #[test]
 fn the_first_run_writes_the_shipped_preset_and_selects_it() {
@@ -18,12 +19,25 @@ fn the_first_run_writes_the_shipped_preset_and_selects_it() {
     assert!(seed(&data).expect("the folder is set up"));
 
     let written = file(&data, Kind::OpenAiSettings, NAME);
+    let written_text = String::from_utf8(written).expect("UTF-8");
     assert_eq!(
-        String::from_utf8(written).expect("UTF-8"),
+        written_text,
         SHIPPED
             .strip_suffix('\n')
             .expect("a shipped preset ends in a newline"),
     );
+
+    let fields: Map<String, Value> =
+        serde_json::from_str(&written_text).expect("the shipped preset is a JSON object");
+    let preset = Preset::from_fields(&fields);
+    assert_eq!(preset.prompts.len(), 12);
+    assert_eq!(preset.prompt_order.len(), 2);
+    assert_eq!(
+        preset.prompt("main").expect("main prompt").content,
+        "Respond as {{char}} in an ongoing fictional conversation with {{user}}, staying faithful to the established tone, setting, and character details.",
+    );
+    assert_eq!(preset.to_fields(), fields);
+
     let settings = Settings::read(&data).expect("settings.json is written");
     assert_eq!(settings.preset(), Some(NAME));
 }

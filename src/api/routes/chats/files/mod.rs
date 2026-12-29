@@ -547,10 +547,10 @@ async fn export(
 }
 
 /// The routes over whole chats, branching them included.
-pub fn routes() -> OpenApiRouter<Shared> {
+pub fn routes(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .merge(backups::routes())
-        .merge(forks::routes())
+        .merge(forks::routes(max_upload))
         .routes(routes!(list, create))
         .routes(routes!(recent))
         .routes(routes!(search))

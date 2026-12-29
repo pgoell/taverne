@@ -55,13 +55,18 @@ Delete a row that no longer fires. For example:
   that and has to say so in the pull request.
 - **Where the key lives.** The one file that may hold the key is
   SillyTavern's `secrets.json` in the data folder, which
-  `PUT /api/keys/openrouter` writes (`src/store/settings/secrets.rs`);
-  `OPENROUTER_API_KEY` in the environment overrides it
-  (`Key::pick` in `src/provider/key.rs`). Never the repository. The key routes
-  answer at most `Key::hint`, never the key.
+  `PUT /api/keys/openrouter` writes (`src/store/settings/secrets/mod.rs`) with
+  `0o600` permissions on Unix; `OPENROUTER_API_KEY` in the environment
+  overrides it (`Key::pick` in `src/provider/key.rs`). When
+  `TAVERNE_SECRETS_KEY` or `TAVERNE_SECRETS_KEY_FILE` is set (kept outside
+  `TAVERNE_DATA`), `SecretsCipher` (`src/store/settings/secrets/cipher.rs`)
+  envelope-encrypts `secrets.json` at rest with XChaCha20-Poly1305 and a fresh
+  192-bit nonce per save; its `Debug` and `Display` print `<redacted>` and its
+  key bytes are zeroized on drop. Never the repository. The key routes answer
+  at most `Key::hint`, never the key.
   `Key`'s `Debug` and `Display` print `<redacted>` and `Key::redact` scrubs
-  provider text before it is logged, so the key reaches no log line, no error,
-  no answer and never the frontend.
+  provider text before it is logged, so neither a provider key nor the master
+  key reaches any log line, error, answer or the frontend.
 - **What it writes.** Every path comes from `DataDir`, which joins sanitized
   names under `<TAVERNE_DATA>/default-user`, so a name from a request cannot
   name a file elsewhere; a write fills a temp file and renames it over the old
@@ -73,6 +78,14 @@ Delete a row that no longer fires. For example:
   card or a lorebook can come from a stranger, so its bytes are hostile input:
   parsing says what the file is not and writes nothing, and a panic in a route
   answers `internal` with its reason kept to the log.
+- **Where it connects out to.** Every outbound HTTP client builds through
+  `src/provider/http/mod.rs`. Local endpoints stay reachable by default for
+  self-hosted users; when `TAVERNE_BLOCK_PRIVATE_NET` is `1` or `true`,
+  `Policy::PublicOnly` restricts schemes to `http`/`https`, rejects literal
+  non-public IPs and `localhost`, validates DNS resolution through a custom
+  `reqwest::dns::Resolve` returning only public `SocketAddr`s, and checks every
+  redirect hop (max 5). Never introduce a raw `reqwest::Client` that bypasses
+  it.
 
 ## Design
 

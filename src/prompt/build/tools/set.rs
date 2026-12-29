@@ -28,6 +28,7 @@ use serde_json::Value;
 use super::dice;
 use super::stored::Invocation;
 use crate::provider::backend::{Tool, ToolCall};
+use crate::provider::http;
 use crate::store::settings::file::Settings;
 
 /// A tool something outside the settings offers, with the name the chat shows
@@ -80,6 +81,7 @@ struct Defined {
 pub struct Tools {
     defined: Vec<Defined>,
     action: Option<Arc<dyn Action>>,
+    policy: http::Policy,
 }
 
 /// One call run.
@@ -145,7 +147,18 @@ impl Tools {
             defined.retain(|held| held.tool.name != found.tool.name);
             defined.push(found);
         }
-        Self { defined, action }
+        Self {
+            defined,
+            action,
+            policy: http::Policy::from_env(),
+        }
+    }
+
+    /// The same tools, enforcing `policy` on HTTP endpoint calls.
+    #[must_use]
+    pub fn with_policy(mut self, policy: http::Policy) -> Self {
+        self.policy = policy;
+        self
     }
 
     /// The tools as SillyTavern's `toFunctionOpenAI` writes them, which is
@@ -222,7 +235,7 @@ impl Tools {
         };
         match runner {
             Runner::Dice => dice::run(&arguments, seed),
-            Runner::Endpoint(url) => post(url, &arguments).await,
+            Runner::Endpoint(url) => post(url, &arguments, self.policy).await,
             Runner::Script => match &self.action {
                 Some(action) => action.run(name, &arguments).await,
                 None => Err(format!("no tool is named {name}")),
@@ -233,14 +246,14 @@ impl Tools {
 
 /// Posts the arguments to the endpoint and reads at most [`MAX_RESULT`] bytes
 /// of its answer.
-async fn post(url: &str, arguments: &Value) -> Result<String, String> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let client = reqwest::Client::builder()
+async fn post(url: &str, arguments: &Value, policy: http::Policy) -> Result<String, String> {
+    let client = http::Client::builder(policy)
         .timeout(TIMEOUT)
         .build()
         .map_err(|error| error.to_string())?;
     let response = client
         .post(url)
+        .map_err(|blocked| format!("the tool URL was blocked: {blocked}"))?
         .json(arguments)
         .send()
         .await

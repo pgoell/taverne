@@ -3,7 +3,7 @@ use std::collections::HashSet;
 
 use axum::body::Bytes;
 use axum::extract::rejection::QueryRejection;
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -489,10 +489,10 @@ pub(crate) fn changed(card: &Card, fields: Map<String, Value>) -> Card {
 }
 
 /// The routes over the characters' cards.
-pub fn routes() -> OpenApiRouter<Shared> {
+pub fn routes(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(list, create, delete_many))
         .routes(routes!(read, change, delete))
         .routes(routes!(rename))
-        .layer(DefaultBodyLimit::max(LARGEST_PICTURE))
+        .layer(crate::api::guard::body_limit(LARGEST_PICTURE, max_upload))
 }

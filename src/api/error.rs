@@ -14,6 +14,7 @@ use crate::store::characters::sprites::SpriteError;
 use crate::store::characters::stats::StatsError;
 use crate::store::chats::{ChatError, GroupError};
 use crate::store::data_dir::DataDirError;
+use crate::store::data_dir::archive::ArchiveError;
 use crate::store::index::IndexError;
 use crate::store::pictures::AlbumError;
 use crate::store::presets::folder::PresetError;
@@ -41,6 +42,12 @@ pub enum Code {
     /// what it would make is already there, such as a file of the name it
     /// asked for.
     Conflict,
+    /// The request body or downloaded file exceeds the configured upload limit.
+    PayloadTooLarge,
+    /// The workspace disk quota or vector storage item limit has been reached.
+    QuotaExceeded,
+    /// The server-wide limit on concurrent replies has been reached.
+    TooManyRequests,
     /// The server failed at its own job, and nothing the client sent explains
     /// it.
     Internal,
@@ -56,6 +63,8 @@ impl Code {
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::Conflict => StatusCode::CONFLICT,
+            Self::PayloadTooLarge | Self::QuotaExceeded => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Upstream => StatusCode::BAD_GATEWAY,
         }
@@ -103,11 +112,29 @@ fn failed(reason: &dyn std::error::Error) -> Error {
 
 impl From<DataDirError> for Error {
     /// A name the client chose that no file can be named is the client's to
-    /// fix; everything else the data folder reports is the server's own.
+    /// fix, and a workspace disk quota refusal is reported as quota exceeded;
+    /// everything else the data folder reports is the server's own.
     fn from(error: DataDirError) -> Self {
         match error {
             DataDirError::Name(_) => Self::new(Code::BadRequest, error.to_string()),
+            DataDirError::QuotaExceeded { .. } => Self::new(Code::QuotaExceeded, error.to_string()),
             _ => failed(&error),
+        }
+    }
+}
+
+impl From<ArchiveError> for Error {
+    fn from(error: ArchiveError) -> Self {
+        match error {
+            ArchiveError::InvalidArchive
+            | ArchiveError::UnsafePath
+            | ArchiveError::TooManyEntries { .. }
+            | ArchiveError::FileTooLarge { .. }
+            | ArchiveError::ArchiveTooLarge { .. } => {
+                Self::new(Code::BadRequest, error.to_string())
+            }
+            ArchiveError::Data(inside) => inside.into(),
+            ArchiveError::Zip(_) | ArchiveError::Io { .. } => failed(&error),
         }
     }
 }
@@ -181,6 +208,9 @@ impl From<IndexError> for Error {
     fn from(error: IndexError) -> Self {
         match error {
             IndexError::Data(inside) => inside.into(),
+            IndexError::VectorLimitExceeded { .. } => {
+                Self::new(Code::QuotaExceeded, error.to_string())
+            }
             _ => failed(&error),
         }
     }
@@ -253,6 +283,7 @@ impl From<SiteError> for Error {
     fn from(error: SiteError) -> Self {
         let code = match error {
             SiteError::Upstream { .. } => Code::Upstream,
+            SiteError::TooLarge { .. } => Code::PayloadTooLarge,
             SiteError::NotUrl(_) | SiteError::Refused(_) | SiteError::NoCharacter(_) => {
                 Code::BadRequest
             }
@@ -279,7 +310,8 @@ impl From<ProviderError> for Error {
         match error {
             ProviderError::NoKey { .. }
             | ProviderError::NoProviderKey { .. }
-            | ProviderError::NoModel => Self::new(Code::BadRequest, error.to_string()),
+            | ProviderError::NoModel
+            | ProviderError::Blocked(_) => Self::new(Code::BadRequest, error.to_string()),
             _ => Self::new(Code::Upstream, error.to_string()),
         }
     }
@@ -314,6 +346,13 @@ where
         axum::Json::from_request(request, state)
             .await
             .map(|axum::Json(value)| Self(value))
-            .map_err(|refused| Error::new(Code::BadRequest, refused.body_text()))
+            .map_err(|refused| {
+                let code = if refused.status() == StatusCode::PAYLOAD_TOO_LARGE {
+                    Code::PayloadTooLarge
+                } else {
+                    Code::BadRequest
+                };
+                Error::new(code, refused.body_text())
+            })
     }
 }

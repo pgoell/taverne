@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime};
 
 use taverne::format::card::{self, Card};
 use taverne::format::chat::{Chat, Timestamp};
-use taverne::store::characters::Characters;
+use taverne::store::characters::{Characters, Chats as DeleteChats};
 use taverne::store::chats::{Chats, Folder as ChatFolder, Groups, NewGroup, Overwrite};
 use taverne::store::data_dir::{DataDir, Kind};
 use taverne::store::index::{CardEntry, Hit, Index, Owner};
@@ -388,4 +388,95 @@ fn tells_which_cards_are_favourites_as_they_change() {
     fs::write(&path, png).expect("the card is changed");
 
     assert_eq!(favourites(&index), [false, true]);
+}
+
+#[test]
+fn sole_writer_skips_clean_scans_until_mutated() {
+    let folder = Folder::new("index-sole-writer-clean");
+    let data = folder.data.clone().without_watch();
+    let index = Index::open(data.clone()).expect("the index opens");
+    assert_eq!(index.characters().unwrap().len(), 2);
+    assert_eq!(index.recent(10).unwrap().len(), 2);
+    assert_eq!(index.chat_engagement().unwrap().len(), 2);
+
+    fs::remove_file(folder.card("Bob")).unwrap();
+    fs::remove_file(folder.chat("Bob", "only")).unwrap();
+    assert_eq!(index.characters().unwrap().len(), 2);
+    assert_eq!(index.card_profiles().unwrap().len(), 2);
+    assert_eq!(index.chats("Bob").unwrap().len(), 1);
+    assert_eq!(index.search("gears", 10).unwrap().len(), 1);
+
+    let cara = Characters::new(data.clone())
+        .create(
+            &Card {
+                name: "Cara".to_owned(),
+                ..Card::default()
+            },
+            None,
+        )
+        .unwrap();
+    let names: Vec<_> = index
+        .characters()
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
+    assert_eq!(names, ["Ada", "Cara"]);
+    assert_eq!(index.chats("Bob").unwrap().len(), 1);
+
+    let now = Timestamp::from_unix_millis(1_767_603_787_042);
+    let fresh = Chat::parse(&ADA_CHAT.replace("algebraic", "compass"));
+    Chats::new(data)
+        .save(cara.stem.as_str(), "voyage", &fresh, Overwrite::Forced, now)
+        .unwrap();
+    assert_eq!(index.chats("Bob").unwrap().len(), 0);
+    assert_eq!(index.chats(&cara.stem).unwrap().len(), 1);
+    assert_eq!(index.search("compass", 10).unwrap().len(), 1);
+}
+
+#[test]
+fn sole_writer_refreshes_on_renames_and_deletes() {
+    let folder = Folder::new("index-sole-writer-mutations");
+    let data = folder.data.clone().without_watch();
+    let index = Index::open(data.clone()).expect("the index opens");
+    let characters = Characters::new(data.clone());
+    let chats = Chats::new(data);
+    let now = Timestamp::from_unix_millis(1_767_603_787_042);
+    let fresh = Chat::parse(&ADA_CHAT.replace("algebraic", "compass"));
+
+    chats.rename("Ada", "first", "renamed").unwrap();
+    let renamed_chats: Vec<_> = index
+        .chats("Ada")
+        .unwrap()
+        .into_iter()
+        .map(|info| info.file_id)
+        .collect();
+    assert_eq!(renamed_chats, ["renamed"]);
+
+    let moved = characters.rename("Ada", "Clara").unwrap();
+    assert_eq!(index.chats("Ada").unwrap().len(), 0);
+    assert_eq!(index.chats(&moved.stem).unwrap().len(), 1);
+
+    chats.delete(moved.stem.as_str(), "renamed").unwrap();
+    assert_eq!(index.chats(&moved.stem).unwrap().len(), 0);
+
+    chats
+        .save(
+            moved.stem.as_str(),
+            "epilogue",
+            &fresh,
+            Overwrite::Forced,
+            now,
+        )
+        .unwrap();
+    assert_eq!(index.chats(&moved.stem).unwrap().len(), 1);
+    characters.delete(&moved.stem, DeleteChats::Delete).unwrap();
+    assert_eq!(index.chats(&moved.stem).unwrap().len(), 0);
+    let remaining: Vec<_> = index
+        .characters()
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
+    assert_eq!(remaining, ["Bob"]);
 }

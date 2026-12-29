@@ -67,6 +67,8 @@ pub enum IndexError {
     Sqlite(#[from] rusqlite::Error),
     #[error(transparent)]
     Groups(#[from] super::chats::GroupError),
+    #[error("vector store limit of {limit} items exceeded")]
+    VectorLimitExceeded { limit: usize },
 }
 
 /// A card as the index knows it: what the character list shows, without

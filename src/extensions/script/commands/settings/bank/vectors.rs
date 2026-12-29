@@ -29,7 +29,7 @@ pub const COMMANDS: &[Command] = &[
         names: &["db-purge", "databank-purge", "data-bank-purge"],
         shape: Shape::NONE,
         named: &[],
-        act: Act::Now(purge),
+        act: Act::Later(|call| Box::pin(purge(call))),
     },
     Command {
         names: &["db-search", "databank-search", "data-bank-search"],
@@ -84,9 +84,9 @@ async fn ingest(call: &mut Call<'_, '_>) -> Result<Value, Error> {
 
 /// `/db-purge` drops what the storage holds of every file of the Data Bank,
 /// so that the next query embeds them afresh. It answers nothing.
-fn purge(call: &mut Call<'_, '_>) -> Result<Value, Error> {
+async fn purge(call: &mut Call<'_, '_>) -> Result<Value, Error> {
     for entry in every(call)? {
-        forget(call, &url_of(&entry));
+        forget(call, &url_of(&entry)).await;
     }
     Ok(Value::default())
 }
@@ -300,8 +300,12 @@ impl Parts {
 
 /// Takes the chunks of the file at `url` out of the storage. The store is
 /// rebuilt from the files, so a failure is logged rather than answered.
-pub(super) fn forget(call: &Call<'_, '_>, url: &str) {
-    if let Err(error) = Store::new(call.run.state().data()).purge(&file_collection(url)) {
+pub(super) async fn forget(call: &Call<'_, '_>, url: &str) {
+    let collection = file_collection(url);
+    if let Err(error) = Store::new(call.run.state().data())
+        .run(move |store| store.purge(&collection))
+        .await
+    {
         tracing::warn!(%url, %error, "a file's chunks stay in the vector storage");
     }
 }

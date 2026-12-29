@@ -211,7 +211,7 @@ pub fn resolve_embed_source(
 
 /// Starts a background job that embeds all pending (or all, if `force`) cards
 /// into `_taverne/vectors.sqlite`.
-pub fn start_embed_job(
+pub async fn start_embed_job(
     shared: Shared,
     model_override: Option<String>,
     force: bool,
@@ -227,7 +227,10 @@ pub fn start_embed_job(
     let existing = if force {
         HashSet::new()
     } else {
-        vectors.hashes(&resolved.space, DISCOVER_COLLECTION)?
+        let space = resolved.space.clone();
+        vectors
+            .run(move |store| store.hashes(&space, DISCOVER_COLLECTION))
+            .await?
     };
     let pending: Vec<CardProfile> = cards
         .into_iter()
@@ -299,7 +302,11 @@ async fn run_embed_job(
                         )
                     })
                     .collect();
-                if let Err(err) = vectors.insert(&space, DISCOVER_COLLECTION, &items) {
+                let model = space.clone();
+                if let Err(err) = vectors
+                    .run(move |store| store.insert(&model, DISCOVER_COLLECTION, &items))
+                    .await
+                {
                     jobs.finish(false, Some(err.to_string()));
                     return;
                 }
@@ -347,11 +354,10 @@ pub fn start_retag_job(shared: Shared, mut options: RetagOptions) -> Result<JobS
 
 fn retag_client(shared: &Shared) -> Result<Client, Error> {
     if let Some((key, _)) = shared.key(Service::OpenRouter)? {
-        return Ok(Client::new(
-            Api::OpenRouter,
-            key,
-            shared.models().to_owned(),
-        ));
+        return Ok(
+            Client::new(Api::OpenRouter, key, shared.models().to_owned())
+                .with_policy(shared.outbound_policy()),
+        );
     }
     Ok(shared.connect(&shared.settings()?)?.client)
 }

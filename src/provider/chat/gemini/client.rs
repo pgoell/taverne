@@ -5,8 +5,8 @@ use crate::provider::backend::{Backend, Events, Inputs, Model, Price, Request};
 use crate::provider::chat::gemini::events::Candidate;
 use crate::provider::chat::gemini::wire;
 use crate::provider::error::ProviderError;
+use crate::provider::http::{self, stream};
 use crate::provider::key::Key;
-use crate::provider::stream;
 
 /// Google AI Studio's API root, at the version SillyTavern sends to.
 pub const BASE: &str = "https://generativelanguage.googleapis.com/v1beta";
@@ -16,7 +16,7 @@ pub const BASE: &str = "https://generativelanguage.googleapis.com/v1beta";
 /// <https://ai.google.dev/gemini-api/docs/api-key>
 #[derive(Clone)]
 pub struct Client {
-    http: reqwest::Client,
+    http: http::Client,
     base: String,
     key: Key,
 }
@@ -24,12 +24,18 @@ pub struct Client {
 impl Client {
     /// `base` is the API root, [`BASE`] or the address of a test's own server.
     pub fn new(key: Key, base: impl Into<String>) -> Self {
-        let _ = rustls::crypto::ring::default_provider().install_default();
         Self {
-            http: reqwest::Client::new(),
+            http: http::Client::from_env(),
             base: base.into().trim_end_matches('/').to_owned(),
             key,
         }
+    }
+
+    /// The same client, enforcing `policy` on outbound requests.
+    #[must_use]
+    pub fn with_policy(mut self, policy: http::Policy) -> Self {
+        self.http = http::Client::with_policy(policy);
+        self
     }
 
     fn signed(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
@@ -45,7 +51,7 @@ impl Backend for Client {
             self.base, request.model
         );
         let response = self
-            .signed(self.http.post(url))
+            .signed(self.http.post(url)?)
             .json(&wire::body(request))
             .send()
             .await?;
@@ -75,7 +81,10 @@ impl Backend for Client {
     /// <https://ai.google.dev/api/models#method:-models.list>
     async fn models(&self) -> Result<Vec<Model>, ProviderError> {
         let response = self
-            .signed(self.http.get(format!("{}/models?pageSize=1000", self.base)))
+            .signed(
+                self.http
+                    .get(format!("{}/models?pageSize=1000", self.base))?,
+            )
             .send()
             .await?;
         let status = response.status();

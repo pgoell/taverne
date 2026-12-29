@@ -24,6 +24,8 @@ type ChatKey = (bool, String, String);
 pub(super) struct Known {
     cards: HashMap<String, Seen>,
     chats: HashMap<ChatKey, (i64, Seen)>,
+    seen_cards: Option<u64>,
+    seen_chats: Option<u64>,
 }
 
 impl Known {
@@ -51,7 +53,12 @@ impl Known {
                 chats.insert(key, value);
             }
         }
-        Ok(Self { cards, chats })
+        Ok(Self {
+            cards,
+            chats,
+            seen_cards: None,
+            seen_chats: None,
+        })
     }
 }
 
@@ -73,8 +80,13 @@ pub(super) fn cards(
     data: &DataDir,
     known: &mut Known,
 ) -> Result<(), IndexError> {
+    let generation = data.is_sole_writer().then(|| data.cards_generation());
+    if generation.is_some() && generation == known.seen_cards {
+        return Ok(());
+    }
     let found = scan_folder(&data.path(Kind::Characters), "png", false, "")?;
     if cards_match(&found, &known.cards) {
+        known.seen_cards = generation;
         return Ok(());
     }
     let tx = db.transaction()?;
@@ -132,6 +144,7 @@ pub(super) fn cards(
     }
     tx.commit()?;
     known.cards = updated;
+    known.seen_cards = generation;
     Ok(())
 }
 
@@ -143,6 +156,10 @@ pub(super) fn chats(
     data: &DataDir,
     known: &mut Known,
 ) -> Result<(), IndexError> {
+    let generation = data.is_sole_writer().then(|| data.chats_generation());
+    if generation.is_some() && generation == known.seen_chats {
+        return Ok(());
+    }
     let mut found = scan_card_chats(&data.path(Kind::Chats))?;
     found.extend(scan_folder(
         &data.path(Kind::GroupChats),
@@ -151,6 +168,7 @@ pub(super) fn chats(
         "",
     )?);
     if chats_match(&found, &known.chats) {
+        known.seen_chats = generation;
         return Ok(());
     }
     let tx = db.transaction()?;
@@ -184,6 +202,7 @@ pub(super) fn chats(
     }
     tx.commit()?;
     known.chats = updated;
+    known.seen_chats = generation;
     Ok(())
 }
 

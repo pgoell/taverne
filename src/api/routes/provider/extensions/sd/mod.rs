@@ -173,7 +173,10 @@ async fn models(State(shared): State<Shared>) -> Result<axum::Json<DrawingModels
         .ok_or_else(|| ProviderError::NoKey {
             var: KEY_VAR.to_owned(),
         })?;
-    let found = Images::new(key, shared.models()).models().await?;
+    let found = Images::new(key, shared.models())
+        .with_policy(shared.outbound_policy())
+        .models()
+        .await?;
     Ok(axum::Json(DrawingModels {
         models: found
             .into_iter()

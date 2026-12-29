@@ -4,6 +4,7 @@ use std::process::{Command, Output};
 
 use taverne::format::card::{self, Card};
 use taverne::store::data_dir::{DataDir, Kind};
+use taverne::store::settings::secrets::{OPENROUTER, Secrets, SecretsCipher};
 
 use crate::Scratch;
 
@@ -201,4 +202,23 @@ fn names_the_files_that_failed_only_when_asked() {
         let shown = format!("    {}\n", name.display());
         assert!(out.contains(&shown), "{shown:?} is missing from\n{out}");
     }
+}
+
+#[test]
+fn handles_an_encrypted_secrets_file_without_failing_or_leaking() {
+    let scratch = Scratch::new("check-encrypted-secrets");
+    let data = fixture(&scratch).with_secrets_cipher(SecretsCipher::from_bytes([0x33; 32]));
+    let mut secrets = Secrets::read(&data).expect("reads");
+    secrets.add(OPENROUTER, "sk-or-v1-encrypted-check-secret", "taverne");
+    secrets.save(&data).expect("saves encrypted");
+    let root = scratch.data();
+    scratch.seal();
+
+    let run = check(&root, &["--names"]);
+
+    assert!(run.status.success(), "{run:?}");
+    let out = without_secrets(&run);
+    assert!(!out.contains("sk-or-v1-encrypted-check-secret"), "{out}");
+    assert!(!out.contains("xchacha20poly1305"), "{out}");
+    assert!(out.ends_with("12 checked, 0 failed\n"), "{out}");
 }

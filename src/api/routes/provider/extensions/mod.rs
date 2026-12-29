@@ -21,11 +21,11 @@ pub mod speech;
 pub mod translate;
 
 /// Every route of SillyTavern's built-in extensions.
-pub fn routes() -> OpenApiRouter<Shared> {
+pub fn routes(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
-        .merge(assistant::routes())
+        .merge(assistant::routes(max_upload))
         .merge(caption::routes())
-        .merge(expressions::routes())
+        .merge(expressions::routes(max_upload))
         .merge(sd::routes())
         .merge(speech::routes())
         .merge(translate::routes())

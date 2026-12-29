@@ -1,5 +1,5 @@
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -215,13 +215,13 @@ async fn import(
 }
 
 /// The routes that make a chat out of another chat or a file.
-pub fn routes() -> OpenApiRouter<Shared> {
+pub fn routes(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(branch))
         .routes(routes!(checkpoint))
         .merge(
             OpenApiRouter::new()
                 .routes(routes!(import))
-                .layer(DefaultBodyLimit::max(LARGEST_IMPORT)),
+                .layer(crate::api::guard::body_limit(LARGEST_IMPORT, max_upload)),
         )
 }

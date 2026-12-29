@@ -1,6 +1,6 @@
 use axum::body::Bytes;
 use axum::extract::rejection::QueryRejection;
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use serde::{Deserialize, Serialize};
@@ -372,7 +372,7 @@ fn nameable(shared: &Shared, avatar: &str) -> Result<(), Error> {
 }
 
 /// The routes over the personas the user writes as.
-pub fn routes() -> OpenApiRouter<Shared> {
+pub fn routes(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(list))
         .routes(routes!(pick_default))
@@ -380,5 +380,5 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .routes(routes!(pictures))
         .routes(routes!(picture, replace_picture, delete_picture))
         .routes(routes!(thumbnail))
-        .layer(DefaultBodyLimit::max(LARGEST_PICTURE))
+        .layer(crate::api::guard::body_limit(LARGEST_PICTURE, max_upload))
 }

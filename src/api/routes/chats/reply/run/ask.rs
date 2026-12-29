@@ -20,7 +20,7 @@ use crate::api::routes::chats::now;
 use crate::api::routes::chats::reply::turn::cast::{Cast, Home};
 use crate::api::routes::chats::reply::turn::{self, Wanted};
 use crate::api::routes::chats::reply::{Done, Kind, Slot, key_of, save_user};
-use crate::api::state::Shared;
+use crate::api::state::{Busy, Shared};
 use crate::format::chat::{NewMessage, Speaker};
 use crate::prompt::macros::context::variables::Variables;
 
@@ -168,15 +168,21 @@ async fn claim(shared: &Shared, card: &str, chat: &str) -> Result<Held, Error> {
     let key = key_of(card, chat);
     let began = Instant::now();
     loop {
-        if let Some(stop) = shared.replies().start(&key) {
-            return Ok(Held {
-                stop,
-                key: key.clone(),
-                slot: Some(Slot {
-                    replies: Arc::clone(shared.replies()),
-                    key,
-                }),
-            });
+        match shared.replies().start(&key) {
+            Ok(stop) => {
+                return Ok(Held {
+                    stop,
+                    key: key.clone(),
+                    slot: Some(Slot {
+                        replies: Arc::clone(shared.replies()),
+                        key,
+                    }),
+                });
+            }
+            Err(Busy::Limit) => {
+                return Err(Busy::Limit.into_error("a reply to this chat is under way"));
+            }
+            Err(Busy::Chat) => {}
         }
         if began.elapsed() >= WAIT {
             return Err(Error::new(

@@ -207,6 +207,8 @@ export interface Uploads {
   readonly addFile: (name: string, upload: Upload) => ReturnType<TaverneApi["addFile"]>;
   /** A picture, video or sound for the messages of the character `folder` names. */
   readonly addMedia: (folder: string, upload: Upload) => ReturnType<TaverneApi["addMedia"]>;
+  /** A SillyTavern `.zip` workspace backup to restore into `default-user/`. */
+  readonly importWorkspace: (upload: Upload) => ReturnType<TaverneApi["importWorkspace"]>;
 }
 
 const uploads = (http: HttpClient.HttpClient): Uploads => {
@@ -235,6 +237,8 @@ const uploads = (http: HttpClient.HttpClient): Uploads => {
     addFile: (name, upload) =>
       sending(upload, HttpClientRequest.setUrlParam("name", name)).addFile(undefined),
     addMedia: (folder, upload) => sending(upload).addMedia(folder, undefined),
+    importWorkspace: (upload) =>
+      sending({ bytes: upload.bytes, type: "application/zip" }).importWorkspace(undefined),
   };
 };
 
@@ -332,3 +336,6 @@ export const personaThumbnailUrl = (avatar: string, version?: number): string =>
 /** The URL of a persona's full-size picture, the file `avatar` names. */
 export const personaPictureUrl = (avatar: string, version?: number): string =>
   versioned(`/api/personas/${encodeURIComponent(avatar)}/picture`, version);
+
+/** The URL that downloads the full SillyTavern workspace backup `.zip`. */
+export const workspaceExportUrl = (): string => "/api/workspace/export";

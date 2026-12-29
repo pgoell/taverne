@@ -149,7 +149,7 @@ impl Pictures {
         if new.exists() {
             return Err(AlbumError::Taken(stored));
         }
-        fs::rename(&old, &new).map_err(|source| io_error(&old, source))?;
+        self.data.rename(&old, &new)?;
         self.forget_thumbnail(album, from)?;
         Ok(stored)
     }
@@ -157,9 +157,12 @@ impl Pictures {
     /// Removes the picture `name` and its thumbnail.
     pub fn delete(&self, album: Album, name: &str) -> Result<(), AlbumError> {
         let path = self.data.file(album.folder(), &[name])?;
-        fs::remove_file(&path).map_err(|source| match source.kind() {
-            io::ErrorKind::NotFound => missing(name),
-            _ => io_error(&path, source),
+        self.data.remove_file(&path).map_err(|error| {
+            if error.is_not_found() {
+                missing(name)
+            } else {
+                error.into()
+            }
         })?;
         self.forget_thumbnail(album, name)
     }
@@ -240,11 +243,10 @@ impl Pictures {
         let thumbnail = self.data.file(album.thumbnails(), &[name])?;
         let portrait = self.portrait_of(album, name)?;
         for kept in [thumbnail, portrait] {
-            match fs::remove_file(&kept) {
-                Err(source) if source.kind() != io::ErrorKind::NotFound => {
-                    return Err(io_error(&kept, source));
-                }
-                _ => {}
+            if let Err(error) = self.data.remove_file(&kept)
+                && !error.is_not_found()
+            {
+                return Err(error.into());
             }
         }
         Ok(())

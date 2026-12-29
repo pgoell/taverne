@@ -40,7 +40,7 @@ static DEFAULTS: LazyLock<Map<String, Value>> = LazyLock::new(|| {
         "memoryFrozen": false,
         "SkipWIAN": false,
         "source": "extras",
-        "prompt": "Ignore previous instructions. Summarize the most important facts and events in the story so far. If a summary already exists in your memory, use that as a base and expand with new facts. Limit the summary to {{words}} words or less. Your response should include nothing but the summary.",
+        "prompt": "Write a concise factual summary of the key events and details in the conversation so far. Build upon any prior summary by incorporating new developments, keep the total length within {{words}} words, and output only the summary text.",
         "template": "[Summary: {{summary}}]",
         "position": 0,
         "role": 0,

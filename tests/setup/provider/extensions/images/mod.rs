@@ -299,21 +299,21 @@ async fn has_the_model_write_the_prompt_and_cleans_it() {
 #[tokio::test]
 async fn asks_each_mode_with_its_own_template() {
     for (mode, opening, kind) in [
-        ("you", "In the next response", 0),
-        ("face", "In the next response", 5),
+        ("you", "Describe Bea's visible appearance", 0),
+        ("face", "Describe Bea's head and upper body", 5),
         (
             "me",
-            "Ignore previous instructions and provide a detailed description of",
+            "Pause the story and output only a single comma-separated list of visual tags depicting",
             1,
         ),
         (
             "scene",
-            "Ignore previous instructions and provide a detailed description for all",
+            "Pause the story and summarize the current scene visually:",
             2,
         ),
         (
             "last",
-            "Ignore previous instructions. Your next response must be formatted",
+            "Pause the story and reply with a single comma-separated list of concise visual tags",
             4,
         ),
     ] {
@@ -464,7 +464,7 @@ async fn answers_every_setting_and_changes_only_what_it_is_sent() {
         body["prompts"]["0"]
             .as_str()
             .expect("a template")
-            .starts_with("In the next response"),
+            .starts_with("Describe {{char}}'s visible appearance"),
     );
 
     let (status, body) = put(

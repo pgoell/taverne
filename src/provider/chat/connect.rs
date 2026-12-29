@@ -2,6 +2,7 @@ use crate::provider::backend::{Backend, Events, Model, Request};
 use crate::provider::chat::compatible::{self, Dialect};
 use crate::provider::chat::{claude, gemini, openrouter};
 use crate::provider::error::ProviderError;
+use crate::provider::http;
 use crate::provider::key::Key;
 
 /// A chat provider taverne speaks to directly.
@@ -53,6 +54,17 @@ impl Client {
             Api::Compatible(dialect) => {
                 Self::Compatible(compatible::Client::new(dialect, key, base))
             }
+        }
+    }
+
+    /// The same client, enforcing `policy` on outbound requests.
+    #[must_use]
+    pub fn with_policy(self, policy: http::Policy) -> Self {
+        match self {
+            Self::OpenRouter(client) => Self::OpenRouter(client.with_policy(policy)),
+            Self::Claude(client) => Self::Claude(client.with_policy(policy)),
+            Self::Gemini(client) => Self::Gemini(client.with_policy(policy)),
+            Self::Compatible(client) => Self::Compatible(client.with_policy(policy)),
         }
     }
 }

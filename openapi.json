@@ -4,8 +4,8 @@
     "title": "taverne",
     "description": "taverne's HTTP API. It serves one user and trusts no header for who is asking, so it listens on localhost or a container network and the reverse proxy in front of it asks for the login. A request that changes something and comes from another site's page, by its `Sec-Fetch-Site` or `Origin`, answers `forbidden`, and one whose body is `text/plain`, a form or multipart answers `bad_request`, so a raw upload comes as `application/octet-stream` or its own media type. A request for a host name taverne does not answer to, which are the loopback names and those `TAVERNE_HOSTS` lists, answers `forbidden` too. Every failed answer, whatever the route, carries the `Failure` shape with a `code` to branch on.",
     "license": {
-      "name": "AGPL-3.0-only",
-      "identifier": "AGPL-3.0-only"
+      "name": "FSL-1.1-ALv2",
+      "identifier": "FSL-1.1-ALv2"
     },
     "version": "0.0.0-dev"
   },
@@ -10845,6 +10845,100 @@
         }
       }
     },
+    "/api/workspace/export": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "Exports the SillyTavern user workspace (`default-user/`) as a portable\n`.zip` archive (GDPR Art. 20 data portability).",
+        "description": "Excludes `secrets.json`, `_taverne/` SQLite caches, hidden dotfiles, temp\nfiles, and symlinks so the archive is safe to download and drop directly\ninto another SillyTavern or Taverne installation.",
+        "operationId": "exportWorkspace",
+        "responses": {
+          "200": {
+            "description": "Portable SillyTavern workspace `.zip` archive.",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The workspace exceeds the archive size limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed to package the workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspace/import": {
+      "post": {
+        "tags": [
+          "server"
+        ],
+        "summary": "Imports a SillyTavern `.zip` workspace backup into `default-user/`.",
+        "description": "Accepts both `default-user/<kind>/...` and root-level `<kind>/...` layouts.\nRejects path traversal and archives exceeding entry or uncompressed size\nlimits, and always skips `secrets.json`, `_taverne/`, hidden dotfiles,\nmacOS resource forks, and symlinks. Announces a `resync` event so connected\nclients reload immediately.",
+        "operationId": "importWorkspace",
+        "requestBody": {
+          "content": {
+            "application/zip": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Summary of imported and skipped archive entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a valid or safe workspace `.zip` archive.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/worlds": {
       "get": {
         "tags": [
@@ -11277,6 +11371,9 @@
           "not_found",
           "forbidden",
           "conflict",
+          "payload_too_large",
+          "quota_exceeded",
+          "too_many_requests",
           "internal",
           "upstream"
         ]
@@ -11318,6 +11415,33 @@
         "properties": {
           "status": {
             "$ref": "#/components/schemas/Status"
+          }
+        }
+      },
+      "ImportReport": {
+        "type": "object",
+        "description": "Summary of what [`import_zip`] wrote into `default-user` and what it\nskipped.",
+        "required": [
+          "imported",
+          "skipped",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total uncompressed bytes written across all imported files.",
+            "minimum": 0
+          },
+          "imported": {
+            "type": "integer",
+            "description": "Files written into the user folder.",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "description": "Non-directory archive entries skipped (`secrets.json`, hidden files,\nmacOS resource forks, symlinks, or paths outside SillyTavern's user\nfolders).",
+            "minimum": 0
           }
         }
       },

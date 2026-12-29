@@ -2,7 +2,7 @@
 //! and deleted at the URL a message's `extra` names them by, under `/api`.
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use serde::{Deserialize, Serialize};
@@ -295,16 +295,16 @@ async fn delete_file(
     Path(name): Path<String>,
 ) -> Result<StatusCode, Error> {
     store(&shared).delete(&format!("user/files/{name}"))?;
-    forget_chunks(&shared, &format!("/user/files/{name}"));
+    forget_chunks(&shared, &format!("/user/files/{name}")).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// The routes over attachments.
-pub fn routes() -> OpenApiRouter<Shared> {
+pub fn routes(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(add_media))
         .routes(routes!(add_file))
         .routes(routes!(media, delete_media))
         .routes(routes!(file, delete_file))
-        .layer(DefaultBodyLimit::max(LARGEST_MEDIA))
+        .layer(crate::api::guard::body_limit(LARGEST_MEDIA, max_upload))
 }

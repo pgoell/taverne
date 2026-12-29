@@ -5,8 +5,8 @@ use crate::provider::backend::{Backend, Events, Inputs, Model, Price, Request};
 use crate::provider::chat::claude::events::Blocks;
 use crate::provider::chat::claude::wire;
 use crate::provider::error::ProviderError;
+use crate::provider::http::{self, stream};
 use crate::provider::key::Key;
-use crate::provider::stream;
 
 /// Anthropic's API root.
 pub const BASE: &str = "https://api.anthropic.com/v1";
@@ -22,7 +22,7 @@ const CONTEXT: u32 = 200_000;
 /// A client for Anthropic's Messages API.
 #[derive(Clone)]
 pub struct Client {
-    http: reqwest::Client,
+    http: http::Client,
     base: String,
     key: Key,
 }
@@ -30,12 +30,18 @@ pub struct Client {
 impl Client {
     /// `base` is the API root, [`BASE`] or the address of a test's own server.
     pub fn new(key: Key, base: impl Into<String>) -> Self {
-        let _ = rustls::crypto::ring::default_provider().install_default();
         Self {
-            http: reqwest::Client::new(),
+            http: http::Client::from_env(),
             base: base.into().trim_end_matches('/').to_owned(),
             key,
         }
+    }
+
+    /// The same client, enforcing `policy` on outbound requests.
+    #[must_use]
+    pub fn with_policy(mut self, policy: http::Policy) -> Self {
+        self.http = http::Client::with_policy(policy);
+        self
     }
 
     fn signed(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
@@ -48,7 +54,7 @@ impl Client {
 impl Backend for Client {
     async fn reply(&self, request: &Request) -> Result<Events, ProviderError> {
         let response = self
-            .signed(self.http.post(format!("{}/messages", self.base)))
+            .signed(self.http.post(format!("{}/messages", self.base))?)
             .json(&wire::body(request))
             .send()
             .await?;
@@ -77,7 +83,7 @@ impl Backend for Client {
     /// <https://docs.claude.com/en/api/models-list>
     async fn models(&self) -> Result<Vec<Model>, ProviderError> {
         let response = self
-            .signed(self.http.get(format!("{}/models?limit=1000", self.base)))
+            .signed(self.http.get(format!("{}/models?limit=1000", self.base))?)
             .send()
             .await?;
         let status = response.status();

@@ -6,8 +6,8 @@ use serde_json::{Map, Value};
 use crate::provider::backend::{Event, Events};
 use crate::provider::chat::openrouter::client::REFERER;
 use crate::provider::error::ProviderError;
+use crate::provider::http::{self, stream};
 use crate::provider::key::Key;
-use crate::provider::stream;
 use crate::provider::text::samplers::{self, Samplers, Setting};
 use crate::provider::text::stops;
 
@@ -106,7 +106,7 @@ impl std::fmt::Debug for Reply {
 
 /// A client for one completions endpoint.
 pub struct Client {
-    http: reqwest::Client,
+    http: http::Client,
     endpoint: Endpoint,
     base: String,
     key: Option<Key>,
@@ -116,18 +116,20 @@ impl Client {
     /// `base` is the API root, with the version in it and no trailing slash:
     /// `https://openrouter.ai/api/v1` or `http://127.0.0.1:8080/v1`. A server
     /// on the same machine usually wants no key.
-    ///
-    /// Hands the process rustls' `ring` provider when it has none yet: reqwest
-    /// is built without a default provider, which keeps `aws-lc` and its
-    /// licence out of the dependency tree.
     pub fn new(endpoint: Endpoint, base: impl Into<String>, key: Option<Key>) -> Self {
-        let _ = rustls::crypto::ring::default_provider().install_default();
         Self {
-            http: reqwest::Client::new(),
+            http: http::Client::from_env(),
             endpoint,
             base: base.into(),
             key,
         }
+    }
+
+    /// The same client, enforcing `policy` on outbound requests.
+    #[must_use]
+    pub fn with_policy(mut self, policy: http::Policy) -> Self {
+        self.http = http::Client::with_policy(policy);
+        self
     }
 
     /// Asks for a completion and streams it. The result is `Err` when the
@@ -136,7 +138,7 @@ impl Client {
     pub async fn reply(&self, completion: &Completion) -> Result<Reply, ProviderError> {
         let (body, dropped) = self.body(completion);
         let response = self
-            .signed(self.http.post(format!("{}/completions", self.base)))
+            .signed(self.http.post(format!("{}/completions", self.base))?)
             .json(&body)
             .send()
             .await?;

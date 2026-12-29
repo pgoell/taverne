@@ -105,9 +105,9 @@ pub(super) fn write(
         &mut body.as_bytes(),
     )?;
     let folder = data.path(Kind::Backups);
-    prune(&folder, &prefix, limits.total_per_card)?;
+    prune(data, &folder, &prefix, limits.total_per_card)?;
     match limits.total {
-        Some(total) => prune(&folder, PREFIX, total),
+        Some(total) => prune(data, &folder, PREFIX, total),
         None => Ok(()),
     }
 }
@@ -254,7 +254,7 @@ fn key(name: &str, sanitized: &str) -> String {
 /// so that the folder-wide limit compares backups of different characters by
 /// the moment each was taken. A name that carries no timestamp counts as the
 /// oldest of all.
-fn prune(folder: &Path, prefix: &str, keep: usize) -> Result<(), DataDirError> {
+fn prune(data: &DataDir, folder: &Path, prefix: &str, keep: usize) -> Result<(), DataDirError> {
     let read = match fs::read_dir(folder) {
         Ok(read) => read,
         Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -277,7 +277,7 @@ fn prune(folder: &Path, prefix: &str, keep: usize) -> Result<(), DataDirError> {
     found.sort();
     for (_, name) in &found[..found.len() - keep] {
         let path = folder.join(name);
-        fs::remove_file(&path).map_err(|source| failed(&path, source))?;
+        data.remove_file(&path)?;
     }
     Ok(())
 }

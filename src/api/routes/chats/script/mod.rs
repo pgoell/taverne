@@ -24,7 +24,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use super::{CARD, CHAT};
-use crate::api::error::{Code, Error, Failure, Json, panic_reason};
+use crate::api::error::{Error, Failure, Json, panic_reason};
 use crate::api::state::{Replies, Shared};
 use crate::extensions::script::run::effect::{self, Abort, Sink};
 use crate::extensions::script::run::error::Error as RunError;
@@ -170,7 +170,7 @@ async fn run(
     let _running = shared
         .replies()
         .start(&key)
-        .ok_or_else(|| Error::new(Code::Conflict, "a script is already running in this chat"))?;
+        .map_err(|busy| busy.into_error("a script is already running in this chat"))?;
     let slot = Slot {
         replies: Arc::clone(shared.replies()),
         key: key.clone(),

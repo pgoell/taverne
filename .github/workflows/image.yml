@@ -74,7 +74,7 @@ jobs:
             --label "org.opencontainers.image.source=$SOURCE" \
             --label "org.opencontainers.image.revision=$REVISION" \
             --label "org.opencontainers.image.version=$version" \
-            --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
+            --label "org.opencontainers.image.licenses=FSL-1.1-ALv2" \
             --tag "$IMAGE:$version" \
             .
       - name: Answers the health route and serves the frontend

@@ -15,7 +15,7 @@ mod tools;
 use std::convert::Infallible;
 use std::panic::AssertUnwindSafe;
 
-use axum::extract::{DefaultBodyLimit, State};
+use axum::extract::State;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use futures_util::{FutureExt, Stream, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -333,10 +333,13 @@ impl Talk {
 }
 
 /// The assistant's routes.
-pub fn routes() -> OpenApiRouter<Shared> {
+pub fn routes(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(ask))
         .routes(routes!(change::apply))
         .routes(routes!(conversation::read, conversation::save))
-        .layer(DefaultBodyLimit::max(2 * conversation::LARGEST))
+        .layer(crate::api::guard::body_limit(
+            2 * conversation::LARGEST,
+            max_upload,
+        ))
 }

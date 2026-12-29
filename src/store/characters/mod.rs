@@ -226,7 +226,7 @@ impl Characters {
         let path = self.picture(&fresh)?;
         self.store(&path, &png_of(&png, &card, &path)?)?;
         self.move_chats(stem, &fresh)?;
-        remove_file(&old)?;
+        self.data.remove_file(&old)?;
         self.forget_thumbnail(stem)?;
         Ok(Character { stem: fresh, card })
     }
@@ -244,13 +244,10 @@ impl Characters {
         if chats == Chats::Delete {
             let folder = self.data.file(Kind::Chats, &[stem])?;
             if folder.is_dir() {
-                fs::remove_dir_all(&folder).map_err(|source| CharacterError::Io {
-                    path: folder,
-                    source,
-                })?;
+                self.data.remove_dir_all(&folder)?;
             }
         }
-        remove_file(&path)?;
+        self.data.remove_file(&path)?;
         self.forget_thumbnail(stem)
     }
 
@@ -297,7 +294,8 @@ impl Characters {
         if !old.is_dir() || new.exists() {
             return Ok(());
         }
-        fs::rename(&old, &new).map_err(|source| CharacterError::Io { path: old, source })
+        self.data.rename(&old, &new)?;
+        Ok(())
     }
 }
 
@@ -393,12 +391,5 @@ fn read_file(path: &Path, stem: &str) -> Result<Vec<u8>, CharacterError> {
             path: path.to_path_buf(),
             source,
         },
-    })
-}
-
-fn remove_file(path: &Path) -> Result<(), CharacterError> {
-    fs::remove_file(path).map_err(|source| CharacterError::Io {
-        path: path.to_path_buf(),
-        source,
     })
 }

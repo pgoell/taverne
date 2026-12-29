@@ -135,6 +135,7 @@ async fn invoke(call: &mut Call<'_, '_>) -> Result<Value, Error> {
         return Ok(finished.pipe);
     }
     let ran = Tools::read(&settings(call)?, None)
+        .with_policy(call.run.state().outbound_policy())
         .run(
             &ToolCall {
                 id: String::new(),
