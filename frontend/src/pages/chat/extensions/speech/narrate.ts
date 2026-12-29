@@ -65,14 +65,15 @@ export const silent: Speech = {
   },
 };
 
-const readOpenAi = (
-  openai: Speech_Settings["OpenAI Compatible"] | undefined,
-): Speech["openai"] => ({
-  url: openai?.provider_endpoint ?? silent.openai.url,
-  model: openai?.model ?? silent.openai.model,
-  voice: openai?.voice ?? silent.openai.voice,
-  voiceMap: openai?.voiceMap ?? silent.openai.voiceMap,
-});
+const readOpenAi = (openai: Speech_Settings["OpenAI Compatible"] | undefined): Speech["openai"] => {
+  const voiceMap = openai?.voiceMap ?? silent.openai.voiceMap;
+  return {
+    url: openai?.provider_endpoint ?? silent.openai.url,
+    model: openai?.model ?? silent.openai.model,
+    voice: voiceMap[DEFAULT_VOICE] || silent.openai.voice,
+    voiceMap,
+  };
+};
 
 /** The settings the server sent, each key it left out at its default. */
 export const read = (settings: Speech_Settings | undefined): Speech => ({

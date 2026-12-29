@@ -148,7 +148,7 @@ async fn speech_openai_settings_and_validation() {
                 "OpenAI Compatible": {
                     "provider_endpoint": "http://127.0.0.1:8880/v1/audio/speech",
                     "model": "kokoro",
-                    "voice": "af_bella",
+                    "voiceMap": { "[Default Voice]": "af_bella" },
                 },
             }),
         ),
@@ -156,9 +156,12 @@ async fn speech_openai_settings_and_validation() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(updated["currentProvider"], "OpenAI Compatible");
-    assert_eq!(updated["OpenAI Compatible"]["model"], "kokoro");
-    assert_eq!(updated["OpenAI Compatible"]["voice"], "af_bella");
+    let compat = updated["OpenAI Compatible"].as_object().unwrap();
+    assert_eq!(compat["model"], "kokoro");
+    assert_eq!(compat["voiceMap"]["[Default Voice]"], "af_bella");
     assert!(updated.get("OpenAI").is_none());
+    let allowed = ["provider_endpoint", "model", "voiceMap"];
+    assert!(compat.keys().all(|k| allowed.contains(&k.as_str())));
 
     let (empty_status, _) = send(
         scratch.app(),

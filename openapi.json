@@ -15327,7 +15327,7 @@
       },
       "speech.OpenAi": {
         "type": "object",
-        "description": "Settings for an OpenAI-compatible `/audio/speech` TTS server, stored under\nSillyTavern's `OpenAI Compatible` provider key so `OpenAI` stays untouched.",
+        "description": "Settings for an OpenAI-compatible `/audio/speech` TTS server, stored under\nSillyTavern's `OpenAI Compatible` provider key using only its `defaultSettings`\nfields (`provider_endpoint`, `model`, `voiceMap`).",
         "properties": {
           "model": {
             "type": [
@@ -15343,19 +15343,12 @@
             ],
             "description": "Full speech endpoint URL, e.g. `https://api.openai.com/v1/audio/speech`."
           },
-          "voice": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Default voice name, e.g. `alloy`."
-          },
           "voiceMap": {
             "type": [
               "object",
               "null"
             ],
-            "description": "Per-character voice mapping.",
+            "description": "Per-character voice mapping (`[Default Voice]` sets the default voice).",
             "additionalProperties": {
               "type": "string"
             },
