@@ -124,12 +124,18 @@ at `/api/openapi.json`, and the frontend is written against it. `mise run
 openapi` writes it from the code, and a test fails when the file and the code
 disagree.
 
-## The container image
+## The container image and releases
 
-A tag `vX.Y.Z` pushed to GitHub builds the image, checks that it answers
-`/api/health` and serves the frontend, and pushes it to `ghcr.io/pgoell/taverne` as `X.Y.Z`
-(`.github/workflows/image.yml`). There is no `latest`, so every host names the
-version it runs. A pull request that touches the `Dockerfile`, the Rust build or the frontend
+Trigger the **Release** workflow (`.github/workflows/release.yml`) from `master`
+to compute the next version from conventional commits (or pick `patch`, `minor`,
+or `major`), create the `vX.Y.Z` tag and GitHub Release with generated notes,
+and publish the container image—no release PR required. Pushing a `vX.Y.Z` tag
+directly also runs `.github/workflows/image.yml`.
+
+Each release builds the image, checks that it answers `/api/health` and serves
+the frontend, and pushes `ghcr.io/pgoell/taverne:X.Y.Z` plus `latest` for
+stable `X.Y.Z` tags (prerelease tags like `vX.Y.Z-rc.1` do not move `latest`).
+A pull request that touches the `Dockerfile`, the Rust build or the frontend
 builds and checks the image without pushing.
 
 GHCR makes a package private on its first push. Either set it public under the
@@ -140,12 +146,13 @@ The image holds the server and the built frontend, on distroless with no shell,
 as user `nonroot` (65532). It sets `TAVERNE_DATA=/data`, `TAVERNE_WEB=/web` and
 `TAVERNE_ADDR=0.0.0.0:8000`;
 the port is for the reverse proxy's network, never for the host's public
-interface. A service in Compose:
+interface. A service in Compose (track `latest` for Watchtower, Komodo or
+Portainer auto-updates, or pin `X.Y.Z`):
 
 ```yaml
 services:
   taverne:
-    image: ghcr.io/pgoell/taverne:0.2.0
+    image: ghcr.io/pgoell/taverne:latest
     restart: unless-stopped
     user: "1000:1000"
     environment:
