@@ -13,7 +13,7 @@ import {
 } from "lucide";
 import type { Characters_Entry, Chats_RecentChat } from "../../api/generated.ts";
 import { pictureUrl, portraitUrl } from "../../api/Taverne.ts";
-import { ago, timeOf } from "../../components/ago.ts";
+import { ago } from "../../components/ago.ts";
 import type { LightboxItem } from "../../components/lightbox/Lightbox.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
@@ -46,20 +46,6 @@ export const smallButton = cn(
 const picture = (card: string, version?: number) => ({
   "--picture": `url("${portraitUrl(card, version)}")`,
 });
-
-/** The newest chat name and timestamp per character from the recent chats feed. */
-export const lastChats = (
-  chats: ReadonlyArray<Chats_RecentChat>,
-): ReadonlyMap<string, { readonly time: number; readonly chat: string }> => {
-  const last = new Map<string, { readonly time: number; readonly chat: string }>();
-  for (const chat of chats) {
-    const time = timeOf(chat.last_date);
-    if (!last.has(chat.card) && !Number.isNaN(time)) {
-      last.set(chat.card, { time, chat: chat.name });
-    }
-  }
-  return last;
-};
 
 /** Full-resolution image viewer entry for one character card. */
 export const lightboxItemOf = (

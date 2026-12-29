@@ -114,6 +114,20 @@ describe("library filtering and sorting", () => {
     ).toEqual(["aria", "mira", "zeta"]);
   });
 
+  it("leaves unparseable chat dates as null instead of epoch 0", () => {
+    const parsed = chatStats([
+      {
+        card: "old",
+        name: "legacy",
+        last_date: "not a real date",
+        messages: 3,
+        last_message: "",
+        size: "1 KB",
+      },
+    ]);
+    expect(parsed.get("old")).toEqual({ time: null, chat: "legacy", messages: 3 });
+  });
+
   it("recognizes supported character card file extensions", () => {
     expect(isCardFile({ name: "hero.PNG" })).toBe(true);
     expect(isCardFile({ name: "card.charx" })).toBe(true);
