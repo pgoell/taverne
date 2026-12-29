@@ -68,19 +68,11 @@ fn extension_stscript_commands_are_registered() {
         "summarize",
         "translate",
         "caption",
-        "speak",
-        "narrate",
-        "tts",
         "expression-classify",
         "classify",
         "expression-list",
         "expressions",
         "expression-fallback",
-        "expression-folder-override",
-        "costume",
-        "expression-last",
-        "expression-set",
-        "sprite",
     ] {
         assert!(reg.look_up(name).is_some(), "missing command /{name}");
     }
@@ -152,9 +144,9 @@ async fn speech_openai_settings_and_validation() {
             "/api/speech/settings",
             &json!({
                 "enabled": true,
-                "currentProvider": "OpenAI",
-                "OpenAI": {
-                    "url": "http://127.0.0.1:8880/v1/audio/speech",
+                "currentProvider": "OpenAI Compatible",
+                "OpenAI Compatible": {
+                    "provider_endpoint": "http://127.0.0.1:8880/v1/audio/speech",
                     "model": "kokoro",
                     "voice": "af_bella",
                 },
@@ -163,9 +155,10 @@ async fn speech_openai_settings_and_validation() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(updated["currentProvider"], "OpenAI");
-    assert_eq!(updated["OpenAI"]["model"], "kokoro");
-    assert_eq!(updated["OpenAI"]["voice"], "af_bella");
+    assert_eq!(updated["currentProvider"], "OpenAI Compatible");
+    assert_eq!(updated["OpenAI Compatible"]["model"], "kokoro");
+    assert_eq!(updated["OpenAI Compatible"]["voice"], "af_bella");
+    assert!(updated.get("OpenAI").is_none());
 
     let (empty_status, _) = send(
         scratch.app(),

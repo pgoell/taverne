@@ -34,7 +34,7 @@ export interface Speech {
 export const SYSTEM = "System";
 
 /** Server-side OpenAI-compatible `/audio/speech` provider. */
-export const OPENAI = "OpenAI";
+export const OPENAI = "OpenAI Compatible";
 
 /** The voice map entry that sends a character to whatever voice is named under it. */
 export const DEFAULT_VOICE = "[Default Voice]";
@@ -65,8 +65,10 @@ export const silent: Speech = {
   },
 };
 
-const readOpenAi = (openai: Speech_Settings["OpenAI"] | undefined): Speech["openai"] => ({
-  url: openai?.url ?? silent.openai.url,
+const readOpenAi = (
+  openai: Speech_Settings["OpenAI Compatible"] | undefined,
+): Speech["openai"] => ({
+  url: openai?.provider_endpoint ?? silent.openai.url,
   model: openai?.model ?? silent.openai.model,
   voice: openai?.voice ?? silent.openai.voice,
   voiceMap: openai?.voiceMap ?? silent.openai.voiceMap,
@@ -87,7 +89,7 @@ export const read = (settings: Speech_Settings | undefined): Speech => ({
   voiceMap: settings?.System?.voiceMap ?? silent.voiceMap,
   rate: settings?.System?.rate ?? silent.rate,
   pitch: settings?.System?.pitch ?? silent.pitch,
-  openai: readOpenAi(settings?.OpenAI),
+  openai: readOpenAi(settings?.["OpenAI Compatible"]),
 });
 
 /**

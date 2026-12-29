@@ -14,11 +14,15 @@ Each row names what it waits on.
 
 | Command | Aliases | What it does | Why this group |
 | --- | --- | --- | --- |
+| `/expression-folder-override` | `/spriteoverride`, `/costume` | Overrides the sprite folder for the current character. | Sprite lookup does not read `extension_settings.expressionOverrides` yet. |
+| `/expression-last` | `/lastsprite` | Returns the last displayed expression label. | Shown sprite state is not persisted on the server yet. |
+| `/expression-set` | `/sprite`, `/emote` | Sets the displayed character expression sprite. | Client script effect routing to the Sprite component is not wired yet. |
 | `/expression-upload` | `/uploadsprite` | Uploads a sprite from a URL under an expression label. | taverne does not fetch arbitrary sprite URLs from scripts. |
 | `/imagine-comfy-workflow` | `/icw` | Selects the ComfyUI workflow images are generated with. | taverne has no ComfyUI backend yet. |
 | `/imagine-source` | `/sd-source`, `/img-source` | Reads or sets the image generation source. | taverne uses OpenRouter for image generation. |
 | `/imagine-style` | `/sd-style`, `/img-style` | Reads or sets the image generation style. | taverne keeps no separate style presets. |
 | `/proxy` |  | Selects a proxy preset by name. | taverne keeps no proxy presets. A connection profile holds the target instead. |
+| `/speak` | `/narrate`, `/tts` | Reads text aloud with the configured TTS provider. | Client script effect routing to Speaker is not wired yet. |
 | `/tempchat` |  | Opens a temporary chat with the built-in Assistant. | taverne has a dedicated Assistant page rather than temporary chats. |
 | `/yt-script` |  | Scrapes the transcript of a YouTube video. | taverne has no scrapers. |
 
