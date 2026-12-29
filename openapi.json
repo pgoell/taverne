@@ -9384,7 +9384,7 @@
             }
           },
           "400": {
-            "description": "Empty text or missing speech configuration.",
+            "description": "Empty text or invalid speech configuration.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15327,7 +15327,7 @@
       },
       "speech.OpenAi": {
         "type": "object",
-        "description": "Settings for an OpenAI-compatible `/audio/speech` TTS server.",
+        "description": "Settings for an OpenAI-compatible `/audio/speech` TTS server, stored under\nSillyTavern's `OpenAI Compatible` provider key so `OpenAI` stays untouched.",
         "properties": {
           "model": {
             "type": [
@@ -15336,7 +15336,7 @@
             ],
             "description": "Speech model id, e.g. `tts-1` or `kokoro`."
           },
-          "url": {
+          "provider_endpoint": {
             "type": [
               "string",
               "null"
@@ -15370,7 +15370,7 @@
         "type": "object",
         "description": "The speech settings, under the names SillyTavern's `extension_settings.tts`\ngives them. An answer carries every one; a change carries only the ones it\nchanges, and keys taverne knows nothing about, other providers' among\nthem, stay in the file as they are.",
         "properties": {
-          "OpenAI": {
+          "OpenAI Compatible": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/speech.OpenAi",

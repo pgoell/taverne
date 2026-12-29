@@ -29,7 +29,7 @@ const AT: [&str; 2] = ["extension_settings", "tts"];
 /// The key the `System` provider's own settings are under, which is the
 /// provider's name.
 const SYSTEM: &str = "System";
-const OPENAI: &str = "OpenAI";
+const OPENAI_COMPATIBLE: &str = "OpenAI Compatible";
 const DEFAULT_OPENAI_URL: &str = "https://api.openai.com/v1/audio/speech";
 const DEFAULT_OPENAI_MODEL: &str = "tts-1";
 const DEFAULT_OPENAI_VOICE: &str = "alloy";
@@ -78,18 +78,19 @@ pub struct Speech {
     #[serde(rename = "System", skip_serializing_if = "Option::is_none")]
     pub system: Option<System>,
     /// OpenAI-compatible server-side speech settings (OpenAI, Kokoro-FastAPI, Speaches, etc.).
-    #[serde(rename = "OpenAI", skip_serializing_if = "Option::is_none")]
-    pub openai: Option<OpenAi>,
+    #[serde(rename = "OpenAI Compatible", skip_serializing_if = "Option::is_none")]
+    pub openai_compatible: Option<OpenAi>,
 }
 
-/// Settings for an OpenAI-compatible `/audio/speech` TTS server.
+/// Settings for an OpenAI-compatible `/audio/speech` TTS server, stored under
+/// SillyTavern's `OpenAI Compatible` provider key so `OpenAI` stays untouched.
 #[derive(Debug, Default, Deserialize, Serialize, ToSchema)]
 #[schema(as = speech::OpenAi)]
 #[serde(deny_unknown_fields)]
 pub struct OpenAi {
     /// Full speech endpoint URL, e.g. `https://api.openai.com/v1/audio/speech`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
+    pub provider_endpoint: Option<String>,
     /// Speech model id, e.g. `tts-1` or `kokoro`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
@@ -228,7 +229,7 @@ fn system(held: &Map<String, Value>) -> Value {
 
 fn openai_settings(held: &Map<String, Value>) -> Value {
     let inner = held
-        .get(OPENAI)
+        .get(OPENAI_COMPATIBLE)
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
@@ -241,7 +242,7 @@ fn openai_settings(held: &Map<String, Value>) -> Value {
             .to_owned()
     };
     json!({
-        "url": str_or("url", DEFAULT_OPENAI_URL),
+        "provider_endpoint": str_or("provider_endpoint", DEFAULT_OPENAI_URL),
         "model": str_or("model", DEFAULT_OPENAI_MODEL),
         "voice": str_or("voice", DEFAULT_OPENAI_VOICE),
         "voiceMap": voices(inner.get("voiceMap")),
@@ -256,7 +257,7 @@ fn view(settings: &Settings) -> Map<String, Value> {
         .map(|(key, default)| (key.clone(), one(&held, key, default)))
         .collect();
     answer.insert(SYSTEM.to_owned(), system(&held));
-    answer.insert(OPENAI.to_owned(), openai_settings(&held));
+    answer.insert(OPENAI_COMPATIBLE.to_owned(), openai_settings(&held));
     answer
 }
 
@@ -309,6 +310,23 @@ async fn change(
     shown(&shared)
 }
 
+fn is_openai_host(url: &reqwest::Url) -> bool {
+    url.scheme() == "https" && url.host_str() == Some("api.openai.com")
+}
+
+fn tts_key(shared: &Shared, url: &reqwest::Url) -> Result<Option<Key>, Error> {
+    let secrets = shared.secrets()?;
+    let picked = if is_openai_host(url) {
+        Key::pick("OPENAI_API_KEY", secrets.active("api_key_openai"))
+    } else {
+        Key::pick(
+            "CUSTOM_OPENAI_TTS_API_KEY",
+            secrets.active("api_key_custom_openai_tts"),
+        )
+    };
+    Ok(picked.map(|(key, _)| key))
+}
+
 /// Synthesizes spoken audio via the configured OpenAI-compatible `/audio/speech` endpoint.
 #[utoipa::path(
     post,
@@ -318,7 +336,7 @@ async fn change(
     request_body = Spoken,
     responses(
         (status = OK, description = "Synthesized audio stream.", content_type = "audio/mpeg", body = Vec<u8>),
-        (status = BAD_REQUEST, description = "Empty text or missing speech configuration.", body = Failure),
+        (status = BAD_REQUEST, description = "Empty text or invalid speech configuration.", body = Failure),
         (status = BAD_GATEWAY, description = "The speech server failed.", body = Failure),
     ),
 )]
@@ -330,7 +348,17 @@ async fn synthesize(
         return Err(Error::new(Code::BadRequest, "speech text cannot be empty"));
     }
     let cfg = openai_settings(&held(&shared.settings()?));
-    let url = cfg["url"].as_str().unwrap_or(DEFAULT_OPENAI_URL);
+    let raw_url = cfg["provider_endpoint"]
+        .as_str()
+        .unwrap_or(DEFAULT_OPENAI_URL);
+    let parsed_url = reqwest::Url::parse(raw_url)
+        .map_err(|_| Error::new(Code::BadRequest, "invalid speech endpoint URL"))?;
+    if !matches!(parsed_url.scheme(), "http" | "https") {
+        return Err(Error::new(
+            Code::BadRequest,
+            "speech endpoint URL must use http or https",
+        ));
+    }
     let model = cfg["model"].as_str().unwrap_or(DEFAULT_OPENAI_MODEL);
     let voice = spoken
         .voice
@@ -338,10 +366,9 @@ async fn synthesize(
         .filter(|v| !v.trim().is_empty())
         .or_else(|| cfg["voice"].as_str())
         .unwrap_or(DEFAULT_OPENAI_VOICE);
-    let key =
-        Key::pick("OPENAI_API_KEY", shared.secrets()?.active("api_key_openai")).map(|(key, _)| key);
+    let key = tts_key(&shared, &parsed_url)?;
     let client = reqwest::Client::new();
-    let mut request = client.post(url).json(&json!({
+    let mut request = client.post(parsed_url).json(&json!({
         "model": model,
         "input": spoken.text,
         "voice": voice,

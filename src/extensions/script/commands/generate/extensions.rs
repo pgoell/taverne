@@ -1,10 +1,11 @@
 //! STscript commands backed by built-in extensions: `/summarize`, `/translate`,
-//! `/caption`, and the `/expression-*` suite.
+//! `/caption`, `/expression-classify`, `/expression-list`, and
+//! `/expression-fallback`.
 
 use serde_json::{Map, Value as Json};
 
 use super::{refused, site};
-use crate::api::routes::chats::reply::summarize_card;
+use crate::api::routes::chats::reply::{Asking, Kind, generate, summarize_card};
 use crate::api::routes::provider::extensions::caption::caption_url;
 use crate::api::routes::provider::extensions::expressions::classify_chat;
 use crate::api::routes::provider::extensions::translate::translate_text;
@@ -13,8 +14,8 @@ use crate::extensions::script::commands::{Act, Answer, Arg, Call, Command};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
-use crate::prompt::macros::context::variables::Store;
 use crate::store::characters::sprites::Sprites;
+use crate::store::chats::Chats;
 use crate::store::settings::file::Settings as File;
 
 /// Extension-backed STscript commands registered under the generation group.
@@ -34,7 +35,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["caption"],
         shape: Shape::WHOLE,
-        named: &[Arg::text("prompt")],
+        named: &[Arg::text("prompt"), Arg::text("url"), Arg::text("mesId")],
         act: Act::Later(caption),
     },
     Command {
@@ -55,28 +56,30 @@ pub const COMMANDS: &[Command] = &[
         named: &[],
         act: Act::Later(fallback_expression),
     },
-    Command {
-        names: &["expression-folder-override", "spriteoverride", "costume"],
-        shape: Shape::WHOLE,
-        named: &[],
-        act: Act::Later(folder_override),
-    },
-    Command {
-        names: &["expression-last", "lastsprite"],
-        shape: Shape::NONE,
-        named: &[],
-        act: Act::Later(last_expression),
-    },
 ];
 
 fn summarize<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
     Box::pin(async move {
         let (card, chat) = site(call)?;
         let state = call.run.state().clone();
-        let text = summarize_card(&state, &card, &chat)
-            .await
-            .map_err(refused)?;
-        Ok(Value::Text(text))
+        let given = call.text();
+        if given.trim().is_empty() {
+            let text = summarize_card(&state, &card, &chat)
+                .await
+                .map_err(refused)?;
+            return Ok(Value::Text(text));
+        }
+        let mut asking = Asking::new(&card, &chat, Kind::Quiet);
+        asking.instruction = format!(
+            "Summarize the following text concisely:\n\n{}",
+            given.trim()
+        );
+        asking.aside = true;
+        let answered = generate(&state, asking).await.map_err(refused)?;
+        if let Some(failed) = answered.error {
+            return Err(refused(failed));
+        }
+        Ok(Value::Text(answered.text))
     })
 }
 
@@ -95,16 +98,50 @@ fn translate<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
     })
 }
 
+fn resolve_caption_url(call: &Call<'_, '_>) -> Result<String, Error> {
+    if let Some(url) = call.named.text("url").filter(|u| !u.trim().is_empty()) {
+        return Ok(url.trim().to_owned());
+    }
+    let (card, chat_name) = site(call)?;
+    let chat = Chats::new(call.run.state().data().clone())
+        .read(card.as_str(), &chat_name)
+        .map_err(|err| refused(err.into()))?;
+    if let Some(raw_id) = call.named.text("mesId") {
+        let index: usize = raw_id
+            .trim()
+            .parse()
+            .map_err(|_| Error::refused("/caption mesId must be a message index"))?;
+        let url = chat
+            .message(index)
+            .and_then(|msg| msg.extra()?.get("image"))
+            .and_then(Json::as_str)
+            .ok_or_else(|| Error::refused("/caption found no image on that message"))?;
+        return Ok(url.to_owned());
+    }
+    for index in (0..chat.len()).rev() {
+        if let Some(url) = chat
+            .message(index)
+            .and_then(|msg| msg.extra()?.get("image"))
+            .and_then(Json::as_str)
+        {
+            return Ok(url.to_owned());
+        }
+    }
+    Err(Error::refused(
+        "/caption needs url= or a message with an attached image",
+    ))
+}
+
 fn caption<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
     Box::pin(async move {
-        let url = call.text();
-        if url.trim().is_empty() {
-            return Err(Error::refused("/caption needs an uploaded image URL"));
-        }
-        let prompt = call.named.text("prompt");
+        let url = resolve_caption_url(call)?;
+        let unnamed = call.text();
+        let prompt = (!unnamed.trim().is_empty())
+            .then_some(unnamed)
+            .or_else(|| call.named.text("prompt"));
         let card = call.run.site().card.clone();
         let state = call.run.state().clone();
-        let captioned = caption_url(&state, url.trim(), prompt.as_deref(), card.as_deref())
+        let captioned = caption_url(&state, &url, prompt.as_deref(), card.as_deref())
             .await
             .map_err(refused)?;
         Ok(Value::Text(captioned.caption))
@@ -114,16 +151,13 @@ fn caption<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
 fn classify<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
     Box::pin(async move {
         let (card, chat) = site(call)?;
+        let given = call.text();
+        let text = (!given.trim().is_empty()).then_some(given.as_str());
         let state = call.run.state().clone();
-        let label = classify_chat(&state, &card, &chat, None)
+        let label = classify_chat(&state, &card, &chat, None, text)
             .await
             .map_err(refused)?
             .unwrap_or_default();
-        if !label.is_empty() {
-            call.run
-                .variables()
-                .write(Store::Chat, "last_expression", Json::from(label.clone()));
-        }
         Ok(Value::Text(label))
     })
 }
@@ -163,42 +197,5 @@ fn fallback_expression<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
         }
         let settings = ExpressionSettings::read(&state.settings().map_err(refused)?);
         Ok(Value::Text(settings.fallback))
-    })
-}
-
-fn folder_override<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
-    Box::pin(async move {
-        let (card, _) = site(call)?;
-        let state = call.run.state().clone();
-        let given = call.text().trim().to_owned();
-        let path = [
-            "extension_settings",
-            "expressions",
-            "overrides",
-            card.as_str(),
-        ];
-        if !given.is_empty() {
-            File::change::<_, crate::api::error::Error>(state.data(), |settings| {
-                settings.set(&path, Json::from(given.clone()));
-                Ok(())
-            })
-            .map_err(refused)?;
-            return Ok(Value::Text(given));
-        }
-        let current = state
-            .settings()
-            .map_err(refused)?
-            .at(&path)
-            .and_then(Json::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        Ok(Value::Text(current))
-    })
-}
-
-fn last_expression<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
-    Box::pin(async move {
-        let text = call.run.variables().read(Store::Chat, "last_expression");
-        Ok(Value::Text(text))
     })
 }

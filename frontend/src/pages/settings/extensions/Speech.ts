@@ -183,8 +183,8 @@ const saved = (speech: Settings, model: SpeechModel): Record<string, Schema.Json
       rate: model.rate ?? speech.rate,
       pitch: model.pitch ?? speech.pitch,
     },
-    OpenAI: {
-      url: model.openai.url ?? speech.openai.url,
+    "OpenAI Compatible": {
+      provider_endpoint: model.openai.url ?? speech.openai.url,
       model: model.openai.model ?? speech.openai.model,
       voice: model.openai.voice ?? speech.openai.voice,
       voiceMap: speech.openai.voiceMap,
@@ -287,7 +287,7 @@ const OpenAiPanel = (h: H, speech: Settings, model: SpeechModel) =>
   Panel(
     h,
     "OpenAI-compatible speech server",
-    "Works with OpenAI (/v1/audio/speech) or local servers such as Kokoro-FastAPI and Speaches. Uses your stored OpenAI key when set.",
+    "Works with OpenAI (https://api.openai.com/v1/audio/speech) or local servers such as Kokoro-FastAPI and Speaches. Your OpenAI key is only sent to api.openai.com.",
   ).children(
     h.label.class(cn("flex flex-col gap-1.5")).children(
       h.span.class(cn("text-sm font-medium")).children("Endpoint URL"),

@@ -246,20 +246,40 @@ async fn change(
     shown(&shared)
 }
 
-/// Classifies a chat message's expression using the configured LLM classifier.
+/// Classifies either explicit `text` or a chat message's expression using the configured LLM classifier.
 pub(crate) async fn classify_chat(
     shared: &Shared,
     card: &str,
     chat: &str,
     index: Option<usize>,
+    text: Option<&str>,
 ) -> Result<Option<String>, Error> {
-    let axum::Json(classified) = classify(
-        State(shared.clone()),
-        Path((card.to_owned(), chat.to_owned())),
-        Json(Asked { index }),
-    )
-    .await?;
-    Ok(classified.label)
+    let settings = Settings::read(&shared.settings()?);
+    if !settings.classifies() {
+        return Err(Error::new(
+            Code::BadRequest,
+            format!("no classifier taverne runs is switched on: set `api` to {LLM}"),
+        ));
+    }
+    let held: Vec<String> = sprites(shared)
+        .list(card)?
+        .into_iter()
+        .map(|sprite| sprite.label)
+        .collect();
+    let offered = settings.labels(&held);
+    let mut asking = Asking::new(card, chat, Kind::Quiet);
+    let base_instruction = settings.instruction(&offered);
+    asking.instruction = match text.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(given) => format!("{base_instruction}\n\nText to classify:\n{given}"),
+        None => base_instruction,
+    };
+    asking.upto = index;
+    asking.aside = true;
+    let answered = generate(shared, asking).await?;
+    if let Some(failed) = answered.error {
+        return Err(failed);
+    }
+    Ok(settings.classify(&answered.text, &offered))
 }
 
 /// What the chat's last message, or the message `index` names, classifies as.
