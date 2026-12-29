@@ -1,7 +1,9 @@
 import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import {
+  AlertCircle,
+  Check,
   Database,
   type IconNode,
   ImagePlus,
@@ -15,12 +17,16 @@ import {
   Smile,
   UserRound,
   Volume2,
+  X,
   Zap,
 } from "lucide";
+import { Taverne, withReason } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
+import { SettingsTag } from "../../queries/tags.ts";
 import { AppRoute, SettingsSection } from "../../routes.ts";
+import { classifyCallback, connectedMessage, OAuthCallback } from "./profiles/openRouterOAuth.ts";
 
 const Connection = Component.lazy("Connection", () =>
   import("./profiles/Connection.ts").then((module) => module.Connection),
@@ -165,18 +171,92 @@ const defaultSection: SectionItem = {
 const sectionOf = (section: SettingsSection): SectionItem =>
   allSections.find((item) => item.section === section) ?? defaultSection;
 
-const SettingsMessage = UiSchema.TaggedEnum({
+export const SettingsMessage = UiSchema.TaggedEnum({
   PickedSection: { section: SettingsSection },
+  SucceededOAuth: { message: Schema.String },
+  FailedOAuth: { reason: Schema.String },
+  ClickedDismissOAuth: {},
 });
+export type SettingsMessage = typeof SettingsMessage.Type;
+
+export class FinishOpenRouterOAuth extends Command.Service<FinishOpenRouterOAuth>()(
+  "settings/FinishOpenRouterOAuth",
+  {
+    args: { code: Schema.String, state: Schema.String },
+    success: SettingsMessage,
+    invalidates: () => [SettingsTag],
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ code, state }) =>
+        withReason(taverne.finishOpenRouterOAuth({ payload: { code, state } })).pipe(
+          Effect.match({
+            onSuccess: (shown) =>
+              SettingsMessage.SucceededOAuth({ message: connectedMessage(shown) }),
+            onFailure: (reason) => SettingsMessage.FailedOAuth({ reason }),
+          }),
+        );
+    }),
+  );
+}
+
+const OAuthNotice = Schema.Struct({
+  tone: Schema.Literals(["working", "success", "error"]),
+  message: Schema.String,
+});
+type OAuthNotice = typeof OAuthNotice.Type;
+
+const SettingsModel = Schema.Struct({
+  oauth: Schema.NullOr(OAuthNotice),
+});
+type SettingsModel = typeof SettingsModel.Type;
 
 const SettingsDef = Html.component({
   name: "SettingsPage",
-  props: Schema.Struct({ section: SettingsSection }),
-  model: Schema.Null,
+  props: Schema.Struct({
+    section: SettingsSection,
+    oauth: Schema.NullOr(OAuthCallback),
+  }),
+  model: SettingsModel,
   message: SettingsMessage,
+  restore: (model) => ({ ...model, oauth: null }),
 });
 
-const view = SettingsDef.fragment((h) => {
+type H = Html.H<SettingsMessage>;
+
+const OAuthBanner = (h: H, notice: OAuthNotice) =>
+  h.div
+    .class(
+      cn(
+        "flex items-center gap-3 rounded-xl border px-4 py-3 text-sm",
+        notice.tone === "error"
+          ? "border-destructive/40 bg-destructive/10 text-destructive"
+          : "border-primary/40 bg-primary/10 text-foreground",
+      ),
+    )
+    .attr("role", notice.tone === "error" ? "alert" : "status")
+    .children(
+      Icon(
+        h,
+        notice.tone === "error" ? AlertCircle : notice.tone === "success" ? Check : PlugZap,
+        cn("size-4 shrink-0", notice.tone === "error" ? "text-destructive" : "text-primary"),
+      ),
+      h.p.class(cn("min-w-0 flex-1")).children(notice.message),
+      notice.tone !== "working" &&
+        h.button
+          .class(
+            cn(
+              "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            ),
+          )
+          .attrs({ type: "button", "aria-label": "Dismiss notice" })
+          .on("click", SettingsMessage.ClickedDismissOAuth())
+          .children(Icon(h, X, "size-4")),
+    );
+
+const view = SettingsDef.fragment((h, model: SettingsModel) => {
   const current = h.props.section;
   const active = sectionOf(current);
   const fallback = (result: { readonly _tag: string }) =>
@@ -271,6 +351,7 @@ const view = SettingsDef.fragment((h) => {
                   h.p.class(cn("text-xs text-muted-foreground")).children(active.hint),
                 ),
             ),
+          model.oauth !== null && OAuthBanner(h, model.oauth),
           h.keepAlive((s) => {
             switch (current) {
               case "connection":
@@ -307,12 +388,36 @@ const view = SettingsDef.fragment((h) => {
 });
 
 /** The settings page: grouped sidebar navigation with lazy, kept-alive sections. */
-export const SettingsPage = SettingsDef.make({
-  init: () => null,
+export const SettingsPageNoDeps = SettingsDef.make({
+  init: ($) => {
+    const callback = $.props.oauth;
+    if (callback === null) return { oauth: null };
+    const clearUrl = Router.replace(
+      AppRoute,
+      AppRoute.Settings({ search: { section: $.props.section } }),
+    ).pipe(Command.asNoop);
+    const classified = classifyCallback(callback);
+    if (classified._tag === "Error") {
+      return $.set({ oauth: { tone: "error", message: classified.message } }).run(clearUrl);
+    }
+    return $.set({
+      oauth: { tone: "working", message: "Finishing OpenRouter sign-in…" },
+    }).run(
+      clearUrl,
+      FinishOpenRouterOAuth.make({ code: classified.code, state: classified.state }),
+    );
+  },
   update: {
     PickedSection: ($, { section }) =>
       $.run(Router.push(AppRoute, AppRoute.Settings({ search: { section } })).pipe(Command.asNoop)),
+    SucceededOAuth: ($, { message }) => $.evolve({ oauth: { tone: "success", message } }),
+    FailedOAuth: ($, { reason }) => $.evolve({ oauth: { tone: "error", message: reason } }),
+    ClickedDismissOAuth: ($) => $.evolve({ oauth: null }),
   },
   head: ({ props }) => [Head.title(`${sectionOf(props.section).label} · Settings`)],
   view,
 });
+
+export const SettingsPage = SettingsPageNoDeps.pipe(
+  Component.provide(FinishOpenRouterOAuth.layer.pipe(Layer.provide(Taverne.layer()))),
+);

@@ -12,6 +12,7 @@ import { Icon } from "./components/ui/Icon.ts";
 import { Scene } from "./components/ui/Scene.ts";
 import { ToastProvider, ToastStack, toastLayer } from "./components/ui/Toasts.ts";
 import { Home } from "./pages/home/Home.ts";
+import { oauthCallbackOf } from "./pages/settings/profiles/openRouterOAuth.ts";
 import { RecentChats } from "./queries/chats/RecentChats.ts";
 import { ReadMessageLook } from "./queries/settings/media/ReadMessageLook.ts";
 import { tagsOf } from "./queries/tags.ts";
@@ -257,7 +258,10 @@ export const AppNoDeps = Html.component({
               Settings: (route) =>
                 SettingsPage(h, {
                   key: "settings",
-                  props: { section: route.search.section ?? "connection" },
+                  props: {
+                    section: route.search.section ?? "connection",
+                    oauth: oauthCallbackOf(route.search),
+                  },
                   fallback: pageFallback(h, "settings"),
                 }),
               NotFound: () =>

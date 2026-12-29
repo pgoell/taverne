@@ -51,7 +51,15 @@ export const AppRoute = Route.union({
     },
   }),
   Worlds: Route.make("/worlds", { search: { name: Schema.optional(Schema.String) } }),
-  Settings: Route.make("/settings", { search: { section: Schema.optional(SettingsSection) } }),
+  Settings: Route.make("/settings", {
+    search: {
+      section: Schema.optional(SettingsSection),
+      code: Schema.optional(Schema.String),
+      state: Schema.optional(Schema.String),
+      error: Schema.optional(Schema.String),
+      error_description: Schema.optional(Schema.String),
+    },
+  }),
   NotFound: Route.make("/*"),
 });
 export type AppRoute = typeof AppRoute.Type;

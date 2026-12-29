@@ -101,7 +101,7 @@ fn shown_of(secrets: &Secrets, service: Service) -> Shown {
     }
 }
 
-fn shown(shared: &Shared, service: Service) -> Result<axum::Json<Shown>, Error> {
+pub(super) fn shown(shared: &Shared, service: Service) -> Result<axum::Json<Shown>, Error> {
     Ok(axum::Json(shown_of(&shared.secrets()?, service)))
 }
 

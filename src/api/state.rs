@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use tokio::sync::Notify;
 
@@ -14,6 +15,7 @@ use crate::provider::backend::{Backend, Inputs, Model};
 use crate::provider::chat::compatible::Dialect;
 use crate::provider::chat::connect::{Api, Client};
 use crate::provider::chat::openrouter::embeddings::Embeddings;
+use crate::provider::chat::openrouter::oauth::Pending as OpenRouterOAuth;
 use crate::provider::error::ProviderError;
 use crate::provider::key::{Key, Source as KeySource};
 use crate::store::characters::sites::Sites;
@@ -45,6 +47,7 @@ pub struct Shared {
     changes: Changes,
     bases: Arc<HashMap<Api, String>>,
     discover_jobs: Arc<DiscoverJobs>,
+    openrouter_oauth: Arc<OpenRouterOAuth>,
 }
 
 /// What the models of the provider whose list was read last take besides
@@ -74,7 +77,16 @@ impl Shared {
             bases: Arc::default(),
             tools: Arc::default(),
             discover_jobs: Arc::default(),
+            openrouter_oauth: Arc::default(),
         }
+    }
+
+    /// The same state, expiring pending OpenRouter OAuth PKCE sessions after
+    /// `ttl`, which a test uses to exercise expiration without waiting.
+    #[must_use]
+    pub fn with_oauth_ttl(mut self, ttl: Duration) -> Self {
+        self.openrouter_oauth = Arc::new(OpenRouterOAuth::new(ttl));
+        self
     }
 
     /// The same state, sending requests for `api` to `base`, which a test
@@ -135,6 +147,20 @@ impl Shared {
 
     pub fn models(&self) -> &str {
         &self.models
+    }
+
+    /// The API root used for OpenRouter requests, honoring a test override on
+    /// [`Api::OpenRouter`] or [`Self::models`].
+    pub(crate) fn openrouter_base(&self) -> &str {
+        self.bases
+            .get(&Api::OpenRouter)
+            .map(String::as_str)
+            .unwrap_or(&self.models)
+    }
+
+    /// Pending OpenRouter OAuth PKCE sessions kept server-side.
+    pub(crate) fn openrouter_oauth(&self) -> &OpenRouterOAuth {
+        &self.openrouter_oauth
     }
 
     /// A client for the provider the settings connect to, with the key in

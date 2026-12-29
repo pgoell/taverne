@@ -7534,6 +7534,98 @@
         }
       }
     },
+    "/api/keys/openrouter/oauth/exchange": {
+      "post": {
+        "tags": [
+          "keys"
+        ],
+        "summary": "Finishes an OpenRouter OAuth PKCE flow by exchanging `code` server-side\nusing the stored `code_verifier`, saving the returned key into\n`secrets.json`, and returning only masked key metadata.",
+        "operationId": "finishOpenRouterOAuth",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/oauth.Exchange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The OpenRouter keys, masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/keys.Shown"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The code or state is missing, expired, or already used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "OpenRouter rejected the exchange or could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/keys/openrouter/oauth/start": {
+      "post": {
+        "tags": [
+          "keys"
+        ],
+        "summary": "Starts an OpenRouter OAuth PKCE flow and keeps the `code_verifier` on the\nserver so the browser never handles it or the resulting API key.",
+        "operationId": "startOpenRouterOAuth",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/oauth.Start"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The OpenRouter authorization URL to open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/oauth.Started"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The callback URL is invalid or points to another origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/keys/{provider}": {
       "get": {
         "tags": [
@@ -14066,6 +14158,63 @@
             "type": "number",
             "format": "double",
             "description": "US dollars per prompt token."
+          }
+        }
+      },
+      "oauth.Exchange": {
+        "type": "object",
+        "description": "Callback parameters returned by OpenRouter after user consent.",
+        "required": [
+          "code",
+          "state"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The single-use authorization code OpenRouter appended to `callback_url`."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional label overriding the one chosen when starting the flow."
+          },
+          "state": {
+            "type": "string",
+            "description": "The opaque state token OpenRouter echoed back from the start request."
+          }
+        }
+      },
+      "oauth.Start": {
+        "type": "object",
+        "description": "Parameters to begin an OpenRouter OAuth PKCE flow.",
+        "required": [
+          "callback_url"
+        ],
+        "properties": {
+          "callback_url": {
+            "type": "string",
+            "description": "The settings URL on this origin where OpenRouter redirects back after\napproval, such as `http://localhost:8000/settings?section=connection`."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional label kept in SillyTavern's `secrets.json` for the minted key;\ndefaults to `OpenRouter OAuth`."
+          }
+        }
+      },
+      "oauth.Started": {
+        "type": "object",
+        "description": "The OpenRouter authorization URL to redirect the browser to.",
+        "required": [
+          "authorize_url"
+        ],
+        "properties": {
+          "authorize_url": {
+            "type": "string"
           }
         }
       },

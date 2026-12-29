@@ -158,7 +158,7 @@ impl Hosts {
         self
     }
 
-    fn allows(&self, host: &str) -> bool {
+    pub(crate) fn allows(&self, host: &str) -> bool {
         let name = comparable(without_port(host));
         self.names.contains(&name)
     }
@@ -187,7 +187,7 @@ fn comparable(name: &str) -> String {
 /// and passes.
 pub(crate) async fn known_host(
     State(hosts): State<Arc<Hosts>>,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
     let host = request
@@ -200,6 +200,9 @@ pub(crate) async fn known_host(
             warn!(%host, "refused a request for a host name taverne does not answer to; TAVERNE_HOSTS lists the names it does");
             Error::new(Code::Forbidden, "taverne does not answer to this host name").into_response()
         }
-        _ => next.run(request).await,
+        _ => {
+            request.extensions_mut().insert(hosts);
+            next.run(request).await
+        }
     }
 }

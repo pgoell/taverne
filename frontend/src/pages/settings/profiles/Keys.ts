@@ -1,8 +1,8 @@
-import { Command, Component, UiSchema } from "@effect/ui";
+import { Command, Component, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { KeyRound, Trash2 } from "lucide";
+import { ExternalLink, KeyRound, Trash2 } from "lucide";
 import type { Keys_Listed, Keys_Provider } from "../../../api/generated.ts";
 import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
@@ -10,12 +10,15 @@ import { Icon } from "../../../components/ui/Icon.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../../../components/ui/Panel.ts";
 import { ListKeys } from "../../../queries/settings/connection/ListKeys.ts";
 import { SettingsTag } from "../../../queries/tags.ts";
+import { openRouterCallbackUrl } from "./openRouterOAuth.ts";
 
-const KeysMessage = UiSchema.TaggedEnum({
+export const KeysMessage = UiSchema.TaggedEnum({
   PickedProvider: { provider: Schema.String },
   UpdatedLabel: { text: Schema.String },
   UpdatedKey: { text: Schema.String },
   SubmittedKey: {},
+  ClickedConnectOpenRouter: {},
+  SucceededStartOAuth: { url: Schema.String },
   ClickedUse: { provider: Schema.String, id: Schema.String },
   ClickedRemove: { provider: Schema.String, id: Schema.String },
   ClickedConfirmRemove: { provider: Schema.String, id: Schema.String },
@@ -23,7 +26,7 @@ const KeysMessage = UiSchema.TaggedEnum({
   SucceededChangeKeys: { what: Schema.String },
   FailedChangeKeys: { reason: Schema.String },
 });
-type KeysMessage = typeof KeysMessage.Type;
+export type KeysMessage = typeof KeysMessage.Type;
 
 const Change = Schema.Union([
   Schema.TaggedStruct("Add", { provider: Schema.String, key: Schema.String, label: Schema.String }),
@@ -95,10 +98,40 @@ class ChangeKeys extends Command.Service<ChangeKeys>()("settings/ChangeKeys", {
   );
 }
 
+export class ConnectOpenRouter extends Command.Service<ConnectOpenRouter>()(
+  "settings/ConnectOpenRouter",
+  {
+    args: { label: Schema.optional(Schema.String) },
+    success: KeysMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const taverne = yield* Taverne;
+      return ({ label }) =>
+        withReason(
+          taverne.startOpenRouterOAuth({
+            payload: {
+              callback_url: openRouterCallbackUrl("profiles"),
+              ...(label === undefined ? {} : { label }),
+            },
+          }),
+        ).pipe(
+          Effect.match({
+            onSuccess: ({ authorize_url }) =>
+              KeysMessage.SucceededStartOAuth({ url: authorize_url }),
+            onFailure: (reason) => KeysMessage.FailedChangeKeys({ reason }),
+          }),
+        );
+    }),
+  );
+}
+
 const KeysModel = Schema.Struct({
   provider: Schema.String,
   label: Schema.String,
   key: Schema.String,
+  connecting: Schema.Boolean,
   removing: Schema.String,
   status: Schema.String,
   error: Schema.String,
@@ -110,7 +143,7 @@ const KeysDef = Html.component({
   model: KeysModel,
   message: KeysMessage,
   queries: { keys: { query: ListKeys, args: () => ({}) } },
-  restore: (model) => ({ ...model, key: "" }),
+  restore: (model) => ({ ...model, key: "", connecting: false }),
 });
 
 type H = Html.H<KeysMessage>;
@@ -230,9 +263,19 @@ const view = KeysDef.fragment((h, model: KeysModel) => {
           })
           .value(model.key)
           .on("input", ({ value }) => KeysMessage.UpdatedKey({ text: value })),
-        h.div.class(cn("flex items-center justify-end gap-3 sm:col-span-2")).children(
+        h.div.class(cn("flex flex-wrap items-center justify-end gap-3 sm:col-span-2")).children(
           Note(h, model.error, "error"),
           Note(h, model.status),
+          model.provider === "openrouter" &&
+            h.button
+              .class(cn(quietButton, "border border-border text-foreground"))
+              .attr("type", "button")
+              .disabled(model.connecting)
+              .on("click", KeysMessage.ClickedConnectOpenRouter())
+              .children(
+                Icon(h, ExternalLink, "size-4"),
+                model.connecting ? "Connecting…" : "Connect with OpenRouter",
+              ),
           h.button
             .class(saveButton)
             .attr("type", "submit")
@@ -244,7 +287,15 @@ const view = KeysDef.fragment((h, model: KeysModel) => {
 });
 
 const KeysNoDepsInner = KeysDef.make({
-  init: () => ({ provider: "openrouter", label: "", key: "", removing: "", status: "", error: "" }),
+  init: () => ({
+    provider: "openrouter",
+    label: "",
+    key: "",
+    connecting: false,
+    removing: "",
+    status: "",
+    error: "",
+  }),
   update: {
     PickedProvider: ($, { provider }) => $.evolve({ provider }),
     UpdatedLabel: ($, { text }) => $.evolve({ label: text }),
@@ -257,6 +308,15 @@ const KeysNoDepsInner = KeysDef.make({
         ChangeKeys.make({ change: { _tag: "Add", provider: $.model.provider, key, label } }),
       );
     },
+    ClickedConnectOpenRouter: ($) => {
+      if ($.model.connecting) return $.model;
+      const trimmed = $.model.label.trim();
+      return $.evolve({ connecting: true, status: "", error: "" }).run(
+        ConnectOpenRouter.make(trimmed === "" ? {} : { label: trimmed }),
+      );
+    },
+    SucceededStartOAuth: ($, { url }) =>
+      $.run(Router.Load.make({ href: url }).pipe(Command.asNoop)),
     ClickedUse: ($, { provider, id }) =>
       $.evolve({ status: "", error: "" }).run(
         ChangeKeys.make({ change: { _tag: "Use", provider, id } }),
@@ -267,8 +327,8 @@ const KeysNoDepsInner = KeysDef.make({
         ChangeKeys.make({ change: { _tag: "Remove", provider, id } }),
       ),
     ClickedKeepKey: ($) => $.evolve({ removing: "" }),
-    SucceededChangeKeys: ($, { what }) => $.evolve({ status: what, error: "" }),
-    FailedChangeKeys: ($, { reason }) => $.evolve({ status: "", error: reason }),
+    SucceededChangeKeys: ($, { what }) => $.evolve({ connecting: false, status: what, error: "" }),
+    FailedChangeKeys: ($, { reason }) => $.evolve({ connecting: false, status: "", error: reason }),
   },
   view,
 });
@@ -278,6 +338,8 @@ export const KeysNoDeps = KeysNoDepsInner;
 
 export const Keys = KeysNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(ListKeys.layer, ChangeKeys.layer).pipe(Layer.provide(Taverne.layer())),
+    Layer.mergeAll(ListKeys.layer, ChangeKeys.layer, ConnectOpenRouter.layer).pipe(
+      Layer.provide(Taverne.layer()),
+    ),
   ),
 );

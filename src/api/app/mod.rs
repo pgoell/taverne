@@ -204,6 +204,7 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::provider::connection::text::routes())
         .merge(routes::provider::connection::models::routes())
         .merge(routes::provider::connection::keys::routes())
+        .merge(routes::provider::connection::oauth::routes())
         .merge(routes::provider::vectors::routes())
         .merge(routes::provider::discover::routes())
         .merge(routes::provider::data_bank::routes())

@@ -525,9 +525,21 @@ export type Keys_Provider = { readonly "hint"?: string | null, readonly "keys": 
 
 export const Keys_Provider = Schema.StructWithRest(Schema.Struct({ "hint": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The key in use masked as SillyTavern shows it, `*******abc`, or nothing\nwhen there is none." })), "keys": Schema.Array(Keys_Listed).annotate({ "description": "Every key `secrets.json` keeps for the provider, in its order." }), "origin": Schema.optionalKey(Schema.Union([Schema.suspend((): Schema.Codec<Keys_Origin> => Keys_Origin).annotate({ "description": "Where the key in use comes from, or nothing when there is none." }), Schema.Null], { mode: "oneOf" })), "provider": Schema.String.annotate({ "description": "The provider, as SillyTavern names it: `openrouter`, `claude` ..." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The keys of one provider.", "identifier": "keys.Provider" })
 
+export type Oauth_Exchange = { readonly "code": string, readonly "label"?: string | null, readonly "state": string } & { readonly [x: string]: Schema.Json }
+
+export const Oauth_Exchange = Schema.StructWithRest(Schema.Struct({ "code": Schema.String.annotate({ "description": "The single-use authorization code OpenRouter appended to `callback_url`." }), "label": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Optional label overriding the one chosen when starting the flow." })), "state": Schema.String.annotate({ "description": "The opaque state token OpenRouter echoed back from the start request." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Callback parameters returned by OpenRouter after user consent.", "identifier": "oauth.Exchange" })
+
 export type Keys_Shown = { readonly "hint"?: string | null, readonly "keys": globalThis.ReadonlyArray<Keys_Listed>, readonly "origin"?: Keys_Origin | null } & { readonly [x: string]: Schema.Json }
 
 export const Keys_Shown = Schema.StructWithRest(Schema.Struct({ "hint": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The key in use masked as SillyTavern shows it, `*******abc`, or nothing\nwhen there is none." })), "keys": Schema.Array(Keys_Listed).annotate({ "description": "Every key `secrets.json` keeps for the provider, in its order." }), "origin": Schema.optionalKey(Schema.Union([Schema.suspend((): Schema.Codec<Keys_Origin> => Keys_Origin).annotate({ "description": "Where the key in use comes from, or nothing when there is none." }), Schema.Null], { mode: "oneOf" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Which key is in use and which keys are kept, never a key itself.", "identifier": "keys.Shown" })
+
+export type Oauth_Start = { readonly "callback_url": string, readonly "label"?: string | null } & { readonly [x: string]: Schema.Json }
+
+export const Oauth_Start = Schema.StructWithRest(Schema.Struct({ "callback_url": Schema.String.annotate({ "description": "The settings URL on this origin where OpenRouter redirects back after\napproval, such as `http://localhost:8000/settings?section=connection`." }), "label": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Optional label kept in SillyTavern's `secrets.json` for the minted key;\ndefaults to `OpenRouter OAuth`." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Parameters to begin an OpenRouter OAuth PKCE flow.", "identifier": "oauth.Start" })
+
+export type Oauth_Started = { readonly "authorize_url": string } & { readonly [x: string]: Schema.Json }
+
+export const Oauth_Started = Schema.StructWithRest(Schema.Struct({ "authorize_url": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The OpenRouter authorization URL to redirect the browser to.", "identifier": "oauth.Started" })
 
 export type Keys_Given = { readonly "key": string, readonly "label"?: string | null } & { readonly [x: string]: Schema.Json }
 
@@ -2672,6 +2684,34 @@ export const ChangeImageSettings400 = Failure
 export type ListKeys200 = globalThis.ReadonlyArray<Keys_Provider>
 
 export const ListKeys200 = Schema.Array(Keys_Provider)
+
+export type FinishOpenRouterOAuthRequestJson = Oauth_Exchange
+
+export const FinishOpenRouterOAuthRequestJson = Oauth_Exchange
+
+export type FinishOpenRouterOAuth200 = Keys_Shown
+
+export const FinishOpenRouterOAuth200 = Keys_Shown
+
+export type FinishOpenRouterOAuth400 = Failure
+
+export const FinishOpenRouterOAuth400 = Failure
+
+export type FinishOpenRouterOAuth502 = Failure
+
+export const FinishOpenRouterOAuth502 = Failure
+
+export type StartOpenRouterOAuthRequestJson = Oauth_Start
+
+export const StartOpenRouterOAuthRequestJson = Oauth_Start
+
+export type StartOpenRouterOAuth200 = Oauth_Started
+
+export const StartOpenRouterOAuth200 = Oauth_Started
+
+export type StartOpenRouterOAuth400 = Failure
+
+export const StartOpenRouterOAuth400 = Failure
 
 export type ShowKeysPathParams = { readonly "provider": string }
 
@@ -5028,6 +5068,23 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "finishOpenRouterOAuth": (options: Parameters<TaverneApi["finishOpenRouterOAuth"]>[0]) => HttpClientRequest.post("/api/keys/openrouter/oauth/exchange").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(FinishOpenRouterOAuth200),
+      "400": decodeError("FinishOpenRouterOAuth400", FinishOpenRouterOAuth400),
+      "502": decodeError("FinishOpenRouterOAuth502", FinishOpenRouterOAuth502),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "startOpenRouterOAuth": (options: Parameters<TaverneApi["startOpenRouterOAuth"]>[0]) => HttpClientRequest.post("/api/keys/openrouter/oauth/start").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(StartOpenRouterOAuth200),
+      "400": decodeError("StartOpenRouterOAuth400", StartOpenRouterOAuth400),
+      orElse: unexpectedStatus
+    }))
+    ),
     "showKeys": (provider, options: Parameters<TaverneApi["showKeys"]>[1]) => __makePathRequest(HttpClientRequest.get, [provider], () => "/api/keys/" + __encodePathParam("provider", provider, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -7143,6 +7200,23 @@ readonly "changeImageSettings": {
 readonly "listKeys": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListKeys200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListKeys200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Finishes an OpenRouter OAuth PKCE flow by exchanging `code` server-side
+* using the stored `code_verifier`, saving the returned key into
+* `secrets.json`, and returning only masked key metadata.
+*/
+readonly "finishOpenRouterOAuth": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof FinishOpenRouterOAuthRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<FinishOpenRouterOAuth200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"FinishOpenRouterOAuth400", FinishOpenRouterOAuth400> | TaverneApiError<"FinishOpenRouterOAuth502", FinishOpenRouterOAuth502>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof FinishOpenRouterOAuthRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<FinishOpenRouterOAuth200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"FinishOpenRouterOAuth400", FinishOpenRouterOAuth400> | TaverneApiError<"FinishOpenRouterOAuth502", FinishOpenRouterOAuth502>, R>;
+  }
+  /**
+* Starts an OpenRouter OAuth PKCE flow and keeps the `code_verifier` on the
+* server so the browser never handles it or the resulting API key.
+*/
+readonly "startOpenRouterOAuth": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof StartOpenRouterOAuthRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<StartOpenRouterOAuth200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"StartOpenRouterOAuth400", StartOpenRouterOAuth400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof StartOpenRouterOAuthRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<StartOpenRouterOAuth200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"StartOpenRouterOAuth400", StartOpenRouterOAuth400>, R>;
   }
   /**
 * Whether there is a key for the provider, where it comes from, and the keys
