@@ -18,5 +18,5 @@ pub fn routes(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
         .merge(display::routes())
         .merge(media::routes())
         .merge(personas::routes(max_upload))
-        .merge(workspace::routes())
+        .merge(workspace::routes(max_upload))
 }

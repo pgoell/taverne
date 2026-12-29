@@ -33,23 +33,20 @@ const MAX_DEPTH: usize = 64;
 /// Default cap on total command steps executed in one script run.
 pub const DEFAULT_MAX_STEPS: usize = 10_000;
 
-/// Default active (non-suspended) wall-clock budget for one script run.
-pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(10_000);
-
 /// Execution limits for one STscript run: a step ceiling across closures and
-/// loops, and an active wall-clock timeout that pauses while waiting on user
-/// input effects.
+/// loops, and an optional active wall-clock timeout that pauses while waiting
+/// on client input effects and provider/outbound calls.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Budget {
     pub max_steps: usize,
-    pub timeout: Duration,
+    pub timeout: Option<Duration>,
 }
 
 impl Default for Budget {
     fn default() -> Self {
         Self {
             max_steps: DEFAULT_MAX_STEPS,
-            timeout: DEFAULT_TIMEOUT,
+            timeout: None,
         }
     }
 }
@@ -138,15 +135,18 @@ impl<'a> Runtime<'a> {
     }
 
     /// Fails with [`Error::TimedOut`] once active (non-suspended) execution
-    /// time exceeds this run's timeout budget.
+    /// time exceeds this run's timeout budget, when one is configured.
     pub(crate) fn check_timeout(&self) -> Result<(), Error> {
+        let Some(limit) = self.budget.timeout else {
+            return Ok(());
+        };
         let active = self
             .started
             .elapsed()
             .saturating_sub(self.setting.sink.suspended());
-        if active > self.budget.timeout {
+        if active > limit {
             return Err(Error::TimedOut {
-                limit_ms: u64::try_from(self.budget.timeout.as_millis()).unwrap_or(u64::MAX),
+                limit_ms: u64::try_from(limit.as_millis()).unwrap_or(u64::MAX),
             });
         }
         Ok(())

@@ -114,9 +114,14 @@ async fn search(call: &mut Call<'_, '_>) -> Result<Value, Error> {
         clippy::cast_possible_truncation,
         reason = "the store keeps the scores as f32, so the threshold is compared as one"
     )]
-    let found = parts
-        .memory(&read)
-        .search(&collections, &wanted, count, threshold as f32)
+    let found = call
+        .run
+        .sink()
+        .pause(
+            parts
+                .memory(&read)
+                .search(&collections, &wanted, count, threshold as f32),
+        )
         .await
         .map_err(refused)?;
     if call.named.text("return").as_deref() == Some("chunks") {
@@ -259,9 +264,9 @@ async fn embedded(call: &mut Call<'_, '_>, shelf: Option<Shelf>) -> Result<Vec<S
     let files = Files::read(&held);
     let bank = banked(call, shelf)?;
     let parts = Parts::of(call, &read.source)?;
-    parts
-        .memory(&read)
-        .ingest(&bank, &files)
+    call.run
+        .sink()
+        .pause(parts.memory(&read).ingest(&bank, &files))
         .await
         .map_err(refused)
 }

@@ -169,9 +169,21 @@ impl Sink {
         }
     }
 
-    /// Cumulative time this run spent suspended waiting for client answers.
+    /// Cumulative time this run spent suspended waiting for client answers or
+    /// external provider/network calls.
     pub(crate) fn suspended(&self) -> Duration {
         Duration::from_nanos(self.suspended_nanos.load(Ordering::Relaxed))
+    }
+
+    /// Runs `work` while pausing the active-execution clock so upstream
+    /// provider latency and client waits do not count against the script
+    /// timeout budget.
+    pub(crate) async fn pause<F: std::future::Future>(&self, work: F) -> F::Output {
+        let _pause = Pause {
+            started: Instant::now(),
+            counter: &self.suspended_nanos,
+        };
+        work.await
     }
 
     /// Where the answers to this run's effects arrive, which the route that
@@ -225,11 +237,7 @@ impl Sink {
             self.answers.drop_ticket(ticket);
             return Err(Gone);
         }
-        let _pause = Pause {
-            started: Instant::now(),
-            counter: &self.suspended_nanos,
-        };
-        answer.await.map_err(|_| Gone)
+        self.pause(answer).await.map_err(|_| Gone)
     }
 }
 

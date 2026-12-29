@@ -134,16 +134,18 @@ async fn invoke(call: &mut Call<'_, '_>) -> Result<Value, Error> {
             .await?;
         return Ok(finished.pipe);
     }
-    let ran = Tools::read(&settings(call)?, None)
-        .with_policy(call.run.state().outbound_policy())
-        .run(
+    let tools = Tools::read(&settings(call)?, None).with_policy(call.run.state().outbound_policy());
+    let ran = call
+        .run
+        .sink()
+        .pause(tools.run(
             &ToolCall {
                 id: String::new(),
                 name,
                 arguments: written,
             },
             call.run.context().random_seed,
-        )
+        ))
         .await;
     match ran.error {
         Some(error) => Err(Error::refused(error)),

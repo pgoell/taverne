@@ -137,8 +137,8 @@ encrypted file with an error naming those variables.
 
 **Resource quotas and abuse guards.** Every limit is optional and defaults to
 the unrestricted self-hosted behaviour when its environment variable is unset
-or empty (STscript runs always enforce their default step and timeout budgets
-unless overridden). Any non-positive or non-integer value fails startup:
+or empty (STscript runs still enforce their default 10,000-step cap unless
+overridden). Any non-positive or non-integer value fails startup:
 
 - `TAVERNE_MAX_DISK_BYTES`: maximum total size in bytes across `default-user`
   and `_taverne`. Writes through `DataDir` check the replacement delta when
@@ -156,8 +156,9 @@ unless overridden). Any non-positive or non-integer value fails startup:
 - `TAVERNE_MAX_SCRIPT_STEPS`: maximum command steps executed by one STscript
   run across all closures and loops (default `10000`).
 - `TAVERNE_SCRIPT_TIMEOUT_MS`: maximum active (non-suspended) execution time in
-  milliseconds for one STscript run (default `10000`). Time spent waiting on
-  interactive client prompts does not count against this budget.
+  milliseconds for one STscript run (unset = unlimited). Time spent waiting on
+  interactive client prompts and external provider or outbound calls does not
+  count against this budget.
 
 **Connection profiles.** `/api/profiles` reads and writes SillyTavern's
 connection manager profiles, each a provider, model, preset, templates and key
@@ -259,10 +260,12 @@ Apache 2.0 Future License (`FSL-1.1-ALv2`)** (see `LICENSE`).
   available, that version automatically and irrevocably converts to the Apache
   License, Version 2.0 (`Apache-2.0`).
 
-taverne is an independent, clean-room implementation interoperable with
-[SillyTavern](https://github.com/SillyTavern/SillyTavern)'s character cards,
-chat files, presets, and macros. It is not affiliated with or derived from
-SillyTavern's codebase.
+taverne is a separate Rust + TypeScript project that is not affiliated with
+[SillyTavern](https://github.com/SillyTavern/SillyTavern). It reads and writes
+SillyTavern's character cards, chat files, presets, and macros, and doc
+comments in the codebase cite SillyTavern's format and behaviour definitions
+where taverne matches them for compatibility. The default prompts shipped in
+`src/` are original to taverne.
 
 Commits prior to the `FSL-1.1-ALv2` relicense remain under their original
 `AGPL-3.0-only` license. Unshipped third-party compatibility test fixtures under

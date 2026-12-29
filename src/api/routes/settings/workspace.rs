@@ -1,11 +1,12 @@
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, State};
+use axum::extract::State;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::error::{Code, Error, Failure};
+use crate::api::guard;
 use crate::api::state::Shared;
 use crate::store::data_dir::archive::{ImportReport, export_zip, import_zip};
 use crate::store::data_dir::changes::Change;
@@ -80,9 +81,9 @@ async fn import(
 }
 
 /// Workspace backup export and import routes.
-pub fn routes() -> OpenApiRouter<Shared> {
+pub fn routes(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(export))
         .routes(routes!(import))
-        .layer(DefaultBodyLimit::max(LARGEST_UPLOAD))
+        .layer(guard::body_limit(LARGEST_UPLOAD, max_upload))
 }

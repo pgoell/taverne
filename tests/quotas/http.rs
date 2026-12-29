@@ -47,6 +47,16 @@ async fn upload_cap_rejects_oversized_route_uploads_and_allows_small_ones() {
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(body["error"]["code"], "payload_too_large");
 
+    let workspace_too_big = Request::builder()
+        .method("POST")
+        .uri("/api/workspace/import")
+        .header(header::CONTENT_TYPE, "application/zip")
+        .body(Body::from(vec![b'P'; 100]))
+        .unwrap();
+    let (status, body) = send_json(app.clone(), workspace_too_big).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(body["error"]["code"], "payload_too_large");
+
     let small = Request::builder()
         .method("POST")
         .uri("/api/user/files?name=ok.txt")

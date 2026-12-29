@@ -123,7 +123,7 @@ impl Shared {
     /// execution time to `timeout`.
     #[must_use]
     pub fn with_script_timeout(mut self, timeout: Duration) -> Self {
-        self.script_budget.timeout = timeout;
+        self.script_budget.timeout = Some(timeout);
         self
     }
 

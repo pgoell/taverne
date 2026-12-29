@@ -68,7 +68,12 @@ fn ask<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
         asking.send = Some(call.text());
         asking.stop = stops(call);
         let state = call.run.state().clone();
-        let answered = generate(&state, asking).await.map_err(refused)?;
+        let answered = call
+            .run
+            .sink()
+            .pause(generate(&state, asking))
+            .await
+            .map_err(refused)?;
         Ok(Value::Text(taken(call, answered)?))
     })
 }
@@ -103,7 +108,12 @@ async fn quietly(call: &mut Call<'_, '_>, asked: Option<String>) -> Result<Strin
     asking.stop = stops(call);
     asking.speaker = asked;
     let state = call.run.state().clone();
-    let answered = generate(&state, asking).await.map_err(refused)?;
+    let answered = call
+        .run
+        .sink()
+        .pause(generate(&state, asking))
+        .await
+        .map_err(refused)?;
     taken(call, answered)
 }
 

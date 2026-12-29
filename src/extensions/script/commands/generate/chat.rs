@@ -99,7 +99,12 @@ async fn run(call: &mut Call<'_, '_>, kind: Kind) -> Result<Value, Error> {
         });
         return Ok(Value::default());
     }
-    let answered = generate(&state, asking).await.map_err(refused)?;
+    let answered = call
+        .run
+        .sink()
+        .pause(generate(&state, asking))
+        .await
+        .map_err(refused)?;
     let said = taken(call, answered)?;
     if kind == Kind::Impersonate && !said.is_empty() {
         let _gone = call.run.sink().say(said).await;

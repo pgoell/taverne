@@ -53,7 +53,12 @@ fn genraw<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
             stop: stops(call),
         };
         let state = call.run.state().clone();
-        let bared = bare(&state, asked, None).await.map_err(refused)?;
+        let bared = call
+            .run
+            .sink()
+            .pause(bare(&state, asked, None))
+            .await
+            .map_err(refused)?;
         Ok(Value::Text(unnamed(call, bared.text)))
     })
 }
@@ -107,7 +112,11 @@ async fn streamed(call: &Call<'_, '_>, asked: Bare) -> Result<(String, String), 
             }
         }
     };
-    let (bared, ()) = tokio::join!(generating, saying);
+    let (bared, ()) = call
+        .run
+        .sink()
+        .pause(async { tokio::join!(generating, saying) })
+        .await;
     let bared = bared.map_err(refused)?;
     Ok((bared.reasoning, bared.text))
 }
