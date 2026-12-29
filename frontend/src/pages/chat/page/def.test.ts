@@ -1,4 +1,11 @@
+/** @vitest-environment jsdom */
+import type { Mount, View } from "@effect/ui";
+import { HtmlScene } from "@effect/ui/html/testing";
+import { Locator } from "@effect/ui/testing";
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
+import { ChatPageMessage, PickSwipe } from "../actions.ts";
+import { ChatPageNoDeps } from "../ChatPage.ts";
 import type { Picture } from "../extensions/caption/PictureRow.ts";
 import { type ChatPage, type Message, parentChatOf, usageBadge } from "../messages/Message.ts";
 import { prependEarlier, shownMessages } from "../messages/Pending.ts";
@@ -119,5 +126,85 @@ describe("rewind and parentChatOf", () => {
     expect(parentChatOf({ chat_metadata: { main_chat: "Morning" } })).toBe("Morning");
     expect(parentChatOf({ chat_metadata: {} })).toBeUndefined();
     expect(parentChatOf(null)).toBeUndefined();
+  });
+});
+
+const collectMounts = (node: View.Node<unknown, unknown>, found: Array<Mount.Any> = []) => {
+  if (node._tag === "Element") {
+    if (node.mount !== undefined) found.push(node.mount);
+    for (const child of node.children) collectMounts(child, found);
+  }
+  return found;
+};
+
+describe("ChatPage keyboard subscriptions", () => {
+  it("handles both search and swipe shortcuts through one document keydown subscription", () => {
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(ChatPageNoDeps, {
+        owner: { card: "Alice" },
+        chat: "Morning",
+      });
+
+      s.loaded("chats", [
+        {
+          name: "Morning",
+          messages: 1,
+          last_date: "2026-12-29T15:00:00Z",
+          last_message: "Second greeting",
+          size: "1 KB",
+        },
+      ])
+        .loaded("page", {
+          revision: "rev-1",
+          total: 1,
+          start: 0,
+          messages: [
+            {
+              name: "Alice",
+              is_user: false,
+              mes: "Second greeting",
+              swipes: ["First greeting", "Second greeting"],
+              swipe_id: 1,
+            },
+          ],
+          note: { prompt: "", interval: 0, position: 1, depth: 4, role: 0 },
+        })
+        .loaded("character", {
+          name: "Alice",
+          description: "",
+          creator_notes: "",
+          tags: [],
+          fav: false,
+          world: "",
+        })
+        .loaded("personas", { personas: [], active: null })
+        .loaded("media", { forbid: false, allowed: [], forbidden: [] })
+        .loaded("look", { look: "theme" })
+        .loaded("display", { scripts: [], unallowed: [] })
+        .loaded("captioning", {
+          auto_mode: false,
+          source: "multimodal",
+          prompt: "",
+          template: "",
+        })
+        .loaded("commands", [])
+        .loaded("remote", null);
+
+      for (const mount of collectMounts(s.view)) s.expectMount(mount);
+
+      expect(s.subscriptions).toEqual(['@effect/ui/html/document:"keydown"']);
+
+      s.fireDocument("keydown", { key: "f", ctrl: true }).expectDefaultPrevented();
+      expect(s.get(Locator.attr("aria-label", "Search in chat")).attrs?.["aria-pressed"]).toBe(
+        "true",
+      );
+
+      s.fireDocument("keydown", { key: "ArrowLeft", editable: true }).expectIgnored();
+
+      s.fireDocument("keydown", { key: "ArrowLeft" })
+        .expectDefaultPrevented()
+        .expectHas(PickSwipe)
+        .resolve(PickSwipe, ChatPageMessage.ChangedChat());
+    }).pipe(Effect.scoped, Effect.runSync);
   });
 });

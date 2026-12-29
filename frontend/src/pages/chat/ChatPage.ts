@@ -72,6 +72,16 @@ import { view } from "./page/view.ts";
 import { isScript, ScriptCommands } from "./script/Completion.ts";
 import { composing, moving, NEEDS_A_CARD, starting, taking, typing } from "./script/composing.ts";
 
+const swipeKey = (
+  key: string,
+  index: number,
+  last: NonNullable<ReturnType<typeof lastOf>>,
+): ChatPageMessage | undefined => {
+  const at = last.swipe_id ?? 0;
+  if (key === "ArrowLeft" && at > 0) return ChatPageMessage.PickedSwipe({ index, swipe: at - 1 });
+  return key === "ArrowRight" ? nextSwipe(index, last) : undefined;
+};
+
 export const ChatPageNoDeps = ChatPageDef.make({
   init: () => ({
     draft: "",
@@ -395,37 +405,29 @@ export const ChatPageNoDeps = ChatPageDef.make({
   },
   subscriptions: ($) => {
     const open = target($);
-    const last = open === undefined ? undefined : lastOf(open.page);
+    if (open === undefined) return [];
+    const last = lastOf(open.page);
+    const canSwipe =
+      last !== undefined &&
+      last.is_user !== true &&
+      !replying($.model.reply, open.page) &&
+      $.model.editing === null &&
+      $.model.deleting === null &&
+      $.model.lightbox === null &&
+      !$.model.picking;
     return [
-      open !== undefined &&
-        HtmlSubscription.onDocument(
-          "keydown",
-          ({ key, ctrl, meta, alt, defaultPrevented }) =>
-            !defaultPrevented && !alt && (ctrl || meta) && key.toLowerCase() === "f"
-              ? ChatPageMessage.ClickedSearch()
-              : undefined,
-          { preventDefault: true },
-        ),
-      open !== undefined &&
-        last !== undefined &&
-        last.is_user !== true &&
-        !replying($.model.reply, open.page) &&
-        $.model.editing === null &&
-        $.model.deleting === null &&
-        $.model.lightbox === null &&
-        !$.model.picking &&
-        HtmlSubscription.onDocument(
-          "keydown",
-          ({ key, editable, ctrl, meta, alt, defaultPrevented }) => {
-            if (editable || ctrl || meta || alt || defaultPrevented) return undefined;
-            const index = open.page.total - 1;
-            const at = last.swipe_id ?? 0;
-            if (key === "ArrowLeft" && at > 0)
-              return ChatPageMessage.PickedSwipe({ index, swipe: at - 1 });
-            return key === "ArrowRight" ? nextSwipe(index, last) : undefined;
-          },
-          { preventDefault: true },
-        ),
+      HtmlSubscription.onDocument(
+        "keydown",
+        ({ key, editable, ctrl, meta, alt, defaultPrevented }) => {
+          if (defaultPrevented || alt) return undefined;
+          if ((ctrl || meta) && key.toLowerCase() === "f") {
+            return ChatPageMessage.ClickedSearch();
+          }
+          if (!canSwipe || editable || ctrl || meta) return undefined;
+          return swipeKey(key, open.page.total - 1, last);
+        },
+        { preventDefault: true },
+      ),
     ];
   },
   head: ({ props }) => [
