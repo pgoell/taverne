@@ -104,7 +104,9 @@ const Portrait = (h: H, card: string | null, name: string, picture: number) => {
       card !== null &&
         h.button
           .class(cn("absolute inset-0 cursor-zoom-in bg-cover bg-center bg-(image:--picture)"))
-          .style({ "--picture": `url("${portraitUrl(card, version)}")` })
+          .style({
+            "--picture": `url("${pictureUrl(card, version)}"), url("${portraitUrl(card, version)}")`,
+          })
           .attrs({
             type: "button",
             "aria-label": `View full image of ${name || card}`,

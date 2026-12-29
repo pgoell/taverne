@@ -58,6 +58,7 @@ export const HomeMessage = UiSchema.TaggedEnum({
   ClearedFilters: {},
   ToggledFavourites: {},
   ToggledTag: { tag: Schema.String },
+  ToggledMoreTags: {},
   ChoseCard: { files: Schema.Array(Schema.instanceOf(File)) },
   ChangedDragging: { active: Schema.Boolean },
   ClickedFromUrl: {},
@@ -133,6 +134,7 @@ const HomeModel = Schema.Struct({
   sort: SortOrderSchema,
   favourites: Schema.Boolean,
   selectedTags: Schema.Array(Schema.String),
+  tagsExpanded: Schema.Boolean,
   dragging: Schema.Boolean,
   status: Schema.String,
   notice: Schema.String,
@@ -366,12 +368,14 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
             sort: model.sort,
             favourites: model.favourites,
             selectedTags: model.selectedTags,
+            tagsExpanded: model.tagsExpanded,
             chips,
             onQuery: (text) => HomeMessage.UpdatedQuery({ text }),
             onSort: (sort) => HomeMessage.PickedSort({ sort }),
             onClear: HomeMessage.ClearedFilters(),
             onToggleFavourites: HomeMessage.ToggledFavourites(),
             onToggleTag: (tag) => HomeMessage.ToggledTag({ tag }),
+            onToggleMoreTags: HomeMessage.ToggledMoreTags(),
           }),
           model.linking !== null &&
             UrlForm(h, {
@@ -412,6 +416,7 @@ export const HomeNoDeps = HomeDef.make({
     sort: "recent",
     favourites: false,
     selectedTags: [],
+    tagsExpanded: false,
     dragging: false,
     status: "",
     notice: "",
@@ -425,6 +430,7 @@ export const HomeNoDeps = HomeDef.make({
     ClearedFilters: ($) => $.evolve({ query: "", favourites: false, selectedTags: [] }),
     ToggledFavourites: ($) => $.evolve({ favourites: (on) => !on }),
     ToggledTag: ($, { tag }) => $.evolve({ selectedTags: (selected) => toggleTag(selected, tag) }),
+    ToggledMoreTags: ($) => $.evolve({ tagsExpanded: (open) => !open }),
     ChangedDragging: ($, { active }) => $.evolve({ dragging: active }),
     ChoseCard: ($, { files }) => {
       if ($.model.importing) return $.model;

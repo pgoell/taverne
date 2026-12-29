@@ -50,13 +50,16 @@ const headerButton =
 /** A chip too small for a thumb: from `sm` it is in the bar, below it in the chat's menu. */
 const folded = "max-sm:hidden";
 
+/** Button text label shown once the header container has enough width to fit every chip cleanly. */
+const headerLabel = "hidden @[54rem]:inline";
+
 /**
  * How wide the chat's name may grow, and how it gives that width back: it
  * fills a phone's bar, where nothing else but the portrait and the menu is
- * left, and from `sm` it sits at its own width and shrinks before the chips
- * beside it are pushed out of the bar.
+ * left, and from `sm` it truncates inside the picker without crowding the
+ * buttons beside it.
  */
-const nameWidth = "min-w-0 flex-1 sm:w-72 sm:grow-0 sm:basis-auto";
+const nameWidth = "min-w-0 flex-1 sm:w-36 sm:max-w-52 @[64rem]:w-52";
 
 const forkPattern = /^(.*) - (Branch|Checkpoint) #(\d+)$/;
 
@@ -73,56 +76,60 @@ const ChatPicker = (
   parentChat: string | undefined,
   confirmingDelete: boolean,
 ) =>
-  h.div.class(cn("flex min-w-0 flex-1 items-center gap-1 sm:grow-0 sm:basis-auto")).children(
-    h.select
-      .class(
-        cn(
-          nameWidth,
-          "h-10 truncate rounded-lg border border-border bg-input px-2 text-sm text-foreground sm:h-auto sm:rounded-md sm:py-1 sm:text-xs sm:text-muted-foreground",
+  h.div
+    .class(cn("flex min-w-0 flex-1 items-center gap-1 sm:min-w-36 sm:grow-0 sm:basis-auto"))
+    .children(
+      h.select
+        .class(
+          cn(
+            nameWidth,
+            "h-10 truncate rounded-lg border border-border bg-input px-2 text-sm text-foreground sm:h-auto sm:rounded-md sm:py-1 sm:text-xs sm:text-muted-foreground",
+          ),
+        )
+        .attr("aria-label", "Chat")
+        .value(chat ?? "")
+        .on("change", ({ value }) => ChatPageMessage.PickedChat({ chat: value }))
+        .children(
+          ...chats.map((one) =>
+            h.option.attr("value", one.name).children(chatOptionLabel(one.name)),
+          ),
         ),
-      )
-      .attr("aria-label", "Chat")
-      .value(chat ?? "")
-      .on("change", ({ value }) => ChatPageMessage.PickedChat({ chat: value }))
-      .children(
-        ...chats.map((one) => h.option.attr("value", one.name).children(chatOptionLabel(one.name))),
-      ),
-    parentChat !== undefined &&
-      chats.some((one) => one.name === parentChat) &&
+      parentChat !== undefined &&
+        chats.some((one) => one.name === parentChat) &&
+        h.button
+          .class(cn(headerButton, folded))
+          .attrs({
+            type: "button",
+            "aria-label": `Back to ${parentChat}`,
+            title: `Parent chat: ${parentChat}`,
+          })
+          .on("click", ChatPageMessage.PickedChat({ chat: parentChat }))
+          .children(Icon(h, CornerLeftUp, "size-3.5")),
       h.button
         .class(cn(headerButton, folded))
+        .attrs({ type: "button", "aria-label": "Rename chat", title: "Rename chat" })
+        .on("click", ChatPageMessage.ClickedRenameChat())
+        .children(Icon(h, Pencil, "size-3.5")),
+      h.button
+        .class(
+          cn(
+            headerButton,
+            folded,
+            "hover:text-destructive",
+            confirmingDelete && "bg-destructive/15 text-destructive",
+          ),
+        )
         .attrs({
           type: "button",
-          "aria-label": `Back to ${parentChat}`,
-          title: `Parent chat: ${parentChat}`,
+          "aria-label": confirmingDelete ? "Click again to delete this chat" : "Delete chat",
+          title: confirmingDelete ? "Click again to delete this chat" : "Delete chat",
         })
-        .on("click", ChatPageMessage.PickedChat({ chat: parentChat }))
-        .children(Icon(h, CornerLeftUp, "size-3.5")),
-    h.button
-      .class(cn(headerButton, folded))
-      .attrs({ type: "button", "aria-label": "Rename chat", title: "Rename chat" })
-      .on("click", ChatPageMessage.ClickedRenameChat())
-      .children(Icon(h, Pencil, "size-3.5")),
-    h.button
-      .class(
-        cn(
-          headerButton,
-          folded,
-          "hover:text-destructive",
-          confirmingDelete && "bg-destructive/15 text-destructive",
+        .on("click", ChatPageMessage.ClickedDeleteChat())
+        .children(
+          Icon(h, Trash2, "size-3.5"),
+          confirmingDelete && h.span.class(cn("hidden sm:inline")).children("Delete?"),
         ),
-      )
-      .attrs({
-        type: "button",
-        "aria-label": confirmingDelete ? "Click again to delete this chat" : "Delete chat",
-        title: confirmingDelete ? "Click again to delete this chat" : "Delete chat",
-      })
-      .on("click", ChatPageMessage.ClickedDeleteChat())
-      .children(
-        Icon(h, Trash2, "size-3.5"),
-        confirmingDelete && h.span.class(cn("hidden sm:inline")).children("Delete?"),
-      ),
-  );
+    );
 
 const NameForm = (h: Html.H<ChatPageMessage>, name: string) =>
   h.form
@@ -162,7 +169,7 @@ const AutoButton = (h: Html.H<ChatPageMessage>, auto: boolean | null) =>
     .on("click", ChatPageMessage.ClickedAuto())
     .children(
       Icon(h, Repeat, cn("size-3.5", auto && "animate-spin [animation-duration:3s]")),
-      h.span.class(cn("hidden sm:inline")).children("Auto"),
+      h.span.class(cn(headerLabel)).children("Auto"),
     );
 
 const SearchButton = (h: Html.H<ChatPageMessage>, chat: string | undefined, open: boolean) =>
@@ -178,24 +185,32 @@ const SearchButton = (h: Html.H<ChatPageMessage>, chat: string | undefined, open
     .on("click", ChatPageMessage.ClickedSearch())
     .children(Icon(h, Search, "size-3.5"));
 
-/**
- * Opens the chat's running summary; nothing without a chat. Below `sm` it is
- * a row of the chat's menu.
- */
-const SummaryButton = (h: Html.H<ChatPageMessage>, chat: string | undefined, open: boolean) =>
-  chat !== undefined &&
+const HeaderToggle = (
+  h: Html.H<ChatPageMessage>,
+  options: {
+    readonly icon: Parameters<typeof Icon>[1];
+    readonly label: string;
+    readonly ariaLabel?: string;
+    readonly title: string;
+    readonly active: boolean;
+    readonly extraClass?: string;
+    readonly onClick: ChatPageMessage;
+  },
+) =>
   h.button
-    .class(cn(headerButton, folded, open && "bg-accent text-foreground"))
+    .class(
+      cn(headerButton, folded, options.extraClass, options.active && "bg-accent text-foreground"),
+    )
     .attrs({
       type: "button",
-      "aria-label": "Summary",
-      "aria-pressed": open ? "true" : "false",
-      title: "The running summary of this chat",
+      "aria-label": options.ariaLabel ?? options.label,
+      "aria-pressed": options.active ? "true" : "false",
+      title: options.title,
     })
-    .on("click", ChatPageMessage.ClickedSummary())
+    .on("click", options.onClick)
     .children(
-      Icon(h, BookOpenText, "size-3.5"),
-      h.span.class(cn("hidden sm:inline")).children("Summary"),
+      Icon(h, options.icon, "size-3.5"),
+      h.span.class(cn(headerLabel)).children(options.label),
     );
 
 /** The bar above a chat: who it is with, which of their chats, and how long it is. */
@@ -224,12 +239,16 @@ export const Header = (
   },
 ) =>
   h.header
-    .class(cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:gap-3 sm:px-5"))
+    .class(
+      cn(
+        "@container flex h-14 min-w-0 shrink-0 items-center gap-1.5 overflow-hidden border-b border-border px-3 sm:gap-2 sm:px-5",
+      ),
+    )
     .children(
       h.a
         .class(
           cn(
-            "flex min-w-0 shrink-0 items-center gap-3 rounded-full hover:text-primary sm:max-w-64",
+            "flex min-w-0 shrink items-center gap-2.5 rounded-full hover:text-primary sm:max-w-44 @[64rem]:max-w-60",
           ),
         )
         .attrs({ href: options.edit, title: `Edit ${options.name}` })
@@ -245,7 +264,7 @@ export const Header = (
                     .attrs({ src: thumbnailUrl(card), alt: "" }),
                 ),
             ),
-          h.h1.class(cn("hidden truncate font-semibold sm:block")).children(options.name),
+          h.h1.class(cn("hidden min-w-0 truncate font-semibold sm:block")).children(options.name),
         ),
       options.chats.length > 0 &&
         (options.renaming === null
@@ -255,66 +274,48 @@ export const Header = (
         .class(cn(headerButton, folded))
         .attrs({ type: "button", "aria-label": "New chat", title: "New chat" })
         .on("click", ChatPageMessage.ClickedNewChat())
-        .children(
-          Icon(h, Plus, "size-3.5"),
-          h.span.class(cn("hidden sm:inline")).children("New chat"),
-        ),
+        .children(Icon(h, Plus, "size-3.5"), h.span.class(cn(headerLabel)).children("New chat")),
       AutoButton(h, options.auto),
       SearchButton(h, options.chat, options.searching),
-      h.button
-        .class(
-          cn(
-            headerButton,
-            folded,
-            options.chat === undefined && "ml-auto",
-            options.inspecting && "bg-accent text-foreground",
-          ),
-        )
-        .attrs({
-          type: "button",
-          "aria-label": "Prompt",
-          "aria-pressed": options.inspecting ? "true" : "false",
-          title: "See the prompt the next reply would be sent",
-        })
-        .on("click", ChatPageMessage.ClickedInspect())
-        .children(
-          Icon(h, ScrollText, "size-3.5"),
-          h.span.class(cn("hidden sm:inline")).children("Prompt"),
-        ),
-      h.button
-        .class(cn(headerButton, folded, options.noting && "bg-accent text-foreground"))
-        .attrs({
-          type: "button",
-          "aria-label": "Author's note",
-          "aria-pressed": options.noting ? "true" : "false",
-          title: "Set the note this chat sends with every prompt",
-        })
-        .on("click", ChatPageMessage.ClickedNote())
-        .children(
-          Icon(h, NotebookPen, "size-3.5"),
-          h.span.class(cn("hidden sm:inline")).children("Note"),
-        ),
-      SummaryButton(h, options.chat, options.summarizing),
-      h.button
-        .class(cn(headerButton, folded, "xl:hidden", options.about && "bg-accent text-foreground"))
-        .attrs({
-          type: "button",
-          "aria-label": "About",
-          "aria-pressed": options.about ? "true" : "false",
-          title:
-            options.auto === null
-              ? "The character's description, tags and lorebook"
-              : "The group's members",
-        })
-        .on("click", ChatPageMessage.ClickedAbout())
-        .children(
-          Icon(h, Info, "size-3.5"),
-          h.span.class(cn("hidden sm:inline")).children("About"),
-        ),
+      HeaderToggle(h, {
+        icon: ScrollText,
+        label: "Prompt",
+        title: "See the prompt the next reply would be sent",
+        active: options.inspecting,
+        ...(options.chat === undefined ? { extraClass: "ml-auto" } : {}),
+        onClick: ChatPageMessage.ClickedInspect(),
+      }),
+      HeaderToggle(h, {
+        icon: NotebookPen,
+        label: "Note",
+        ariaLabel: "Author's note",
+        title: "Set the note this chat sends with every prompt",
+        active: options.noting,
+        onClick: ChatPageMessage.ClickedNote(),
+      }),
+      options.chat !== undefined &&
+        HeaderToggle(h, {
+          icon: BookOpenText,
+          label: "Summary",
+          title: "The running summary of this chat",
+          active: options.summarizing,
+          onClick: ChatPageMessage.ClickedSummary(),
+        }),
+      HeaderToggle(h, {
+        icon: Info,
+        label: "About",
+        title:
+          options.auto === null
+            ? "The character's description, tags and lorebook"
+            : "The group's members",
+        active: options.about,
+        extraClass: "xl:hidden",
+        onClick: ChatPageMessage.ClickedAbout(),
+      }),
       h.span
         .class(
           cn(
-            "hidden rounded-full bg-muted px-2.5 py-1 text-xs whitespace-nowrap text-muted-foreground sm:inline",
+            "hidden shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs whitespace-nowrap text-muted-foreground @[44rem]:inline",
           ),
         )
         .children(`${options.total} ${options.total === 1 ? "message" : "messages"}`),
@@ -434,7 +435,7 @@ export const Composer = (
               h.div
                 .class(cn("mr-auto min-w-0 sm:order-first sm:mr-0 sm:basis-full"))
                 .children(PersonaPicker(h, { props: options.persona })),
-            AttachButton(h, cn(tool, "sm:hidden"), null),
+            AttachButton(h, tool),
             AutoNarration(h, arrived(options.reply)),
             DrawPicture(h, {
               card: byOwner<string | null>(options.owner, {

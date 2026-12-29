@@ -1,5 +1,5 @@
 import { Command, UiSchema } from "@effect/ui";
-import { Effect, Schema } from "effect";
+import { Duration, Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import {
   type Characters_Entry,
@@ -26,6 +26,30 @@ export type ApplyMode = "recommender_only" | "merge_card_tags" | "replace_card_t
 /** Gesture decision once a drag crosses a swipe threshold. */
 export type SwipeOutcome = "pass" | "chat" | "fav" | null;
 
+/** Non-null directional swipe action that can animate off the deck. */
+export const SwipeDirectionSchema = Schema.Literals(["pass", "chat", "fav"]);
+export type SwipeDirection = typeof SwipeDirectionSchema.Type;
+
+/** Active pointer drag offset on the top card. */
+export const DragStateSchema = Schema.Struct({
+  dx: Schema.Number,
+  dy: Schema.Number,
+  allowUp: Schema.Boolean,
+  active: Schema.Boolean,
+});
+export type DragState = typeof DragStateSchema.Type;
+
+/** Card currently animating off the deck after a swipe or keyboard shortcut. */
+export const SwipeExitSchema = Schema.Struct({
+  stem: Schema.String,
+  outcome: SwipeDirectionSchema,
+  id: Schema.Number,
+});
+export type SwipeExit = typeof SwipeExitSchema.Type;
+
+/** Resting pointer drag state. */
+export const zeroDrag: DragState = { dx: 0, dy: 0, allowUp: false, active: false };
+
 /** Ranked card entry held in the buffered Discover queue. */
 export const QueueItemSchema = Schema.Struct({
   stem: Schema.String,
@@ -43,6 +67,99 @@ export const PassedEntrySchema = Schema.Struct({
   item: Schema.NullOr(QueueItemSchema),
 });
 export type PassedEntry = typeof PassedEntrySchema.Type;
+
+/** Complete state model for the Discover swipe page. */
+export const DiscoverModelSchema = Schema.Struct({
+  filter: DiscoverDeckFilterSchema,
+  mode: DiscoverDeckModeSchema,
+  seed: Schema.Number,
+  sessionId: Schema.String,
+  generation: Schema.Number,
+  queue: Schema.Array(QueueItemSchema),
+  deckLoaded: Schema.Boolean,
+  deckTotal: Schema.Number,
+  passed: Schema.Array(PassedEntrySchema),
+  deleted: Schema.Array(Schema.String),
+  swipesSinceSync: Schema.Number,
+  cardShownAt: Schema.Number,
+  scrolledCard: Schema.Boolean,
+  tuningOpen: Schema.Boolean,
+  drag: DragStateSchema,
+  exiting: Schema.NullOr(SwipeExitSchema),
+  exitSeq: Schema.Number,
+  undoStem: Schema.NullOr(Schema.String),
+  confirmingDelete: Schema.Boolean,
+  busy: Schema.Boolean,
+  viewing: Schema.Boolean,
+  status: Schema.String,
+  error: Schema.String,
+});
+export type DiscoverModel = typeof DiscoverModelSchema.Type;
+
+/** Starting state for a fresh Discover session before its seed arrives. */
+export const initialDiscoverModel = (): DiscoverModel => ({
+  filter: "all",
+  mode: "for_you",
+  seed: 1,
+  sessionId: "s-init",
+  generation: 1,
+  queue: [],
+  deckLoaded: false,
+  deckTotal: 0,
+  passed: [],
+  deleted: [],
+  swipesSinceSync: 0,
+  cardShownAt: 0,
+  scrolledCard: false,
+  tuningOpen: false,
+  drag: zeroDrag,
+  exiting: null,
+  exitSeq: 0,
+  undoStem: null,
+  confirmingDelete: false,
+  busy: false,
+  viewing: false,
+  status: "",
+  error: "",
+});
+
+/** Stems already dismissed or deleted in this Discover session. */
+export const excludedStems = (
+  model: Pick<DiscoverModel, "passed" | "deleted">,
+): ReadonlyArray<string> => [...model.deleted, ...model.passed.map((entry) => entry.stem)];
+
+/** Bounded dwell time in milliseconds since a card was shown, or null before timing starts. */
+export const dwellOf = (shownAt: number): number | null =>
+  shownAt > 0 ? Math.max(0, Math.min(3_600_000, Date.now() - shownAt)) : null;
+
+/** Resets transient queue, swipe, and notice state for a fresh deck generation. */
+export const resetDeckFields = (model: DiscoverModel): DiscoverModel => ({
+  ...model,
+  generation: model.generation + 1,
+  queue: [],
+  deckLoaded: false,
+  passed: [],
+  swipesSinceSync: 0,
+  scrolledCard: false,
+  drag: zeroDrag,
+  exiting: null,
+  undoStem: null,
+  confirmingDelete: false,
+  status: "",
+  error: "",
+});
+
+/** Finds the latest passed entry for `stem` whose server event id has not yet arrived. */
+export const findLastUnassigned = (list: ReadonlyArray<PassedEntry>, stem: string): number => {
+  for (let index = list.length - 1; index >= 0; index -= 1) {
+    const entry = list[index];
+    if (entry !== undefined && entry.stem === stem && entry.eventId === null) return index;
+  }
+  return -1;
+};
+
+/** Duration of the card fly-out transition before advancing the deck. */
+export const SWIPE_EXIT_MS = 220;
 
 /** Messages handled by `DiscoverPage`. */
 export const DiscoverMessage = UiSchema.TaggedEnum({
@@ -73,6 +190,7 @@ export const DiscoverMessage = UiSchema.TaggedEnum({
   MovedDrag: { dx: Schema.Number, dy: Schema.Number, allowUp: Schema.Boolean },
   EndedDrag: { dx: Schema.Number, dy: Schema.Number, allowUp: Schema.Boolean },
   CancelledDrag: {},
+  CompletedSwipe: { id: Schema.Number },
   ClickedInspectImage: {},
   ClosedLightbox: {},
   SucceededRecordEvent: { stem: Schema.String, eventId: Schema.Number },
@@ -81,6 +199,24 @@ export const DiscoverMessage = UiSchema.TaggedEnum({
   FailedAction: { reason: Schema.String },
 });
 export type DiscoverMessage = typeof DiscoverMessage.Type;
+
+/** Waits for the card fly-out CSS transition unless reduced motion is preferred. */
+export class WaitSwipe extends Command.Service<WaitSwipe>()("discover/WaitSwipe", {
+  args: { id: Schema.Number },
+  success: DiscoverMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ id }: { readonly id: number }) => {
+      const reduced =
+        typeof globalThis.window !== "undefined" &&
+        globalThis.window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const done = DiscoverMessage.CompletedSwipe({ id });
+      return reduced
+        ? Effect.succeed(done)
+        : Effect.sleep(Duration.millis(SWIPE_EXIT_MS)).pipe(Effect.as(done));
+    }),
+  );
+}
 
 /** Generates a fresh random deck seed and Discover session identifier. */
 export class NextSeed extends Command.Service<NextSeed>()("discover/NextSeed", {
@@ -397,6 +533,32 @@ export const cardFields = (data: CardData | undefined): CardDetails => ({
 /** Removes a character from a list of passed stems so deleted cards cannot be undone back. */
 export const withoutStem = (stems: ReadonlyArray<string>, stem: string): ReadonlyArray<string> =>
   stems.filter((item) => item !== stem);
+
+/** Computes the active card's CSS transform and opacity during rest, drag, or swipe exit. */
+export const cardMotionStyle = (
+  drag: DragState,
+  exiting: SwipeExit | null,
+): Record<string, string> => {
+  if (exiting !== null) {
+    if (exiting.outcome === "pass") {
+      return { transform: "translate3d(-125%, 24px, 0) rotate(-18deg)", opacity: "0" };
+    }
+    if (exiting.outcome === "chat") {
+      return { transform: "translate3d(125%, 24px, 0) rotate(18deg)", opacity: "0" };
+    }
+    return { transform: "translate3d(0, -120%, 0) scale(0.95)", opacity: "0" };
+  }
+  if (!drag.active) {
+    return { transform: "translate3d(0px, 0px, 0) rotate(0deg)", opacity: "1" };
+  }
+  const x = drag.allowUp ? drag.dx * 0.2 : drag.dx;
+  const y = drag.allowUp ? Math.min(0, drag.dy) : drag.dy * 0.14;
+  const angle = drag.allowUp ? 0 : Math.max(-16, Math.min(16, drag.dx * 0.045));
+  return {
+    transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${angle.toFixed(2)}deg)`,
+    opacity: "1",
+  };
+};
 
 /** Formats an estimated USD amount into a compact readable string. */
 export const formatUsd = (amount: number): string => {

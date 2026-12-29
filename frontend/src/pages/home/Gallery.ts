@@ -26,6 +26,7 @@ import {
   chipStyle,
   dotStyle,
   hasTag,
+  partitionChips,
   SORT_OPTIONS,
   type SortOrder,
 } from "./tagChips.ts";
@@ -244,16 +245,20 @@ export const LibraryControls = <M>(
     readonly sort: SortOrder;
     readonly favourites: boolean;
     readonly selectedTags: ReadonlyArray<string>;
+    readonly tagsExpanded: boolean;
     readonly chips: ReadonlyArray<Chip>;
     readonly onQuery: (text: string) => M;
     readonly onSort: (sort: SortOrder) => M;
     readonly onClear: M;
     readonly onToggleFavourites: M;
     readonly onToggleTag: (tag: string) => M;
+    readonly onToggleMoreTags: M;
   },
 ) => {
   const anyActive =
     options.favourites || options.selectedTags.length > 0 || options.query.trim() !== "";
+  const { ordered, visible, hiddenCount } = partitionChips(options.chips, options.selectedTags);
+  const shownChips = options.tagsExpanded ? ordered : visible;
   return h.div.class(cn("mb-3 flex flex-col gap-2.5")).children(
     h.div.class(cn("flex flex-wrap items-center gap-2")).children(
       h.div.class(cn("relative min-w-0 flex-1 basis-52")).children(
@@ -311,7 +316,9 @@ export const LibraryControls = <M>(
     h.div
       .class(
         cn(
-          "-mx-4 flex w-[calc(100%+2rem)] gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:w-auto sm:max-w-full sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0",
+          options.tagsExpanded
+            ? "flex max-h-44 flex-wrap gap-1.5 overflow-y-auto pr-1"
+            : "-mx-4 flex w-[calc(100%+2rem)] gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:w-auto sm:max-w-full sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0",
         ),
       )
       .children(
@@ -335,7 +342,7 @@ export const LibraryControls = <M>(
           .attrs({ type: "button", "aria-pressed": String(options.favourites) })
           .on("click", options.onToggleFavourites)
           .children(Icon(h, Star, "size-3"), "Favourites"),
-        ...options.chips.map((chip) => {
+        ...shownChips.map((chip) => {
           const active = hasTag(options.selectedTags, chip.name);
           return h.button
             .class(
@@ -353,6 +360,16 @@ export const LibraryControls = <M>(
               chip.name,
             );
         }),
+        hiddenCount > 0 &&
+          h.button
+            .class(
+              cn(
+                "inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-transparent px-3 py-1 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              ),
+            )
+            .attrs({ type: "button", "aria-expanded": String(options.tagsExpanded) })
+            .on("click", options.onToggleMoreTags)
+            .children(options.tagsExpanded ? "Show less" : `+${hiddenCount} more`),
       ),
   );
 };
