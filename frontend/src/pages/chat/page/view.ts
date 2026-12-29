@@ -18,7 +18,7 @@ import { QuickReplyBar } from "../extensions/quickReplies/QuickReplyBar.ts";
 import type { Controls, Shown } from "../messages/Controls.ts";
 import { type ChatPage as Page, parentChatOf } from "../messages/Message.ts";
 import { MessageList } from "../messages/MessageView.ts";
-import { replying, shownMessages, streaming, withRemote } from "../messages/Pending.ts";
+import { replying, shownMessages, streaming, withRemote } from "../messages/reply/Pending.ts";
 import { CacheBreakBanner, UndoBar } from "../messages/UndoBar.ts";
 import { lockedPersona, personaFor } from "../persona/Persona.ts";
 import { offering, Running } from "../script/composing.ts";

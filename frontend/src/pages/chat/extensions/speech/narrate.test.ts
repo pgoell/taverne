@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import type { Message } from "../../messages/Message.ts";
-import type { Reply } from "../../messages/Pending.ts";
+import type { Reply } from "../../messages/reply/Pending.ts";
 import { arrived } from "./Narrator.ts";
 import {
   autoSpoken,

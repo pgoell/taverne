@@ -1,6 +1,5 @@
-import { Component, Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
-import { Effect, Equal, Schema, Stream } from "effect";
+import { Equal } from "effect";
 import { EyeOff, ImageOff } from "lucide";
 import type { Personas_Shown } from "../../../api/generated.ts";
 import { pictureUrl, portraitUrl, thumbnailUrl } from "../../../api/Taverne.ts";
@@ -21,7 +20,6 @@ import {
   Toolbar,
   TouchSwipe,
 } from "./Controls.ts";
-import { messageAttribute, ScrollToMessage } from "./jump.ts";
 import {
   authorOf,
   type Message,
@@ -33,6 +31,7 @@ import {
 import { Prose, render } from "./prose/Prose.ts";
 import { type Display, depthsOf, display, type Placement } from "./prose/scripts/display.ts";
 import { foldTrackers } from "./prose/scripts/trackers.ts";
+import { messageAttribute, ScrollToEnd, ScrollToMessage } from "./scroll/scroll.ts";
 import { EarlierBar, ForkLinks, SourceView } from "./UndoBar.ts";
 
 type H = Html.H<ChatPageMessage>;
@@ -221,6 +220,9 @@ const swipeMount = (shown: Shown, controls: Controls) =>
     count: shown.message.swipes?.length ?? 1,
   });
 
+const characterRowClass = (streaming: boolean) =>
+  cn(!streaming && "message-cv", "group flex flex-col");
+
 const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const { controls, media } = options;
   const { message, streaming } = shown;
@@ -233,7 +235,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const rich = prose.rich;
   const badge = usageBadge(message);
   return h.article
-    .class(cn("message-cv group flex flex-col"))
+    .class(characterRowClass(streaming))
     .attr(messageAttribute, String(shown.index))
     .children(
       h.header.class(cn("mb-2 flex flex-wrap items-center gap-2.5")).children(
@@ -405,64 +407,6 @@ const MessageRow = (
     { ...drawn, depth, controls: { ...drawn.controls, editing } },
   );
 
-/**
- * Holds the list at its end: on mount, as messages grow, and as the box itself
- * shrinks under something that takes room below it, such as the quick reply
- * bar once its sets have been read. The messages' text is set by mounts that
- * run after this one, so the column grows after the first scroll; until the
- * reader scrolls up, away from the end, every growth is followed. A scroll
- * event can land after the column grew again, so only one that went up lets go.
- */
-const ScrollToEnd = Mount.make(
-  "ScrollToEnd",
-  { args: { size: Schema.Number, first: Schema.Number } },
-  (node: HTMLElement, initial, changes) => {
-    let pinned = true;
-    let top = 0;
-    let lastFirst = initial.first;
-    let lastHeight = 0;
-    const pin = () => {
-      if (pinned) node.scrollTop = node.scrollHeight;
-      top = node.scrollTop;
-      lastHeight = node.scrollHeight;
-    };
-    return Effect.sync(() => {
-      pin();
-      node.addEventListener(
-        "scroll",
-        () => {
-          const near = node.scrollHeight - node.scrollTop - node.clientHeight < 240;
-          pinned = near || (pinned && node.scrollTop >= top);
-          top = node.scrollTop;
-          lastHeight = node.scrollHeight;
-        },
-        { passive: true },
-      );
-      const observer = new ResizeObserver(pin);
-      observer.observe(node);
-      for (const child of node.children) observer.observe(child);
-    }).pipe(
-      Effect.andThen(
-        Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            if (next.first < lastFirst && !pinned) {
-              const delta = node.scrollHeight - lastHeight;
-              if (delta > 0) node.scrollTop += delta;
-              top = node.scrollTop;
-              lastHeight = node.scrollHeight;
-            } else {
-              pin();
-            }
-            lastFirst = next.first;
-          }),
-        ),
-      ),
-      Effect.andThen(Effect.never),
-      Effect.as(Component.noop),
-    );
-  },
-);
-
 const sizeOf = (shown: ReadonlyArray<Shown>) =>
   shown.reduce(
     (size, { message }) => size + message.mes.length + (message.extra?.reasoning?.length ?? 0),
@@ -470,8 +414,8 @@ const sizeOf = (shown: ReadonlyArray<Shown>) =>
   );
 
 /** The scroller the list opens with: to the message a search hit names, else to the end. */
-const scrollerFor = (at: number | undefined, size: number, first: number) =>
-  at === undefined ? ScrollToEnd({ size, first }) : ScrollToMessage({ at, size });
+const scrollerFor = (at: number | undefined, size: number, first: number, streaming: boolean) =>
+  at === undefined ? ScrollToEnd({ size, first, streaming }) : ScrollToMessage({ at, size });
 
 const Rows = (h: H, shown: ReadonlyArray<Shown>, options: Drawn) => {
   const { editing } = options.controls;
@@ -514,8 +458,15 @@ export const MessageList = (
   },
 ) =>
   h.div
-    .class(cn("flex-1 overflow-x-hidden overflow-y-auto"))
-    .onMount(scrollerFor(options.at, sizeOf(shown), shown[0]?.index ?? 0))
+    .class(cn("flex-1 overflow-x-hidden overflow-y-auto [overflow-anchor:none]"))
+    .onMount(
+      scrollerFor(
+        options.at,
+        sizeOf(shown),
+        shown[0]?.index ?? 0,
+        shown.some((row) => row.streaming),
+      ),
+    )
     .children(
       h.div
         .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))

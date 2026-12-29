@@ -13,6 +13,7 @@ import { MediaChoice } from "../../queries/settings/media/ReadExternalMedia.ts";
 import { MessageLook } from "../../queries/settings/media/ReadMessageLook.ts";
 import { ChatsTag, SettingsTag } from "../../queries/tags.ts";
 import { Message } from "./messages/Message.ts";
+import { awaitReplyFlush, paceStream, triggerReplyFlush } from "./messages/reply/pace.ts";
 import { originLabel } from "./page/panels/PromptPanel.ts";
 
 /** The replies a person asks for after the chat's last message, besides sending one. */
@@ -188,6 +189,26 @@ const opened = <E, R>(call: Effect.Effect<{ readonly name: string }, E, R>) =>
     }),
   );
 
+const replyStreamKey = (owner: Owner, chat: string) =>
+  byOwner(owner, {
+    card: (card) => `card:${card}:${chat}`,
+    group: (group) => `group:${group}:${chat}`,
+  });
+
+const flushesPacing = (message: ChatPageMessage): boolean => {
+  switch (message._tag) {
+    case "FailedReply":
+    case "LostReply":
+      return true;
+    case "FinishedReply":
+    case "FinishedTurn":
+    case "EndedReply":
+      return message.error !== null;
+    default:
+      return false;
+  }
+};
+
 export class StreamReply extends Command.Service<StreamReply>()("chat/StreamReply", {
   args: {
     ...Chat,
@@ -207,7 +228,7 @@ export class StreamReply extends Command.Service<StreamReply>()("chat/StreamRepl
       const taverne = yield* Taverne;
       return ({ owner, chat, revision, kind, text, member, auto, media }) => {
         const sent = { revision, kind, text, attachments: { media } };
-        return byOwner<Stream.Stream<{ readonly data: Reply_GroupStreamed }, unknown>>(owner, {
+        const raw = byOwner<Stream.Stream<{ readonly data: Reply_GroupStreamed }, unknown>>(owner, {
           card: (card) => taverne.replySse(card, chat, { payload: sent }),
           group: (group) =>
             taverne.groupReplySse(group, chat, {
@@ -228,6 +249,13 @@ export class StreamReply extends Command.Service<StreamReply>()("chat/StreamRepl
                   ),
           ),
         );
+        return paceStream(raw, {
+          textOf: (message) => (message._tag === "ReceivedText" ? message.text : undefined),
+          makeText: (chunk) => ChatPageMessage.ReceivedText({ text: chunk }),
+          immediate: (message) => message._tag === "SavedMessage",
+          flushOn: flushesPacing,
+          flush: awaitReplyFlush(replyStreamKey(owner, chat)),
+        });
       };
     }),
   );
@@ -238,10 +266,16 @@ export class StopReply extends Command.Service<StopReply>()("chat/StopReply", { 
     Effect.gen(function* () {
       const taverne = yield* Taverne;
       return ({ owner, chat }) =>
-        byOwner<Effect.Effect<void, unknown>>(owner, {
-          card: (card) => taverne.stopReply(card, chat, undefined),
-          group: (group) => taverne.stopGroupReply(group, chat, undefined),
-        }).pipe(Effect.ignore);
+        Effect.sync(() => {
+          triggerReplyFlush(replyStreamKey(owner, chat));
+        }).pipe(
+          Effect.andThen(
+            byOwner<Effect.Effect<void, unknown>>(owner, {
+              card: (card) => taverne.stopReply(card, chat, undefined),
+              group: (group) => taverne.stopGroupReply(group, chat, undefined),
+            }).pipe(Effect.ignore),
+          ),
+        );
     }),
   );
 }

@@ -8,7 +8,7 @@ import { Taverne } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import { ReadSpeech } from "../../../../queries/settings/ReadSpeech.ts";
-import { type Reply, spokenTurns } from "../../messages/Pending.ts";
+import { type Reply, spokenTurns } from "../../messages/reply/Pending.ts";
 import { autoSpoken, narrate, OPENAI, read, voiceFor } from "./narrate.ts";
 import { ListVoices, reading, type Said, Speaker } from "./Speaker.ts";
 

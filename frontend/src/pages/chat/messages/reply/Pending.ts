@@ -1,11 +1,11 @@
 import { Command } from "@effect/ui";
 import { Effect, Schema } from "effect";
-import { Taverne, withReason } from "../../../api/Taverne.ts";
-import { byOwner, Owner } from "../../../queries/chats/Owner.ts";
-import type { Arriving } from "../../../queries/chats/RemoteReply.ts";
-import { type AskedKind, ChatPageMessage } from "../actions.ts";
-import type { Shown } from "./Controls.ts";
-import { ChatPage, Message } from "./Message.ts";
+import { Taverne, withReason } from "../../../../api/Taverne.ts";
+import { byOwner, Owner } from "../../../../queries/chats/Owner.ts";
+import type { Arriving } from "../../../../queries/chats/RemoteReply.ts";
+import { type AskedKind, ChatPageMessage } from "../../actions.ts";
+import type { Shown } from "../Controls.ts";
+import { ChatPage, Message } from "../Message.ts";
 
 /**
  * A reply this page asked for and shows before the page holds it: the user's
@@ -298,7 +298,12 @@ export const shownMessages = (
   );
   if (page === undefined || page.revision === reply.from)
     return [...stored.filter(({ index }) => index < reply.base), ...pending];
-  return [...stored, ...pending.filter(({ index }) => index >= page.total)];
+  const live = pending.find((row) => row.streaming);
+  const cutoff = live === undefined ? page.total : Math.min(page.total, live.index);
+  return [
+    ...stored.filter(({ index }) => index < cutoff),
+    ...pending.filter(({ index }) => index >= cutoff),
+  ];
 };
 
 /** The messages on screen, then the reply arriving from elsewhere while this page streams none. */
