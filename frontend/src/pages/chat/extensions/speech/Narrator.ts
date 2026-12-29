@@ -9,7 +9,7 @@ import { cn } from "../../../../components/ui/cn.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import { ReadSpeech } from "../../../../queries/settings/ReadSpeech.ts";
 import { type Reply, spokenTurns } from "../../messages/Pending.ts";
-import { autoSpoken, narrate, read, voiceFor } from "./narrate.ts";
+import { autoSpoken, narrate, OPENAI, read, voiceFor } from "./narrate.ts";
 import { ListVoices, reading, type Said, Speaker } from "./Speaker.ts";
 
 const NarratorMessage = UiSchema.TaggedEnum({
@@ -74,11 +74,12 @@ interface State {
 const voiceOver = ($: State): ReadonlyArray<Said> => {
   const arrived = $.props.arrived;
   if (arrived === null || arrived.token === $.model.silenced) return [];
-  if (orUndefined($.queries.browser)?.speaks !== true) return [];
   const speech = read(orUndefined($.queries.speech));
+  const server = speech.provider === OPENAI;
+  if (!server && orUndefined($.queries.browser)?.speaks !== true) return [];
   if (!speech.enabled || !speech.autoGeneration) return [];
   return arrived.turns.flatMap((turn): ReadonlyArray<Said> => {
-    const voice = voiceFor(speech.voiceMap, turn.name);
+    const voice = voiceFor(server ? speech.openai.voiceMap : speech.voiceMap, turn.name);
     const said = autoSpoken(turn.text, turn.display, speech);
     const text = said === null ? "" : narrate(said, speech);
     return voice.kind === "silent" || text === ""
@@ -86,9 +87,10 @@ const voiceOver = ($: State): ReadonlyArray<Said> => {
       : [
           {
             text,
-            voice: voice.kind === "voice" ? voice.name : undefined,
+            voice: voice.kind === "voice" ? voice.name : server ? speech.openai.voice : undefined,
             rate: speech.rate,
             pitch: speech.pitch,
+            server,
           },
         ];
   });

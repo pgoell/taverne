@@ -148,6 +148,23 @@ async fn change(
     shown(&shared)
 }
 
+/// Captions an uploaded image at `url` using the configured multimodal model.
+pub(crate) async fn caption_url(
+    shared: &Shared,
+    url: &str,
+    prompt: Option<&str>,
+    card: Option<&str>,
+) -> Result<Captioned, Error> {
+    let asked = Asked {
+        url: url.to_owned(),
+        prompt: prompt.map(str::to_owned),
+        card: card.map(str::to_owned),
+    };
+    caption(State(shared.clone()), Json(asked))
+        .await
+        .map(|axum::Json(captioned)| captioned)
+}
+
 /// Asks a model what an uploaded picture holds.
 ///
 /// The picture goes to `multimodal_model` on the connected provider as one

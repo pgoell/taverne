@@ -19,6 +19,7 @@ import { SettingsTag } from "../../queries/tags.ts";
 import { assistantUrl } from "../../routes.ts";
 import { Prose, render } from "../chat/messages/prose/Prose.ts";
 import { regexProblem } from "../chat/messages/prose/scripts/display.ts";
+import { RegexEditor } from "./RegexEditor.ts";
 
 const MediaMessage = UiSchema.TaggedEnum({
   ToggledExternalMedia: { forbid: Schema.Boolean },
@@ -287,6 +288,7 @@ const RegexPanel = (h: H, overview: Display_Overview | undefined) => {
           .class(cn("-mx-2 flex flex-col"))
           .children(...global.map((script) => ScriptRow(h, script)))
       : Note(h, "No global regex scripts are configured in settings.json."),
+    RegexEditor(h, { key: "regex-editor", props: { scripts: global } }),
     h.div.class(cn("flex justify-end")).children(
       h.a
         .class(

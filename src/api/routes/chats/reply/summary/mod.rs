@@ -292,6 +292,22 @@ fn shown_after(shared: &Shared, home: &Home, chat: &str) -> Result<Shown, Error>
     Ok(Shown::of(&opened.chat, &opened.revision))
 }
 
+/// Summarises `chat` of `card` on demand and returns the resulting summary text.
+pub(crate) async fn summarize_card(
+    shared: &Shared,
+    card: &str,
+    chat: &str,
+) -> Result<String, Error> {
+    let who = Who::Card(card.to_owned());
+    match summarize(shared, &who, chat, true, None).await? {
+        Some(shown) => Ok(shown.summary.unwrap_or_default()),
+        None => Err(Error::new(
+            Code::Conflict,
+            "the chat changed while the summary was made, or the model answered nothing",
+        )),
+    }
+}
+
 /// The chat's latest summary, the one its next reply is asked with.
 #[utoipa::path(
     get,

@@ -5,13 +5,14 @@ import { AsyncResult } from "effect/reactivity";
 import type { Speech_Settings } from "../../../api/generated.ts";
 import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
-import { Note, Panel, quietButton, saveButton } from "../../../components/ui/Panel.ts";
+import { input, Note, Panel, quietButton, saveButton } from "../../../components/ui/Panel.ts";
 import { ListCharacters } from "../../../queries/characters/ListCharacters.ts";
 import { ReadSpeech } from "../../../queries/settings/ReadSpeech.ts";
 import { SettingsTag } from "../../../queries/tags.ts";
 import {
   DEFAULT_VOICE,
   DISABLED_VOICE,
+  OPENAI,
   read,
   type Speech as Settings,
   SYSTEM,
@@ -19,6 +20,8 @@ import {
 import { ListVoices, Speaker, type Voice } from "../../chat/extensions/speech/Speaker.ts";
 
 const SpeechMessage = UiSchema.TaggedEnum({
+  PickedProvider: { provider: Schema.String },
+  UpdatedOpenAi: { key: Schema.Literals(["url", "model", "voice"]), value: Schema.String },
   ToggledSetting: { key: Schema.String, on: Schema.Boolean },
   UpdatedRate: { rate: Schema.Number },
   UpdatedPitch: { pitch: Schema.Number },
@@ -118,6 +121,8 @@ const shaping: ReadonlyArray<Flag> = [
 ];
 
 const SpeechModel = Schema.Struct({
+  provider: Schema.NullOr(Schema.String),
+  openai: Schema.Record(Schema.String, Schema.String),
   flags: Schema.Record(Schema.String, Schema.Boolean),
   rate: Schema.NullOr(Schema.Number),
   pitch: Schema.NullOr(Schema.Number),
@@ -128,6 +133,8 @@ const SpeechModel = Schema.Struct({
 type SpeechModel = typeof SpeechModel.Type;
 
 const empty: SpeechModel = {
+  provider: null,
+  openai: {},
   flags: {},
   rate: null,
   pitch: null,
@@ -153,6 +160,8 @@ const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined
   AsyncResult.getOrElse(result, () => undefined);
 
 const dirty = (model: SpeechModel) =>
+  model.provider !== null ||
+  Object.keys(model.openai).length > 0 ||
   Object.keys(model.flags).length > 0 ||
   Object.keys(model.voices).length > 0 ||
   model.rate !== null ||
@@ -168,11 +177,17 @@ const saved = (speech: Settings, model: SpeechModel): Record<string, Schema.Json
   const flag = (held: Flag) => model.flags[held.key] ?? held.of(speech);
   return {
     ...Object.fromEntries([...speaking, ...shaping].map((held) => [held.key, flag(held)])),
-    currentProvider: SYSTEM,
+    currentProvider: model.provider ?? (speech.provider === OPENAI ? OPENAI : SYSTEM),
     System: {
       voiceMap,
       rate: model.rate ?? speech.rate,
       pitch: model.pitch ?? speech.pitch,
+    },
+    OpenAI: {
+      url: model.openai.url ?? speech.openai.url,
+      model: model.openai.model ?? speech.openai.model,
+      voice: model.openai.voice ?? speech.openai.voice,
+      voiceMap: speech.openai.voiceMap,
     },
   };
 };
@@ -268,48 +283,98 @@ const VoiceRow = (
       ),
   );
 
+const OpenAiPanel = (h: H, speech: Settings, model: SpeechModel) =>
+  Panel(
+    h,
+    "OpenAI-compatible speech server",
+    "Works with OpenAI (/v1/audio/speech) or local servers such as Kokoro-FastAPI and Speaches. Uses your stored OpenAI key when set.",
+  ).children(
+    h.label.class(cn("flex flex-col gap-1.5")).children(
+      h.span.class(cn("text-sm font-medium")).children("Endpoint URL"),
+      h.input
+        .class(input)
+        .attrs({ type: "url", placeholder: "https://api.openai.com/v1/audio/speech" })
+        .value(model.openai.url ?? speech.openai.url)
+        .on("input", ({ value }) => SpeechMessage.UpdatedOpenAi({ key: "url", value })),
+    ),
+    h.div.class(cn("grid gap-4 sm:grid-cols-2")).children(
+      h.label.class(cn("flex flex-col gap-1.5")).children(
+        h.span.class(cn("text-sm font-medium")).children("Model"),
+        h.input
+          .class(input)
+          .attrs({ placeholder: "tts-1" })
+          .value(model.openai.model ?? speech.openai.model)
+          .on("input", ({ value }) => SpeechMessage.UpdatedOpenAi({ key: "model", value })),
+      ),
+      h.label.class(cn("flex flex-col gap-1.5")).children(
+        h.span.class(cn("text-sm font-medium")).children("Default voice"),
+        h.input
+          .class(input)
+          .attrs({ placeholder: "alloy" })
+          .value(model.openai.voice ?? speech.openai.voice)
+          .on("input", ({ value }) => SpeechMessage.UpdatedOpenAi({ key: "voice", value })),
+      ),
+    ),
+  );
+
 const view = SpeechDef.view((h, model) => {
   const speech = read(orUndefined(h.queries.speech));
   const browser = orUndefined(h.queries.browser);
   const characters = orUndefined(h.queries.characters) ?? [];
   const voices = browser?.voices ?? [];
+  const provider = model.provider ?? (speech.provider === OPENAI ? OPENAI : SYSTEM);
   const chosen = (name: string) => model.voices[name] ?? speech.voiceMap[name] ?? "";
   return h.div.class(cn("flex flex-col gap-4")).children(
-    Panel(h, "Speech", "The browser reads messages aloud and types what you say.").children(
+    Panel(
+      h,
+      "Speech",
+      "Read messages aloud via your browser or an OpenAI-compatible TTS server.",
+    ).children(
+      h.label.class(cn("flex flex-col gap-1.5 sm:max-w-xs")).children(
+        h.span.class(cn("text-sm font-medium")).children("Provider"),
+        h.select
+          .class(input)
+          .value(provider)
+          .on("change", ({ value }) => SpeechMessage.PickedProvider({ provider: value }))
+          .children(
+            h.option.attr("value", SYSTEM).children("Browser voices (System)"),
+            h.option.attr("value", OPENAI).children("OpenAI-compatible server (/audio/speech)"),
+          ),
+      ),
       Switches(h, speaking, speech, model),
-      browser !== undefined &&
+      provider === SYSTEM &&
+        browser !== undefined &&
         !browser.speaks &&
-        Note(h, "This browser cannot speak, so nothing is read aloud here."),
+        Note(h, "This browser cannot speak; switch to an OpenAI-compatible server above."),
       browser !== undefined &&
         !browser.listens &&
         Note(h, "This browser cannot listen, so the composer shows no microphone."),
-      speech.provider !== SYSTEM &&
-        Note(
-          h,
-          `SillyTavern is set to speak with ${speech.provider}. taverne speaks with the browser's own voices, and a save sets the file to ${SYSTEM}.`,
-        ),
     ),
+    provider === OPENAI && OpenAiPanel(h, speech, model),
     Panel(h, "What is read", "What a message loses before it is read aloud.").children(
       Switches(h, shaping, speech, model),
     ),
-    Panel(h, "Voices", "Which of the browser's voices reads for whom.").children(
-      h.div.class(cn("grid gap-5 sm:grid-cols-2")).children(
-        Slider(h, "Rate", model.rate ?? speech.rate, { min: 0.1, max: 2 }, (rate) =>
-          SpeechMessage.UpdatedRate({ rate }),
+    provider === SYSTEM &&
+      Panel(h, "Voices", "Which of the browser's voices reads for whom.").children(
+        h.div.class(cn("grid gap-5 sm:grid-cols-2")).children(
+          Slider(h, "Rate", model.rate ?? speech.rate, { min: 0.1, max: 2 }, (rate) =>
+            SpeechMessage.UpdatedRate({ rate }),
+          ),
+          Slider(h, "Pitch", model.pitch ?? speech.pitch, { min: 0, max: 2 }, (pitch) =>
+            SpeechMessage.UpdatedPitch({ pitch }),
+          ),
         ),
-        Slider(h, "Pitch", model.pitch ?? speech.pitch, { min: 0, max: 2 }, (pitch) =>
-          SpeechMessage.UpdatedPitch({ pitch }),
+        voices.length === 0 &&
+          Note(h, "This browser lists no voices, so every character is read by its default."),
+        h.div.class(cn("flex flex-col gap-3")).children(
+          ...named(
+            speech,
+            characters.map(({ name }) => name),
+          ).map((name) =>
+            VoiceRow(h, name, chosen(name), voices, model.voices[name] !== undefined),
+          ),
         ),
       ),
-      voices.length === 0 &&
-        Note(h, "This browser lists no voices, so every character is read by its default."),
-      h.div.class(cn("flex flex-col gap-3")).children(
-        ...named(
-          speech,
-          characters.map(({ name }) => name),
-        ).map((name) => VoiceRow(h, name, chosen(name), voices, model.voices[name] !== undefined)),
-      ),
-    ),
     h.div
       .class(cn("flex items-center justify-end gap-2"))
       .children(
@@ -335,6 +400,9 @@ const view = SpeechDef.view((h, model) => {
 export const SpeechNoDeps = SpeechDef.make({
   init: () => empty,
   update: {
+    PickedProvider: ($, { provider }) => $.evolve({ provider, status: "" }),
+    UpdatedOpenAi: ($, { key, value }) =>
+      $.evolve({ openai: (openai) => ({ ...openai, [key]: value }), status: "" }),
     ToggledSetting: ($, { key, on }) =>
       $.evolve({ flags: (flags) => ({ ...flags, [key]: on }), status: "" }),
     UpdatedRate: ($, { rate }) => $.evolve({ rate, status: "" }),

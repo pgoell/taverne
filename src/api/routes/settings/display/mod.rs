@@ -1,4 +1,4 @@
-use axum::extract::{Path, Query, State};
+use axum::extract::{Query, State};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use utoipa::{IntoParams, ToSchema};
@@ -17,7 +17,9 @@ use crate::store::settings::profiles::profile::Mode;
 use crate::store::settings::profiles::target::Target;
 use crate::store::settings::tags;
 
-const GLOBAL_REGEX: [&str; 2] = ["extension_settings", "regex"];
+mod scripts;
+
+pub(super) const GLOBAL_REGEX: [&str; 2] = ["extension_settings", "regex"];
 const PRESET_ALLOWED: [&str; 2] = ["extension_settings", "preset_allowed_regex"];
 const CARD_ALLOWED: [&str; 2] = ["extension_settings", "character_allowed_regex"];
 
@@ -120,6 +122,8 @@ pub struct ManagedScript {
     pub id: String,
     pub name: String,
     pub find: String,
+    pub replace: String,
+    pub placement: Vec<i64>,
     pub disabled: bool,
     pub markdown_only: bool,
     pub prompt_only: bool,
@@ -144,14 +148,6 @@ pub struct Overview {
     pub global: Vec<ManagedScript>,
     pub active_preset: Option<SourceSummary>,
     pub allowed_cards: Vec<String>,
-}
-
-/// Turns a global regex script on or off.
-#[derive(Debug, Deserialize, ToSchema)]
-#[schema(as = display::ToggleScript)]
-#[serde(deny_unknown_fields)]
-pub struct ToggleScript {
-    pub disabled: bool,
 }
 
 /// Allows or disallows a preset's or card's bundled regex scripts.
@@ -270,13 +266,15 @@ async fn list(
     }))
 }
 
-fn build_overview(shared: &Shared, settings: &Settings) -> Overview {
+pub(super) fn build_overview(shared: &Shared, settings: &Settings) -> Overview {
     let global = Script::list(settings.at(&GLOBAL_REGEX))
         .into_iter()
         .map(|script| ManagedScript {
             id: script.id,
             name: script.name,
             find: script.find,
+            replace: script.replace,
+            placement: script.placement,
             disabled: script.disabled,
             markdown_only: script.markdown_only,
             prompt_only: script.prompt_only,
@@ -322,42 +320,6 @@ fn build_overview(shared: &Shared, settings: &Settings) -> Overview {
 async fn overview(State(shared): State<Shared>) -> Result<axum::Json<Overview>, Error> {
     let settings = shared.settings()?;
     Ok(axum::Json(build_overview(&shared, &settings)))
-}
-
-/// Enables or disables one global regex script in `extension_settings.regex`.
-#[utoipa::path(
-    put,
-    path = "/regex/scripts/{id}",
-    operation_id = "toggleRegexScript",
-    tag = "regex",
-    params(("id" = String, Path, description = "The script's identifier.")),
-    request_body = ToggleScript,
-    responses(
-        (status = OK, description = "The updated overview.", body = Overview),
-        (status = NOT_FOUND, description = "No global script with that id.", body = Failure),
-    ),
-)]
-async fn toggle_script(
-    State(shared): State<Shared>,
-    Path(id): Path<String>,
-    Json(body): Json<ToggleScript>,
-) -> Result<axum::Json<Overview>, Error> {
-    let kept = Settings::change::<_, Error>(shared.data(), |settings| {
-        let mut all = settings
-            .at(&GLOBAL_REGEX)
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let target = all
-            .iter_mut()
-            .find(|item| item.get("id").and_then(Value::as_str) == Some(id.as_str()))
-            .and_then(Value::as_object_mut)
-            .ok_or_else(|| Error::new(Code::NotFound, format!("no regex script {id:?}")))?;
-        target.insert("disabled".to_owned(), Value::Bool(body.disabled));
-        settings.set(&GLOBAL_REGEX, Value::Array(all));
-        Ok(build_overview(&shared, settings))
-    })?;
-    Ok(axum::Json(kept))
 }
 
 fn update_string_list(list: Option<&Value>, entry: &str, allowed: bool) -> Value {
@@ -438,6 +400,6 @@ pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(list))
         .routes(routes!(overview))
-        .routes(routes!(toggle_script))
+        .merge(scripts::routes())
         .routes(routes!(set_allowed))
 }

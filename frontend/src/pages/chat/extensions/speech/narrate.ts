@@ -5,9 +5,16 @@ import type { Speech_Settings } from "../../../../api/generated.ts";
  * default where the server sent none. The names are taverne's; the server
  * keeps them under SillyTavern's own in `extension_settings.tts`.
  */
+export interface OpenAiSpeech {
+  readonly url: string;
+  readonly model: string;
+  readonly voice: string;
+  readonly voiceMap: Readonly<Record<string, string>>;
+}
+
 export interface Speech {
   readonly enabled: boolean;
-  /** Which provider SillyTavern would speak with. taverne always speaks with the browser. */
+  /** Which provider speaks: `System` (browser) or `OpenAI` (server `/audio/speech`). */
   readonly provider: string;
   readonly autoGeneration: boolean;
   readonly narrateUser: boolean;
@@ -20,10 +27,14 @@ export interface Speech {
   readonly voiceMap: Readonly<Record<string, string>>;
   readonly rate: number;
   readonly pitch: number;
+  readonly openai: OpenAiSpeech;
 }
 
-/** The provider whose voices are the browser's own, the only ones taverne speaks with. */
+/** The provider whose voices are the browser's own. */
 export const SYSTEM = "System";
+
+/** Server-side OpenAI-compatible `/audio/speech` provider. */
+export const OPENAI = "OpenAI";
 
 /** The voice map entry that sends a character to whatever voice is named under it. */
 export const DEFAULT_VOICE = "[Default Voice]";
@@ -46,7 +57,20 @@ export const silent: Speech = {
   voiceMap: {},
   rate: 1,
   pitch: 1,
+  openai: {
+    url: "https://api.openai.com/v1/audio/speech",
+    model: "tts-1",
+    voice: "alloy",
+    voiceMap: {},
+  },
 };
+
+const readOpenAi = (openai: Speech_Settings["OpenAI"] | undefined): Speech["openai"] => ({
+  url: openai?.url ?? silent.openai.url,
+  model: openai?.model ?? silent.openai.model,
+  voice: openai?.voice ?? silent.openai.voice,
+  voiceMap: openai?.voiceMap ?? silent.openai.voiceMap,
+});
 
 /** The settings the server sent, each key it left out at its default. */
 export const read = (settings: Speech_Settings | undefined): Speech => ({
@@ -63,6 +87,7 @@ export const read = (settings: Speech_Settings | undefined): Speech => ({
   voiceMap: settings?.System?.voiceMap ?? silent.voiceMap,
   rate: settings?.System?.rate ?? silent.rate,
   pitch: settings?.System?.pitch ?? silent.pitch,
+  openai: readOpenAi(settings?.OpenAI),
 });
 
 /**

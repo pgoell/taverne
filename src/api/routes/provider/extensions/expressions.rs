@@ -246,6 +246,22 @@ async fn change(
     shown(&shared)
 }
 
+/// Classifies a chat message's expression using the configured LLM classifier.
+pub(crate) async fn classify_chat(
+    shared: &Shared,
+    card: &str,
+    chat: &str,
+    index: Option<usize>,
+) -> Result<Option<String>, Error> {
+    let axum::Json(classified) = classify(
+        State(shared.clone()),
+        Path((card.to_owned(), chat.to_owned())),
+        Json(Asked { index }),
+    )
+    .await?;
+    Ok(classified.label)
+}
+
 /// What the chat's last message, or the message `index` names, classifies as.
 ///
 /// The `llm` classifier runs: a quiet generation of the chat, as the reply

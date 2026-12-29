@@ -16,6 +16,7 @@
 //! `/gen name=` does with `forceChId`.
 
 mod chat;
+mod extensions;
 mod picture;
 mod quiet;
 mod raw;
@@ -29,6 +30,7 @@ use crate::extensions::script::run::error::Error;
 /// one call.
 pub const GROUPS: &[&[Command]] = &[
     chat::COMMANDS,
+    extensions::COMMANDS,
     picture::COMMANDS,
     quiet::COMMANDS,
     raw::COMMANDS,

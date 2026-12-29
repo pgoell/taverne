@@ -37,6 +37,7 @@ use crate::store::chats::Revision;
 use media::LeftOut;
 pub(crate) use run::ask::{Answered, Asking, generate, interrupt};
 pub(crate) use run::raw::{Bare, bare, connected};
+pub(crate) use summary::summarize_card;
 use turn::cast::{Cast, Home};
 pub(crate) use turn::chat::caching::{PATH as CACHING_PATH, read as read_caching};
 use turn::shown::{Origin, Prompt};
@@ -361,7 +362,8 @@ async fn reply(
         home: None,
     };
     let home = cast.home();
-    let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
+    let (held, mut sent) = opened(&shared, &home, &chat, &asked, &revision)?;
+    translate_user_input(&shared, &mut sent).await;
     let mut turn =
         turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
     let checked = revision.clone();
@@ -369,7 +371,8 @@ async fn reply(
         triggers::before_generation(&shared, home.card(), &chat, &mut revision).await;
     }
     if revision != checked {
-        let (held, sent) = opened(&shared, &home, &chat, &asked, &revision)?;
+        let (held, mut sent) = opened(&shared, &home, &chat, &asked, &revision)?;
+        translate_user_input(&shared, &mut sent).await;
         turn = turn::prepare(&shared, &cast, &chat, held, sent, turn::Wanted::of(&asked)).await?;
     }
     turn.ready(&shared).await;
@@ -408,6 +411,26 @@ async fn reply(
         events.recv().await.map(|event| (Ok(event), events))
     });
     Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
+}
+
+async fn translate_user_input(shared: &Shared, sent: &mut Option<NewMessage>) {
+    let Some(message) = sent.as_mut() else {
+        return;
+    };
+    if message.text.trim().is_empty() {
+        return;
+    }
+    if let Some(translated) =
+        crate::api::routes::provider::extensions::translate::translate_input(shared, &message.text)
+            .await
+        && translated != message.text
+    {
+        message.extra.insert(
+            crate::extensions::translate::DISPLAY_TEXT.to_owned(),
+            Value::from(message.text.clone()),
+        );
+        message.text = translated;
+    }
 }
 
 /// Stops the reply under way. What arrived is saved, and the reply's stream
