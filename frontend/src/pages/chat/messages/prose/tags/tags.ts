@@ -196,6 +196,12 @@ const voiceOf = (variant: string | undefined) =>
 const readableColour = (colour: string) =>
   darkNamedColours.has(colour) ? `color-mix(in oklab, ${colour} 58%, white)` : colour;
 
+/** Whether `name` (or its base before `:`) is a CSS named colour used for speech tags. */
+export const isColourTag = (name: string): boolean => {
+  const base = name.split(":")[0]?.toLowerCase() ?? "";
+  return namedColours.has(base);
+};
+
 /**
  * Colours the text of each made-up tag named after a CSS colour, which presets
  * rely on for dialogue, lifts very dark named colours for contrast on dark

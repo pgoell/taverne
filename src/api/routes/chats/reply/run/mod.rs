@@ -11,6 +11,8 @@ pub(in crate::api::routes::chats::reply) mod ask;
 mod kept;
 /// A generation with no chat behind it.
 pub(in crate::api::routes::chats::reply) mod raw;
+/// Auto-repair of malformed LLM markup before saving AI replies.
+mod repair;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -21,6 +23,7 @@ use tracing::warn;
 
 use super::turn::Turn;
 use super::turn::cast::Home;
+use super::turn::plan::Plan;
 use super::{CacheBreak, Done, Piece, Shared, Streamed, Used};
 use crate::api::error::Error;
 use crate::extensions::script::quick_replies::triggers;
@@ -101,6 +104,15 @@ impl Reply {
                 (earlier, now) => now.or(earlier),
             };
             arrived.text = self.turn.cleaned(&arrived.text);
+            if self.turn.output == Placement::AiOutput
+                && matches!(
+                    self.turn.plan,
+                    Some(Plan::Append | Plan::Replace(_) | Plan::Swipe(_))
+                )
+            {
+                arrived.text = self.turn.kept(&arrived.text);
+                arrived.text = repair::repair_reply(&arrived.text);
+            }
             arrived.text = self.turn.received(&arrived.text, self.turn.output);
             if !arrived.reasoning.is_empty() {
                 arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);

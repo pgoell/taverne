@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use serde_json::{Map, Value};
 
-use super::{Arrived, Reply};
+use super::{Arrived, Reply, repair};
 use crate::api::error::Error;
 use crate::api::routes::chats::now;
 use crate::api::routes::chats::reply::turn::plan::Plan;
@@ -160,7 +160,13 @@ impl Reply {
                 } else {
                     self.turn.builder.continue_postfix.as_str()
                 };
-                let continued = format!("{before}{postfix}{text}");
+                let combined = format!("{before}{postfix}{text}");
+                let continued =
+                    if self.turn.output == crate::prompt::regex::script::Placement::AiOutput {
+                        repair::repair_reply(&combined)
+                    } else {
+                        combined
+                    };
                 if !chat.edit(index, &continued) || !chat.set_extra(index, extra) {
                     return Err(ChatError::NoMessage(index));
                 }

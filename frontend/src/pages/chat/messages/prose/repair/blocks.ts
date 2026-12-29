@@ -65,7 +65,13 @@ const keptLine = "<!---->";
 type State =
   | { readonly kind: "text" }
   | { readonly kind: "fence"; readonly close: RegExp }
-  | { readonly kind: "block"; readonly tag: string; readonly depth: number; readonly pre: number };
+  | {
+      readonly kind: "block";
+      readonly tag: string;
+      readonly depth: number;
+      readonly pre: number;
+      readonly closed: boolean;
+    };
 
 const text: State = { kind: "text" };
 
@@ -78,8 +84,8 @@ const nesting = (line: string, tag: string) => {
   return count(line, `<${safe}(?=[\\s/>])`) - count(line, `</${safe}\\s*>`);
 };
 
-const inBlock = (tag: string, depth: number, pre: number): State =>
-  depth > 0 ? { kind: "block", tag, depth, pre } : text;
+const inBlock = (tag: string, depth: number, pre: number, closed: boolean): State =>
+  depth > 0 ? { kind: "block", tag, depth, pre, closed } : text;
 
 const openingTag = (line: string): string | undefined => {
   const known = blockStart.exec(line)?.[1]?.toLowerCase();
@@ -89,14 +95,45 @@ const openingTag = (line: string): string | undefined => {
   return custom !== undefined && !nonBlockTags.has(custom) ? custom : undefined;
 };
 
-const step = (state: State, line: string): readonly [State, string | undefined] => {
+/** Whether `tag` opened at `start` closes before the end of `lines`. */
+const closesLater = (
+  lines: ReadonlyArray<string>,
+  start: number,
+  tag: string,
+  initialDepth: number,
+): boolean => {
+  let depth = initialDepth;
+  for (let i = start + 1; i < lines.length; i++) {
+    depth += nesting(lines[i] ?? "", tag);
+    if (depth <= 0) return true;
+  }
+  return false;
+};
+
+/** Whether the next non-blank line after `index` is unindented prose rather than HTML or indented block content. */
+const proseFollows = (lines: ReadonlyArray<string>, index: number): boolean => {
+  for (let i = index + 1; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (blank.test(line)) continue;
+    return !/^(?:[ \t]{2,}|<)/.test(line);
+  }
+  return false;
+};
+
+const step = (
+  state: State,
+  line: string,
+  lines: ReadonlyArray<string>,
+  index: number,
+): readonly [State, string | undefined] => {
   switch (state.kind) {
     case "fence":
       return [state.close.test(line) ? text : state, line];
     case "block": {
       const pre = state.pre + nesting(line, "pre");
-      const next = inBlock(state.tag, state.depth + nesting(line, state.tag), pre);
+      const next = inBlock(state.tag, state.depth + nesting(line, state.tag), pre, state.closed);
       if (!blank.test(line)) return [next, line];
+      if (!state.closed && state.pre === 0 && proseFollows(lines, index)) return [text, line];
       return [next, state.pre > 0 ? keptLine : undefined];
     }
     case "text": {
@@ -109,7 +146,9 @@ const step = (state: State, line: string): readonly [State, string | undefined] 
       }
       const tag = openingTag(line);
       if (tag === undefined) return [text, line];
-      return [inBlock(tag, nesting(line, tag), nesting(line, "pre")), line];
+      const depth = nesting(line, tag);
+      const closed = depth <= 0 || closesLater(lines, index, tag, depth);
+      return [inBlock(tag, depth, nesting(line, "pre"), closed), line];
     }
   }
 };
@@ -117,14 +156,16 @@ const step = (state: State, line: string): readonly [State, string | undefined] 
 /**
  * Drops the blank lines inside each balanced block element, such as a `<div>`
  * that draws a phone or a `<details>` tracker, so markdown-it reads it as one
- * HTML block as showdown does. Void elements such as `<hr>` and self-closing
- * tags are left alone so they never swallow following paragraphs.
+ * HTML block as showdown does. Void elements, self-closing tags and unclosed
+ * blocks are left alone so they never swallow following paragraphs.
  */
 export const keepBlocksWhole = (markdown: string): string => {
   let state: State = text;
+  const source = markdown.split("\n");
   const lines: Array<string> = [];
-  for (const line of markdown.split("\n")) {
-    const [next, kept] = step(state, line);
+  for (let index = 0; index < source.length; index++) {
+    const line = source[index] ?? "";
+    const [next, kept] = step(state, line, source, index);
     if (kept !== undefined) lines.push(kept);
     state = next;
   }

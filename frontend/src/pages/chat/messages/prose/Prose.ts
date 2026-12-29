@@ -6,8 +6,9 @@ import type { StateCore, Token } from "markdown-it";
 import MarkdownIt from "markdown-it";
 import { cn } from "../../../../components/ui/cn.ts";
 import type { MediaPolicy } from "../../../../queries/settings/media/ReadExternalMedia.ts";
-import { keepBlocksWhole, renderHtmlBlockMarkdown } from "./blocks.ts";
 import { hold } from "./media.ts";
+import { keepBlocksWhole, renderHtmlBlockMarkdown } from "./repair/blocks.ts";
+import { repairProse } from "./repair/repair.ts";
 import { tidyStyles } from "./styles/tidy.ts";
 import { colourMadeUpTags, keepMadeUpTags } from "./tags/tags.ts";
 
@@ -24,8 +25,31 @@ const structuralOpen =
 const structuralClose =
   /^<\/(?:div|details|summary|table|tr|td|th|section|article|aside|header|footer|nav|ul|ol|li|pre|code|style|svg)\s*>/i;
 
+const markQuotePart = (
+  state: StateCore,
+  part: string,
+  afterDigit: boolean,
+  open: { value: boolean },
+): ReadonlyArray<Token> => {
+  const text = new state.Token("text", "", 0);
+  text.content = part;
+  if (!quotes.test(part) || (!open.value && part === '"' && afterDigit)) return [text];
+  if (part === "“") {
+    const already = open.value;
+    open.value = true;
+    return already ? [html(state, "</q>"), html(state, "<q>"), text] : [html(state, "<q>"), text];
+  }
+  if (part === "”") {
+    if (!open.value) return [text];
+    open.value = false;
+    return [text, html(state, "</q>")];
+  }
+  open.value = !open.value;
+  return open.value ? [html(state, "<q>"), text] : [text, html(state, "</q>")];
+};
+
 const markLine = (state: StateCore, children: ReadonlyArray<Token>) => {
-  let open = false;
+  const open = { value: false };
   let htmlDepth = 0;
   let prevChar = "";
   const marked = children.flatMap((child) => {
@@ -39,16 +63,12 @@ const markLine = (state: StateCore, children: ReadonlyArray<Token>) => {
       .split(quotes)
       .filter((part) => part !== "")
       .flatMap((part) => {
-        const text = new state.Token("text", "", 0);
-        text.content = part;
         const afterDigit = /\d$/.test(prevChar);
         prevChar = part.slice(-1);
-        if (!quotes.test(part) || (!open && part === '"' && afterDigit)) return [text];
-        open = !open;
-        return open ? [html(state, "<q>"), text] : [text, html(state, "</q>")];
+        return markQuotePart(state, part, afterDigit, open);
       });
   });
-  return open ? [...marked, html(state, "</q>")] : marked;
+  return open.value ? [...marked, html(state, "</q>")] : marked;
 };
 
 const markDialogue = (state: StateCore) => {
@@ -277,15 +297,20 @@ export interface Rendered {
  * it, styles stay inside that message, and its pictures, sound and video are
  * kept out when `policy` blocks them, each with a note left where it was.
  */
-export const render = (text: string, policy: MediaPolicy, scope = ""): Rendered => {
-  const key = `${policy}:${scope}:${text}`;
+export const render = (
+  text: string,
+  policy: MediaPolicy,
+  scope = "",
+  streaming = false,
+): Rendered => {
+  const key = `${policy}:${scope}:${streaming ? "1" : "0"}:${text}`;
   const known = rendered.get(key);
   if (known !== undefined) {
     rendered.delete(key);
     rendered.set(key, known);
     return known;
   }
-  const fresh = renderAnew(text, policy, scope);
+  const fresh = renderAnew(text, policy, scope, streaming);
   rendered.set(key, fresh);
   if (rendered.size > KEPT) rendered.delete(rendered.keys().next().value ?? key);
   return fresh;
@@ -305,17 +330,20 @@ const KEPT = 1000;
 const rendered = new Map<string, Rendered>();
 
 const sceneBarPattern = /^\[\s*([^\n[\]]+)\s*\]$/;
+const unclosedSceneBarPattern = /^\[\s*([^\n[\]]+?)\s*\]?$/;
 
 /**
  * Turns a leading bracketed status strip (`[ 🕰️ 2:14 PM | 📍 Apartment | ☀️ 28°C ]`)
- * into a clean flex chip bar separated from story prose.
+ * into a clean flex chip bar separated from story prose. Once finished, tolerates
+ * a missing trailing `]` when the strip holds pipe-separated fields.
  */
-const promoteSceneBar = (fragment: DocumentFragment) => {
+const promoteSceneBar = (fragment: DocumentFragment, streaming: boolean) => {
   const first = fragment.firstElementChild;
   if (first === null || first.tagName !== "P" || first.children.length > 0) return false;
   const raw = first.textContent?.trim() ?? "";
   if (raw.length > 260) return false;
-  const inner = sceneBarPattern.exec(raw)?.[1];
+  const pattern = streaming ? sceneBarPattern : unclosedSceneBarPattern;
+  const inner = pattern.exec(raw)?.[1];
   if (inner === undefined) return false;
   const parts = inner
     .split(/\s*\|\s*/)
@@ -349,9 +377,15 @@ const wrapTables = (fragment: DocumentFragment) => {
 const richSelector =
   "style, table, details, internal_states, svg, .prose-scene-bar, div[style], div[class], section[style], section[class]";
 
-const renderAnew = (text: string, policy: MediaPolicy, scope: string): Rendered => {
+const renderAnew = (
+  text: string,
+  policy: MediaPolicy,
+  scope: string,
+  streaming: boolean,
+): Rendered => {
   activeScope = scope;
-  const fragment = purify.sanitize(respellTags(markdown.render(spellTags(keepBlocksWhole(text)))), {
+  const prepared = keepBlocksWhole(repairProse(text, streaming));
+  const fragment = purify.sanitize(respellTags(markdown.render(spellTags(prepared))), {
     ALLOWED_TAGS: tags,
     ALLOWED_ATTR: attributes,
     ADD_DATA_URI_TAGS: ["img"],
@@ -362,7 +396,7 @@ const renderAnew = (text: string, policy: MediaPolicy, scope: string): Rendered 
   const blocked = [hold(fragment, policy), tidyStyles(fragment, policy, scope)].includes(true);
   renderHtmlBlockMarkdown(fragment);
   colourMadeUpTags(fragment);
-  promoteSceneBar(fragment);
+  promoteSceneBar(fragment, streaming);
   wrapTables(fragment);
   const rich = fragment.querySelector(richSelector) !== null;
   const held = window.document.createElement("div");
