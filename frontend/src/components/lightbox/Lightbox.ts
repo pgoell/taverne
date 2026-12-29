@@ -97,23 +97,6 @@ interface GestureState {
   pinchScale: number;
 }
 
-/** Whether a pointer/touch press on the stage should begin panning at `scale`. */
-export const shouldStartPan = (
-  target: { readonly closest?: (selector: string) => unknown } | EventTarget | null,
-  scale: number,
-): boolean => {
-  if (scale <= 1) return false;
-  if (
-    target !== null &&
-    "closest" in target &&
-    typeof target.closest === "function" &&
-    target.closest("button, a") !== null
-  ) {
-    return false;
-  }
-  return true;
-};
-
 const wheelFactor = (deltaY: number): number => {
   const scaled = Math.exp(-deltaY * 0.002);
   return Math.min(ZOOM_FACTOR, Math.max(1 / ZOOM_FACTOR, scaled));
@@ -130,8 +113,7 @@ const bindStageGestures = (
     emit(LightboxMessage.ZoomedBy({ factor: wheelFactor(event.deltaY) }));
   };
   const onPointerDown = (event: PointerEvent) => {
-    if (event.pointerType === "touch" || event.button !== 0) return;
-    if (!shouldStartPan(event.target, state.scale)) return;
+    if (event.pointerType === "touch" || event.button !== 0 || state.scale <= 1) return;
     state.dragging = true;
     state.lastX = event.clientX;
     state.lastY = event.clientY;
@@ -153,7 +135,7 @@ const bindStageGestures = (
       state.pinchStart = touchDistance(event.touches);
       state.pinchScale = state.scale;
       state.dragging = false;
-    } else if (event.touches.length === 1 && shouldStartPan(event.target, state.scale)) {
+    } else if (event.touches.length === 1 && state.scale > 1) {
       const touch = event.touches[0];
       if (touch === undefined) return;
       state.dragging = true;
