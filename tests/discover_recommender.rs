@@ -513,3 +513,64 @@ async fn embed_override_respects_source_switch_and_clears_on_empty_model() {
     let cleared = wait_for_job_done(&shared).await;
     assert_eq!(cleared["embed_model"], "openai/text-embedding-3-small");
 }
+
+#[tokio::test]
+async fn refused_embed_request_does_not_overwrite_saved_model() {
+    let scratch = Scratch::new("embed-conflict-keeps-meta");
+    scratch.seed_card(
+        "Vega",
+        "TestAuthor",
+        &["sci-fi"],
+        "An orbital mechanic repairing derelict relays.",
+        false,
+    );
+    let mut secrets = Secrets::read(&scratch.data).unwrap();
+    secrets.add("api_key_openrouter", "sk-test-discover", "test");
+    secrets.save(&scratch.data).unwrap();
+
+    let slow_mock = Router::new().route(
+        "/embeddings",
+        post(|axum::Json(body): axum::Json<Value>| async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let count = body["input"].as_array().map_or(0, Vec::len);
+            let data: Vec<Value> = (0..count)
+                .map(|index| json!({"index": index, "embedding": [1.0, 0.0, 0.5]}))
+                .collect();
+            axum::Json(json!({"data": data}))
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, slow_mock).await.unwrap();
+    });
+
+    let shared = scratch.shared(&format!("http://{addr}"));
+    let app = || router(shared.clone(), Hosts::default());
+
+    let (status, _) = send(
+        app(),
+        json_req(
+            "POST",
+            "/api/discover/embed",
+            &json!({"model": "qwen/qwen3-embedding-8b", "force": false}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (conflict, _) = send(
+        app(),
+        json_req(
+            "POST",
+            "/api/discover/embed",
+            &json!({"model": "", "force": false}),
+        ),
+    )
+    .await;
+    assert_eq!(conflict, StatusCode::CONFLICT);
+
+    let done = wait_for_job_done(&shared).await;
+    assert_eq!(done["embed_model"], "qwen/qwen3-embedding-8b");
+    assert_eq!(done["embedded_cards"], 1);
+}

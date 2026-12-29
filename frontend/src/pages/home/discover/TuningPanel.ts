@@ -51,6 +51,7 @@ const TuningModel = Schema.Struct({
   statusInfo: Schema.NullOr(DiscoverStatusSchema),
   loading: Schema.Boolean,
   embedModel: Schema.String,
+  embedModelEdited: Schema.Boolean,
   retagModel: Schema.String,
   applyMode: DiscoverApplyModeSchema,
   onlyMissing: Schema.Boolean,
@@ -421,6 +422,7 @@ const TuningPanelNoDeps = TuningDef.make({
       statusInfo: null as Discover_Status | null,
       loading: true,
       embedModel: "",
+      embedModelEdited: false,
       retagModel: "",
       applyMode: "recommender_only" as Discover_ApplyMode,
       onlyMissing: true,
@@ -446,7 +448,7 @@ const TuningPanelNoDeps = TuningDef.make({
         const next = $.evolve({
           statusInfo: info,
           loading: false,
-          embedModel: (prev) => (prev === "" ? info.embed_model : prev),
+          embedModel: (prev) => ($.model.embedModelEdited ? prev : info.embed_model),
           retagModel: (prev) => (prev === "" ? info.retag_model : prev),
           notice: (prev) => (justFinished ? finishedNotice : prev),
         });
@@ -454,12 +456,12 @@ const TuningPanelNoDeps = TuningDef.make({
       },
       FailedLoadStatus: ({ reason }) => $.evolve({ loading: false, error: reason }),
       TickedStatusPoll: () => $.run(LoadStatus.make({})),
-      UpdatedEmbedModel: ({ value }) => $.evolve({ embedModel: value }),
+      UpdatedEmbedModel: ({ value }) => $.evolve({ embedModel: value, embedModelEdited: true }),
       UpdatedRetagModel: ({ value }) => $.evolve({ retagModel: value }),
       PickedApplyMode: ({ mode }) => $.evolve({ applyMode: mode }),
       ToggledOnlyMissing: () => $.evolve({ onlyMissing: (v) => !v }),
       ClickedStartEmbed: ({ force }) =>
-        $.evolve({ error: "", notice: "" }).run(
+        $.evolve({ error: "", notice: "", embedModelEdited: false }).run(
           StartEmbed.make({ model: $.model.embedModel, force }),
         ),
       ClickedStartRetag: () =>

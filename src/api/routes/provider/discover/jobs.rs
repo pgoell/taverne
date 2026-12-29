@@ -222,17 +222,6 @@ pub fn start_embed_job(
     let client = shared
         .embeddings(&resolved.source)
         .map_err(|reason| Error::new(Code::BadRequest, reason))?;
-
-    if let Some(raw) = model_override.as_deref().map(str::trim) {
-        let store = DiscoverStore::new(shared.data());
-        if raw.is_empty() || raw == base_model {
-            store.delete_meta(META_EMBED_MODEL)?;
-            store.delete_meta(META_EMBED_SOURCE)?;
-        } else {
-            store.set_meta(META_EMBED_MODEL, raw)?;
-            store.set_meta(META_EMBED_SOURCE, base_kind)?;
-        }
-    }
     let cards = shared.index()?.card_profiles()?;
     let vectors = Vectors::new(shared.data());
     let existing = if force {
@@ -247,12 +236,35 @@ pub fn start_embed_job(
     let total = pending.len();
     let jobs = shared.discover_jobs();
     let cancel = jobs.begin(JobKind::Embed, client.model().to_owned(), total)?;
+    if let Some(raw) = model_override.as_deref().map(str::trim)
+        && let Err(err) = persist_embed_override(shared.data(), base_kind, &base_model, raw)
+    {
+        jobs.finish(false, Some(err.to_string()));
+        return Err(err.into());
+    }
     let snapshot = jobs.snapshot();
 
     tokio::spawn(async move {
         run_embed_job(shared, client, resolved.space, pending, cancel).await;
     });
     Ok(snapshot)
+}
+
+fn persist_embed_override(
+    data: &crate::store::data_dir::DataDir,
+    base_kind: &str,
+    base_model: &str,
+    raw: &str,
+) -> Result<(), crate::store::index::IndexError> {
+    let store = DiscoverStore::new(data);
+    if raw.is_empty() || raw == base_model {
+        store.delete_meta(META_EMBED_MODEL)?;
+        store.delete_meta(META_EMBED_SOURCE)?;
+    } else {
+        store.set_meta(META_EMBED_MODEL, raw)?;
+        store.set_meta(META_EMBED_SOURCE, base_kind)?;
+    }
+    Ok(())
 }
 
 async fn run_embed_job(

@@ -13147,6 +13147,7 @@
               "string",
               "null"
             ],
+            "description": "Embedding model override: omit or `null` to keep the active/saved model,\n`\"\"` to clear any saved override and return to the configured vector\nsource model, or a model id to save as the override for the active\nsource kind when it differs from the configured model.",
             "default": null
           }
         },

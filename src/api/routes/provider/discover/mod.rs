@@ -117,6 +117,10 @@ pub struct Status {
 #[schema(as = discover::StartEmbed)]
 #[serde(default, deny_unknown_fields)]
 pub struct StartEmbed {
+    /// Embedding model override: omit or `null` to keep the active/saved model,
+    /// `""` to clear any saved override and return to the configured vector
+    /// source model, or a model id to save as the override for the active
+    /// source kind when it differs from the configured model.
     pub model: Option<String>,
     pub force: bool,
 }

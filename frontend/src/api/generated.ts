@@ -399,7 +399,7 @@ export const Discover_DeckResponse = Schema.StructWithRest(Schema.Struct({ "ai_t
 
 export type Discover_StartEmbed = { readonly "force"?: boolean, readonly "model"?: string | null }
 
-export const Discover_StartEmbed = Schema.Struct({ "force": Schema.optionalKey(Schema.Boolean.annotate({ "default": false })), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "default": null })) }).annotate({ "description": "Request body to start or resume card embedding generation.", "identifier": "discover.StartEmbed" })
+export const Discover_StartEmbed = Schema.Struct({ "force": Schema.optionalKey(Schema.Boolean.annotate({ "default": false })), "model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Embedding model override: omit or `null` to keep the active/saved model,\n`\"\"` to clear any saved override and return to the configured vector\nsource model, or a model id to save as the override for the active\nsource kind when it differs from the configured model.", "default": null })) }).annotate({ "description": "Request body to start or resume card embedding generation.", "identifier": "discover.StartEmbed" })
 
 export type Discover_JobKind = "embed" | "retag"
 
