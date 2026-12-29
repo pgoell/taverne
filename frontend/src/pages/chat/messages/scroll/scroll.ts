@@ -18,6 +18,13 @@ const found = "message-found";
 
 const upwardKeys = new Set(["ArrowUp", "PageUp", "Home"]);
 
+const isEditableTarget = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT");
+
 /** Snapshot of scroll geometry evaluated when a DOM `scroll` event fires. */
 export interface ScrollSnapshot {
   readonly pinned: boolean;
@@ -239,22 +246,27 @@ export const createAutoScroller = (
   };
 
   const onWheel = (event: WheelEvent) => {
+    if (event.ctrlKey || node.scrollTop <= 0) return;
     if (event.deltaY < 0) unpin(true);
     else if (event.deltaY > 0) upwardGestureUntil = 0;
   };
 
   const onTouchStart = (event: TouchEvent) => {
-    touchAnchorY = event.touches[0]?.clientY ?? null;
+    touchAnchorY = event.touches.length === 1 ? (event.touches[0]?.clientY ?? null) : null;
   };
 
   const onTouchMove = (event: TouchEvent) => {
+    if (event.touches.length !== 1) {
+      touchAnchorY = null;
+      return;
+    }
     const y = event.touches[0]?.clientY;
     if (y === undefined) return;
     if (touchAnchorY === null) {
       touchAnchorY = y;
       return;
     }
-    if (y > touchAnchorY + 2) {
+    if (y > touchAnchorY + 2 && node.scrollTop > 0) {
       unpin(true);
       touchAnchorY = y;
     } else if (y < touchAnchorY - 2) {
@@ -268,12 +280,19 @@ export const createAutoScroller = (
   };
 
   const onPointerDown = (event: PointerEvent) => {
+    if (node.scrollTop <= 0) return;
     const rect = node.getBoundingClientRect();
-    const hitZone = Math.max(16, rect.width - node.clientWidth);
-    if (rect.width > 0 && event.clientX >= rect.right - hitZone) unpin();
+    if (rect.width === 0) return;
+    if (rect.width > node.clientWidth) {
+      if (event.clientX >= rect.left + node.clientWidth) unpin();
+      return;
+    }
+    if (event.pointerType === "mouse" && event.clientX >= rect.right - 10) unpin();
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (isEditableTarget(event.target) || node.scrollTop <= 0) return;
     if (upwardKeys.has(event.key) || (event.key === " " && event.shiftKey)) unpin(true);
   };
 

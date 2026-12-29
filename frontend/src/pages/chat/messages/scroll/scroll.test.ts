@@ -291,22 +291,48 @@ describe("ScrollToEnd mount", () => {
       y: 0,
       toJSON: () => ({}),
     });
-    const pointerDown = new Event("pointerdown");
-    Object.defineProperty(pointerDown, "clientX", { value: 594 });
-    node.dispatchEvent(pointerDown);
+    const pointerDown = (clientX: number, pointerType: string) => {
+      const event = new Event("pointerdown");
+      Object.defineProperty(event, "clientX", { value: clientX });
+      Object.defineProperty(event, "pointerType", { value: pointerType });
+      return event;
+    };
+    node.dispatchEvent(pointerDown(594, "touch"));
+    setScrollHeight(1250);
+    scroller.update({ first: 0, streaming: true, replyKey: "r2:3" });
+    let now = 16;
+    for (let step = 0; step < 80 && rafCallbacks.length > 0; step++) {
+      now += 16;
+      rafCallbacks.shift()?.(now);
+    }
+    expect(node.scrollTop).toBe(850);
+
+    node.dispatchEvent(pointerDown(594, "mouse"));
     setScrollHeight(1300);
     scroller.update({ first: 0, streaming: true, replyKey: "r2:3" });
     while (rafCallbacks.length > 0) rafCallbacks.shift()?.(performance.now());
-    expect(node.scrollTop).toBe(800);
+    expect(node.scrollTop).toBe(850);
 
     scroller.update({ first: 0, streaming: true, replyKey: "r3:4" });
     node.scrollTop = 900;
     node.dispatchEvent(new Event("scroll"));
+    node.dispatchEvent(new WheelEvent("wheel", { deltaY: -40, ctrlKey: true }));
+    const input = document.createElement("input");
+    node.append(input);
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    setScrollHeight(1350);
+    scroller.update({ first: 0, streaming: true, replyKey: "r3:4" });
+    for (let step = 0; step < 80 && rafCallbacks.length > 0; step++) {
+      now += 16;
+      rafCallbacks.shift()?.(now);
+    }
+    expect(node.scrollTop).toBe(950);
+
     node.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp" }));
     setScrollHeight(1400);
     scroller.update({ first: 0, streaming: true, replyKey: "r3:4" });
     while (rafCallbacks.length > 0) rafCallbacks.shift()?.(performance.now());
-    expect(node.scrollTop).toBe(900);
+    expect(node.scrollTop).toBe(950);
 
     scroller.dispose();
   });
