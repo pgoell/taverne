@@ -120,9 +120,9 @@ line carries a body, so nothing a card or a chat says reaches the log.
 lets the answers already in flight finish.
 
 `openapi.json` at the root of the repository is the document the server serves
-at `/api/openapi.json`, and the frontend is written against it. `mise run
-openapi` writes it from the code, and a test fails when the file and the code
-disagree.
+at `/api/openapi.json` (except `info.version`, which a release build sets from
+`TAVERNE_VERSION`), and the frontend is written against it. `mise run openapi`
+writes it from the code, and a test fails when the file and the code disagree.
 
 ## The container image and releases
 

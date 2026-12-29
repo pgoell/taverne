@@ -220,8 +220,9 @@ static DOCUMENT: LazyLock<String> = LazyLock::new(|| {
     json
 });
 
-/// taverne's OpenAPI description, byte for byte as `openapi.json` at the root
-/// of the repository holds it. `taverne openapi` writes that file and
+/// taverne's OpenAPI description, matching `openapi.json` at the root of the
+/// repository byte for byte except `info.version`, which a release build sets
+/// from `TAVERNE_VERSION`. `taverne openapi` writes that file and
 /// `GET /api/openapi.json` serves this, so the file, the running server and
 /// the code it came from cannot drift apart.
 pub fn document() -> &'static str {
