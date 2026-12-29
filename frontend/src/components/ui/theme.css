@@ -446,6 +446,17 @@
   mask-image: linear-gradient(to right, transparent, #000 55%);
 }
 
+@utility mask-fade-portrait {
+  mask-image:
+    linear-gradient(to right, transparent, #000 50%),
+    linear-gradient(to bottom, #000 68%, transparent);
+  mask-composite: intersect;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 50%),
+    linear-gradient(to bottom, #000 68%, transparent);
+  -webkit-mask-composite: source-in;
+}
+
 @utility mask-fade-corner {
   mask-image: radial-gradient(ellipse at top right, #000 0%, transparent 75%);
 }
