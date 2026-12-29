@@ -435,3 +435,81 @@ async fn replace_card_tags_preserves_existing_tags_when_model_returns_no_usable_
     let card = Characters::new(scratch.data.clone()).read(&stem).unwrap();
     assert_eq!(card.card.tags, vec!["keep-me", "fantasy"]);
 }
+
+#[tokio::test]
+async fn embed_override_respects_source_switch_and_clears_on_empty_model() {
+    let scratch = Scratch::new("embed-override-scope");
+    scratch.seed_card(
+        "Orion",
+        "TestAuthor",
+        &["sci-fi"],
+        "A starship navigator charting forgotten nebulae.",
+        false,
+    );
+    let mut secrets = Secrets::read(&scratch.data).unwrap();
+    secrets.add("api_key_openrouter", "sk-test-discover", "test");
+    secrets.save(&scratch.data).unwrap();
+
+    let base = start_mock_openrouter().await;
+    let shared = scratch.shared(&base);
+    let app = || router(shared.clone(), Hosts::default());
+
+    let (status, _) = send(
+        app(),
+        json_req(
+            "POST",
+            "/api/discover/embed",
+            &json!({"model": "qwen/qwen3-embedding-8b", "force": false}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let info = wait_for_job_done(&shared).await;
+    assert_eq!(info["embed_model"], "qwen/qwen3-embedding-8b");
+
+    let (status, _) = send(
+        app(),
+        json_req(
+            "PUT",
+            "/api/vectors/settings",
+            &json!({
+                "source": "vllm",
+                "vllm_model": "BAAI/bge-m3",
+                "alt_endpoint_url": &base
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, vllm_status) = send(app(), get_req("/api/discover/status")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(vllm_status["embed_model"], "BAAI/bge-m3");
+
+    let (status, _) = send(
+        app(),
+        json_req(
+            "PUT",
+            "/api/vectors/settings",
+            &json!({
+                "source": "openrouter",
+                "openrouter_model": "openai/text-embedding-3-small"
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _) = send(
+        app(),
+        json_req(
+            "POST",
+            "/api/discover/embed",
+            &json!({"model": "", "force": false}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let cleared = wait_for_job_done(&shared).await;
+    assert_eq!(cleared["embed_model"], "openai/text-embedding-3-small");
+}

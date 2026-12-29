@@ -257,6 +257,13 @@ impl DiscoverStore {
         Ok(())
     }
 
+    /// Removes a persisted Discover setting key.
+    pub fn delete_meta(&self, key: &str) -> Result<(), IndexError> {
+        let db = self.connect()?;
+        db.execute("DELETE FROM meta WHERE key = ?1", [key])?;
+        Ok(())
+    }
+
     fn connect(&self) -> Result<Connection, IndexError> {
         if let Some(folder) = self.path.parent() {
             fs::create_dir_all(folder).map_err(|source| IndexError::Io {

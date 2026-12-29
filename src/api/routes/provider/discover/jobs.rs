@@ -26,6 +26,7 @@ use crate::store::settings::secrets::Service;
 const EMBED_BATCH: usize = 32;
 const RETAG_BATCH: usize = 5;
 const META_EMBED_MODEL: &str = "embed_model";
+const META_EMBED_SOURCE: &str = "embed_source";
 
 /// Resolved embedding source, vector storage space key, and model identifier.
 #[derive(Clone, Debug)]
@@ -33,6 +34,23 @@ pub struct ResolvedEmbed {
     pub source: Source,
     pub space: String,
     pub model: String,
+}
+
+fn configured_base(configured: &Source) -> (&'static str, String) {
+    match configured {
+        Source::OpenRouter { model } => ("openrouter", model.clone()),
+        Source::OpenAi { model, .. } => ("openai", model.clone()),
+        Source::Vllm { model, .. } => ("vllm", model.clone()),
+        Source::Other(_) => ("openrouter", DEFAULT_EMBED_MODEL.to_owned()),
+    }
+}
+
+fn apply_model(configured: Source, model: String) -> Source {
+    match configured {
+        Source::OpenRouter { .. } | Source::Other(_) => Source::OpenRouter { model },
+        Source::OpenAi { url, .. } => Source::OpenAi { model, url },
+        Source::Vllm { url, .. } => Source::Vllm { model, url },
+    }
 }
 
 /// How AI-generated tags are written after GLM-5.2 produces them.
@@ -152,56 +170,37 @@ impl DiscoverJobs {
     }
 }
 
-/// Resolves which embedding source and model Discover uses, preferring an
-/// explicit override, then any previously persisted Discover embed model, then
-/// configured vector settings, falling back to OpenRouter.
+/// Resolves which embedding source and model Discover uses. An explicit
+/// non-empty `model_override` wins; `Some("")` forces the configured source's
+/// model; `None` applies a persisted override only when it matches the current
+/// configured source kind.
 pub fn resolve_embed_source(
     shared: &Shared,
     model_override: Option<&str>,
 ) -> Result<ResolvedEmbed, Error> {
     let settings = shared.settings()?;
     let configured = VectorSettings::read(&settings).source;
-    let persisted = DiscoverStore::new(shared.data())
-        .get_meta(META_EMBED_MODEL)
-        .ok()
-        .flatten()
-        .filter(|text| !text.trim().is_empty());
-    let chosen = model_override
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(str::to_owned)
-        .or(persisted);
+    let (base_kind, base_model) = configured_base(&configured);
 
-    let (source, model) = match (configured, chosen) {
-        (Source::OpenRouter { model }, over) => {
-            let m = over.unwrap_or(model);
-            (Source::OpenRouter { model: m.clone() }, m)
-        }
-        (Source::OpenAi { model, url }, over) => {
-            let m = over.unwrap_or(model);
-            (
-                Source::OpenAi {
-                    model: m.clone(),
-                    url,
-                },
-                m,
-            )
-        }
-        (Source::Vllm { model, url }, over) => {
-            let m = over.unwrap_or(model);
-            (
-                Source::Vllm {
-                    model: m.clone(),
-                    url,
-                },
-                m,
-            )
-        }
-        (Source::Other(_), over) => {
-            let m = over.unwrap_or_else(|| DEFAULT_EMBED_MODEL.to_owned());
-            (Source::OpenRouter { model: m.clone() }, m)
+    let model = match model_override.map(str::trim) {
+        Some("") => base_model,
+        Some(custom) => custom.to_owned(),
+        None => {
+            let store = DiscoverStore::new(shared.data());
+            let saved_kind = store.get_meta(META_EMBED_SOURCE).ok().flatten();
+            let saved_model = store
+                .get_meta(META_EMBED_MODEL)
+                .ok()
+                .flatten()
+                .filter(|text| !text.trim().is_empty());
+            match (saved_kind.as_deref(), saved_model) {
+                (Some(kind), Some(saved)) if kind == base_kind => saved,
+                _ => base_model,
+            }
         }
     };
+
+    let source = apply_model(configured, model.clone());
     let space = source.space();
     Ok(ResolvedEmbed {
         source,
@@ -217,15 +216,22 @@ pub fn start_embed_job(
     model_override: Option<String>,
     force: bool,
 ) -> Result<JobStatus, Error> {
+    let settings = shared.settings()?;
+    let (base_kind, base_model) = configured_base(&VectorSettings::read(&settings).source);
     let resolved = resolve_embed_source(&shared, model_override.as_deref())?;
     let client = shared
         .embeddings(&resolved.source)
         .map_err(|reason| Error::new(Code::BadRequest, reason))?;
-    if model_override
-        .as_deref()
-        .is_some_and(|text| !text.trim().is_empty())
-    {
-        DiscoverStore::new(shared.data()).set_meta(META_EMBED_MODEL, &resolved.model)?;
+
+    if let Some(raw) = model_override.as_deref().map(str::trim) {
+        let store = DiscoverStore::new(shared.data());
+        if raw.is_empty() || raw == base_model {
+            store.delete_meta(META_EMBED_MODEL)?;
+            store.delete_meta(META_EMBED_SOURCE)?;
+        } else {
+            store.set_meta(META_EMBED_MODEL, raw)?;
+            store.set_meta(META_EMBED_SOURCE, base_kind)?;
+        }
     }
     let cards = shared.index()?.card_profiles()?;
     let vectors = Vectors::new(shared.data());
@@ -471,7 +477,7 @@ fn apply_tags_to_card(
     new_tags: &[String],
     mode: ApplyMode,
 ) -> Result<(), Error> {
-    if new_tags.is_empty() || mode == ApplyMode::RecommenderOnly {
+    if new_tags.is_empty() {
         return Ok(());
     }
     let characters = Characters::new(shared.data().clone());

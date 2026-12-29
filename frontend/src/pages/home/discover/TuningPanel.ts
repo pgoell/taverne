@@ -87,7 +87,7 @@ class StartEmbed extends Command.Service<StartEmbed>()("discover/StartEmbed", {
       return ({ model, force }) =>
         withReason(
           taverne.startDiscoverEmbed({
-            payload: { model: model.trim() === "" ? null : model.trim(), force },
+            payload: { model: model.trim(), force },
           }),
         ).pipe(
           Effect.match({
