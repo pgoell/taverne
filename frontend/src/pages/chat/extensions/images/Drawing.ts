@@ -104,7 +104,7 @@ const view = DrawingDef.view((h, model) => {
     h.button
       .class(
         cn(
-          "flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
+          "flex size-10 shrink-0 items-center justify-center rounded-sm transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
           model.open ? "bg-accent text-foreground" : "text-muted-foreground",
         ),
       )

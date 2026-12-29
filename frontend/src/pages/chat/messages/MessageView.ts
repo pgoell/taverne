@@ -221,7 +221,7 @@ const swipeMount = (shown: Shown, controls: Controls) =>
   });
 
 const characterRowClass = (streaming: boolean) =>
-  cn(!streaming && "message-cv", "group flex flex-col");
+  cn("group flex flex-col", streaming && "[overflow-anchor:none]");
 
 const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const { controls, media } = options;
@@ -308,7 +308,7 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
   return h.article
     .class(
       cn(
-        "message-cv group flex flex-row-reverse flex-wrap items-start gap-x-3 gap-y-1 self-end",
+        "group flex flex-row-reverse flex-wrap items-start gap-x-3 gap-y-1 self-end",
         edited === undefined ? "max-w-[92%] sm:max-w-[75%]" : "w-[92%] sm:w-[75%]",
       ),
     )
@@ -468,7 +468,7 @@ export const MessageList = (
   },
 ) =>
   h.div
-    .class(cn("flex-1 overflow-x-hidden overflow-y-auto [overflow-anchor:none]"))
+    .class(cn("flex-1 overflow-x-hidden overflow-y-auto"))
     .onMount(
       scrollerFor(
         options.at,
