@@ -2,7 +2,7 @@ import { Component } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { BookOpen, House, Plus, Search, Settings, UserRound, WandSparkles } from "lucide";
+import { BookOpen, Flame, House, Plus, Search, Settings, UserRound, WandSparkles } from "lucide";
 import { Taverne, thumbnailUrl } from "../api/Taverne.ts";
 import { RecentChats } from "../queries/chats/RecentChats.ts";
 import { AppRoute, chatUrl } from "../routes.ts";
@@ -89,6 +89,11 @@ export const RailNoDeps = Html.component({
           label: "Home",
           active: props.route._tag === "Home",
         }).children(Icon(h, House)),
+        RailLink(h, {
+          href: AppRoute.print(AppRoute.Discover()),
+          label: "Discover",
+          active: props.route._tag === "Discover",
+        }).children(Icon(h, Flame)),
         RailLink(h, {
           href: AppRoute.print(AppRoute.Search({ search: {} })),
           label: "Search",
