@@ -195,6 +195,7 @@ pub(crate) async fn drawn(
         })?;
     let ratio = aspect_ratio(drawing.width, drawing.height);
     let bytes = Images::new(key, shared.models())
+        .with_policy(shared.outbound_policy())
         .generate(&drawing.model, &prompts.positive, ratio)
         .await?
         .bytes;

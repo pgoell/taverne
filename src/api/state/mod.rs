@@ -1,15 +1,15 @@
+mod replies;
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use tokio::sync::Notify;
-
+pub(crate) use self::replies::{Busy, Replies};
 use crate::api::error::{Code, Error};
 use crate::api::routes::provider::discover::jobs::DiscoverJobs;
 use crate::extensions::script::quick_replies::Automatic;
-use crate::extensions::script::run::effect::Answers;
+use crate::extensions::script::run::Budget as ScriptBudget;
 use crate::extensions::script::tools::Registered;
-use crate::prompt::build::chat_completion::message::Message;
 use crate::prompt::injection::vectors::settings::Source;
 use crate::provider::backend::{Backend, Inputs, Model};
 use crate::provider::chat::compatible::Dialect;
@@ -17,6 +17,7 @@ use crate::provider::chat::connect::{Api, Client};
 use crate::provider::chat::openrouter::embeddings::Embeddings;
 use crate::provider::chat::openrouter::oauth::Pending as OpenRouterOAuth;
 use crate::provider::error::ProviderError;
+use crate::provider::http;
 use crate::provider::key::{Key, Source as KeySource};
 use crate::store::characters::sites::Sites;
 use crate::store::chats::Chats;
@@ -48,6 +49,9 @@ pub struct Shared {
     bases: Arc<HashMap<Api, String>>,
     discover_jobs: Arc<DiscoverJobs>,
     openrouter_oauth: Arc<OpenRouterOAuth>,
+    outbound: http::Policy,
+    max_upload_bytes: Option<usize>,
+    script_budget: ScriptBudget,
 }
 
 /// What the models of the provider whose list was read last take besides
@@ -78,7 +82,54 @@ impl Shared {
             tools: Arc::default(),
             discover_jobs: Arc::default(),
             openrouter_oauth: Arc::default(),
+            outbound: http::Policy::from_env(),
+            max_upload_bytes: None,
+            script_budget: ScriptBudget::default(),
         }
+    }
+
+    /// The same state, capping individual uploads and card URL downloads to at
+    /// most `bytes`.
+    #[must_use]
+    pub fn with_max_upload_bytes(mut self, bytes: usize) -> Self {
+        self.max_upload_bytes = Some(bytes);
+        let sites = Arc::make_mut(&mut self.sites);
+        *sites = sites.clone().with_max_download(bytes);
+        self
+    }
+
+    /// The configured upload size cap in bytes, or `None` for per-route
+    /// defaults.
+    pub fn max_upload_bytes(&self) -> Option<usize> {
+        self.max_upload_bytes
+    }
+
+    /// The same state, allowing at most `max` concurrent reply or script runs
+    /// across all chats.
+    #[must_use]
+    pub fn with_max_concurrent_replies(mut self, max: usize) -> Self {
+        self.replies = Arc::new(Replies::with_max_concurrent(Some(max)));
+        self
+    }
+
+    /// The same state, capping each STscript run at `steps` command steps.
+    #[must_use]
+    pub fn with_max_script_steps(mut self, steps: usize) -> Self {
+        self.script_budget.max_steps = steps;
+        self
+    }
+
+    /// The same state, capping each STscript run's active (non-suspended)
+    /// execution time to `timeout`.
+    #[must_use]
+    pub fn with_script_timeout(mut self, timeout: Duration) -> Self {
+        self.script_budget.timeout = Some(timeout);
+        self
+    }
+
+    /// Execution step and timeout budgets applied to STscript runs.
+    pub fn script_budget(&self) -> ScriptBudget {
+        self.script_budget
     }
 
     /// The same state, expiring pending OpenRouter OAuth PKCE sessions after
@@ -89,6 +140,23 @@ impl Shared {
         self
     }
 
+    /// The same state, enforcing `policy` on outbound HTTP requests so a test
+    /// can exercise private-network blocking without mutating the environment.
+    #[must_use]
+    pub fn with_outbound_policy(mut self, policy: http::Policy) -> Self {
+        self.outbound = policy;
+        let mut sites = Sites::with_policy(policy);
+        if let Some(cap) = self.max_upload_bytes {
+            sites = sites.with_max_download(cap);
+        }
+        self.sites = Arc::new(sites);
+        self
+    }
+
+    /// The outbound HTTP policy this server enforces.
+    pub fn outbound_policy(&self) -> http::Policy {
+        self.outbound
+    }
     /// The same state, sending requests for `api` to `base`, which a test
     /// points at a server of its own.
     #[must_use]
@@ -100,8 +168,21 @@ impl Shared {
     /// The same state, fetching cards from `sites`, which a test points at a
     /// server of its own.
     #[must_use]
-    pub fn with_sites(mut self, sites: Sites) -> Self {
+    pub fn with_sites(mut self, mut sites: Sites) -> Self {
+        if let Some(cap) = self.max_upload_bytes {
+            sites = sites.with_max_download(cap);
+        }
         self.sites = Arc::new(sites);
+        self
+    }
+
+    /// The same state, running in sole-writer mode without filesystem watching:
+    /// mutations through this server announce changes directly and [`Index`]
+    /// skips redundant directory scans when clean.
+    #[must_use]
+    pub fn without_watch(mut self) -> Self {
+        self.data.set_sole_writer();
+        self.changes = Changes::without_watch(self.data.clone());
         self
     }
 
@@ -200,7 +281,7 @@ impl Shared {
             (None, api) => api.base().to_owned(),
         };
         Ok(Connected {
-            client: Client::new(api, key, base),
+            client: Client::new(api, key, base).with_policy(self.outbound),
             service: source.service,
         })
     }
@@ -277,16 +358,18 @@ impl Shared {
         match source {
             Source::OpenRouter { model } => {
                 let (key, _) = key(Service::OpenRouter)?.ok_or("no OpenRouter key is set")?;
-                Ok(Embeddings::new(self.models(), Some(key), model).on_openrouter())
+                Ok(Embeddings::new(self.models(), Some(key), model)
+                    .with_policy(self.outbound)
+                    .on_openrouter())
             }
             Source::OpenAi { model, url } => {
                 let (key, _) = key(Service::OpenAi)?.ok_or("no OpenAI key is set")?;
                 let base = url.as_deref().map_or_else(|| OPENAI.to_owned(), versioned);
-                Ok(Embeddings::new(base, Some(key), model))
+                Ok(Embeddings::new(base, Some(key), model).with_policy(self.outbound))
             }
             Source::Vllm { model, url } if !url.is_empty() => {
                 let key = key(Service::Vllm)?.map(|(key, _)| key);
-                Ok(Embeddings::new(versioned(url), key, model))
+                Ok(Embeddings::new(versioned(url), key, model).with_policy(self.outbound))
             }
             Source::Vllm { .. } => Err("the vLLM source names no endpoint".to_owned()),
             Source::Other(name) => Err(format!("taverne cannot embed with the {name:?} source")),
@@ -339,78 +422,5 @@ fn versioned(url: &str) -> String {
         trimmed.to_owned()
     } else {
         format!("{trimmed}/v1")
-    }
-}
-
-/// The replies under way, at most one per chat, each with the signal that
-/// stops it; the prompt each chat sent last, which the next turn's prompt is
-/// held against to find where the provider's cached prefix broke; and where a
-/// running script's suspended effects take their answers from.
-#[derive(Debug, Default)]
-pub(crate) struct Replies {
-    running: Mutex<HashMap<String, Arc<Notify>>>,
-    sent: Mutex<HashMap<String, Vec<Message>>>,
-    asking: Mutex<HashMap<String, Arc<Answers>>>,
-}
-
-impl Replies {
-    /// Takes the chat `key` for one reply, and answers the signal that stops
-    /// it, or `None` when a reply to that chat is under way already.
-    pub(crate) fn start(&self, key: &str) -> Option<Arc<Notify>> {
-        let mut running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
-        if running.contains_key(key) {
-            return None;
-        }
-        let stop = Arc::new(Notify::new());
-        running.insert(key.to_owned(), Arc::clone(&stop));
-        Some(stop)
-    }
-
-    /// Stops the reply under way to chat `key`, and answers whether there was
-    /// one.
-    pub(crate) fn stop(&self, key: &str) -> bool {
-        let running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
-        running.get(key).map(|stop| stop.notify_one()).is_some()
-    }
-
-    /// Frees the chat `key` for the next reply, and drops where a script
-    /// that ran in it read its answers.
-    pub(crate) fn finish(&self, key: &str) {
-        let mut running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
-        running.remove(key);
-        let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
-        asking.remove(key);
-    }
-
-    /// Takes `answers` as where the script running in chat `key` reads the
-    /// answers to its effects, until [`Self::finish`] frees the chat.
-    pub(crate) fn asking(&self, key: &str, answers: Arc<Answers>) {
-        let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
-        asking.insert(key.to_owned(), answers);
-    }
-
-    /// Hands `value` to the effect that carries `ticket` in the script
-    /// running in chat `key`, and answers whether one was waiting for it.
-    ///
-    /// An answer to an effect the run has moved past, or to a chat running no
-    /// script, is dropped rather than given to the wrong step.
-    pub(crate) fn answer(&self, key: &str, ticket: u64, value: String) -> bool {
-        let asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
-        asking
-            .get(key)
-            .is_some_and(|answers| answers.answer(ticket, value))
-    }
-
-    /// The prompt chat `key` last sent to a provider that answered it.
-    pub(crate) fn last_sent(&self, key: &str) -> Option<Vec<Message>> {
-        let sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
-        sent.get(key).cloned()
-    }
-
-    /// Keeps `prompt` as the one chat `key` last sent to a provider that
-    /// answered it.
-    pub(crate) fn keep_sent(&self, key: &str, prompt: Vec<Message>) {
-        let mut sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
-        sent.insert(key.to_owned(), prompt);
     }
 }

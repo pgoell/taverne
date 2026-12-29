@@ -5,6 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::extensions::translate::settings::{Provider, Settings};
+use crate::provider::http;
 use crate::provider::key::Key;
 use crate::store::settings::secrets::Secrets;
 
@@ -140,20 +141,24 @@ impl Backend {
 
 /// Translating with one backend.
 pub struct Translator {
-    http: reqwest::Client,
+    http: http::Client,
     backend: Backend,
 }
 
 impl Translator {
-    /// Hands the process rustls' `ring` provider when it has none yet, as
-    /// [`crate::provider::chat::openrouter::client::Client::new`] does, because
-    /// reqwest is built without a default provider.
+    /// Builds a translator enforcing [`http::Policy::from_env`].
     pub fn new(backend: Backend) -> Self {
-        let _ = rustls::crypto::ring::default_provider().install_default();
         Self {
-            http: reqwest::Client::new(),
+            http: http::Client::from_env(),
             backend,
         }
+    }
+
+    /// The same translator, enforcing `policy` on outbound requests.
+    #[must_use]
+    pub fn with_policy(mut self, policy: http::Policy) -> Self {
+        self.http = http::Client::with_policy(policy);
+        self
     }
 
     /// The translation of `text` into the language `to` names, from `from` or
@@ -196,14 +201,11 @@ impl Translator {
             ("dt", "t"),
             ("q", text),
         ]);
-        let answer = self
-            .sent(
-                self.http
-                    .post(format!("{base}/translate_a/single"))
-                    .header("Content-Type", "application/x-www-form-urlencoded")
-                    .body(body),
-            )
-            .await?;
+        let request = self
+            .post(&format!("{base}/translate_a/single"))?
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .body(body);
+        let answer = self.sent(request).await?;
         google_text(&answer).ok_or(TranslateError::Unreadable {
             service: self.backend.service(),
         })
@@ -217,15 +219,14 @@ impl Translator {
         to: &str,
         from: Option<&str>,
     ) -> Result<String, TranslateError> {
-        let answer = self
-            .sent(self.http.post(url).json(&json!({
-                "q": text,
-                "source": from.map_or("auto", libre_code),
-                "target": libre_code(to),
-                "format": "text",
-                "api_key": key.map_or("", Key::secret),
-            })))
-            .await?;
+        let request = self.post(url)?.json(&json!({
+            "q": text,
+            "source": from.map_or("auto", libre_code),
+            "target": libre_code(to),
+            "format": "text",
+            "api_key": key.map_or("", Key::secret),
+        }));
+        let answer = self.sent(request).await?;
         answer["translatedText"]
             .as_str()
             .map(str::to_owned)
@@ -246,19 +247,29 @@ impl Translator {
         if let Some(from) = from {
             sent["source_lang"] = Value::from(deepl_code(from));
         }
-        let answer = self
-            .sent(
-                self.http
-                    .post(base)
-                    .header("Authorization", format!("DeepL-Auth-Key {}", key.secret()))
-                    .json(&sent),
-            )
-            .await?;
+        let request = self
+            .post(base)?
+            .header("Authorization", format!("DeepL-Auth-Key {}", key.secret()))
+            .json(&sent);
+        let answer = self.sent(request).await?;
         answer["translations"][0]["text"]
             .as_str()
             .map(str::to_owned)
             .ok_or(TranslateError::Unreadable {
                 service: self.backend.service(),
+            })
+    }
+
+    fn post(&self, url: &str) -> Result<reqwest::RequestBuilder, TranslateError> {
+        let service = self.backend.service();
+        self.http
+            .post(url)
+            .map_err(|blocked| TranslateError::Unreachable {
+                service,
+                reason: match self.backend.key() {
+                    Some(key) => key.redact(&blocked.to_string()),
+                    None => blocked.to_string(),
+                },
             })
     }
 

@@ -11,8 +11,8 @@ use crate::provider::backend::{
 use crate::provider::chat::openrouter::cache::{self, Sent};
 use crate::provider::chat::openrouter::models;
 use crate::provider::error::ProviderError;
+use crate::provider::http::{self, stream};
 use crate::provider::key::Key;
-use crate::provider::stream;
 
 /// OpenRouter's API root.
 pub const BASE: &str = "https://openrouter.ai/api/v1";
@@ -28,24 +28,26 @@ pub(crate) const REFERER: &str = "https://github.com/pgoell/taverne";
 /// A client for OpenRouter's chat completions API.
 #[derive(Clone)]
 pub struct Client {
-    http: reqwest::Client,
+    http: http::Client,
     base: String,
     key: Key,
 }
 
 impl Client {
     /// `base` is the API root, [`BASE`] or the address of a test's own server.
-    ///
-    /// Hands the process rustls' `ring` provider when it has none yet: reqwest
-    /// is built without a default provider, which keeps `aws-lc` and its
-    /// licence out of the dependency tree.
     pub fn new(key: Key, base: impl Into<String>) -> Self {
-        let _ = rustls::crypto::ring::default_provider().install_default();
         Self {
-            http: reqwest::Client::new(),
+            http: http::Client::from_env(),
             base: base.into(),
             key,
         }
+    }
+
+    /// The same client, enforcing `policy` on outbound requests.
+    #[must_use]
+    pub fn with_policy(mut self, policy: http::Policy) -> Self {
+        self.http = http::Client::with_policy(policy);
+        self
     }
 
     fn signed(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
@@ -59,7 +61,7 @@ impl Client {
 impl Backend for Client {
     async fn reply(&self, request: &Request) -> Result<Events, ProviderError> {
         let response = self
-            .signed(self.http.post(format!("{}/chat/completions", self.base)))
+            .signed(self.http.post(format!("{}/chat/completions", self.base))?)
             .json(&Wire::new(request))
             .send()
             .await?;
@@ -86,7 +88,7 @@ impl Backend for Client {
 
     async fn models(&self) -> Result<Vec<Model>, ProviderError> {
         let response = self
-            .signed(self.http.get(format!("{}/models", self.base)))
+            .signed(self.http.get(format!("{}/models", self.base))?)
             .send()
             .await?;
         let status = response.status();

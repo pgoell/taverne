@@ -119,10 +119,10 @@ impl Groups {
                 let file = self
                     .data
                     .file(Kind::GroupChats, &[&format!("{chat}.jsonl")])?;
-                remove(&file)?;
+                remove(&self.data, &file)?;
             }
         }
-        remove(&path)
+        remove(&self.data, &path)
     }
 
     /// Starts a chat in the group, as `createNewGroupChat` does: a chat named
@@ -397,12 +397,9 @@ fn system_time(when: Timestamp) -> SystemTime {
     UNIX_EPOCH + Duration::from_millis(u64::try_from(when.unix_millis()).unwrap_or_default())
 }
 
-fn remove(path: &Path) -> Result<(), GroupError> {
-    match fs::remove_file(path) {
-        Err(source) if source.kind() != io::ErrorKind::NotFound => Err(GroupError::Io {
-            path: path.to_path_buf(),
-            source,
-        }),
+fn remove(data: &DataDir, path: &Path) -> Result<(), GroupError> {
+    match data.remove_file(path) {
+        Err(error) if !error.is_not_found() => Err(error.into()),
         _ => Ok(()),
     }
 }

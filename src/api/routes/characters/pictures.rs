@@ -1,6 +1,6 @@
 use axum::body::Bytes;
 use axum::extract::rejection::QueryRejection;
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
@@ -266,11 +266,11 @@ async fn export(
 }
 
 /// The routes over the characters' pictures.
-pub fn routes() -> OpenApiRouter<Shared> {
+pub fn routes(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(picture, replace))
         .routes(routes!(thumbnail))
         .routes(routes!(portrait))
         .routes(routes!(export))
-        .layer(DefaultBodyLimit::max(LARGEST_PICTURE))
+        .layer(crate::api::guard::body_limit(LARGEST_PICTURE, max_upload))
 }

@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::provider::backend::{Event, Finish, ToolCall, Usage};
 use crate::provider::error::ProviderError;
-use crate::provider::stream::{MAX_CALLS, Reader};
+use crate::provider::http::stream::{MAX_CALLS, Reader};
 
 pub(super) struct Candidate {
     show_thoughts: bool,

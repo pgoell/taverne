@@ -144,7 +144,10 @@ pub(crate) async fn translate_input(shared: &Shared, text: &str) -> Option<Strin
 fn translator(shared: &Shared) -> Result<(Translator, settings::Settings), Error> {
     let held = settings::Settings::read(&shared.settings()?);
     let backend = Backend::of(&held, &shared.secrets()?).map_err(failed)?;
-    Ok((Translator::new(backend), held))
+    Ok((
+        Translator::new(backend).with_policy(shared.outbound_policy()),
+        held,
+    ))
 }
 
 fn shown(shared: &Shared) -> Result<axum::Json<Map<String, Value>>, Error> {

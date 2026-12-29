@@ -12,11 +12,11 @@ mod script;
 
 /// Every route over chats: whole chats, their messages, what one chat alone
 /// is set up with, and the scripts that run in it.
-pub fn routes() -> OpenApiRouter<Shared> {
+pub fn routes(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
-        .merge(files::routes())
+        .merge(files::routes(max_upload))
         .merge(messages::routes())
-        .merge(messages::attachments::routes())
+        .merge(messages::attachments::routes(max_upload))
         .merge(metadata::routes())
         .merge(reply::routes())
         .merge(script::routes())

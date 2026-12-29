@@ -33,9 +33,9 @@ export type Assistant_Streamed = { readonly "text": string, readonly "type": "te
 
 export const Assistant_Streamed = Schema.Union([Schema.StructWithRest(Schema.Struct({ "text": Schema.String, "type": Schema.Literal("text") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A `text` event: the next piece of the assistant's answer." }), Schema.StructWithRest(Schema.Struct({ "text": Schema.String, "type": Schema.Literal("reasoning") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The model's reasoning, apart from its answer." }), Schema.StructWithRest(Schema.Struct({ "error": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Why it failed, when it did. The model was told and may try again." })), "name": Schema.String, "shown": Schema.String.annotate({ "description": "What it did, for the user, such as \"Read Bea\"." }), "type": Schema.Literal("tool") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A `tool` event: a call the assistant made." }), Schema.StructWithRest(Schema.Struct({ "fields": Schema.Array(Assistant_Field), "id": Schema.String.annotate({ "description": "Unique to this proposal, so that the page can tell every proposal of a\nconversation apart: providers repeat tool-call ids across answers." }), "summary": Schema.String.annotate({ "description": "What the change does, in the assistant's words." }), "target": Assistant_Target, "title": Schema.String.annotate({ "description": "What the change is made to, such as the character's name." }), "type": Schema.Literal("proposal") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A `proposal` event: a change the assistant asks the user to look at.\nNothing is written until the user applies it." }), Schema.StructWithRest(Schema.Struct({ "type": Schema.Literal("done") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]), Schema.StructWithRest(Schema.Struct({ "message": Schema.String, "type": Schema.Literal("error") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The `error` event, which ends the stream." })], { mode: "oneOf" }).annotate({ "description": "One event of an answer. The stream ends with one `done` or one `error`.\nIts `type` is the event's name, so a client that reads only the data can\ntell one from another.", "identifier": "assistant.Streamed" })
 
-export type Code = "bad_request" | "not_found" | "forbidden" | "conflict" | "internal" | "upstream"
+export type Code = "bad_request" | "not_found" | "forbidden" | "conflict" | "payload_too_large" | "quota_exceeded" | "too_many_requests" | "internal" | "upstream"
 
-export const Code = Schema.Literals(["bad_request", "not_found", "forbidden", "conflict", "internal", "upstream"]).annotate({ "description": "What kind of failure an answer reports. A client branches on the code, and\nthe status of the answer follows from it.", "identifier": "Code" })
+export const Code = Schema.Literals(["bad_request", "not_found", "forbidden", "conflict", "payload_too_large", "quota_exceeded", "too_many_requests", "internal", "upstream"]).annotate({ "description": "What kind of failure an answer reports. A client branches on the code, and\nthe status of the answer follows from it.", "identifier": "Code" })
 
 export type Error = { readonly "code": Code, readonly "message": string } & { readonly [x: string]: Schema.Json }
 
@@ -776,6 +776,10 @@ export const Translate_Settings = Schema.Struct({ "auto_mode": Schema.optionalKe
 export type Vectors_Settings = { readonly "alt_endpoint_url"?: string | null, readonly "chunk_count_db"?: number | null, readonly "chunk_size_db"?: number | null, readonly "depth"?: number | null, readonly "enabled_chats"?: boolean | null, readonly "enabled_files"?: boolean | null, readonly "enabled_for_all"?: boolean | null, readonly "enabled_world_info"?: boolean | null, readonly "file_depth_db"?: number | null, readonly "file_depth_role_db"?: number | null, readonly "file_position_db"?: number | null, readonly "file_template_db"?: string | null, readonly "force_chunk_delimiter"?: string | null, readonly "insert"?: number | null, readonly "keep_hidden"?: boolean | null, readonly "max_entries"?: number | null, readonly "message_chunk_size"?: number | null, readonly "only_custom_boundary"?: boolean | null, readonly "openai_model"?: string | null, readonly "openrouter_model"?: string | null, readonly "overlap_percent_db"?: number | null, readonly "position"?: number | null, readonly "protect"?: number | null, readonly "query"?: number | null, readonly "score_threshold"?: number | null, readonly "size_threshold_db"?: number | null, readonly "source"?: string | null, readonly "template"?: string | null, readonly "use_alt_endpoint"?: boolean | null, readonly "vllm_model"?: string | null }
 
 export const Vectors_Settings = Schema.Struct({ "alt_endpoint_url": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The vLLM server's root, and OpenAI's when `use_alt_endpoint` is on." })), "chunk_count_db": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "How many chunks a turn brings in at most, over every file.", "format": "int64" })), "chunk_size_db": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "format": "int64" })), "depth": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "format": "int64" })), "enabled_chats": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Chat memory: old messages brought back by meaning." })), "enabled_files": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "The Data Bank: its files' chunks brought in by meaning." })), "enabled_for_all": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether every entry is weighed, not only the marked ones." })), "enabled_world_info": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Lorebook entries marked vectorized, activated by meaning." })), "file_depth_db": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "format": "int64" })), "file_depth_role_db": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "0 system, 1 user, 2 assistant.", "format": "int64" })), "file_position_db": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "format": "int64" })), "file_template_db": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "force_chunk_delimiter": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "A delimiter chunks are cut at before any other." })), "insert": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "How many messages a turn brings back at most.", "format": "int64" })), "keep_hidden": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether hidden messages may be brought back too." })), "max_entries": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "How many entries a turn activates at most.", "format": "int64" })), "message_chunk_size": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "How long a chunk of a message is, in characters, or 0 for whole.", "format": "int64" })), "only_custom_boundary": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether chunks are cut at `force_chunk_delimiter` and nowhere else." })), "openai_model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "openrouter_model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "overlap_percent_db": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "format": "int64" })), "position": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "0 below the main prompt, 2 above it, 1 in the chat at `depth`.", "format": "int64" })), "protect": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "How many of the newest messages are never brought back.", "format": "int64" })), "query": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "How many of the newest messages a query is made of.", "format": "int64" })), "score_threshold": Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Null]).annotate({ "description": "How close, from 0 to 1, a file chunk or an entry has to come.", "format": "double" })), "size_threshold_db": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "A file this many kilobytes or smaller is one chunk.", "format": "int64" })), "source": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Who embeds: `openrouter`, `openai` or `vllm`. SillyTavern's default,\n`transformers`, runs inside its own server, so taverne embeds nothing\nwith it." })), "template": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The text the messages go into, at `{{text}}`." })), "use_alt_endpoint": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null])), "vllm_model": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])) }).annotate({ "description": "The vector storage settings, under the names SillyTavern's\n`extension_settings.vectors` gives them. An answer carries every one; a\nchange carries only the ones it changes.", "identifier": "vectors.Settings" })
+
+export type ImportReport = { readonly "bytes": number, readonly "imported": number, readonly "skipped": number } & { readonly [x: string]: Schema.Json }
+
+export const ImportReport = Schema.StructWithRest(Schema.Struct({ "bytes": Schema.Number.annotate({ "description": "Total uncompressed bytes written across all imported files.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "imported": Schema.Number.annotate({ "description": "Files written into the user folder." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "skipped": Schema.Number.annotate({ "description": "Non-directory archive entries skipped (`secrets.json`, hidden files,\nmacOS resource forks, symlinks, or paths outside SillyTavern's user\nfolders)." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Summary of what [`import_zip`] wrote into `default-user` and what it\nskipped.", "identifier": "ImportReport" })
 
 export type Worlds_Listed = { readonly "global": globalThis.ReadonlyArray<string>, readonly "names": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
 
@@ -3529,6 +3533,22 @@ export type ChangeVectorSettings400 = Failure
 
 export const ChangeVectorSettings400 = Failure
 
+export type ExportWorkspace400 = Failure
+
+export const ExportWorkspace400 = Failure
+
+export type ExportWorkspace500 = Failure
+
+export const ExportWorkspace500 = Failure
+
+export type ImportWorkspace200 = ImportReport
+
+export const ImportWorkspace200 = ImportReport
+
+export type ImportWorkspace400 = Failure
+
+export const ImportWorkspace400 = Failure
+
 export type ListWorlds200 = Worlds_Listed
 
 export const ListWorlds200 = Worlds_Listed
@@ -5771,6 +5791,24 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "exportWorkspace": (options: Parameters<TaverneApi["exportWorkspace"]>[0]) => HttpClientRequest.get("/api/workspace/export").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeBinary,
+      "400": decodeError("ExportWorkspace400", ExportWorkspace400),
+      "500": decodeError("ExportWorkspace500", ExportWorkspace500),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "exportWorkspaceStream": () => HttpClientRequest.get("/api/workspace/export").pipe(
+      binaryRequest
+    ),
+    "importWorkspace": (options: Parameters<TaverneApi["importWorkspace"]>[0]) => HttpClientRequest.post("/api/workspace/import").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ImportWorkspace200),
+      "400": decodeError("ImportWorkspace400", ImportWorkspace400),
+      orElse: unexpectedStatus
+    }))
+    ),
     "listWorlds": (options: Parameters<TaverneApi["listWorlds"]>[0]) => HttpClientRequest.get("/api/worlds").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListWorlds200),
@@ -7923,6 +7961,40 @@ readonly "showVectorSettings": {
 readonly "changeVectorSettings": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeVectorSettingsRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChangeVectorSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeVectorSettings400", ChangeVectorSettings400>, R>;
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeVectorSettingsRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ChangeVectorSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeVectorSettings400", ChangeVectorSettings400>, R>;
+  }
+  /**
+* Exports the SillyTavern user workspace (`default-user/`) as a portable
+* `.zip` archive (GDPR Art. 20 data portability).
+* 
+* Excludes `secrets.json`, `_taverne/` SQLite caches, hidden dotfiles, temp
+* files, and symlinks so the archive is safe to download and drop directly
+* into another SillyTavern or Taverne installation.
+*/
+readonly "exportWorkspace": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<Uint8Array, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ExportWorkspace400", ExportWorkspace400> | TaverneApiError<"ExportWorkspace500", ExportWorkspace500>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<Uint8Array, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ExportWorkspace400", ExportWorkspace400> | TaverneApiError<"ExportWorkspace500", ExportWorkspace500>, R>;
+  }
+  /**
+* Exports the SillyTavern user workspace (`default-user/`) as a portable
+* `.zip` archive (GDPR Art. 20 data portability).
+* 
+* Excludes `secrets.json`, `_taverne/` SQLite caches, hidden dotfiles, temp
+* files, and symlinks so the archive is safe to download and drop directly
+* into another SillyTavern or Taverne installation.
+*/
+readonly "exportWorkspaceStream": () => Stream.Stream<Uint8Array, E | HttpClientError.HttpClientError, R>
+  /**
+* Imports a SillyTavern `.zip` workspace backup into `default-user/`.
+* 
+* Accepts both `default-user/<kind>/...` and root-level `<kind>/...` layouts.
+* Rejects path traversal and archives exceeding entry or uncompressed size
+* limits, and always skips `secrets.json`, `_taverne/`, hidden dotfiles,
+* macOS resource forks, and symlinks. Announces a `resync` event so connected
+* clients reload immediately.
+*/
+readonly "importWorkspace": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ImportWorkspace200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ImportWorkspace400", ImportWorkspace400>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ImportWorkspace200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ImportWorkspace400", ImportWorkspace400>, R>;
   }
   /**
 * Every lorebook, and the lorebooks every chat draws on.

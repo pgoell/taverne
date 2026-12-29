@@ -21,7 +21,11 @@ impl Revision {
     /// The revision of a file that holds `bytes`.
     #[must_use]
     pub fn of(bytes: &[u8]) -> Self {
-        let digest = Sha256::digest(bytes);
+        Self::from_digest(&Sha256::digest(bytes))
+    }
+
+    /// The revision from an already computed SHA-256 digest.
+    pub(crate) fn from_digest(digest: &[u8]) -> Self {
         Self(
             digest[..KEPT]
                 .iter()

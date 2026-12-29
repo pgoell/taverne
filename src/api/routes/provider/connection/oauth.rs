@@ -111,9 +111,17 @@ async fn finish(
             "the OpenRouter sign-in session expired or was already used: start connecting again",
         ));
     };
-    let key = oauth::exchange(shared.openrouter_base(), code, &verifier)
-        .await
-        .map_err(|error| Error::new(Code::Upstream, error.to_string()))?;
+    let key = oauth::exchange_with_policy(
+        shared.openrouter_base(),
+        code,
+        &verifier,
+        shared.outbound_policy(),
+    )
+    .await
+    .map_err(|error| match error {
+        oauth::OAuthError::Blocked(_) => Error::new(Code::BadRequest, error.to_string()),
+        other => Error::new(Code::Upstream, other.to_string()),
+    })?;
     let label = clean_label(given.label.as_deref()).unwrap_or(&started_label);
     let mut secrets = shared.secrets()?;
     secrets.add(&Service::OpenRouter.name(), key.secret(), label);

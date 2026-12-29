@@ -3,6 +3,7 @@ import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import {
   AlertCircle,
+  Archive,
   Check,
   Database,
   type IconNode,
@@ -64,6 +65,9 @@ const Caption = Component.lazy("Caption", () =>
 );
 const Vectors = Component.lazy("Vectors", () =>
   import("./extensions/vectors/Vectors.ts").then((module) => module.Vectors),
+);
+const Backup = Component.lazy("Backup", () =>
+  import("./backup/Backup.ts").then((module) => module.Backup),
 );
 
 interface SectionItem {
@@ -154,6 +158,17 @@ const groups: ReadonlyArray<SectionGroup> = [
         label: "Memory & Data Bank",
         hint: "Semantic recall and reference files",
         icon: Database,
+      },
+    ],
+  },
+  {
+    title: "Workspace",
+    items: [
+      {
+        section: "backup",
+        label: "Backup & portability",
+        hint: "Export or import a full SillyTavern .zip backup",
+        icon: Archive,
       },
     ],
   },
@@ -380,6 +395,8 @@ const view = SettingsDef.fragment((h, model: SettingsModel) => {
                 return Caption(s, { key: "caption", fallback });
               case "vectors":
                 return Vectors(s, { key: "vectors", fallback });
+              case "backup":
+                return Backup(s, { key: "backup", fallback });
             }
           }),
         ),

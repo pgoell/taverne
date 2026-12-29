@@ -74,6 +74,14 @@ const cases: ReadonlyArray<Case> = [
     url: "/api/user/images/Mira",
     answer: Generated.AddMedia201,
   },
+  {
+    name: "importWorkspace",
+    upload: { bytes: new Uint8Array([80, 75, 5, 6]), type: "application/zip" },
+    call: (uploads, upload) => uploads.importWorkspace(upload),
+    method: "POST",
+    url: "/api/workspace/import",
+    answer: Generated.ImportWorkspace200,
+  },
 ];
 
 interface Seen {
@@ -170,4 +178,25 @@ describe("Taverne.upload", () => {
         }),
     );
   }
+  it.effect("always sends workspace archive imports as application/zip", () =>
+    Effect.gen(function* () {
+      const seen: Seen = {};
+      const answer = JSON.stringify({ imported: 2, skipped: 1, bytes: 128 });
+      const report = yield* Effect.gen(function* () {
+        const taverne = yield* Taverne;
+        return yield* taverne.upload.importWorkspace({
+          bytes: new Uint8Array([80, 75, 5, 6]),
+          type: "",
+        });
+      }).pipe(
+        Effect.provide(
+          Taverne.layer("http://taverne.test").pipe(Layer.provide(fakeServer(answer, seen))),
+        ),
+      );
+      assert.strictEqual(seen.method, "POST");
+      assert.strictEqual(seen.url, "/api/workspace/import");
+      assert.strictEqual(seen.contentType, "application/zip");
+      assert.deepStrictEqual(report, { imported: 2, skipped: 1, bytes: 128 });
+    }),
+  );
 });

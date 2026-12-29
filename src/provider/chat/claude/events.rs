@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::provider::backend::{Event, Finish, ToolCall, Usage};
 use crate::provider::error::ProviderError;
-use crate::provider::stream::{MAX_CALLS, Reader};
+use crate::provider::http::stream::{MAX_CALLS, Reader};
 
 /// What the blocks of the reply have built so far.
 pub(super) struct Blocks {

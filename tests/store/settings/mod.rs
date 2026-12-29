@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use taverne::store::data_dir::DataDir;
 use taverne::store::settings::file::Settings;
 
+mod encryption;
 mod file;
 mod personas;
 mod secrets;

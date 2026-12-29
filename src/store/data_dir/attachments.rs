@@ -142,9 +142,12 @@ impl Attachments {
     /// Deletes the attachment at `url`.
     pub fn delete(&self, url: &str) -> Result<(), AttachmentError> {
         let path = self.locate(url)?;
-        fs::remove_file(&path).map_err(|source| match source.kind() {
-            io::ErrorKind::NotFound => AttachmentError::Missing(url.to_owned()),
-            _ => AttachmentError::Data(DataDirError::Io { path, source }),
+        self.data.remove_file(&path).map_err(|error| {
+            if error.is_not_found() {
+                AttachmentError::Missing(url.to_owned())
+            } else {
+                error.into()
+            }
         })
     }
 

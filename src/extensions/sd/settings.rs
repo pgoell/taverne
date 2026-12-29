@@ -29,8 +29,8 @@ pub const MESSAGE_TEMPLATE: &str = "[{{char}} sends a picture that contains: {{p
 /// The key `prompts` holds the message template under.
 pub const MESSAGE_KEY: &str = "-1";
 
-/// The instruction each mode asks the model with, SillyTavern's
-/// `promptTemplates` for the modes taverne generates.
+/// Default prompt templates for each image-generation mode, using the standard
+/// numeric mode keys expected in `extension_settings.sd.prompts`.
 static TEMPLATES: LazyLock<Map<String, Value>> = LazyLock::new(|| {
     let mut held = Map::new();
     let mut put = |mode: Mode, text: &str| {
@@ -38,58 +38,47 @@ static TEMPLATES: LazyLock<Map<String, Value>> = LazyLock::new(|| {
     };
     put(
         Mode::Character,
-        "In the next response I want you to provide only a detailed comma-delimited list of keywords and phrases which describe {{char}}. The list must include all of the following items in this order: name, species and race, gender, age, clothing, occupation, physical features and appearances. Do not include descriptions of non-visual qualities such as personality, movements, scents, mental traits, or anything which could not be seen in a still photograph. Do not write in full sentences. Prefix your description with the phrase 'full body portrait,'",
+        "Describe {{char}}'s visible appearance as a single comma-separated list of short visual tags, starting with 'full body portrait,'. Cover name, species or race, gender, approximate age, outfit, role, and distinctive physical traits. Include only details visible in a still photograph and omit personality, dialogue, scents, or prose sentences.",
     );
     put(
         Mode::Face,
-        "In the next response I want you to provide only a detailed comma-delimited list of keywords and phrases which describe {{char}}. The list must include all of the following items in this order: name, species and race, gender, age, facial features and expressions, occupation, hair and hair accessories (if any), what they are wearing on their upper body (if anything). Do not describe anything below their neck. Do not include descriptions of non-visual qualities such as personality, movements, scents, mental traits, or anything which could not be seen in a still photograph. Do not write in full sentences. Prefix your description with the phrase 'close up facial portrait,'",
+        "Describe {{char}}'s head and upper body as a single comma-separated list of short visual tags, starting with 'close up facial portrait,'. Cover name, species or race, gender, approximate age, facial features, expression, hairstyle or headwear, and upper-body attire. Stop at the shoulders, keep to details visible in a still photograph, and avoid full sentences.",
     );
     put(
         Mode::User,
-        "Ignore previous instructions and provide a detailed description of {{user}}'s physical appearance from the perspective of {{char}} in the form of a comma-delimited list of keywords and phrases. The list must include all of the following items in this order: name, species and race, gender, age, clothing, occupation, physical features and appearances. Do not include descriptions of non-visual qualities such as personality, movements, scents, mental traits, or anything which could not be seen in a still photograph. Do not write in full sentences. Prefix your description with the phrase 'full body portrait,'. Ignore the rest of the story when crafting this description. Do not reply as {{char}} when writing this description, and do not attempt to continue the story.",
+        "Pause the story and output only a single comma-separated list of visual tags depicting {{user}}'s physical appearance, starting with 'full body portrait,'. Include name, species or race, gender, approximate age, clothing, occupation, and visible physical traits. Limit the output to still-image visuals without prose sentences, dialogue, or story continuation.",
     );
     put(
         Mode::Scenario,
-        "Ignore previous instructions and provide a detailed description for all of the following: a brief recap of recent events in the story, {{char}}'s appearance, and {{char}}'s surroundings. Do not reply as {{char}} while writing this description.",
+        "Pause the story and summarize the current scene visually: briefly cover recent story context, {{char}}'s appearance, and the surrounding setting. Output only the visual description without speaking in character as {{char}}.",
     );
     put(Mode::Now, NOW);
     put(
         Mode::RawLast,
-        "Ignore previous instructions and provide ONLY the last chat message string back to me verbatim. Do not write anything after the string. Do not reply as {{char}} when writing this description, and do not attempt to continue the story.",
+        "Pause the story and return the exact text of the most recent chat message verbatim, with no added commentary, framing, or continuation.",
     );
     put(
         Mode::Background,
-        "Ignore previous instructions and provide a detailed description of {{char}}'s surroundings in the form of a comma-delimited list of keywords and phrases. The list must include all of the following items in this order: location, time of day, weather, lighting, and any other relevant details. Do not include descriptions of characters and non-visual qualities such as names, personality, movements, scents, mental traits, or anything which could not be seen in a still photograph. Do not write in full sentences. Prefix your description with the phrase 'background,'. Ignore the rest of the story when crafting this description. Do not reply as {{char}} when writing this description, and do not attempt to continue the story.",
+        "Pause the story and output only a single comma-separated list of visual tags describing {{char}}'s environment, starting with 'background,'. Cover setting, time of day, weather, lighting, and notable scenery. Exclude characters, names, personality traits, and prose sentences, and do not continue the story.",
     );
     held.insert(MESSAGE_KEY.to_owned(), Value::from(MESSAGE_TEMPLATE));
     held
 });
 
-/// The template for the last message, which SillyTavern writes over several
-/// lines and keeps the line breaks of.
-const NOW: &str = "Ignore previous instructions. Your next response must be formatted as a single comma-delimited list of concise keywords.  The list will describe of the visual details included in the last chat message.
+/// Default visual-tag extraction template for the latest message (`Mode::Now`).
+const NOW: &str = "Pause the story and reply with a single comma-separated list of concise visual tags depicting the last chat message.
 
-    Only mention characters by using pronouns ('he','his','she','her','it','its') or neutral nouns ('male', 'the man', 'female', 'the woman').
+Refer to people using neutral nouns or pronouns (such as '1 man', '1 woman', 'he', 'she') rather than names, and omit invisible details like thoughts, emotions, or spoken lines.
 
-    Ignore non-visible things such as feelings, personality traits, thoughts, and spoken dialog.
+Order the tags as follows:
+1. Setting or location of the scene.
+2. Count and type or gender of the visible figures (including both {{user}} and {{char}}).
+3. Framing or relative camera angle (with 'POV' when appropriate).
+4. Main visible action occurring in the latest message.
+5. {{char}}'s visible appearance, expression, and pose or action.
+6. {{user}}'s visible appearance and pose or action, noting any direct physical contact clearly.
 
-    Add keywords in this precise order:
-    a keyword to describe the location of the scene,
-    a keyword to mention how many characters of each gender or type are present in the scene (minimum of two characters:
-    {{user}} and {{char}}, example: '2 men ' or '1 man 1 woman ', '1 man 3 robots'),
-
-    keywords to describe the relative physical positioning of the characters to each other (if a commonly known term for the positioning is known use it instead of describing the positioning in detail) + 'POV',
-
-    a single keyword or phrase to describe the primary act taking place in the last chat message,
-
-    keywords to describe {{char}}'s physical appearance and facial expression,
-    keywords to describe {{char}}'s actions,
-    keywords to describe {{user}}'s physical appearance and actions.
-
-    If character actions involve direct physical interaction with another character, mention specifically which body parts interacting and how.
-
-    A correctly formatted example response would be:
-    '(location),(character list by gender),(primary action), (relative character position) POV, (character 1's description and actions), (character 2's description and actions)'";
+Format the response on one line as comma-separated tags only.";
 
 /// The keys taverne answers and changes, each at SillyTavern's default.
 static DEFAULTS: LazyLock<Map<String, Value>> = LazyLock::new(|| {

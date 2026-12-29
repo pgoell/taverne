@@ -32,6 +32,8 @@ pub enum ProviderError {
     Upstream { code: Option<u16>, message: String },
     #[error("the request to the provider failed: {0}")]
     Transport(#[from] reqwest::Error),
+    #[error("the outbound request was blocked: {0}")]
+    Blocked(#[from] crate::provider::http::Blocked),
     #[error("the provider's reply was not understood: {detail}")]
     Protocol { detail: String },
 }

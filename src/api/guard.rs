@@ -1,8 +1,8 @@
 use std::net::IpAddr;
 use std::sync::Arc;
 
-use axum::extract::{Request, State};
-use axum::http::{HeaderMap, HeaderValue, header};
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use tracing::warn;
@@ -37,10 +37,32 @@ const UNASKED: &[&str] = &[
 ///
 /// It follows the check Go's `net/http.CrossOriginProtection` makes:
 /// <https://pkg.go.dev/net/http#CrossOriginProtection>
+/// Caps a route's body size limit to `cap` when configured, never raising it
+/// above `route_default`.
+pub(crate) fn body_limit(route_default: usize, cap: Option<usize>) -> DefaultBodyLimit {
+    DefaultBodyLimit::max(cap.map_or(route_default, |cap| cap.min(route_default)))
+}
+
 pub(crate) async fn same_origin(request: Request, next: Next) -> Response {
     match refusal(&request) {
         Some(refused) => refused.into_response(),
-        None => next.run(request).await,
+        None => {
+            let response = next.run(request).await;
+            if response.status() == StatusCode::PAYLOAD_TOO_LARGE
+                && response
+                    .headers()
+                    .get(header::CONTENT_TYPE)
+                    .and_then(|kind| kind.to_str().ok())
+                    .is_none_or(|kind| !kind.starts_with("application/json"))
+            {
+                return Error::new(
+                    Code::PayloadTooLarge,
+                    "request body exceeds the upload size limit",
+                )
+                .into_response();
+            }
+            response
+        }
     }
 }
 

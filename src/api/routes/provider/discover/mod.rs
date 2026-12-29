@@ -164,7 +164,7 @@ async fn deck(
     let store = DiscoverStore::new(shared.data());
     let ai_tags = store.all_ai_tags()?;
     let events = store.active_events()?;
-    let embeddings = load_embeddings(&shared)?;
+    let embeddings = load_embeddings(&shared).await?;
     let excluded: HashSet<String> = asked.exclude.into_iter().collect();
     let limit = asked.limit.unwrap_or(24).clamp(1, 200);
     let seed = if asked.seed == 0 { 1 } else { asked.seed };
@@ -281,8 +281,10 @@ async fn status(State(shared): State<Shared>) -> Result<axum::Json<Status>, Erro
     let ai_tags = store.all_ai_tags()?;
     let events = store.active_events()?;
     let resolved = resolve_embed_source(&shared, None)?;
+    let space = resolved.space;
     let embedded_hashes = Vectors::new(shared.data())
-        .hashes(&resolved.space, DISCOVER_COLLECTION)
+        .run(move |store| store.hashes(&space, DISCOVER_COLLECTION))
+        .await
         .unwrap_or_default();
     let embedded_cards = cards
         .iter()
@@ -327,11 +329,9 @@ async fn embed(
     State(shared): State<Shared>,
     Json(asked): Json<StartEmbed>,
 ) -> Result<axum::Json<JobStatus>, Error> {
-    Ok(axum::Json(start_embed_job(
-        shared,
-        asked.model,
-        asked.force,
-    )?))
+    Ok(axum::Json(
+        start_embed_job(shared, asked.model, asked.force).await?,
+    ))
 }
 
 /// Starts or resumes background GLM-5.2 library retagging.
@@ -375,12 +375,14 @@ async fn cancel_job(State(shared): State<Shared>) -> Result<axum::Json<JobStatus
     Ok(axum::Json(shared.discover_jobs().snapshot()))
 }
 
-fn load_embeddings(shared: &Shared) -> Result<HashMap<String, Vec<f32>>, Error> {
+async fn load_embeddings(shared: &Shared) -> Result<HashMap<String, Vec<f32>>, Error> {
     let Ok(resolved) = resolve_embed_source(shared, None) else {
         return Ok(HashMap::new());
     };
+    let space = resolved.space;
     Ok(Vectors::new(shared.data())
-        .collection_vectors(&resolved.space, DISCOVER_COLLECTION)
+        .run(move |store| store.collection_vectors(&space, DISCOVER_COLLECTION))
+        .await
         .unwrap_or_default())
 }
 

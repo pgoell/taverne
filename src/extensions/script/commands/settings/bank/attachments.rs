@@ -35,13 +35,13 @@ pub const COMMANDS: &[Command] = &[
         names: &["db-update", "databank-update", "data-bank-update"],
         shape: Shape::WHOLE,
         named: &[],
-        act: Act::Now(update),
+        act: Act::Later(|call| Box::pin(update(call))),
     },
     Command {
         names: &["db-delete", "databank-delete", "data-bank-delete"],
         shape: Shape::WHOLE,
         named: &[],
-        act: Act::Now(delete),
+        act: Act::Later(|call| Box::pin(delete(call))),
     },
     Command {
         names: &["db-disable", "databank-disable", "data-bank-disable"],
@@ -118,7 +118,7 @@ fn add(call: &mut Call<'_, '_>) -> Result<Value, Error> {
 /// Data Bank, under the name it already carries, and answers the URL it now
 /// has. `url=` names it by URL instead. A file the shelf does not hold
 /// answers nothing.
-fn update(call: &mut Call<'_, '_>) -> Result<Value, Error> {
+async fn update(call: &mut Call<'_, '_>) -> Result<Value, Error> {
     let text = call.text();
     let shelf = Shelf::written(call);
     let entries = shelf.entries(call)?;
@@ -136,14 +136,14 @@ fn update(call: &mut Call<'_, '_>) -> Result<Value, Error> {
     shelf.add(call, written)?;
     let gone = shelf.remove(call, &old)?;
     if gone {
-        forget(call, &old);
+        forget(call, &old).await;
     }
     Ok(Value::Text(url))
 }
 
 /// `/db-delete notes.txt` takes that file off the shelf and deletes it and
 /// its chunks. It answers nothing, as SillyTavern's does.
-fn delete(call: &mut Call<'_, '_>) -> Result<Value, Error> {
+async fn delete(call: &mut Call<'_, '_>) -> Result<Value, Error> {
     let Some(wanted) = given(call) else {
         return Err(Error::refused("/db-delete needs a file's name or URL"));
     };
@@ -154,7 +154,7 @@ fn delete(call: &mut Call<'_, '_>) -> Result<Value, Error> {
     };
     let url = url_of(&entry);
     if shelf.remove(call, &url)? {
-        forget(call, &url);
+        forget(call, &url).await;
     }
     Ok(Value::default())
 }
@@ -202,12 +202,12 @@ fn on_shelves(call: &Call<'_, '_>, wanted: &str) -> Result<Option<Json>, Error> 
 /// Deletes the file and its chunks, as `deleteAttachment` does. The entry is
 /// already gone, so nothing names what is left and a failure is logged rather
 /// than answered.
-fn forget(call: &Call<'_, '_>, url: &str) {
+async fn forget(call: &Call<'_, '_>, url: &str) {
     let data = call.run.state().data();
     if let Err(error) = Attachments::new(data.clone()).delete(url) {
         tracing::warn!(%url, %error, "a Data Bank file was not deleted");
     }
-    super::vectors::forget(call, url);
+    super::vectors::forget(call, url).await;
 }
 
 /// The name a file added without one carries: the moment it was added.

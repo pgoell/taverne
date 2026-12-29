@@ -8,6 +8,7 @@ use reqwest::{Response, Url};
 use serde_json::{Value, json};
 
 use crate::format::card::{self, Card};
+use crate::provider::http;
 
 /// The sites a card is fetched from, each with its subdomains: the ones
 /// SillyTavern 1.19.0's `/importURL` knows by name (except JanitorAI and
@@ -55,6 +56,8 @@ pub enum SiteError {
     Refused(String),
     #[error("{0} names no character the site serves")]
     NoCharacter(String),
+    #[error("the file is larger than the {limit}-byte limit")]
+    TooLarge { limit: usize },
     #[error("{url}: {reason}")]
     Upstream { url: String, reason: String },
 }
@@ -62,47 +65,69 @@ pub enum SiteError {
 /// The card sites, reached over HTTPS, and only at [`HOSTS`]: a URL, and
 /// every redirect and picture link a site answers with, is refused unless its
 /// host is one of them.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Sites {
-    http: reqwest::Client,
+    http: http::Client,
     origin: Option<Url>,
+    max_download: usize,
 }
 
 impl Default for Sites {
     fn default() -> Self {
-        Self::build(None)
+        Self::build(None, http::Policy::from_env())
     }
 }
 
 impl Sites {
+    /// The card sites enforcing `policy` on outbound DNS and redirects.
+    pub fn with_policy(policy: http::Policy) -> Self {
+        Self::build(None, policy)
+    }
+
     /// Every allowed host served by `origin` instead, such as
     /// `http://127.0.0.1:4000`, so that a test answers with recorded
     /// responses. A host outside [`HOSTS`] is still refused.
     pub fn served_by(origin: &str) -> Result<Self, SiteError> {
         let parsed = Url::parse(origin).map_err(|_| SiteError::NotUrl(origin.to_owned()))?;
-        Ok(Self::build(Some(parsed)))
+        Ok(Self::build(Some(parsed), http::Policy::AllowPrivate))
     }
 
-    /// Hands the process rustls' `ring` provider when it has none yet, as the
-    /// provider clients do, since reqwest is built without one.
-    fn build(origin: Option<Url>) -> Self {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let policy = Policy::custom(|attempt: Attempt<'_>| {
+    /// Caps each downloaded file to at most `cap` bytes (never above the
+    /// built-in download ceiling).
+    #[must_use]
+    pub fn with_max_download(mut self, cap: usize) -> Self {
+        self.max_download = self.max_download.min(cap);
+        self
+    }
+
+    fn build(origin: Option<Url>, policy: http::Policy) -> Self {
+        let effective = if origin.is_some() {
+            http::Policy::AllowPrivate
+        } else {
+            policy
+        };
+        let redirect = Policy::custom(move |attempt: Attempt<'_>| {
             if attempt.previous().len() >= REDIRECTS {
                 attempt.error("too many redirects")
-            } else if allowed(attempt.url()) {
-                attempt.follow()
-            } else {
+            } else if !allowed(attempt.url()) {
                 attempt.stop()
+            } else if let Err(blocked) = http::validate_url(attempt.url(), effective) {
+                attempt.error(blocked)
+            } else {
+                attempt.follow()
             }
         });
-        let http = reqwest::Client::builder()
-            .redirect(policy)
+        let http = http::Client::builder(effective)
+            .redirect(redirect)
             .user_agent(USER_AGENT)
             .timeout(TIMEOUT)
             .build()
-            .unwrap_or_default();
-        Self { http, origin }
+            .unwrap_or_else(|_| http::Client::with_policy(effective));
+        Self {
+            http,
+            origin,
+            max_download: LARGEST_DOWNLOAD,
+        }
     }
 
     /// The card file the page at `url` offers, PNG or JSON, fetched the way
@@ -213,8 +238,11 @@ impl Sites {
             ));
         }
         let address = url.to_string();
-        let request = self.http.get(self.served(url));
-        read(send(request, &address).await?, &address).await
+        let request = self
+            .http
+            .get_url(self.served(url))
+            .map_err(|blocked| upstream(&address, &blocked.to_string()))?;
+        read(send(request, &address).await?, &address, self.max_download).await
     }
 
     fn json(&self, bytes: Vec<u8>, address: &str) -> Result<Value, SiteError> {
@@ -295,13 +323,19 @@ async fn send(request: reqwest::RequestBuilder, address: &str) -> Result<Respons
     Ok(answer)
 }
 
-async fn read(answer: Response, address: &str) -> Result<Vec<u8>, SiteError> {
+async fn read(answer: Response, address: &str, limit: usize) -> Result<Vec<u8>, SiteError> {
+    if answer
+        .content_length()
+        .is_some_and(|length| length > u64::try_from(limit).unwrap_or(u64::MAX))
+    {
+        return Err(SiteError::TooLarge { limit });
+    }
     let mut bytes = Vec::new();
     let mut body = answer.bytes_stream();
     while let Some(piece) = body.next().await {
         let piece = piece.map_err(|refused| upstream(address, &refused.to_string()))?;
-        if bytes.len() + piece.len() > LARGEST_DOWNLOAD {
-            return Err(upstream(address, "the file is larger than taverne takes"));
+        if bytes.len().saturating_add(piece.len()) > limit {
+            return Err(SiteError::TooLarge { limit });
         }
         bytes.extend_from_slice(&piece);
     }

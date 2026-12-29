@@ -1,9 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use rusqlite::{Connection, params, params_from_iter};
+use rusqlite::{Connection, TransactionBehavior, params, params_from_iter};
 
 use super::IndexError;
 use crate::store::data_dir::DataDir;
@@ -60,13 +61,31 @@ pub struct Found {
 #[derive(Clone, Debug)]
 pub struct Vectors {
     path: PathBuf,
+    max_vectors: Option<usize>,
 }
 
 impl Vectors {
     pub fn new(data: &DataDir) -> Self {
         Self {
             path: data.vectors(),
+            max_vectors: data.max_vectors(),
         }
+    }
+
+    /// Runs `work` against this store on Tokio's blocking thread pool so
+    /// SQLite I/O and cosine scans do not stall async worker threads.
+    pub async fn run<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(Self) -> Result<T, IndexError> + Send + 'static,
+    ) -> Result<T, IndexError> {
+        let store = self.clone();
+        let path = self.path.clone();
+        tokio::task::spawn_blocking(move || work(store))
+            .await
+            .map_err(|source| IndexError::Io {
+                path,
+                source: io::Error::other(source),
+            })?
     }
 
     /// The hashes `collection` holds for `model`.
@@ -88,7 +107,22 @@ impl Vectors {
         items: &[(Item, Vec<f32>)],
     ) -> Result<(), IndexError> {
         let mut db = self.connect()?;
-        let transaction = db.transaction()?;
+        let transaction = if self.max_vectors.is_some() {
+            db.transaction_with_behavior(TransactionBehavior::Immediate)?
+        } else {
+            db.transaction()?
+        };
+        if let Some(limit) = self.max_vectors {
+            let existing = usize::try_from(transaction.query_row(
+                "SELECT COUNT(*) FROM item",
+                [],
+                |row| row.get::<_, i64>(0),
+            )?)
+            .unwrap_or(usize::MAX);
+            if existing.saturating_add(items.len()) > limit {
+                return Err(IndexError::VectorLimitExceeded { limit });
+            }
+        }
         {
             let mut statement = transaction.prepare(
                 "INSERT INTO item (model, collection, hash, idx, text, vector)

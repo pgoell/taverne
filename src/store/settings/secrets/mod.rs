@@ -1,7 +1,13 @@
+/// Envelope encryption at rest for `secrets.json`.
+pub mod cipher;
+
 use std::fs;
 use std::io;
 
 use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+pub use cipher::{KEY_ENV, KEY_FILE_ENV, SecretsCipher, SecretsCipherError, SecretsKeyError};
 
 use crate::provider::key::Key;
 use crate::store::data_dir::DataDir;
@@ -131,30 +137,57 @@ pub struct Secrets {
 }
 
 impl Secrets {
-    /// Reads the text of a `secrets.json`.
+    /// Reads the text of a plaintext `secrets.json`. Fails with
+    /// [`SecretsCipherError::KeyRequired`] if the text is an encrypted
+    /// envelope.
     pub fn parse(text: &str) -> Result<Self, SettingsError> {
-        Ok(Self {
-            file: Settings::parse(text)?,
-        })
+        Self::parse_with(text, None)
     }
 
-    /// Reads the `secrets.json` of the data folder. A folder with none has no
-    /// keys yet.
+    /// Reads the `secrets.json` of the data folder, decrypting it when wrapped
+    /// in an encrypted envelope and `data` carries a [`SecretsCipher`]. A
+    /// folder with no `secrets.json` yet has no keys.
     pub fn read(data: &DataDir) -> Result<Self, SettingsError> {
         let path = data.secrets();
         match fs::read_to_string(&path) {
-            Ok(text) => Self::parse(&text),
+            Ok(text) => {
+                let text = Zeroizing::new(text);
+                Self::parse_with(&text, data.secrets_cipher())
+            }
             Err(source) if source.kind() == io::ErrorKind::NotFound => Self::parse("{}"),
             Err(source) => Err(SettingsError::Io { path, source }),
         }
     }
 
     /// Writes the keys over the `secrets.json` of the data folder, as
-    /// SillyTavern writes it.
+    /// SillyTavern writes it, or wrapped in an encrypted envelope when `data`
+    /// carries a [`SecretsCipher`].
     pub fn save(&self, data: &DataDir) -> Result<(), SettingsError> {
-        let text = self.file.render();
-        data.write(&data.secrets(), &mut text.as_bytes())?;
+        let rendered = Zeroizing::new(self.file.render());
+        match data.secrets_cipher() {
+            Some(cipher) => {
+                let envelope = cipher.encrypt(rendered.as_bytes())?;
+                data.write_private(&data.secrets(), &mut envelope.as_bytes())?;
+            }
+            None => {
+                data.write_private(&data.secrets(), &mut rendered.as_bytes())?;
+            }
+        }
         Ok(())
+    }
+
+    fn parse_with(text: &str, cipher: Option<&SecretsCipher>) -> Result<Self, SettingsError> {
+        let value: Value = serde_json::from_str(text)?;
+        if SecretsCipher::is_envelope(&value) {
+            let cipher = cipher.ok_or(SecretsCipherError::KeyRequired)?;
+            let plaintext = cipher.decrypt(&value)?;
+            let parsed =
+                Settings::parse(&plaintext).map_err(|_| SecretsCipherError::DecryptionFailed)?;
+            return Ok(Self { file: parsed });
+        }
+        Ok(Self {
+            file: Settings::from_value(value)?,
+        })
     }
 
     /// The key in use under `name`: the active entry, or the plain string an

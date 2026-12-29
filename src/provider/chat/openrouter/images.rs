@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::provider::chat::openrouter::client::REFERER;
 use crate::provider::error::ProviderError;
+use crate::provider::http;
 use crate::provider::key::Key;
 
 /// The aspect ratios a request may name, which SillyTavern snaps the settings'
@@ -72,7 +73,7 @@ pub struct Drawn {
 /// completions with `modalities: ["image"]`.
 #[derive(Clone, Debug)]
 pub struct Images {
-    http: reqwest::Client,
+    http: http::Client,
     base: String,
     key: Key,
 }
@@ -81,12 +82,18 @@ impl Images {
     /// `base` is the API root, [`crate::provider::chat::openrouter::client::BASE`]
     /// for the real one or a test's own server.
     pub fn new(key: Key, base: impl Into<String>) -> Self {
-        let _ = rustls::crypto::ring::default_provider().install_default();
         Self {
-            http: reqwest::Client::new(),
+            http: http::Client::from_env(),
             base: base.into(),
             key,
         }
+    }
+
+    /// The same client, enforcing `policy` on outbound requests.
+    #[must_use]
+    pub fn with_policy(mut self, policy: http::Policy) -> Self {
+        self.http = http::Client::with_policy(policy);
+        self
     }
 
     /// A picture of `prompt` from `model`, at `ratio`, one of [`RATIOS`].
@@ -109,7 +116,7 @@ impl Images {
             "image_config": {"aspect_ratio": ratio},
         });
         let answered = self.ask(
-            self.http.post(self.at("/chat/completions")).json(&body),
+            self.http.post(self.at("/chat/completions"))?.json(&body),
             model,
         );
         let parsed = answered.await?;
@@ -130,7 +137,7 @@ impl Images {
     /// because the query is a hint the provider may widen.
     pub async fn models(&self) -> Result<Vec<ImageModel>, ProviderError> {
         let asked = self.at("/models?output_modalities=image");
-        let parsed = self.ask(self.http.get(asked), "").await?;
+        let parsed = self.ask(self.http.get(asked)?, "").await?;
         let listed = parsed["data"]
             .as_array()
             .ok_or_else(|| ProviderError::Protocol {

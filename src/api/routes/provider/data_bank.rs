@@ -92,17 +92,21 @@ fn checked(shared: &Shared, given: Shelved) -> Result<Value, Error> {
 /// Deletes the file and its chunks. The file is already off its list, so a
 /// file or a store that fails here leaves nothing that names it, and the
 /// failure is logged rather than answered.
-fn forget(shared: &Shared, url: &str) {
+async fn forget(shared: &Shared, url: &str) {
     if let Err(error) = Attachments::new(shared.data().clone()).delete(url) {
         tracing::warn!(%url, %error, "a Data Bank file was not deleted");
     }
-    forget_chunks(shared, url);
+    forget_chunks(shared, url).await;
 }
 
 /// Takes the chunks of the file at `url` out of the vector storage. The store
 /// is rebuilt from the files, so a failure is logged rather than answered.
-pub(crate) fn forget_chunks(shared: &Shared, url: &str) {
-    if let Err(error) = Vectors::new(shared.data()).purge(&file_collection(url)) {
+pub(crate) async fn forget_chunks(shared: &Shared, url: &str) {
+    let collection = file_collection(url);
+    if let Err(error) = Vectors::new(shared.data())
+        .run(move |store| store.purge(&collection))
+        .await
+    {
         tracing::warn!(%url, %error, "a file's chunks stay in the vector storage");
     }
 }
@@ -129,13 +133,13 @@ fn shelve(
     shelved(shared, shelf)
 }
 
-fn unshelve(shared: &Shared, shelf: Shelf<'_>, url: &str) -> Result<StatusCode, Error> {
+async fn unshelve(shared: &Shared, shelf: Shelf<'_>, url: &str) -> Result<StatusCode, Error> {
     let found =
         Settings::change::<_, Error>(shared.data(), |settings| Ok(shelf.remove(settings, url)))?;
     if !found {
         return Err(missing(url));
     }
-    forget(shared, url);
+    forget(shared, url).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -197,7 +201,7 @@ async fn remove_global(
     State(shared): State<Shared>,
     Query(named): Query<Named>,
 ) -> Result<StatusCode, Error> {
-    unshelve(&shared, Shelf::Global, &named.url)
+    unshelve(&shared, Shelf::Global, &named.url).await
 }
 
 /// Switches a file of the Data Bank off, so no chat draws on it, or back on.
@@ -282,7 +286,7 @@ async fn remove_character(
     Query(named): Query<Named>,
 ) -> Result<StatusCode, Error> {
     let avatar = avatar(&shared, &card)?;
-    unshelve(&shared, Shelf::Character(&avatar), &named.url)
+    unshelve(&shared, Shelf::Character(&avatar), &named.url).await
 }
 
 fn chat_entries(shared: &Shared, card: &str, chat: &str) -> Result<Vec<Value>, Error> {
@@ -375,7 +379,7 @@ async fn remove_chat(
         bank::set_disabled(settings, &named.url, false);
         Ok(())
     })?;
-    forget(&shared, &named.url);
+    forget(&shared, &named.url).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

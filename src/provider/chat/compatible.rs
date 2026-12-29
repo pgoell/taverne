@@ -15,8 +15,8 @@ use serde_json::{Map, Value, json};
 use crate::provider::backend::{Backend, Event, Events, Inputs, Model, Price, Request, Role};
 use crate::provider::chat::openrouter::cache;
 use crate::provider::error::ProviderError;
+use crate::provider::http::{self, stream};
 use crate::provider::key::Key;
-use crate::provider::stream;
 
 /// An API that speaks OpenAI's chat completion shape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -82,7 +82,7 @@ impl Dialect {
 /// A client for one OpenAI-style API.
 #[derive(Clone)]
 pub struct Client {
-    http: reqwest::Client,
+    http: http::Client,
     dialect: Dialect,
     base: String,
     key: Key,
@@ -93,13 +93,19 @@ impl Client {
     /// test's own server. An empty key sends no `Authorization`, as a local
     /// server wants.
     pub fn new(dialect: Dialect, key: Key, base: impl Into<String>) -> Self {
-        let _ = rustls::crypto::ring::default_provider().install_default();
         Self {
-            http: reqwest::Client::new(),
+            http: http::Client::from_env(),
             dialect,
             base: base.into().trim_end_matches('/').to_owned(),
             key,
         }
+    }
+
+    /// The same client, enforcing `policy` on outbound requests.
+    #[must_use]
+    pub fn with_policy(mut self, policy: http::Policy) -> Self {
+        self.http = http::Client::with_policy(policy);
+        self
     }
 
     fn signed(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
@@ -126,7 +132,7 @@ impl Client {
 impl Backend for Client {
     async fn reply(&self, request: &Request) -> Result<Events, ProviderError> {
         let response = self
-            .signed(self.http.post(format!("{}/chat/completions", self.base)))
+            .signed(self.http.post(format!("{}/chat/completions", self.base))?)
             .json(&body(self.dialect, request))
             .send()
             .await?;
@@ -159,7 +165,10 @@ impl Backend for Client {
         if self.dialect == Dialect::Perplexity {
             return Ok(PERPLEXITY.iter().map(|id| listed(id, 0, false)).collect());
         }
-        let response = self.signed(self.http.get(self.models_url())).send().await?;
+        let response = self
+            .signed(self.http.get(self.models_url())?)
+            .send()
+            .await?;
         let status = response.status();
         let text = response.text().await?;
         if !status.is_success() {

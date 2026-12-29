@@ -64,7 +64,10 @@ fn summarize<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
         let state = call.run.state().clone();
         let given = call.text();
         if given.trim().is_empty() {
-            let text = summarize_card(&state, &card, &chat)
+            let text = call
+                .run
+                .sink()
+                .pause(summarize_card(&state, &card, &chat))
                 .await
                 .map_err(refused)?;
             return Ok(Value::Text(text));
@@ -75,7 +78,12 @@ fn summarize<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
             given.trim()
         );
         asking.aside = true;
-        let answered = generate(&state, asking).await.map_err(refused)?;
+        let answered = call
+            .run
+            .sink()
+            .pause(generate(&state, asking))
+            .await
+            .map_err(refused)?;
         if let Some(failed) = answered.error {
             return Err(refused(failed));
         }
@@ -91,7 +99,10 @@ fn translate<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
         }
         let target = call.named.text("target");
         let state = call.run.state().clone();
-        let out = translate_text(&state, &text, target.as_deref(), None)
+        let out = call
+            .run
+            .sink()
+            .pause(translate_text(&state, &text, target.as_deref(), None))
             .await
             .map_err(refused)?;
         Ok(Value::Text(out))
@@ -141,7 +152,15 @@ fn caption<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
             .or_else(|| call.named.text("prompt"));
         let card = call.run.site().card.clone();
         let state = call.run.state().clone();
-        let captioned = caption_url(&state, &url, prompt.as_deref(), card.as_deref())
+        let captioned = call
+            .run
+            .sink()
+            .pause(caption_url(
+                &state,
+                &url,
+                prompt.as_deref(),
+                card.as_deref(),
+            ))
             .await
             .map_err(refused)?;
         Ok(Value::Text(captioned.caption))
@@ -154,7 +173,10 @@ fn classify<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
         let given = call.text();
         let text = (!given.trim().is_empty()).then_some(given.as_str());
         let state = call.run.state().clone();
-        let label = classify_chat(&state, &card, &chat, None, text)
+        let label = call
+            .run
+            .sink()
+            .pause(classify_chat(&state, &card, &chat, None, text))
             .await
             .map_err(refused)?
             .unwrap_or_default();

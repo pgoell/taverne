@@ -3,7 +3,7 @@
 //! what a chat's last message classifies as.
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 use serde::{Deserialize, Serialize};
@@ -334,11 +334,11 @@ async fn classify(
 }
 
 /// The routes over the expressions extension.
-pub fn routes() -> OpenApiRouter<Shared> {
+pub fn routes(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(list, unpack))
         .routes(routes!(read, upload, remove))
         .routes(routes!(show, change))
         .routes(routes!(classify))
-        .layer(DefaultBodyLimit::max(LARGEST_UPLOAD))
+        .layer(crate::api::guard::body_limit(LARGEST_UPLOAD, max_upload))
 }

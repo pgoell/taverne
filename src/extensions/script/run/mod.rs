@@ -11,6 +11,7 @@ pub mod value;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use effect::{Abort, Sink};
 use error::{Error, Spot};
@@ -28,6 +29,27 @@ use scope::Scopes;
 /// How deeply closures may call each other. SillyTavern has no limit and
 /// overflows its stack; a server runs scripts it did not write.
 const MAX_DEPTH: usize = 64;
+
+/// Default cap on total command steps executed in one script run.
+pub const DEFAULT_MAX_STEPS: usize = 10_000;
+
+/// Execution limits for one STscript run: a step ceiling across closures and
+/// loops, and an optional active wall-clock timeout that pauses while waiting
+/// on client input effects and provider/outbound calls.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Budget {
+    pub max_steps: usize,
+    pub timeout: Option<Duration>,
+}
+
+impl Default for Budget {
+    fn default() -> Self {
+        Self {
+            max_steps: DEFAULT_MAX_STEPS,
+            timeout: None,
+        }
+    }
+}
 
 /// What a command that waits answers, which the executor also answers so that
 /// a closure can call a closure.
@@ -92,17 +114,53 @@ pub struct Runtime<'a> {
     setting: Setting<'a>,
     scopes: Scopes,
     source: String,
+    budget: Budget,
+    steps: usize,
+    started: Instant,
 }
 
 impl<'a> Runtime<'a> {
     /// A run in `setting`, which has parsed and run nothing yet.
     #[must_use]
     pub fn new(setting: Setting<'a>) -> Self {
+        let budget = setting.state.script_budget();
         Self {
             setting,
             scopes: Scopes::default(),
             source: String::new(),
+            budget,
+            steps: 0,
+            started: Instant::now(),
         }
+    }
+
+    /// Fails with [`Error::TimedOut`] once active (non-suspended) execution
+    /// time exceeds this run's timeout budget, when one is configured.
+    pub(crate) fn check_timeout(&self) -> Result<(), Error> {
+        let Some(limit) = self.budget.timeout else {
+            return Ok(());
+        };
+        let active = self
+            .started
+            .elapsed()
+            .saturating_sub(self.setting.sink.suspended());
+        if active > limit {
+            return Err(Error::TimedOut {
+                limit_ms: u64::try_from(limit.as_millis()).unwrap_or(u64::MAX),
+            });
+        }
+        Ok(())
+    }
+
+    fn tick(&mut self) -> Result<(), Error> {
+        self.check_timeout()?;
+        self.steps = self.steps.saturating_add(1);
+        if self.steps > self.budget.max_steps {
+            return Err(Error::StepLimitExceeded {
+                limit: self.budget.max_steps,
+            });
+        }
+        Ok(())
     }
 
     /// Parses `script` and runs it, answering the value its last command left
@@ -238,6 +296,7 @@ impl<'a> Runtime<'a> {
         macros: Vec<(String, Value)>,
     ) -> Running<'s, Finished> {
         Box::pin(async move {
+            self.tick()?;
             if self.scopes.depth() >= MAX_DEPTH {
                 return Err(Error::TooDeep);
             }
@@ -294,6 +353,7 @@ impl<'a> Runtime<'a> {
             if let Some(stopped) = self.setting.abort.failure() {
                 return Err(stopped);
             }
+            self.tick()?;
             if step.kind == Kind::BreakPoint {
                 continue;
             }

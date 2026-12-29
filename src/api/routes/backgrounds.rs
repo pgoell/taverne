@@ -1,5 +1,5 @@
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use serde::{Deserialize, Serialize};
@@ -174,11 +174,11 @@ fn album(shared: &Shared) -> Pictures {
 }
 
 /// The routes over the backgrounds.
-pub fn routes() -> OpenApiRouter<Shared> {
+pub fn routes(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
         .routes(routes!(list))
         .routes(routes!(picture, upload, delete))
         .routes(routes!(rename))
         .routes(routes!(thumbnail))
-        .layer(DefaultBodyLimit::max(LARGEST_PICTURE))
+        .layer(crate::api::guard::body_limit(LARGEST_PICTURE, max_upload))
 }

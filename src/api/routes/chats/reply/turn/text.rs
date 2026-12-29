@@ -20,6 +20,7 @@ use crate::prompt::macros::context::variables::Variables;
 use crate::provider::backend::{Backend, Events, Sampling};
 use crate::provider::chat::connect::Client;
 use crate::provider::error::ProviderError;
+use crate::provider::http;
 use crate::provider::key::Key;
 use crate::provider::text::client::{Client as TextClient, Completion, Endpoint};
 use crate::provider::text::samplers::{Dry, DynamicTemperature, Mirostat, Samplers, Xtc};
@@ -37,6 +38,7 @@ pub(in crate::api::routes::chats::reply) struct Server {
     endpoint: Endpoint,
     base: String,
     key: Option<Key>,
+    policy: http::Policy,
     /// The model to ask, empty for a server that serves the one it loaded.
     pub model: String,
     /// `extra.api` of a message it writes, SillyTavern's `getGeneratingApi`.
@@ -94,6 +96,7 @@ impl Server {
             endpoint,
             base,
             key,
+            policy: shared.outbound_policy(),
             model,
             api: if kind == "ooba" {
                 "textgenerationwebui".to_owned()
@@ -157,7 +160,8 @@ impl Text {
     /// Asks the server for the completion.
     pub async fn ask(&self) -> Result<Events, ProviderError> {
         let server = &self.server;
-        let client = TextClient::new(server.endpoint, server.base.clone(), server.key.clone());
+        let client = TextClient::new(server.endpoint, server.base.clone(), server.key.clone())
+            .with_policy(server.policy);
         Ok(client.reply(&self.completion).await?.events)
     }
 

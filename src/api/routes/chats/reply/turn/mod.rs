@@ -434,7 +434,7 @@ pub(super) async fn prepare(
             .ensemble
             .is_none()
             .then(|| Arc::new(Actions::new(shared, card, chat_id)) as Arc<dyn Action>);
-        Tools::read(&settings, scripted)
+        Tools::read(&settings, scripted).with_policy(shared.outbound_policy())
     } else {
         Tools::default()
     };

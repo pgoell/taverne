@@ -1,3 +1,6 @@
+/// Exporting and importing the SillyTavern user folder as a portable `.zip`
+/// archive.
+pub mod archive;
 /// The pictures, videos, sounds and files messages carry.
 pub mod attachments;
 /// What changes in the data folder, by any writer, sent to every reader as
@@ -6,124 +9,28 @@ pub mod changes;
 /// Reading every file of a data folder, to see what the code makes of a real
 /// SillyTavern folder.
 pub mod check;
+mod layout;
+mod quota;
 
-use std::fs::{self, File};
-use std::io::{self, Read};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use sha2::{Digest, Sha256};
+
+use self::changes::Tracker;
+use self::changes::watch::{self, Target};
+pub use self::layout::Kind;
+pub(crate) use self::layout::safe_name;
+use crate::store::chats::Revision;
+use crate::store::settings::secrets::SecretsCipher;
+use quota::DiskQuota;
 
 const DATA_ENV: &str = "TAVERNE_DATA";
 const DEFAULT_ROOT: &str = "data";
 const USER: &str = "default-user";
-
-/// A folder of the user folder, with the name SillyTavern gives it. The list
-/// follows `USER_DIRECTORY_TEMPLATE` in SillyTavern's `src/users.js`
-/// (<https://github.com/SillyTavern/SillyTavern/blob/release/src/users.js>).
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum Kind {
-    Thumbnails,
-    ThumbnailsBg,
-    ThumbnailsAvatar,
-    ThumbnailsPersona,
-    Worlds,
-    User,
-    UserAvatars,
-    UserImages,
-    Groups,
-    GroupChats,
-    Chats,
-    Characters,
-    Backgrounds,
-    NovelAiSettings,
-    KoboldAiSettings,
-    OpenAiSettings,
-    TextGenSettings,
-    Themes,
-    MovingUi,
-    Extensions,
-    Instruct,
-    Context,
-    QuickReplies,
-    Assets,
-    UserWorkflows,
-    UserFiles,
-    Vectors,
-    Backups,
-    Sysprompt,
-    Reasoning,
-}
-
-impl Kind {
-    /// Every kind, in the order SillyTavern lists them.
-    pub const ALL: [Self; 30] = [
-        Self::Thumbnails,
-        Self::ThumbnailsBg,
-        Self::ThumbnailsAvatar,
-        Self::ThumbnailsPersona,
-        Self::Worlds,
-        Self::User,
-        Self::UserAvatars,
-        Self::UserImages,
-        Self::Groups,
-        Self::GroupChats,
-        Self::Chats,
-        Self::Characters,
-        Self::Backgrounds,
-        Self::NovelAiSettings,
-        Self::KoboldAiSettings,
-        Self::OpenAiSettings,
-        Self::TextGenSettings,
-        Self::Themes,
-        Self::MovingUi,
-        Self::Extensions,
-        Self::Instruct,
-        Self::Context,
-        Self::QuickReplies,
-        Self::Assets,
-        Self::UserWorkflows,
-        Self::UserFiles,
-        Self::Vectors,
-        Self::Backups,
-        Self::Sysprompt,
-        Self::Reasoning,
-    ];
-
-    /// The kind's folder, relative to the user folder.
-    pub fn folder(self) -> &'static str {
-        match self {
-            Self::Thumbnails => "thumbnails",
-            Self::ThumbnailsBg => "thumbnails/bg",
-            Self::ThumbnailsAvatar => "thumbnails/avatar",
-            Self::ThumbnailsPersona => "thumbnails/persona",
-            Self::Worlds => "worlds",
-            Self::User => "user",
-            Self::UserAvatars => "User Avatars",
-            Self::UserImages => "user/images",
-            Self::Groups => "groups",
-            Self::GroupChats => "group chats",
-            Self::Chats => "chats",
-            Self::Characters => "characters",
-            Self::Backgrounds => "backgrounds",
-            Self::NovelAiSettings => "NovelAI Settings",
-            Self::KoboldAiSettings => "KoboldAI Settings",
-            Self::OpenAiSettings => "OpenAI Settings",
-            Self::TextGenSettings => "TextGen Settings",
-            Self::Themes => "themes",
-            Self::MovingUi => "movingUI",
-            Self::Extensions => "extensions",
-            Self::Instruct => "instruct",
-            Self::Context => "context",
-            Self::QuickReplies => "QuickReplies",
-            Self::Assets => "assets",
-            Self::UserWorkflows => "user/workflows",
-            Self::UserFiles => "user/files",
-            Self::Vectors => "vectors",
-            Self::Backups => "backups",
-            Self::Sysprompt => "sysprompt",
-            Self::Reasoning => "reasoning",
-        }
-    }
-}
 
 /// Why the data folder turned a request down.
 #[derive(Debug, thiserror::Error)]
@@ -136,8 +43,18 @@ pub enum DataDirError {
     Name(String),
     #[error("{} is outside the data folder", .0.display())]
     Outside(PathBuf),
+    #[error("workspace disk quota of {limit} bytes exceeded")]
+    QuotaExceeded { limit: u64 },
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
+}
+
+impl DataDirError {
+    /// Whether this error is a missing file or folder.
+    #[must_use]
+    pub fn is_not_found(&self) -> bool {
+        matches!(self, Self::Io { source, .. } if source.kind() == io::ErrorKind::NotFound)
+    }
 }
 
 /// SillyTavern's data folder, as one user's: a root that holds `default-user`,
@@ -146,6 +63,10 @@ pub enum DataDirError {
 #[derive(Clone, Debug)]
 pub struct DataDir {
     user: PathBuf,
+    secrets_cipher: Option<SecretsCipher>,
+    tracker: Arc<Tracker>,
+    disk_quota: Option<Arc<DiskQuota>>,
+    max_vectors: Option<usize>,
 }
 
 impl DataDir {
@@ -166,7 +87,82 @@ impl DataDir {
         }
         Ok(Self {
             user: root.join(USER),
+            secrets_cipher: None,
+            tracker: Arc::default(),
+            disk_quota: None,
+            max_vectors: None,
         })
+    }
+
+    /// Returns the same data folder configured to encrypt `secrets.json` at
+    /// rest with `cipher`.
+    #[must_use]
+    pub fn with_secrets_cipher(mut self, cipher: SecretsCipher) -> Self {
+        self.secrets_cipher = Some(cipher);
+        self
+    }
+
+    /// Returns the same data folder capped at `max_bytes` across
+    /// `default-user` and `_taverne`.
+    #[must_use]
+    pub fn with_max_disk_bytes(mut self, max_bytes: u64) -> Self {
+        self.disk_quota = Some(Arc::new(DiskQuota::new(max_bytes)));
+        self
+    }
+
+    /// The workspace disk quota in bytes, or `None` when unlimited.
+    pub fn max_disk_bytes(&self) -> Option<u64> {
+        self.disk_quota.as_deref().map(DiskQuota::max_bytes)
+    }
+
+    /// Returns the same data folder with vector storage capped at `max` items.
+    #[must_use]
+    pub fn with_max_vectors(mut self, max: usize) -> Self {
+        self.max_vectors = Some(max);
+        self
+    }
+
+    /// The maximum number of vector items allowed, or `None` when unlimited.
+    pub fn max_vectors(&self) -> Option<usize> {
+        self.max_vectors
+    }
+
+    /// The cipher configured for `secrets.json`, or `None` in plaintext mode.
+    pub fn secrets_cipher(&self) -> Option<&SecretsCipher> {
+        self.secrets_cipher.as_ref()
+    }
+
+    /// Marks this data folder as sole-writer mode: mutations through it
+    /// announce changes directly without a filesystem watcher, and
+    /// [`crate::store::index::Index`] skips directory scans while no card or
+    /// chat has been mutated.
+    #[must_use]
+    pub fn without_watch(self) -> Self {
+        self.tracker.set_sole_writer();
+        self
+    }
+
+    /// Whether this data folder runs in sole-writer mode without filesystem
+    /// watching.
+    #[must_use]
+    pub fn is_sole_writer(&self) -> bool {
+        self.tracker.is_sole_writer()
+    }
+
+    pub(crate) fn set_sole_writer(&self) {
+        self.tracker.set_sole_writer();
+    }
+
+    pub(crate) fn tracker(&self) -> &Tracker {
+        &self.tracker
+    }
+
+    pub(crate) fn cards_generation(&self) -> u64 {
+        self.tracker.cards()
+    }
+
+    pub(crate) fn chats_generation(&self) -> u64 {
+        self.tracker.chats()
     }
 
     /// Opens the folder `TAVERNE_DATA` names, or `data` in the working
@@ -245,16 +241,107 @@ impl DataDir {
     /// that stops halfway leaves the old file and no temp file behind. Fails
     /// when `path` is not under the user folder, or holds a `.` or `..`.
     pub fn write(&self, path: &Path, source: &mut dyn Read) -> Result<(), DataDirError> {
+        self.write_with_mode(path, source, false)
+    }
+
+    /// Like [`Self::write`], with owner-only permissions (`0o600` on Unix) so
+    /// files carrying credentials are never group- or world-readable.
+    pub fn write_private(&self, path: &Path, source: &mut dyn Read) -> Result<(), DataDirError> {
+        self.write_with_mode(path, source, true)
+    }
+
+    fn write_with_mode(
+        &self,
+        path: &Path,
+        source: &mut dyn Read,
+        private: bool,
+    ) -> Result<(), DataDirError> {
         let folder = self.folder_of(path)?;
+        let internal = self.user.with_file_name("_taverne");
+        let reservation = self
+            .disk_quota
+            .as_deref()
+            .map(|quota| {
+                quota
+                    .reserve(&self.user, &internal, path)
+                    .map(|(guard, budget)| (guard, budget, quota.max_bytes()))
+            })
+            .transpose()?;
         let temp = folder.join(temp_name(path));
-        let done = fs::create_dir_all(folder).and_then(|()| replace(&temp, path, folder, source));
-        if done.is_err() {
-            drop(fs::remove_file(&temp));
+        let target = watch::classify(&self.user, path);
+        let hash = target.as_ref().is_some_and(Target::is_chat) && self.tracker.observing();
+        let budget = reservation
+            .as_ref()
+            .map(|(_, budget, limit)| (*budget, *limit));
+        let done = fs::create_dir_all(folder)
+            .map_err(|source| DataDirError::Io {
+                path: path.to_path_buf(),
+                source,
+            })
+            .and_then(|()| replace(&temp, path, folder, source, private, hash, budget));
+        let revision = match done {
+            Ok(revision) => revision,
+            Err(error) => {
+                drop(fs::remove_file(&temp));
+                return Err(error);
+            }
+        };
+        if let Some(target) = target {
+            self.tracker.record(target, || revision);
         }
-        done.map_err(|source| DataDirError::Io {
+        Ok(())
+    }
+
+    /// Moves `from` to `to`, both under the user folder, and records the
+    /// change for both paths.
+    pub fn rename(&self, from: &Path, to: &Path) -> Result<(), DataDirError> {
+        self.folder_of(from)?;
+        self.folder_of(to)?;
+        fs::rename(from, to).map_err(|source| DataDirError::Io {
+            path: from.to_path_buf(),
+            source,
+        })?;
+        let old = watch::classify(&self.user, from);
+        let new = watch::classify(&self.user, to);
+        self.tracker.record_rename(old, new, || watch::revision(to));
+        Ok(())
+    }
+
+    /// Removes the file at `path`, which must lie under the user folder.
+    pub fn remove_file(&self, path: &Path) -> Result<(), DataDirError> {
+        self.folder_of(path)?;
+        fs::remove_file(path).map_err(|source| DataDirError::Io {
             path: path.to_path_buf(),
             source,
-        })
+        })?;
+        if let Some(target) = watch::classify(&self.user, path) {
+            self.tracker.record(target, || None);
+        }
+        Ok(())
+    }
+
+    /// Removes the folder at `path` and everything in it, under the user
+    /// folder.
+    pub fn remove_dir_all(&self, path: &Path) -> Result<(), DataDirError> {
+        self.folder_of(path)?;
+        let children = if self.tracker.observing() {
+            watch::inside(path, 2)
+        } else {
+            Vec::new()
+        };
+        fs::remove_dir_all(path).map_err(|source| DataDirError::Io {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        for child in &children {
+            if let Some(target) = watch::classify(&self.user, child) {
+                self.tracker.record(target, || None);
+            }
+        }
+        if let Some(target) = watch::classify(&self.user, path) {
+            self.tracker.record(target, || None);
+        }
+        Ok(())
     }
 
     /// The cards of the data folder: the `.png` files of `characters`, sorted
@@ -307,44 +394,6 @@ fn names_only(path: &Path) -> bool {
         .all(|part| matches!(part, Component::Normal(_)))
 }
 
-const ILLEGAL: [char; 9] = ['/', '?', '<', '>', '\\', ':', '*', '|', '"'];
-
-const RESERVED: [&str; 24] = [
-    "con", "prn", "aux", "nul", "com0", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
-    "com8", "com9", "lpt0", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
-];
-
-const NAME_BYTES: usize = 255;
-
-pub(crate) fn safe_name(name: &str) -> Option<String> {
-    let kept: String = name
-        .chars()
-        .filter(|letter| !ILLEGAL.contains(letter))
-        .filter(|letter| !matches!(letter, '\0'..='\u{1f}' | '\u{80}'..='\u{9f}'))
-        .collect();
-    if kept.chars().all(|letter| letter == '.') {
-        return None;
-    }
-    let stem = kept.split('.').next().unwrap_or_default();
-    if RESERVED
-        .iter()
-        .any(|device| stem.eq_ignore_ascii_case(device))
-    {
-        return None;
-    }
-    let trimmed = kept.trim_end_matches(['.', ' ']);
-    let cut = &trimmed[..boundary(trimmed, NAME_BYTES)];
-    (!cut.is_empty()).then(|| cut.to_owned())
-}
-
-fn boundary(text: &str, limit: usize) -> usize {
-    let mut end = limit.min(text.len());
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    end
-}
-
 static WRITES: AtomicU64 = AtomicU64::new(0);
 
 fn temp_name(path: &Path) -> String {
@@ -353,13 +402,88 @@ fn temp_name(path: &Path) -> String {
     format!(".{name}.{}.{turn}.tmp", std::process::id())
 }
 
-fn replace(temp: &Path, path: &Path, folder: &Path, source: &mut dyn Read) -> io::Result<()> {
-    let mut file = File::create(temp)?;
-    io::copy(source, &mut file)?;
-    file.sync_all()?;
+fn replace(
+    temp: &Path,
+    path: &Path,
+    folder: &Path,
+    source: &mut dyn Read,
+    private: bool,
+    hash: bool,
+    budget: Option<(u64, u64)>,
+) -> Result<Option<String>, DataDirError> {
+    let io_err = |source| DataDirError::Io {
+        path: path.to_path_buf(),
+        source,
+    };
+    let mut file = create_temp(temp, private).map_err(io_err)?;
+    let revision = if hash {
+        let mut digest = DigestWriter {
+            file: &mut file,
+            hasher: Sha256::new(),
+        };
+        copy_stream(source, &mut digest, budget, path)?;
+        Some(Revision::from_digest(&digest.hasher.finalize()).to_string())
+    } else {
+        copy_stream(source, &mut file, budget, path)?;
+        None
+    };
+    file.sync_all().map_err(io_err)?;
     drop(file);
-    fs::rename(temp, path)?;
-    sync_folder(folder)
+    fs::rename(temp, path).map_err(io_err)?;
+    sync_folder(folder).map_err(io_err)?;
+    Ok(revision)
+}
+
+fn copy_stream(
+    source: &mut dyn Read,
+    dest: &mut dyn Write,
+    budget: Option<(u64, u64)>,
+    path: &Path,
+) -> Result<(), DataDirError> {
+    match budget {
+        Some((remaining, limit)) => quota::copy_bounded(source, dest, remaining, limit, path),
+        None => {
+            io::copy(source, dest).map_err(|source| DataDirError::Io {
+                path: path.to_path_buf(),
+                source,
+            })?;
+            Ok(())
+        }
+    }
+}
+
+struct DigestWriter<'a> {
+    file: &'a mut File,
+    hasher: Sha256,
+}
+
+impl Write for DigestWriter<'_> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let written = self.file.write(buf)?;
+        self.hasher.update(&buf[..written]);
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+}
+
+#[cfg(unix)]
+fn create_temp(temp: &Path, private: bool) -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let mut open = OpenOptions::new();
+    open.write(true).create_new(true);
+    if private {
+        open.mode(0o600);
+    }
+    open.open(temp)
+}
+
+#[cfg(not(unix))]
+fn create_temp(temp: &Path, _private: bool) -> io::Result<File> {
+    OpenOptions::new().write(true).create_new(true).open(temp)
 }
 
 #[cfg(unix)]

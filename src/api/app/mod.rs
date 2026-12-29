@@ -109,6 +109,7 @@ fn event(note: &Note) -> Event {
 #[openapi(
     info(
         title = "taverne",
+        license(name = "FSL-1.1-ALv2", identifier = "FSL-1.1-ALv2"),
         description = "taverne's HTTP API. It serves one user and trusts no \
             header for who is asking, so it listens on localhost or a container \
             network and the reverse proxy in front of it asks for the login. \
@@ -176,30 +177,33 @@ fn version() -> &'static str {
         .unwrap_or(env!("CARGO_PKG_VERSION"))
 }
 
-fn parts() -> (Router<Shared>, utoipa::openapi::OpenApi) {
+/// Axum's built-in body limit for routes without an explicit upload cap.
+const DEFAULT_BODY_LIMIT: usize = 2 * 1024 * 1024;
+
+fn parts(max_upload: Option<usize>) -> (Router<Shared>, utoipa::openapi::OpenApi) {
     let (router, mut api) = OpenApiRouter::with_openapi(Description::openapi())
-        .nest("/api", under_api())
+        .nest("/api", under_api(max_upload))
         .split_for_parts();
     api.info.version = version().to_owned();
     (router, api)
 }
 
-fn under_api() -> OpenApiRouter<Shared> {
-    OpenApiRouter::new()
+fn under_api(max_upload: Option<usize>) -> OpenApiRouter<Shared> {
+    let base = OpenApiRouter::new()
         .routes(routes!(health))
         .routes(routes!(events))
-        .merge(routes::characters::cards::routes())
-        .merge(routes::characters::pictures::routes())
-        .merge(routes::characters::imports::routes())
+        .merge(routes::characters::cards::routes(max_upload))
+        .merge(routes::characters::pictures::routes(max_upload))
+        .merge(routes::characters::imports::routes(max_upload))
         .merge(routes::characters::tags::routes())
         .merge(routes::characters::stats::routes())
         .merge(routes::characters::groups::routes())
-        .merge(routes::settings::routes())
+        .merge(routes::settings::routes(max_upload))
         .merge(routes::presets::routes())
         .merge(routes::presets::quick_replies::routes())
         .merge(routes::worlds::routes())
-        .merge(routes::chats::routes())
-        .merge(routes::backgrounds::routes())
+        .merge(routes::chats::routes(max_upload))
+        .merge(routes::backgrounds::routes(max_upload))
         .merge(routes::provider::connection::chosen::routes())
         .merge(routes::provider::connection::text::routes())
         .merge(routes::provider::connection::models::routes())
@@ -209,11 +213,15 @@ fn under_api() -> OpenApiRouter<Shared> {
         .merge(routes::provider::discover::routes())
         .merge(routes::provider::data_bank::routes())
         .merge(routes::provider::connection::profiles::routes())
-        .merge(routes::provider::extensions::routes())
+        .merge(routes::provider::extensions::routes(max_upload));
+    match max_upload {
+        Some(cap) => base.layer(guard::body_limit(DEFAULT_BODY_LIMIT, Some(cap))),
+        None => base,
+    }
 }
 
 static DOCUMENT: LazyLock<String> = LazyLock::new(|| {
-    let (_, description) = parts();
+    let (_, description) = parts(None);
     let mut json = description
         .to_pretty_json()
         .expect("an OpenAPI document serializes");
@@ -296,7 +304,7 @@ pub fn site(shared: Shared, hosts: Hosts, pages: Pages) -> Router {
 }
 
 fn api(shared: Shared) -> Router {
-    let (routes, _) = parts();
+    let (routes, _) = parts(shared.max_upload_bytes());
     routes
         .with_state(shared)
         .route("/api/openapi.json", get(describe))

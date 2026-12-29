@@ -89,7 +89,9 @@ fn gather(data: &DataDir, received: &Receiver<notify::Result<notify::Event>>, in
         };
         let changes: BTreeSet<_> = paths
             .iter()
-            .filter_map(|path| change_of(data, path))
+            .filter_map(|path| {
+                classify(data.user(), path).map(|target| target.into_change(|| revision(path)))
+            })
             .collect();
         for change in changes {
             inner.publish(change);
@@ -100,7 +102,7 @@ fn gather(data: &DataDir, received: &Receiver<notify::Result<notify::Event>>, in
 /// What a folder made in one go holds, `depth` folders down, which the
 /// system reports no events for when it was written before the folder was
 /// watched.
-fn inside(path: &Path, depth: usize) -> Vec<PathBuf> {
+pub(crate) fn inside(path: &Path, depth: usize) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(path) else {
         return Vec::new();
     };
@@ -133,11 +135,62 @@ fn take(event: notify::Result<notify::Event>, paths: &mut BTreeSet<PathBuf>) {
     }
 }
 
-/// What a change to the file at `path` changed, or none for a file nobody
-/// reads changes of: thumbnails, backups, temp files and the like.
-pub(super) fn change_of(data: &DataDir, path: &Path) -> Option<Change> {
-    let names: Vec<&str> = path
-        .strip_prefix(data.user())
+/// Which tracked item in the user folder a path belongs to.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Target<'a> {
+    Settings,
+    CardChats(&'a str),
+    Chat { card: Option<&'a str>, chat: String },
+    Sprite(&'a str),
+    Character(String),
+    Group(String),
+    World(String),
+    Preset(String),
+    QuickReplySet(String),
+    Persona,
+    Background,
+}
+
+impl Target<'_> {
+    pub(crate) fn is_chat(&self) -> bool {
+        matches!(self, Self::Chat { .. })
+    }
+
+    pub(crate) fn dirties_cards(&self) -> bool {
+        matches!(self, Self::Character(_))
+    }
+
+    pub(crate) fn dirties_chats(&self) -> bool {
+        matches!(self, Self::Chat { .. } | Self::CardChats(_))
+    }
+
+    pub(crate) fn into_change(self, revision: impl FnOnce() -> Option<String>) -> Change {
+        match self {
+            Self::Settings => Change::Settings,
+            Self::CardChats(card) | Self::Sprite(card) => Change::Character {
+                card: card.to_owned(),
+            },
+            Self::Chat { card, chat } => Change::Chat {
+                card: card.map(str::to_owned),
+                chat,
+                revision: revision(),
+            },
+            Self::Character(card) => Change::Character { card },
+            Self::Group(group) => Change::Group { group },
+            Self::World(world) => Change::World { world },
+            Self::Preset(preset) => Change::Preset { preset },
+            Self::QuickReplySet(set) => Change::QuickReplySet { set },
+            Self::Persona => Change::Persona,
+            Self::Background => Change::Background,
+        }
+    }
+}
+
+/// What a change to the file at `path` affects, or none for a file nobody
+/// tracks: thumbnails, backups, temp files and the like.
+pub(crate) fn classify<'a>(user: &Path, path: &'a Path) -> Option<Target<'a>> {
+    let names: Vec<&'a str> = path
+        .strip_prefix(user)
         .ok()?
         .components()
         .map(|part| match part {
@@ -149,49 +202,46 @@ pub(super) fn change_of(data: &DataDir, path: &Path) -> Option<Change> {
         return None;
     }
     match names.as_slice() {
-        ["settings.json" | "secrets.json"] => Some(Change::Settings),
-        [folder, card] if *folder == Kind::Chats.folder() => Some(Change::Character {
-            card: (*card).to_owned(),
-        }),
-        [folder, card, file] if *folder == Kind::Chats.folder() => Some(Change::Chat {
-            card: Some((*card).to_owned()),
+        ["settings.json" | "secrets.json"] => Some(Target::Settings),
+        [folder, card] if *folder == Kind::Chats.folder() => Some(Target::CardChats(card)),
+        [folder, card, file] if *folder == Kind::Chats.folder() => Some(Target::Chat {
+            card: Some(card),
             chat: stem(file, ".jsonl")?,
-            revision: revision(path),
         }),
         [folder, card, _sprite] if *folder == Kind::Characters.folder() => {
-            Some(Change::Character {
-                card: (*card).to_owned(),
-            })
+            Some(Target::Sprite(card))
         }
-        [folder, file] => in_folder(folder, file, path),
+        [folder, file] => in_folder(folder, file),
         _ => None,
     }
 }
 
-fn in_folder(folder: &str, file: &str, path: &Path) -> Option<Change> {
+fn in_folder<'a>(folder: &str, file: &str) -> Option<Target<'a>> {
     let kind = Kind::ALL.into_iter().find(|kind| kind.folder() == folder)?;
     match kind {
-        Kind::GroupChats => Some(Change::Chat {
+        Kind::GroupChats => Some(Target::Chat {
             card: None,
             chat: stem(file, ".jsonl")?,
-            revision: revision(path),
         }),
-        Kind::Characters => stem(file, ".png").map(|card| Change::Character { card }),
-        Kind::Groups => stem(file, ".json").map(|group| Change::Group { group }),
-        Kind::Worlds => stem(file, ".json").map(|world| Change::World { world }),
-        Kind::OpenAiSettings => stem(file, ".json").map(|preset| Change::Preset { preset }),
-        Kind::QuickReplies => stem(file, ".json").map(|set| Change::QuickReplySet { set }),
-        Kind::UserAvatars => Some(Change::Persona),
-        Kind::Backgrounds => Some(Change::Background),
+        Kind::Characters => stem(file, ".png").map(Target::Character),
+        Kind::Groups => stem(file, ".json").map(Target::Group),
+        Kind::Worlds => stem(file, ".json").map(Target::World),
+        Kind::OpenAiSettings => stem(file, ".json").map(Target::Preset),
+        Kind::QuickReplies => stem(file, ".json").map(Target::QuickReplySet),
+        Kind::UserAvatars => Some(Target::Persona),
+        Kind::Backgrounds => Some(Target::Background),
         _ => None,
     }
 }
 
 fn stem(name: &str, extension: &str) -> Option<String> {
-    name.strip_suffix(extension).map(str::to_owned)
+    let cut = name.len().checked_sub(extension.len())?;
+    name.get(cut..)?
+        .eq_ignore_ascii_case(extension)
+        .then(|| name[..cut].to_owned())
 }
 
-fn revision(path: &Path) -> Option<String> {
+pub(crate) fn revision(path: &Path) -> Option<String> {
     match fs::read(path) {
         Ok(bytes) => Some(Revision::of(&bytes).to_string()),
         Err(failed) if failed.kind() == io::ErrorKind::NotFound => None,

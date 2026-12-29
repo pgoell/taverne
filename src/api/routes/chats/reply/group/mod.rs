@@ -427,7 +427,7 @@ async fn reply(
     let stop = shared
         .replies()
         .start(&key)
-        .ok_or_else(|| Error::new(Code::Conflict, "a reply to this chat is under way"))?;
+        .map_err(|busy| busy.into_error("a reply to this chat is under way"))?;
     let slot = Slot {
         replies: Arc::clone(shared.replies()),
         key,

@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 
 use crate::provider::chat::openrouter::client::REFERER;
 use crate::provider::error::ProviderError;
+use crate::provider::http;
 use crate::provider::key::Key;
 
 /// How many texts one request embeds at most. OpenAI takes up to 2048 inputs
@@ -16,7 +17,7 @@ const BATCH: usize = 64;
 /// <https://openrouter.ai/docs/api-reference/embeddings>
 #[derive(Clone, Debug)]
 pub struct Embeddings {
-    http: reqwest::Client,
+    http: http::Client,
     base: String,
     key: Option<Key>,
     model: String,
@@ -29,14 +30,20 @@ impl Embeddings {
     /// `base` is the API root, as for the chat client. A server on the same
     /// machine usually asks for no key.
     pub fn new(base: impl Into<String>, key: Option<Key>, model: impl Into<String>) -> Self {
-        let _ = rustls::crypto::ring::default_provider().install_default();
         Self {
-            http: reqwest::Client::new(),
+            http: http::Client::from_env(),
             base: base.into(),
             key,
             model: model.into(),
             named: false,
         }
+    }
+
+    /// The same client, enforcing `policy` on outbound requests.
+    #[must_use]
+    pub fn with_policy(mut self, policy: http::Policy) -> Self {
+        self.http = http::Client::with_policy(policy);
+        self
     }
 
     /// The same client, naming taverne in the referer and title headers
@@ -64,7 +71,7 @@ impl Embeddings {
     async fn batch(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, ProviderError> {
         let mut request = self
             .http
-            .post(format!("{}/embeddings", self.base))
+            .post(format!("{}/embeddings", self.base))?
             .json(&json!({"model": self.model, "input": texts}));
         if self.named {
             request = request

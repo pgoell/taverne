@@ -112,7 +112,13 @@ impl<'a> Folder<'a> {
     /// there is none, as SillyTavern's delete answers 404.
     pub fn delete(&self, name: &str) -> Result<(), PresetError> {
         let path = self.file(name)?;
-        fs::remove_file(&path).map_err(|source| gone(&path, name, source))
+        self.data.remove_file(&path).map_err(|error| {
+            if error.is_not_found() {
+                PresetError::Missing(name.to_owned())
+            } else {
+                error.into()
+            }
+        })
     }
 
     fn file(&self, name: &str) -> Result<PathBuf, PresetError> {

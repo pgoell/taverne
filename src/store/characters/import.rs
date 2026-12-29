@@ -11,7 +11,7 @@ use crate::format::card::byaf::{self, Byaf, Image};
 use crate::format::card::charx::{self, Asset, Place};
 use crate::format::card::{self, CardError};
 use crate::format::lorebook;
-use crate::store::data_dir::Kind;
+use crate::store::data_dir::{DataDir, Kind};
 use crate::store::worlds::Worlds;
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -85,7 +85,7 @@ impl Characters {
             Place::Gallery => self.data.file(Kind::UserImages, &[name, &file])?,
         };
         if asset.place != Place::Gallery {
-            remove_same_stem(&path, &asset.stem)?;
+            remove_same_stem(&self.data, &path, &asset.stem)?;
         }
         self.store(&path, &asset.bytes)
     }
@@ -216,7 +216,7 @@ fn extension_of(path: &str) -> &str {
 
 /// Removes every file beside `path` named `stem` with any extension, as
 /// SillyTavern's sprite upload replaces a sprite.
-fn remove_same_stem(path: &Path, stem: &str) -> Result<(), CharacterError> {
+fn remove_same_stem(data: &DataDir, path: &Path, stem: &str) -> Result<(), CharacterError> {
     let Some(folder) = path.parent() else {
         return Ok(());
     };
@@ -226,7 +226,7 @@ fn remove_same_stem(path: &Path, stem: &str) -> Result<(), CharacterError> {
     for found in listed.flatten() {
         let file = found.path();
         if file.is_file() && file.file_stem().is_some_and(|named| named == stem) {
-            fs::remove_file(&file).map_err(|source| CharacterError::Io { path: file, source })?;
+            data.remove_file(&file)?;
         }
     }
     Ok(())

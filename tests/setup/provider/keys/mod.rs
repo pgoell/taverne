@@ -2,7 +2,11 @@ use std::fs;
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use taverne::api::app::router;
+use taverne::api::guard::Hosts;
+use taverne::api::state::Shared;
 use taverne::provider::chat::openrouter::client::KEY_VAR;
+use taverne::store::settings::secrets::SecretsCipher;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -272,4 +276,48 @@ async fn an_unknown_provider_is_not_found() {
 
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(!fixture.data().secrets().exists());
+}
+
+#[tokio::test]
+async fn encrypted_keys_are_stored_as_envelope_and_work_through_the_api() {
+    without_env_key();
+    let fixture = Fixture::new("keys-encrypted");
+    let base = provider_taking(STORED).await;
+    let cipher = SecretsCipher::from_bytes([0x5a; 32]);
+    let app = || {
+        router(
+            Shared::new(fixture.data().with_secrets_cipher(cipher.clone()), &base),
+            Hosts::default(),
+        )
+    };
+
+    let (status, added) = put(app(), "/api/keys/openrouter", json!({"key": STORED})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(in_use(&added), json!(["stored", "*******xyz"]));
+
+    let on_disk = fs::read_to_string(fixture.data().secrets()).expect("secrets.json exists");
+    assert!(!on_disk.contains(STORED));
+    let envelope: Value = serde_json::from_str(&on_disk).expect("envelope JSON");
+    assert_eq!(envelope["$taverne_encrypted"], json!(1));
+    assert_eq!(envelope["alg"], json!("xchacha20poly1305"));
+
+    let (status, listed) = get(app(), "/api/keys").await;
+    assert_eq!(status, StatusCode::OK);
+    let openrouter = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["provider"] == "openrouter")
+        .unwrap();
+    assert_eq!(openrouter["hint"], "*******xyz");
+    assert!(!listed.to_string().contains(STORED));
+
+    let (status, models) = get(app(), "/api/models").await;
+    assert_eq!(status, StatusCode::OK, "{models}");
+    assert_eq!(models["models"][0]["id"], "a/model");
+
+    let (status, failed) = get(fixture.app(), "/api/keys").await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(failed["error"]["code"], "internal");
+    assert!(!failed.to_string().contains(STORED));
 }

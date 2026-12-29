@@ -24,6 +24,12 @@ pub enum Error {
     /// and overflows its stack; a server runs scripts it did not write.
     #[error("nested too deeply")]
     TooDeep,
+    /// The run executed more steps than its step budget allows.
+    #[error("script exceeded the limit of {limit} steps")]
+    StepLimitExceeded { limit: usize },
+    /// The run spent more active time than its timeout allows.
+    #[error("script timed out after {limit_ms} ms")]
+    TimedOut { limit_ms: u64 },
     /// The script text could not be read. The message names the problem
     /// alone, since [`Error::position`] carries the place counted from 1.
     #[error("{}", .0.problem)]

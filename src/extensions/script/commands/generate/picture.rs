@@ -35,7 +35,10 @@ fn imagine<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
             ));
         }
         let state = call.run.state().clone();
-        let picture = drawn(&state, &card, &chat, mode, text)
+        let picture = call
+            .run
+            .sink()
+            .pause(drawn(&state, &card, &chat, mode, text))
             .await
             .map_err(refused)?;
         Ok(Value::Text(picture.url))

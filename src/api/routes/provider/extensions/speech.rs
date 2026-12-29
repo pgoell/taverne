@@ -21,6 +21,7 @@ use utoipa_axum::routes;
 
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
+use crate::provider::http;
 use crate::provider::key::Key;
 use crate::store::settings::file::Settings;
 
@@ -370,13 +371,16 @@ async fn synthesize(
         })
         .unwrap_or(DEFAULT_OPENAI_VOICE);
     let key = tts_key(&shared, &parsed_url)?;
-    let client = reqwest::Client::new();
-    let mut request = client.post(parsed_url).json(&json!({
-        "model": model,
-        "input": spoken.text,
-        "voice": voice,
-        "response_format": "mp3",
-    }));
+    let client = http::Client::with_policy(shared.outbound_policy());
+    let mut request = client
+        .post_url(parsed_url)
+        .map_err(|blocked| Error::new(Code::BadRequest, blocked.to_string()))?
+        .json(&json!({
+            "model": model,
+            "input": spoken.text,
+            "voice": voice,
+            "response_format": "mp3",
+        }));
     if let Some(ref key) = key
         && !key.is_empty()
     {

@@ -21,9 +21,9 @@ pub const LLM: i64 = 2;
 /// `EXPRESSION_API.none`: no classification, which is SillyTavern's default.
 pub const NONE: i64 = 99;
 
-/// SillyTavern's `DEFAULT_LLM_PROMPT`, where `{{labels}}` stands for the
-/// labels the classifier may answer with.
-pub const DEFAULT_PROMPT: &str = "Ignore previous instructions. Classify the emotion of the last message. Output just one word, e.g. \"joy\" or \"anger\". Choose only one of the following labels: {{labels}}";
+/// Default instruction for LLM emotion classification, where `{{labels}}`
+/// expands to the allowed expression labels.
+pub const DEFAULT_PROMPT: &str = "Classify the emotional tone of the latest message. Reply with exactly one label chosen from this list: {{labels}}";
 
 /// SillyTavern's `DEFAULT_EXPRESSIONS`: the labels every character has,
 /// whether it has a sprite for them or not.

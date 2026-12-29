@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 use crate::extensions::script::parse::Flags;
 use crate::prompt::macros::context::Rules;
 use crate::store::data_dir::{DataDir, DataDirError};
+use crate::store::settings::secrets::SecretsCipherError;
 
 /// SillyTavern writes the file as `JSON.stringify(settings, null, 4)` in
 /// `writeSettings` of `src/endpoints/settings.js`
@@ -100,6 +101,8 @@ pub enum SettingsError {
     Json(#[from] serde_json::Error),
     #[error(transparent)]
     Dir(#[from] DataDirError),
+    #[error(transparent)]
+    Cipher(#[from] SecretsCipherError),
 }
 
 /// SillyTavern's `settings.json`, as the keys it holds. taverne knows a few of
@@ -122,7 +125,11 @@ pub struct Settings {
 impl Settings {
     /// Reads the text of a `settings.json`.
     pub fn parse(text: &str) -> Result<Self, SettingsError> {
-        match serde_json::from_str(text)? {
+        Self::from_value(serde_json::from_str(text)?)
+    }
+
+    pub(crate) fn from_value(value: Value) -> Result<Self, SettingsError> {
+        match value {
             Value::Object(keys) => Ok(Self { keys }),
             _ => Err(SettingsError::NotAnObject),
         }

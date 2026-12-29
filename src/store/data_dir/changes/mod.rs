@@ -1,12 +1,14 @@
-mod watch;
+pub(super) mod watch;
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use serde::Serialize;
 use tokio::sync::{broadcast, watch as signal};
 use utoipa::ToSchema;
 
+use self::watch::Target;
 use crate::store::data_dir::DataDir;
 
 /// How many numbered changes are kept for a reader that reconnects, so that
@@ -116,10 +118,136 @@ pub struct Changes {
 #[derive(Debug)]
 struct Inner {
     data: DataDir,
+    watch: bool,
+    subscribed: AtomicBool,
     kept: Mutex<Kept>,
     sender: broadcast::Sender<Note>,
     watching: OnceLock<Option<watch::Watching>>,
     closed: signal::Sender<bool>,
+}
+
+/// Shared state attached to a [`DataDir`] for sole-writer mode: card/chat
+/// mutation counters for [`crate::store::index::Index`] invalidation and direct
+/// change listeners for [`Changes`] when filesystem watching is disabled.
+#[derive(Debug, Default)]
+pub(crate) struct Tracker {
+    sole_writer: AtomicBool,
+    has_listeners: AtomicBool,
+    cards: AtomicU64,
+    chats: AtomicU64,
+    listeners: Mutex<Vec<Weak<Inner>>>,
+}
+
+impl Tracker {
+    pub(crate) fn set_sole_writer(&self) {
+        self.sole_writer.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn is_sole_writer(&self) -> bool {
+        self.sole_writer.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn cards(&self) -> u64 {
+        self.cards.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn chats(&self) -> u64 {
+        self.chats.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn observing(&self) -> bool {
+        if !self.has_listeners.load(Ordering::Acquire) {
+            return false;
+        }
+        !self.active_listeners().is_empty()
+    }
+
+    pub(crate) fn record(&self, target: Target<'_>, revision: impl FnOnce() -> Option<String>) {
+        self.bump(&target);
+        let active = self.active_listeners();
+        if active.is_empty() {
+            return;
+        }
+        let change = target.into_change(revision);
+        for inner in active {
+            inner.publish(change.clone());
+        }
+    }
+
+    pub(crate) fn record_rename(
+        &self,
+        from: Option<Target<'_>>,
+        to: Option<Target<'_>>,
+        to_revision: impl FnOnce() -> Option<String>,
+    ) {
+        if let Some(target) = &from {
+            self.bump(target);
+        }
+        if let Some(target) = &to {
+            self.bump(target);
+        }
+        let active = self.active_listeners();
+        if active.is_empty() {
+            return;
+        }
+        let first = from.map(|target| target.into_change(|| None));
+        let second = to.map(|target| target.into_change(to_revision));
+        if let Some(change) = &first {
+            for inner in &active {
+                inner.publish(change.clone());
+            }
+        }
+        if let Some(change) = second
+            && first.as_ref() != Some(&change)
+        {
+            for inner in &active {
+                inner.publish(change.clone());
+            }
+        }
+    }
+
+    fn bump(&self, target: &Target<'_>) {
+        if target.dirties_cards() {
+            self.cards.fetch_add(1, Ordering::Release);
+        }
+        if target.dirties_chats() {
+            self.chats.fetch_add(1, Ordering::Release);
+        }
+    }
+
+    fn register(&self, inner: &Arc<Inner>) {
+        let mut listeners = self
+            .listeners
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        listeners.retain(|weak| weak.strong_count() > 0);
+        listeners.push(Arc::downgrade(inner));
+        self.has_listeners.store(true, Ordering::Release);
+    }
+
+    fn active_listeners(&self) -> Vec<Arc<Inner>> {
+        if !self.has_listeners.load(Ordering::Acquire) {
+            return Vec::new();
+        }
+        let mut listeners = self
+            .listeners
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mut live = Vec::new();
+        listeners.retain(|weak| match weak.upgrade() {
+            Some(inner) => {
+                if inner.subscribed.load(Ordering::Acquire) {
+                    live.push(inner);
+                }
+                true
+            }
+            None => false,
+        });
+        if listeners.is_empty() {
+            self.has_listeners.store(false, Ordering::Release);
+        }
+        live
+    }
 }
 
 #[derive(Debug)]
@@ -131,20 +259,42 @@ struct Kept {
 impl Changes {
     #[must_use]
     pub fn new(data: DataDir) -> Self {
+        let watch = !data.is_sole_writer();
+        Self::build(data, watch)
+    }
+
+    /// A feed that receives mutations made through `data` directly without
+    /// spawning a filesystem watcher thread or consuming inotify watches.
+    #[must_use]
+    pub fn without_watch(data: DataDir) -> Self {
+        Self::build(data, false)
+    }
+
+    fn build(data: DataDir, watch: bool) -> Self {
         let (sender, _) = broadcast::channel(QUEUED);
         let started = u64::try_from(jiff::Timestamp::now().as_microsecond()).unwrap_or_default();
-        Self {
-            inner: Arc::new(Inner {
-                data,
-                kept: Mutex::new(Kept {
-                    next: started,
-                    notes: VecDeque::new(),
-                }),
-                sender,
-                watching: OnceLock::new(),
-                closed: signal::Sender::new(false),
+        let inner = Arc::new(Inner {
+            data: data.clone(),
+            watch,
+            subscribed: AtomicBool::new(false),
+            kept: Mutex::new(Kept {
+                next: started,
+                notes: VecDeque::new(),
             }),
+            sender,
+            watching: OnceLock::new(),
+            closed: signal::Sender::new(false),
+        });
+        if !watch {
+            data.tracker().register(&inner);
         }
+        Self { inner }
+    }
+
+    /// Whether a filesystem watcher is currently active for this feed.
+    #[must_use]
+    pub fn is_watching(&self) -> bool {
+        self.inner.watching.get().is_some_and(Option::is_some)
     }
 
     /// Whether anyone reads the changes, so a writer can spare building one
@@ -171,9 +321,12 @@ impl Changes {
     /// starts with [`Change::Resync`].
     #[must_use]
     pub fn subscribe(&self, after: Option<u64>) -> Feed {
-        self.inner
-            .watching
-            .get_or_init(|| watch::start(&self.inner.data, Arc::downgrade(&self.inner)));
+        self.inner.subscribed.store(true, Ordering::Release);
+        if self.inner.watch {
+            self.inner
+                .watching
+                .get_or_init(|| watch::start(&self.inner.data, Arc::downgrade(&self.inner)));
+        }
         let kept = self
             .inner
             .kept

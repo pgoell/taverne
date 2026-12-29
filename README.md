@@ -74,6 +74,15 @@ localhost. Behind a reverse proxy, put the name it serves taverne under in
 another site's page sends answers 403 too, whatever the name, and an upload
 names its media type, such as `application/octet-stream`.
 
+**Where it connects out to.** Self-hosted setups often talk to local endpoints
+such as Ollama, vLLM, LM Studio, local TTS or LibreTranslate, so private and
+loopback addresses are reachable by default. In cloud or shared deployments,
+set `TAVERNE_BLOCK_PRIVATE_NET=true` (or `1`) to restrict outbound HTTP
+requests (custom providers, text completion servers, embeddings, translation,
+TTS, tool webhooks and card imports) to `http`/`https` public IP addresses,
+validating literal hosts, DNS answers and up to five redirect hops against
+private, loopback, link-local/IMDS, CGNAT and IPv4-mapped/NAT64 IPv6 ranges.
+
 **Whether it serves the frontend.** `TAVERNE_WEB` names the folder of the built
 frontend, the `frontend/dist` that `mise run fe:build` writes, and taverne then
 serves it at every path that is not under `/api`. Unset or empty, taverne
@@ -89,6 +98,14 @@ TAVERNE_WEB=frontend/dist mise run dev        # the app at http://127.0.0.1:8000
 folder it found as it starts, and stops with the path it looked at when the
 folder is not there.
 
+**Sole-writer mode.** `TAVERNE_NO_WATCH` (`1` or `true`, case-insensitive;
+default off) disables filesystem watching for containerized or multi-tenant
+deployments where only taverne writes to the data folder. In this mode taverne
+uses no `inotify` watches or watcher thread, announces changes directly from its
+own writes, renames and deletes, and skips directory scans in the SQLite index
+until a card or chat is mutated through taverne. Leave it unset when sharing a
+data folder with SillyTavern or editing files by hand.
+
 **Where it finds its keys.** The API keys are the ones SillyTavern keeps, in
 `secrets.json` in the user folder, `$TAVERNE_DATA/default-user/secrets.json`,
 so a key set in either app is used by both. Each provider keeps several keys,
@@ -99,6 +116,49 @@ all. No answer carries a key back, only a hint such as `*******abc`.
 `OPENROUTER_API_KEY` and `OPENAI_API_KEY`, when set, override the stored key of
 their provider. The server reads the key on each request to the provider, so a
 new key takes effect without a restart.
+
+**Encrypting `secrets.json` at rest.** For cloud deployments where API keys
+should not sit in plaintext on disk, set one of two environment variables
+(keep the master key outside `TAVERNE_DATA`):
+
+- `TAVERNE_SECRETS_KEY`: a 32-byte master key encoded as base64 (standard or
+  URL-safe, with or without padding) or 64-character hex (for example,
+  `openssl rand -base64 32`).
+- `TAVERNE_SECRETS_KEY_FILE`: path to a file containing 32 raw bytes or trimmed
+  base64/hex text (such as a Docker secret or systemd `LoadCredential`).
+
+Setting both variables, or an invalid key, fails startup immediately. When
+configured, taverne writes `secrets.json` with owner-only permissions (`0o600`
+on Unix) as an XChaCha20-Poly1305 JSON envelope with a fresh random 192-bit
+nonce on every save. An existing plaintext `secrets.json` still loads
+seamlessly and is encrypted on the next save. When neither variable is set,
+taverne reads and writes plaintext SillyTavern `secrets.json`, and refuses an
+encrypted file with an error naming those variables.
+
+**Resource quotas and abuse guards.** Every limit is optional and defaults to
+the unrestricted self-hosted behaviour when its environment variable is unset
+or empty (STscript runs still enforce their default 10,000-step cap unless
+overridden). Any non-positive or non-integer value fails startup:
+
+- `TAVERNE_MAX_DISK_BYTES`: maximum total size in bytes across `default-user`
+  and `_taverne`. Writes through `DataDir` check the replacement delta when
+  overwriting an existing file, stream with a bounded copy so oversized inputs
+  cannot overshoot the cap, and answer `413` (`quota_exceeded`) when full.
+- `TAVERNE_MAX_UPLOAD_BYTES`: caps individual HTTP upload bodies to
+  `min(cap, route_default)` and caps card URL downloads in `/api/characters/import-url`,
+  answering `413` (`payload_too_large`) when exceeded.
+- `TAVERNE_MAX_CONCURRENT_REPLIES`: maximum simultaneous reply or script runs
+  across all chats. Additional runs answer `429` (`too_many_requests`) while
+  at capacity.
+- `TAVERNE_MAX_VECTORS`: maximum total rows stored in `_taverne/vectors.sqlite`.
+  Inserts that would pass the limit roll back atomically and report
+  `quota_exceeded` (`413`).
+- `TAVERNE_MAX_SCRIPT_STEPS`: maximum command steps executed by one STscript
+  run across all closures and loops (default `10000`).
+- `TAVERNE_SCRIPT_TIMEOUT_MS`: maximum active (non-suspended) execution time in
+  milliseconds for one STscript run (unset = unlimited). Time spent waiting on
+  interactive client prompts and external provider or outbound calls does not
+  count against this budget.
 
 **Connection profiles.** `/api/profiles` reads and writes SillyTavern's
 connection manager profiles, each a provider, model, preset, templates and key
@@ -187,6 +247,27 @@ and rebuilt on start.
 
 ## Licence and credits
 
-taverne is licensed under the GNU Affero General Public License, version 3 (see `LICENSE`).
+taverne is **Source-Available under the Functional Source License, Version 1.1,
+Apache 2.0 Future License (`FSL-1.1-ALv2`)** (see `LICENSE`).
 
-It reads and writes the character cards, chat files and macros of [SillyTavern](https://github.com/SillyTavern/SillyTavern), and its handling of them follows SillyTavern's source, which is under the same licence. taverne is a separate project and not part of SillyTavern.
+- **Free forever for personal and internal self-hosting:** you may inspect,
+  modify, and run taverne for personal use, internal use, non-commercial
+  education, and non-commercial research.
+- **Commercial competing hosting is reserved:** making taverne available to
+  others as a competing commercial product or hosted service is reserved for
+  Taverne Cloud.
+- **Automatic conversion to Apache-2.0:** two years after each version is made
+  available, that version automatically and irrevocably converts to the Apache
+  License, Version 2.0 (`Apache-2.0`).
+
+taverne is a separate Rust + TypeScript project that is not affiliated with
+[SillyTavern](https://github.com/SillyTavern/SillyTavern). It reads and writes
+SillyTavern's character cards, chat files, presets, and macros, and doc
+comments in the codebase cite SillyTavern's format and behaviour definitions
+where taverne matches them for compatibility. The default prompts shipped in
+`src/` are original to taverne.
+
+Commits prior to the `FSL-1.1-ALv2` relicense remain under their original
+`AGPL-3.0-only` license. Unshipped third-party compatibility test fixtures under
+`tests/` are not compiled into the taverne binary and are documented in
+`tests/THIRD_PARTY_FIXTURES.md`.

@@ -142,7 +142,7 @@ impl Sprites {
         self.data.write(&path, &mut Cursor::new(bytes))?;
         for old in self.files(card, name)? {
             if old.file_name() != path.file_name() {
-                remove(&old)?;
+                self.data.remove_file(&old)?;
             }
         }
         sprite_of(&file, &folder.join(&file)).ok_or(SpriteError::NotAPicture)
@@ -201,7 +201,7 @@ impl Sprites {
             return Err(missing(card, name));
         }
         for file in files {
-            remove(&file)?;
+            self.data.remove_file(&file)?;
         }
         Ok(())
     }
@@ -272,13 +272,6 @@ fn named(path: &Path, name: &str) -> Result<String, SpriteError> {
     path.file_name()
         .map(|safe| safe.to_string_lossy().into_owned())
         .ok_or_else(|| DataDirError::Name(name.to_owned()).into())
-}
-
-fn remove(path: &Path) -> Result<(), SpriteError> {
-    fs::remove_file(path).map_err(|source| SpriteError::Io {
-        path: path.to_path_buf(),
-        source,
-    })
 }
 
 /// The sprite the file `name` at `path` is, or none for a file no browser

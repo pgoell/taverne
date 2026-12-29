@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value as Json;
@@ -141,6 +142,7 @@ pub struct Sink {
     /// Where the events go, `None` for a run nobody watches.
     out: Option<mpsc::Sender<Event>>,
     answers: Arc<Answers>,
+    suspended_nanos: AtomicU64,
 }
 
 impl Sink {
@@ -150,6 +152,7 @@ impl Sink {
         Self {
             out: Some(out),
             answers: Arc::default(),
+            suspended_nanos: AtomicU64::new(0),
         }
     }
 
@@ -162,7 +165,25 @@ impl Sink {
         Self {
             out: None,
             answers: Arc::default(),
+            suspended_nanos: AtomicU64::new(0),
         }
+    }
+
+    /// Cumulative time this run spent suspended waiting for client answers or
+    /// external provider/network calls.
+    pub(crate) fn suspended(&self) -> Duration {
+        Duration::from_nanos(self.suspended_nanos.load(Ordering::Relaxed))
+    }
+
+    /// Runs `work` while pausing the active-execution clock so upstream
+    /// provider latency and client waits do not count against the script
+    /// timeout budget.
+    pub(crate) async fn pause<F: std::future::Future>(&self, work: F) -> F::Output {
+        let _pause = Pause {
+            started: Instant::now(),
+            counter: &self.suspended_nanos,
+        };
+        work.await
     }
 
     /// Where the answers to this run's effects arrive, which the route that
@@ -216,7 +237,19 @@ impl Sink {
             self.answers.drop_ticket(ticket);
             return Err(Gone);
         }
-        answer.await.map_err(|_| Gone)
+        self.pause(answer).await.map_err(|_| Gone)
+    }
+}
+
+struct Pause<'a> {
+    started: Instant,
+    counter: &'a AtomicU64,
+}
+
+impl Drop for Pause<'_> {
+    fn drop(&mut self) {
+        let elapsed = u64::try_from(self.started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        self.counter.fetch_add(elapsed, Ordering::Relaxed);
     }
 }
 
