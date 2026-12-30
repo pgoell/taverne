@@ -60,17 +60,28 @@ impl Known {
             seen_chats: None,
         })
     }
+
+    /// The ids of the chats `wanted` keeps, given whether each is a group
+    /// chat, its card's folder and its file name, highest first.
+    pub(super) fn chat_ids(&self, wanted: impl Fn(bool, &str, &str) -> bool) -> Vec<i64> {
+        let mut ids: Vec<i64> = self
+            .chats
+            .iter()
+            .filter(|((group, card, file), _)| wanted(*group, card, file))
+            .map(|(_, (id, _))| *id)
+            .collect();
+        ids.sort_unstable_by(|left, right| right.cmp(left));
+        ids
+    }
 }
 
 /// A file the folder holds now.
 struct Found {
     path: PathBuf,
     /// Whether it is a group chat, which lies in `group chats` rather than
-    /// in a card's folder.
-    group: bool,
-    /// The card's folder, empty for a group chat.
-    card: String,
-    file: String,
+    /// in a card's folder; the card's folder, empty for a group chat; and the
+    /// file name.
+    key: ChatKey,
     seen: Seen,
 }
 
@@ -93,13 +104,14 @@ pub(super) fn cards(
     let mut kept = known.cards.clone();
     let mut updated = HashMap::with_capacity(found.len());
     for file in found {
-        if kept.remove(&file.file) == Some(file.seen) {
-            updated.insert(file.file, file.seen);
+        let name = &file.key.2;
+        if kept.remove(name) == Some(file.seen) {
+            updated.insert(file.key.2, file.seen);
             continue;
         }
         let Ok(raw) = fs::read(&file.path) else {
             tx.prepare_cached("DELETE FROM card WHERE file = ?1")?
-                .execute([&file.file])?;
+                .execute([name])?;
             continue;
         };
         let read = card::read(&raw).ok();
@@ -116,7 +128,7 @@ pub(super) fn cards(
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         )?
         .execute(params![
-            file.file,
+            name,
             file.seen.0,
             file.seen.1,
             read.as_ref().map(|card| &card.name),
@@ -136,7 +148,7 @@ pub(super) fn cards(
                 .unwrap_or_default(),
             read.as_ref().map(card::Card::chat_name),
         ])?;
-        updated.insert(file.file, file.seen);
+        updated.insert(file.key.2, file.seen);
     }
     for file in kept.keys() {
         tx.prepare_cached("DELETE FROM card WHERE file = ?1")?
@@ -192,10 +204,9 @@ pub(super) fn chats(
     let mut updated = HashMap::with_capacity(found.len());
     let mut changed = Vec::new();
     for file in found {
-        let key = (file.group, file.card.clone(), file.file.clone());
-        match kept.remove(&key) {
+        match kept.remove(&file.key) {
             Some((id, seen)) if seen == file.seen => {
-                updated.insert(key, (id, seen));
+                updated.insert(file.key, (id, seen));
             }
             Some((id, _)) => {
                 forget(&tx, id)?;
@@ -210,10 +221,7 @@ pub(super) fn chats(
     changed.sort_by_key(|file| file.seen);
     for file in &changed {
         if let Some(id) = store(&tx, file)? {
-            updated.insert(
-                (file.group, file.card.clone(), file.file.clone()),
-                (id, file.seen),
-            );
+            updated.insert(file.key.clone(), (id, file.seen));
         }
     }
     tx.commit()?;
@@ -226,14 +234,14 @@ fn cards_match(found: &[Found], known: &HashMap<String, Seen>) -> bool {
     found.len() == known.len()
         && found
             .iter()
-            .all(|file| known.get(&file.file) == Some(&file.seen))
+            .all(|file| known.get(&file.key.2) == Some(&file.seen))
 }
 
 fn chats_match(found: &[Found], known: &HashMap<ChatKey, (i64, Seen)>) -> bool {
     found.len() == known.len()
         && found.iter().all(|file| {
             known
-                .get(&(file.group, file.card.clone(), file.file.clone()))
+                .get(&file.key)
                 .is_some_and(|(_, seen)| *seen == file.seen)
         })
 }
@@ -259,9 +267,9 @@ fn store(tx: &Transaction<'_>, file: &Found) -> Result<Option<i64>, IndexError> 
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
     )?
     .execute(params![
-        file.group,
-        file.card,
-        file.file,
+        file.key.0,
+        file.key.1,
+        file.key.2,
         file.seen.0,
         file.seen.1,
         info.file_size,
@@ -345,16 +353,22 @@ fn scan_folder(
         {
             continue;
         }
-        let Ok(meta) = fs::metadata(&path) else {
+        let meta = match entry.metadata() {
+            Ok(meta) if meta.file_type().is_symlink() => fs::metadata(&path),
+            read => read,
+        };
+        let Ok(meta) = meta else {
             continue;
         };
         if !meta.is_file() {
             continue;
         }
         found.push(Found {
-            group,
-            card: card.to_owned(),
-            file: entry.file_name().to_string_lossy().into_owned(),
+            key: (
+                group,
+                card.to_owned(),
+                entry.file_name().to_string_lossy().into_owned(),
+            ),
             seen: seen_of(&meta),
             path,
         });

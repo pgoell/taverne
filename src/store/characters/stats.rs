@@ -11,6 +11,7 @@ use jiff::tz::TimeZone;
 use regex::Regex;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 
 use crate::format::chat::{self, is_truthy};
 use crate::store::data_dir::{DataDir, DataDirError, Kind};
@@ -263,7 +264,7 @@ fn usage(folder: &Path) -> Result<Usage, StatsError> {
 }
 
 /// `calculateTotalGenTimeAndWordCount` over the text of one chat file.
-fn tally(text: &str, seen: &mut HashSet<String>) -> Tally {
+fn tally(text: &str, seen: &mut HashSet<[u8; 32]>) -> Tally {
     let mut tally = Tally {
         gen_time: Some(0),
         user_words: 0,
@@ -283,11 +284,12 @@ fn tally(text: &str, seen: &mut HashSet<String>) -> Tally {
 
 /// What one line adds. Returns early where the JavaScript throws, which its
 /// `try` turns into skipping the rest of the line.
-fn count(line: &Map<String, Value>, seen: &mut HashSet<String>, tally: &mut Tally) -> Option<()> {
+/// `seen` holds the SHA-256 of each message text counted so far.
+fn count(line: &Map<String, Value>, seen: &mut HashSet<[u8; 32]>, tally: &mut Tally) -> Option<()> {
     let truthy = |key: &str| line.get(key).is_some_and(is_truthy);
     let mes = if truthy("mes") {
         let text = line.get("mes")?.as_str()?;
-        if !seen.insert(text.to_owned()) {
+        if !seen.insert(Sha256::digest(text.as_bytes()).into()) {
             return Some(());
         }
         Some(text)

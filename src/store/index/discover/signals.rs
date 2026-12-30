@@ -3,7 +3,6 @@ use std::collections::{HashMap, HashSet};
 use super::rank::RankInput;
 use super::store::{Action, AiTagRecord, EventRecord};
 use super::tfidf::{SparseVec, build_corpus};
-use crate::store::index::vectors::cosine;
 use crate::store::index::{CardProfile, ChatEngagement};
 
 const DAY_MS: f64 = 86_400_000.0;
@@ -21,7 +20,9 @@ pub(crate) struct Features<'a> {
     pub by_stem: HashMap<&'a str, &'a CardProfile>,
     pub tfidf: HashMap<String, SparseVec>,
     pub tags: HashMap<&'a str, Vec<(String, f32)>>,
-    pub embeddings: &'a HashMap<String, Vec<f32>>,
+    /// Each card's embedding scaled to length one, or all zeros when it has
+    /// none, so that a dot product of two is their cosine.
+    pub embeddings: HashMap<&'a str, Vec<f32>>,
 }
 
 impl<'a> Features<'a> {
@@ -41,11 +42,16 @@ impl<'a> Features<'a> {
                 merged_tags(card, input.ui_tags, input.ai_tags),
             );
         }
+        let embeddings = input
+            .embeddings
+            .iter()
+            .map(|(stem, vector)| (stem.as_str(), unit(vector)))
+            .collect();
         Self {
             by_stem,
             tfidf,
             tags,
-            embeddings: input.embeddings,
+            embeddings,
         }
     }
 
@@ -58,12 +64,27 @@ impl<'a> Features<'a> {
             .embeddings
             .get(a)
             .zip(self.embeddings.get(b))
-            .map(|(ea, eb)| cosine(ea, eb).max(0.0));
+            .map(|(ea, eb)| dot(ea, eb).max(0.0));
         match dense {
             Some(emb) => 0.68 * emb + 0.32 * sparse,
             None => sparse,
         }
     }
+}
+
+fn unit(vector: &[f32]) -> Vec<f32> {
+    let norm = vector.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if norm == 0.0 {
+        return vec![0.0; vector.len()];
+    }
+    vector.iter().map(|x| x / norm).collect()
+}
+
+fn dot(a: &[f32], b: &[f32]) -> f32 {
+    if a.len() != b.len() {
+        return 0.0;
+    }
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 /// Aggregated user taste signals derived from chat history, favourites, and

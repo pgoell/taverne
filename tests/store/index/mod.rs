@@ -11,6 +11,7 @@ use taverne::store::index::{CardEntry, Hit, Index, Owner};
 
 use crate::Scratch;
 
+mod scoped;
 mod vectors;
 
 const ADA_CHAT: &str = concat!(

@@ -209,29 +209,13 @@ impl Sprites {
     /// Every sprite of `card` with the file it is, sorted by file name.
     fn found(&self, card: &str) -> Result<Vec<(String, Sprite)>, SpriteError> {
         let folder = self.folder(card)?;
-        let read = match fs::read_dir(&folder) {
-            Ok(read) => read,
-            Err(failed) if failed.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(source) => {
-                return Err(SpriteError::Io {
-                    path: folder,
-                    source,
-                });
-            }
-        };
-        let mut found = Vec::new();
-        for entry in read {
-            let entry = entry.map_err(|source| SpriteError::Io {
-                path: folder.clone(),
-                source,
-            })?;
-            let file = entry.file_name().to_string_lossy().into_owned();
-            if let Some(sprite) = sprite_of(&file, &entry.path()) {
-                found.push((file, sprite));
-            }
-        }
-        found.sort_by(|(left, _), (right, _)| left.cmp(right));
-        Ok(found)
+        Ok(names(&folder)?
+            .into_iter()
+            .filter_map(|file| {
+                let sprite = sprite_of(&file, &folder.join(&file))?;
+                Some((file, sprite))
+            })
+            .collect())
     }
 
     /// The character's own folder, which also says whether the card is there
@@ -251,11 +235,10 @@ impl Sprites {
     fn files(&self, card: &str, name: &str) -> Result<Vec<PathBuf>, SpriteError> {
         let folder = self.folder(card)?;
         let wanted = named(&self.data.file(Kind::Characters, &[card, name])?, name)?;
-        Ok(self
-            .found(card)?
+        Ok(names(&folder)?
             .into_iter()
-            .filter(|(_, sprite)| sprite.name == wanted)
-            .map(|(file, _)| folder.join(file))
+            .filter(|file| stem_of(file) == Some(wanted.as_str()))
+            .map(|file| folder.join(file))
             .collect())
     }
 }
@@ -277,19 +260,50 @@ fn named(path: &Path, name: &str) -> Result<String, SpriteError> {
 /// The sprite the file `name` at `path` is, or none for a file no browser
 /// would show as a picture.
 fn sprite_of(name: &str, path: &Path) -> Option<Sprite> {
-    if name.starts_with('.') {
-        return None;
-    }
-    let stem = Path::new(name).file_stem()?.to_str()?;
-    let extension = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
-    if !SHOWN.iter().any(|(known, _)| *known == extension) {
-        return None;
-    }
+    let stem = stem_of(name)?;
     Some(Sprite {
         label: label_of(stem),
         name: stem.to_owned(),
         version: written(path),
     })
+}
+
+/// The sprite name of the file `name`: its name without the extension, or
+/// none for a hidden file or one no browser would show as a picture.
+fn stem_of(name: &str) -> Option<&str> {
+    if name.starts_with('.') {
+        return None;
+    }
+    let extension = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
+    if !SHOWN.iter().any(|(known, _)| *known == extension) {
+        return None;
+    }
+    Path::new(name).file_stem()?.to_str()
+}
+
+/// The names of the files in `folder`, sorted, or none when there is no
+/// such folder.
+fn names(folder: &Path) -> Result<Vec<String>, SpriteError> {
+    let read = match fs::read_dir(folder) {
+        Ok(read) => read,
+        Err(failed) if failed.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(source) => {
+            return Err(SpriteError::Io {
+                path: folder.to_path_buf(),
+                source,
+            });
+        }
+    };
+    let mut found = Vec::new();
+    for entry in read {
+        let entry = entry.map_err(|source| SpriteError::Io {
+            path: folder.to_path_buf(),
+            source,
+        })?;
+        found.push(entry.file_name().to_string_lossy().into_owned());
+    }
+    found.sort();
+    Ok(found)
 }
 
 /// When the file at `path` was last written, in milliseconds since the Unix

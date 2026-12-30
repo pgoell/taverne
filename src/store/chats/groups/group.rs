@@ -247,7 +247,7 @@ impl Group {
         let mut out =
             Serializer::with_formatter(&mut written, PrettyFormatter::with_indent(b"    "));
         let rendered = self.0.serialize(&mut out).map(|()| written);
-        unmark(&String::from_utf8_lossy(&rendered.unwrap_or_default()))
+        unmark(&String::from_utf8_lossy(&rendered.unwrap_or_default())).into_owned()
     }
 
     /// The group a file holds, or `None` when the text is no JSON object

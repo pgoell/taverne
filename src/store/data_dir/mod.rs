@@ -25,7 +25,7 @@ pub use self::layout::Kind;
 pub(crate) use self::layout::safe_name;
 use crate::store::chats::Revision;
 use crate::store::settings::secrets::{self, SecretsCipher};
-use quota::DiskQuota;
+use quota::{DiskQuota, Reservation};
 
 const DATA_ENV: &str = "TAVERNE_DATA";
 const DEFAULT_ROOT: &str = "data";
@@ -236,13 +236,20 @@ impl DataDir {
     /// that stops halfway leaves the old file and no temp file behind. Fails
     /// when `path` is not under the user folder, or holds a `.` or `..`.
     pub fn write(&self, path: &Path, source: &mut dyn Read) -> Result<(), DataDirError> {
-        self.write_with_mode(path, source, false)
+        self.write_with_mode(path, source, false, Durability::Full)
     }
 
     /// Like [`Self::write`], with owner-only permissions (`0o600` on Unix) so
     /// files carrying credentials are never group- or world-readable.
     pub fn write_private(&self, path: &Path, source: &mut dyn Read) -> Result<(), DataDirError> {
-        self.write_with_mode(path, source, true)
+        self.write_with_mode(path, source, true, Durability::Full)
+    }
+
+    /// Like [`Self::write`], for a file that can be made again from others,
+    /// as a thumbnail can: still put in place whole by a rename, but never
+    /// flushed to the disk, so a crash may lose it.
+    pub fn write_cache(&self, path: &Path, source: &mut dyn Read) -> Result<(), DataDirError> {
+        self.write_with_mode(path, source, false, Durability::Cache)
     }
 
     fn write_with_mode(
@@ -250,30 +257,29 @@ impl DataDir {
         path: &Path,
         source: &mut dyn Read,
         private: bool,
+        durability: Durability,
     ) -> Result<(), DataDirError> {
         let folder = self.folder_of(path)?;
         let internal = self.user.with_file_name("_taverne");
-        let reservation = self
+        let mut reservation = self
             .disk_quota
             .as_deref()
-            .map(|quota| {
-                quota
-                    .reserve(&self.user, &internal, path)
-                    .map(|(guard, budget)| (guard, budget, quota.max_bytes()))
-            })
+            .map(|quota| quota.reserve(&self.user, &internal, path))
             .transpose()?;
         let temp = folder.join(temp_name());
         let target = watch::classify(&self.user, path);
         let hash = target.as_ref().is_some_and(Target::is_chat) && self.tracker.observing();
-        let budget = reservation
-            .as_ref()
-            .map(|(_, budget, limit)| (*budget, *limit));
+        let write = Writing {
+            private,
+            hash,
+            durability,
+        };
         let done = fs::create_dir_all(folder)
             .map_err(|source| DataDirError::Io {
                 path: path.to_path_buf(),
                 source,
             })
-            .and_then(|()| replace(&temp, path, folder, source, private, hash, budget));
+            .and_then(|()| write.replace(&temp, path, folder, source, reservation.as_mut()));
         let revision = match done {
             Ok(revision) => revision,
             Err(error) => {
@@ -281,6 +287,9 @@ impl DataDir {
                 return Err(error);
             }
         };
+        if let Some(reserved) = reservation {
+            reserved.commit(path);
+        }
         if let Some(target) = target {
             self.tracker.record(target, || revision);
         }
@@ -292,10 +301,11 @@ impl DataDir {
     pub fn rename(&self, from: &Path, to: &Path) -> Result<(), DataDirError> {
         self.folder_of(from)?;
         self.folder_of(to)?;
-        fs::rename(from, to).map_err(|source| DataDirError::Io {
-            path: from.to_path_buf(),
-            source,
-        })?;
+        self.release(to, || fs::rename(from, to))
+            .map_err(|source| DataDirError::Io {
+                path: from.to_path_buf(),
+                source,
+            })?;
         let old = watch::classify(&self.user, from);
         let new = watch::classify(&self.user, to);
         self.tracker.record_rename(old, new, || watch::revision(to));
@@ -305,10 +315,11 @@ impl DataDir {
     /// Removes the file at `path`, which must lie under the user folder.
     pub fn remove_file(&self, path: &Path) -> Result<(), DataDirError> {
         self.folder_of(path)?;
-        fs::remove_file(path).map_err(|source| DataDirError::Io {
-            path: path.to_path_buf(),
-            source,
-        })?;
+        self.release(path, || fs::remove_file(path))
+            .map_err(|source| DataDirError::Io {
+                path: path.to_path_buf(),
+                source,
+            })?;
         if let Some(target) = watch::classify(&self.user, path) {
             self.tracker.record(target, || None);
         }
@@ -324,10 +335,11 @@ impl DataDir {
         } else {
             Vec::new()
         };
-        fs::remove_dir_all(path).map_err(|source| DataDirError::Io {
-            path: path.to_path_buf(),
-            source,
-        })?;
+        self.release(path, || fs::remove_dir_all(path))
+            .map_err(|source| DataDirError::Io {
+                path: path.to_path_buf(),
+                source,
+            })?;
         for child in &children {
             if let Some(target) = watch::classify(&self.user, child) {
                 self.tracker.record(target, || None);
@@ -374,6 +386,13 @@ impl DataDir {
         list(&self.file(Kind::Chats, &[card])?, "jsonl")
     }
 
+    fn release(&self, path: &Path, remove: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+        match self.disk_quota.as_deref() {
+            Some(quota) => quota.release(path, remove),
+            None => remove(),
+        }
+    }
+
     fn folder_of<'a>(&self, path: &'a Path) -> Result<&'a Path, DataDirError> {
         let inside = path
             .strip_prefix(&self.user)
@@ -393,46 +412,69 @@ fn temp_name() -> String {
     format!(".{}.tmp", secrets::id())
 }
 
-fn replace(
-    temp: &Path,
-    path: &Path,
-    folder: &Path,
-    source: &mut dyn Read,
+/// How surely a written file survives a crash.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Durability {
+    /// The file and its folder are flushed to the disk before the write ends.
+    Full,
+    /// The file is flushed, its folder is left for the caller to flush once
+    /// for many files.
+    Folder,
+    /// Nothing is flushed.
+    Cache,
+}
+
+struct Writing {
     private: bool,
     hash: bool,
-    budget: Option<(u64, u64)>,
-) -> Result<Option<String>, DataDirError> {
-    let io_err = |source| DataDirError::Io {
-        path: path.to_path_buf(),
-        source,
-    };
-    let mut file = create_temp(temp, private).map_err(io_err)?;
-    let revision = if hash {
-        let mut digest = DigestWriter {
-            file: &mut file,
-            hasher: Sha256::new(),
+    durability: Durability,
+}
+
+impl Writing {
+    fn replace(
+        &self,
+        temp: &Path,
+        path: &Path,
+        folder: &Path,
+        source: &mut dyn Read,
+        reserved: Option<&mut Reservation<'_>>,
+    ) -> Result<Option<String>, DataDirError> {
+        let io_err = |source| DataDirError::Io {
+            path: path.to_path_buf(),
+            source,
         };
-        copy_stream(source, &mut digest, budget, path)?;
-        Some(Revision::from_digest(&digest.hasher.finalize()).to_string())
-    } else {
-        copy_stream(source, &mut file, budget, path)?;
-        None
-    };
-    file.sync_all().map_err(io_err)?;
-    drop(file);
-    fs::rename(temp, path).map_err(io_err)?;
-    sync_folder(folder).map_err(io_err)?;
-    Ok(revision)
+        let mut file = create_temp(temp, self.private).map_err(io_err)?;
+        let revision = if self.hash {
+            let mut digest = DigestWriter {
+                file: &mut file,
+                hasher: Sha256::new(),
+            };
+            copy_stream(source, &mut digest, reserved, path)?;
+            Some(Revision::from_digest(&digest.hasher.finalize()).to_string())
+        } else {
+            copy_stream(source, &mut file, reserved, path)?;
+            None
+        };
+        if self.durability != Durability::Cache {
+            file.sync_all().map_err(io_err)?;
+        }
+        drop(file);
+        fs::rename(temp, path).map_err(io_err)?;
+        if self.durability == Durability::Full {
+            sync_folder(folder).map_err(io_err)?;
+        }
+        Ok(revision)
+    }
 }
 
 fn copy_stream(
     source: &mut dyn Read,
     dest: &mut dyn Write,
-    budget: Option<(u64, u64)>,
+    reserved: Option<&mut Reservation<'_>>,
     path: &Path,
 ) -> Result<(), DataDirError> {
-    match budget {
-        Some((remaining, limit)) => quota::copy_bounded(source, dest, remaining, limit, path),
+    match reserved {
+        Some(reserved) => quota::copy_bounded(source, dest, reserved, path),
         None => {
             io::copy(source, dest).map_err(|source| DataDirError::Io {
                 path: path.to_path_buf(),

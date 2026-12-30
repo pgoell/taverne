@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -109,10 +110,17 @@ pub(super) fn write(
         &mut body.as_bytes(),
     )?;
     let folder = data.path(Kind::Backups);
+    let mut names = names(&folder)?;
     let of_card = |name: &str| backup_stamp(name, &prefix).is_some();
-    prune(data, &folder, of_card, limits.total_per_card)?;
+    prune(data, &folder, &mut names, of_card, limits.total_per_card)?;
     match limits.total {
-        Some(total) => prune(data, &folder, |name| name.starts_with(PREFIX), total),
+        Some(total) => prune(
+            data,
+            &folder,
+            &mut names,
+            |name| name.starts_with(PREFIX),
+            total,
+        ),
         None => Ok(()),
     }
 }
@@ -264,34 +272,41 @@ fn key(name: &str, sanitized: &str) -> String {
 fn prune(
     data: &DataDir,
     folder: &Path,
+    names: &mut Vec<String>,
     counts: impl Fn(&str) -> bool,
     keep: usize,
 ) -> Result<(), DataDirError> {
+    let mut found: Vec<(Option<&str>, &str)> = names
+        .iter()
+        .filter(|name| counts(name))
+        .map(|name| (stamp_of(name), name.as_str()))
+        .collect();
+    if found.len() <= keep {
+        return Ok(());
+    }
+    found.sort_unstable();
+    let mut dropped = HashSet::new();
+    for (_, name) in &found[..found.len() - keep] {
+        data.remove_file(&folder.join(name))?;
+        dropped.insert((*name).to_owned());
+    }
+    names.retain(|name| !dropped.contains(name));
+    Ok(())
+}
+
+/// The names of the files in `folder`, or none when there is no such folder.
+fn names(folder: &Path) -> Result<Vec<String>, DataDirError> {
     let read = match fs::read_dir(folder) {
         Ok(read) => read,
-        Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(source) => return Err(failed(folder, source)),
     };
     let mut found = Vec::new();
     for entry in read {
-        let name = entry
-            .map_err(|source| failed(folder, source))?
-            .file_name()
-            .to_string_lossy()
-            .into_owned();
-        if counts(&name) {
-            found.push((stamp_of(&name).map(str::to_owned), name));
-        }
+        let entry = entry.map_err(|source| failed(folder, source))?;
+        found.push(entry.file_name().to_string_lossy().into_owned());
     }
-    if found.len() <= keep {
-        return Ok(());
-    }
-    found.sort();
-    for (_, name) in &found[..found.len() - keep] {
-        let path = folder.join(name);
-        data.remove_file(&path)?;
-    }
-    Ok(())
+    Ok(found)
 }
 
 /// The `YYYYMMDD-HHMMSS` a backup's file name ends in.

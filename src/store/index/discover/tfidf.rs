@@ -184,15 +184,15 @@ fn count_terms(
     df: &mut Vec<u32>,
 ) -> HashMap<u32, u32> {
     let mut counts: HashMap<u32, u32> = HashMap::new();
-    for token in tokenize(text) {
-        if stops.contains(token.as_str()) {
-            continue;
+    tokenize(text, |token| {
+        if stops.contains(token) {
+            return;
         }
-        let id = match vocab.get(&token) {
+        let id = match vocab.get(token) {
             Some(&id) => id,
             None => {
                 let id = u32::try_from(df.len()).unwrap_or(u32::MAX);
-                vocab.insert(token, id);
+                vocab.insert(token.to_owned(), id);
                 df.push(0);
                 id
             }
@@ -204,7 +204,7 @@ fn count_terms(
             *slot += 1;
         }
         *entry += 1;
-    }
+    });
     counts
 }
 
@@ -232,27 +232,23 @@ fn to_sparse(counts: HashMap<u32, u32>, idf: &[f32]) -> SparseVec {
     SparseVec { entries: weighted }
 }
 
-fn tokenize(text: &str) -> Vec<String> {
-    let mut tokens = Vec::new();
+/// Hands each lowercased alphanumeric run of 3 to 24 characters that is not
+/// all digits to `token`, in one reused buffer.
+fn tokenize(text: &str, mut token: impl FnMut(&str)) {
     let mut current = String::new();
-    for ch in text.chars() {
+    let mut len = 0usize;
+    for ch in text.chars().chain(std::iter::once(' ')) {
         if ch.is_alphanumeric() {
             for lower in ch.to_lowercase() {
                 current.push(lower);
+                len += 1;
             }
-        } else if !current.is_empty() {
-            push_valid(&mut tokens, std::mem::take(&mut current));
+            continue;
         }
-    }
-    if !current.is_empty() {
-        push_valid(&mut tokens, current);
-    }
-    tokens
-}
-
-fn push_valid(tokens: &mut Vec<String>, token: String) {
-    let len = token.chars().count();
-    if (3..=24).contains(&len) && !token.chars().all(|c| c.is_ascii_digit()) {
-        tokens.push(token);
+        if (3..=24).contains(&len) && !current.bytes().all(|b| b.is_ascii_digit()) {
+            token(&current);
+        }
+        current.clear();
+        len = 0;
     }
 }

@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 /// Marks an escape that `serde_json` refuses. A code point equal to the mark is
 /// stored twice, so that a mark is always the start of a marked escape.
 const MARK: char = '\u{10FFFF}';
@@ -68,14 +70,17 @@ fn mark_at(text: &[char], at: usize, marked: &mut String) -> usize {
 /// Rewrites the escapes `serde_json` refuses but `JSON.parse` keeps, so that
 /// `serde_json` reads the line. Chats SillyTavern wrote hold a lone surrogate
 /// escape such as `\ud83d`, which is not a character.
-pub(crate) fn mark(line: &str) -> String {
+pub(crate) fn mark(line: &str) -> Cow<'_, str> {
+    if !line.contains("\\u") && !line.contains(MARK) {
+        return Cow::Borrowed(line);
+    }
     let text: Vec<char> = line.chars().collect();
     let mut marked = String::with_capacity(line.len());
     let mut at = 0;
     while at < text.len() {
         at += mark_at(&text, at, &mut marked);
     }
-    marked
+    Cow::Owned(marked)
 }
 
 /// The surrogate that a marked character holds.
@@ -105,14 +110,17 @@ fn unmark_at(marked: &[char], at: usize, line: &mut String) -> usize {
 
 /// Writes marked escapes the way SillyTavern's `JSON.stringify` writes them: a
 /// lone surrogate as a lowercase `\uXXXX`, every other character as itself.
-pub(crate) fn unmark(text: &str) -> String {
+pub(crate) fn unmark(text: &str) -> Cow<'_, str> {
+    if !text.contains(MARK) {
+        return Cow::Borrowed(text);
+    }
     let marked: Vec<char> = text.chars().collect();
     let mut line = String::with_capacity(text.len());
     let mut at = 0;
     while at < marked.len() {
         at += unmark_at(&marked, at, &mut line);
     }
-    line
+    Cow::Owned(line)
 }
 
 /// Text a chat holds, for a reader that takes characters rather than JSON: a

@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use rusqlite::{Connection, TransactionBehavior, params, params_from_iter};
@@ -23,6 +24,7 @@ const SCHEMA: &str = "
         vector BLOB NOT NULL
     );
     CREATE INDEX IF NOT EXISTS item_hash ON item (model, collection, hash);
+    CREATE INDEX IF NOT EXISTS item_collection ON item (collection);
 ";
 
 /// How long a write waits for another one to finish before it gives up.
@@ -56,12 +58,21 @@ pub struct Found {
 /// starts its collections empty rather than mixing embeddings that cannot be
 /// compared.
 ///
-/// Each call opens the file afresh, so deleting it while the server runs is
-/// safe: the next call starts an empty store, which the next query fills.
+/// The store and its clones keep one connection open, and each call opens
+/// the file afresh when it is no longer the file that connection has, so
+/// deleting it while the server runs is safe: the next call starts an empty
+/// store, which the next query fills.
 #[derive(Clone, Debug)]
 pub struct Vectors {
     path: PathBuf,
     max_vectors: Option<usize>,
+    open: Arc<Mutex<Option<Open>>>,
+}
+
+#[derive(Debug)]
+struct Open {
+    db: Connection,
+    file: (u64, u64),
 }
 
 impl Vectors {
@@ -69,6 +80,7 @@ impl Vectors {
         Self {
             path: data.vectors(),
             max_vectors: data.max_vectors(),
+            open: Arc::default(),
         }
     }
 
@@ -90,13 +102,15 @@ impl Vectors {
 
     /// The hashes `collection` holds for `model`.
     pub fn hashes(&self, model: &str, collection: &str) -> Result<HashSet<i64>, IndexError> {
-        let db = self.connect()?;
-        let mut statement =
-            db.prepare("SELECT DISTINCT hash FROM item WHERE model = ?1 AND collection = ?2")?;
-        let hashes = statement
-            .query_map(params![model, collection], |row| row.get(0))?
-            .collect::<Result<_, _>>()?;
-        Ok(hashes)
+        self.with(|db| {
+            let mut statement = db.prepare_cached(
+                "SELECT DISTINCT hash FROM item WHERE model = ?1 AND collection = ?2",
+            )?;
+            let hashes = statement
+                .query_map(params![model, collection], |row| row.get(0))?
+                .collect::<Result<_, _>>()?;
+            Ok(hashes)
+        })
     }
 
     /// Adds `items` with their embeddings to `collection`.
@@ -106,64 +120,68 @@ impl Vectors {
         collection: &str,
         items: &[(Item, Vec<f32>)],
     ) -> Result<(), IndexError> {
-        let mut db = self.connect()?;
-        let transaction = if self.max_vectors.is_some() {
-            db.transaction_with_behavior(TransactionBehavior::Immediate)?
-        } else {
-            db.transaction()?
-        };
-        if let Some(limit) = self.max_vectors {
-            let existing = usize::try_from(transaction.query_row(
-                "SELECT COUNT(*) FROM item",
-                [],
-                |row| row.get::<_, i64>(0),
-            )?)
-            .unwrap_or(usize::MAX);
-            if existing.saturating_add(items.len()) > limit {
-                return Err(IndexError::VectorLimitExceeded { limit });
+        self.with(|db| {
+            let transaction = if self.max_vectors.is_some() {
+                db.transaction_with_behavior(TransactionBehavior::Immediate)?
+            } else {
+                db.transaction()?
+            };
+            if let Some(limit) = self.max_vectors {
+                let existing = usize::try_from(transaction.query_row(
+                    "SELECT COUNT(*) FROM item",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )?)
+                .unwrap_or(usize::MAX);
+                if existing.saturating_add(items.len()) > limit {
+                    return Err(IndexError::VectorLimitExceeded { limit });
+                }
             }
-        }
-        {
-            let mut statement = transaction.prepare(
-                "INSERT INTO item (model, collection, hash, idx, text, vector)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            )?;
-            for (item, vector) in items {
-                statement.execute(params![
-                    model,
-                    collection,
-                    item.hash,
-                    item.index,
-                    item.text,
-                    bytes(vector),
-                ])?;
+            {
+                let mut statement = transaction.prepare_cached(
+                    "INSERT INTO item (model, collection, hash, idx, text, vector)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                )?;
+                for (item, vector) in items {
+                    statement.execute(params![
+                        model,
+                        collection,
+                        item.hash,
+                        item.index,
+                        item.text,
+                        bytes(vector),
+                    ])?;
+                }
             }
-        }
-        transaction.commit()?;
-        Ok(())
+            transaction.commit()?;
+            Ok(())
+        })
     }
 
     /// Takes the items of `hashes` out of `collection`.
     pub fn remove(&self, model: &str, collection: &str, hashes: &[i64]) -> Result<(), IndexError> {
-        let mut db = self.connect()?;
-        let transaction = db.transaction()?;
-        {
-            let mut statement = transaction
-                .prepare("DELETE FROM item WHERE model = ?1 AND collection = ?2 AND hash = ?3")?;
-            for hash in hashes {
-                statement.execute(params![model, collection, hash])?;
+        self.with(|db| {
+            let transaction = db.transaction()?;
+            {
+                let mut statement = transaction.prepare_cached(
+                    "DELETE FROM item WHERE model = ?1 AND collection = ?2 AND hash = ?3",
+                )?;
+                for hash in hashes {
+                    statement.execute(params![model, collection, hash])?;
+                }
             }
-        }
-        transaction.commit()?;
-        Ok(())
+            transaction.commit()?;
+            Ok(())
+        })
     }
 
     /// Empties `collection` for every model, as when the file it was made of
     /// is deleted.
     pub fn purge(&self, collection: &str) -> Result<(), IndexError> {
-        self.connect()?
-            .execute("DELETE FROM item WHERE collection = ?1", [collection])?;
-        Ok(())
+        self.with(|db| {
+            db.execute("DELETE FROM item WHERE collection = ?1", [collection])?;
+            Ok(())
+        })
     }
 
     /// All embeddings stored for `model` and `collection`, keyed by item text
@@ -173,24 +191,25 @@ impl Vectors {
         model: &str,
         collection: &str,
     ) -> Result<HashMap<String, Vec<f32>>, IndexError> {
-        let db = self.connect()?;
-        let mut statement = db.prepare(
-            "SELECT text, vector FROM item WHERE model = ?1 AND collection = ?2 ORDER BY rowid ASC",
-        )?;
-        let mut rows = statement.query(params![model, collection])?;
-        let mut out = HashMap::new();
-        while let Some(row) = rows.next()? {
-            let text: String = row.get(0)?;
-            let stored: Vec<u8> = row.get(1)?;
-            out.insert(text, floats(&stored));
-        }
-        Ok(out)
+        self.with(|db| {
+            let mut statement = db.prepare_cached(
+                "SELECT text, vector FROM item WHERE model = ?1 AND collection = ?2 ORDER BY rowid ASC",
+            )?;
+            let mut rows = statement.query(params![model, collection])?;
+            let mut out = HashMap::new();
+            while let Some(row) = rows.next()? {
+                let text: String = row.get(0)?;
+                out.insert(text, floats(row.get_ref(1)?.as_blob().map_err(rusqlite::Error::from)?));
+            }
+            Ok(out)
+        })
     }
 
     /// The `top` items of `collections` closest to `vector`, closest first,
     /// leaving out any that scores under `threshold`. The collections are
     /// weighed together, as SillyTavern's multi-collection query does, so
-    /// one collection may take every place.
+    /// one collection may take every place; of items that score the same,
+    /// the one stored first comes first.
     pub fn query(
         &self,
         model: &str,
@@ -202,37 +221,71 @@ impl Vectors {
         if collections.is_empty() || top == 0 {
             return Ok(Vec::new());
         }
-        let db = self.connect()?;
-        let marks = vec!["?"; collections.len()].join(", ");
-        let mut statement = db.prepare(&format!(
-            "SELECT collection, hash, idx, text, vector FROM item
-             WHERE model = ? AND collection IN ({marks})"
-        ))?;
-        let arguments = std::iter::once(model).chain(collections.iter().map(String::as_str));
-        let mut found = Vec::new();
-        let mut rows = statement.query(params_from_iter(arguments))?;
-        while let Some(row) = rows.next()? {
-            let stored: Vec<u8> = row.get(4)?;
-            let score = cosine(vector, &floats(&stored));
-            if score < threshold {
-                continue;
+        let norm = vector.iter().map(|x| x * x).sum::<f32>().sqrt();
+        self.with(|db| {
+            let marks = vec!["?"; collections.len()].join(", ");
+            let mut statement = db.prepare_cached(&format!(
+                "SELECT collection, hash, idx, text, vector FROM item
+                 WHERE model = ? AND collection IN ({marks})"
+            ))?;
+            let arguments = std::iter::once(model).chain(collections.iter().map(String::as_str));
+            let mut found: Vec<Found> = Vec::with_capacity(top);
+            let mut rows = statement.query(params_from_iter(arguments))?;
+            while let Some(row) = rows.next()? {
+                let score = cosine_to(
+                    vector,
+                    norm,
+                    row.get_ref(4)?.as_blob().map_err(rusqlite::Error::from)?,
+                );
+                if score < threshold || !make_room(&mut found, top, score) {
+                    continue;
+                }
+                found.push(Found {
+                    collection: row.get(0)?,
+                    item: Item {
+                        hash: row.get(1)?,
+                        index: row.get(2)?,
+                        text: row.get(3)?,
+                    },
+                    score,
+                });
             }
-            found.push(Found {
-                collection: row.get(0)?,
-                item: Item {
-                    hash: row.get(1)?,
-                    index: row.get(2)?,
-                    text: row.get(3)?,
-                },
-                score,
-            });
-        }
-        found.sort_by(|a, b| b.score.total_cmp(&a.score));
-        found.truncate(top);
-        Ok(found)
+            found.sort_by(|a, b| b.score.total_cmp(&a.score));
+            Ok(found)
+        })
     }
 
-    fn connect(&self) -> Result<Connection, IndexError> {
+    /// Runs `work` on the kept connection, opened again first when the file
+    /// is no longer the one it has, and dropped when `work` fails, so that a
+    /// file spoiled in place is replaced by the next call.
+    fn with<T>(
+        &self,
+        work: impl FnOnce(&mut Connection) -> Result<T, IndexError>,
+    ) -> Result<T, IndexError> {
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        let current = fs::metadata(&self.path).ok().map(|meta| identity(&meta));
+        let kept = match open.take() {
+            Some(kept) if Some(kept.file) == current => kept,
+            _ => {
+                let db = self.reopen()?;
+                let file = fs::metadata(&self.path).map_err(|source| IndexError::Io {
+                    path: self.path.clone(),
+                    source,
+                })?;
+                Open {
+                    db,
+                    file: identity(&file),
+                }
+            }
+        };
+        let done = work(&mut open.insert(kept).db);
+        if done.is_err() {
+            *open = None;
+        }
+        done
+    }
+
+    fn reopen(&self) -> Result<Connection, IndexError> {
         if let Some(folder) = self.path.parent() {
             fs::create_dir_all(folder).map_err(|source| IndexError::Io {
                 path: folder.to_path_buf(),
@@ -257,6 +310,8 @@ impl Vectors {
 fn ready(path: &std::path::Path) -> Result<Connection, rusqlite::Error> {
     let db = Connection::open(path)?;
     db.busy_timeout(BUSY)?;
+    db.pragma_update(None, "journal_mode", "WAL")?;
+    db.pragma_update(None, "synchronous", "NORMAL")?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version != VERSION {
         db.execute_batch("DROP TABLE IF EXISTS item;")?;
@@ -264,6 +319,17 @@ fn ready(path: &std::path::Path) -> Result<Connection, rusqlite::Error> {
     }
     db.execute_batch(SCHEMA)?;
     Ok(db)
+}
+
+#[cfg(unix)]
+fn identity(file: &fs::Metadata) -> (u64, u64) {
+    use std::os::unix::fs::MetadataExt;
+    (file.dev(), file.ino())
+}
+
+#[cfg(not(unix))]
+fn identity(_file: &fs::Metadata) -> (u64, u64) {
+    (0, 0)
 }
 
 fn bytes(vector: &[f32]) -> Vec<u8> {
@@ -276,6 +342,39 @@ fn bytes(vector: &[f32]) -> Vec<u8> {
 fn floats(bytes: &[u8]) -> Vec<f32> {
     let (fours, _) = bytes.as_chunks::<4>();
     fours.iter().map(|four| f32::from_le_bytes(*four)).collect()
+}
+
+/// Whether an item scoring `score` belongs among the `top` of `found`, which
+/// holds them in the order they were stored; the weakest, the last stored of
+/// those that score least, goes to make room for it.
+fn make_room(found: &mut Vec<Found>, top: usize, score: f32) -> bool {
+    if found.len() < top {
+        return true;
+    }
+    let weakest = found
+        .iter()
+        .enumerate()
+        .max_by(|a, b| b.1.score.total_cmp(&a.1.score))
+        .filter(|(_, weakest)| score.total_cmp(&weakest.score).is_gt())
+        .map(|(at, _)| at);
+    weakest.map(|at| found.remove(at)).is_some()
+}
+
+/// The cosine similarity of `a`, whose norm is `norm`, to the embedding
+/// `stored` holds, as [`cosine`] scores them.
+fn cosine_to(a: &[f32], norm: f32, stored: &[u8]) -> f32 {
+    let (fours, _) = stored.as_chunks::<4>();
+    if a.len() != fours.len() {
+        return 0.0;
+    }
+    let (mut dot, mut squares) = (0.0f32, 0.0f32);
+    for (x, four) in a.iter().zip(fours) {
+        let y = f32::from_le_bytes(*four);
+        dot += x * y;
+        squares += y * y;
+    }
+    let norms = norm * squares.sqrt();
+    if norms == 0.0 { 0.0 } else { dot / norms }
 }
 
 /// The cosine similarity of two embeddings, or zero when they differ in

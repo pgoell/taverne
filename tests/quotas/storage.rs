@@ -78,6 +78,28 @@ fn disk_quota_counts_internal_taverne_directory() {
     assert_eq!(fs::read(&path).unwrap().len(), 200);
 }
 
+#[test]
+fn disk_quota_keeps_count_of_removals_and_of_deletions_behind_its_back() {
+    let scratch = Scratch::new("disk-kept");
+    let data = scratch.data().with_max_disk_bytes(1000);
+    let first = data.file(Kind::UserFiles, &["first.txt"]).unwrap();
+    let second = data.file(Kind::UserFiles, &["second.txt"]).unwrap();
+    let third = data.file(Kind::UserFiles, &["third.txt"]).unwrap();
+
+    data.write(&first, &mut vec![b'a'; 600].as_slice()).unwrap();
+    data.remove_file(&first).unwrap();
+    data.write_cache(&second, &mut vec![b'b'; 600].as_slice())
+        .unwrap();
+    let err = data
+        .write(&third, &mut vec![b'c'; 600].as_slice())
+        .unwrap_err();
+    assert!(matches!(err, DataDirError::QuotaExceeded { limit: 1000 }));
+
+    fs::remove_file(&second).unwrap();
+    data.write(&third, &mut vec![b'c'; 600].as_slice()).unwrap();
+    assert_eq!(fs::read(&third).unwrap().len(), 600);
+}
+
 #[tokio::test]
 async fn disk_quota_maps_to_413_quota_exceeded_over_http() {
     let scratch = Scratch::new("disk-http");
