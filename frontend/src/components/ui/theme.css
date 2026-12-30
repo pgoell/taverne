@@ -89,12 +89,21 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    scrollbar-width: thin;
-    scrollbar-color: oklch(1 0 0 / 16%) transparent;
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: oklch(1 0 0 / 16%) transparent;
+    }
   }
   *::-webkit-scrollbar {
     width: 6px;
     height: 6px;
+  }
+  *::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
   }
   *::-webkit-scrollbar-track {
     background: transparent;
@@ -409,7 +418,44 @@
     details
     details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
     > :not(summary) {
-    padding-inline: 0.9em 0;
+    padding: 0.15em 0 0.5em 0.9em;
+    font-size: 0.86em;
+    line-height: 1.55;
+    color: var(--muted-foreground);
+  }
+  & .prose-internal-states ul {
+    list-style: none;
+    margin: 0;
+  }
+  & .prose-internal-states :is(b, strong) {
+    color: var(--foreground);
+    font-weight: 600;
+  }
+  & .prose-internal-states .prose-meter-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75em;
+    padding-block: 0.18em;
+  }
+  & .prose-internal-states .prose-meter-row > span {
+    min-width: 6.5em;
+    font-size: 0.88em;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted-foreground);
+  }
+  & .prose-internal-states .prose-meter-track {
+    flex: 1;
+    max-width: 14rem;
+    height: 4px;
+    border-radius: 9999px;
+    background: oklch(1 0 0 / 8%);
+    overflow: hidden;
+  }
+  & .prose-internal-states .prose-meter-fill {
+    height: 100%;
+    border-radius: 9999px;
+    background: var(--muted-foreground);
+    opacity: 0.7;
   }
   &
     .prose-internal-states
@@ -477,10 +523,69 @@
   }
   & .custom-tracker-head {
     font-weight: 600;
+    color: var(--foreground);
   }
   & .custom-tracker-head em {
     font-weight: 400;
     color: var(--muted-foreground);
+  }
+  & .custom-tracker-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+  }
+  & .custom-tracker-group-label {
+    font-size: 0.72em;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  & .custom-tracker-group > .custom-tracker-item + .custom-tracker-item {
+    border-top: 1px solid oklch(1 0 0 / 5%);
+    padding-top: 0.45em;
+  }
+  & .custom-tracker-record {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35em;
+  }
+  & .custom-tracker-record-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.45em;
+  }
+  & .custom-tracker-record-summary {
+    color: var(--foreground);
+    opacity: 0.9;
+  }
+  & .custom-tracker-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2em;
+  }
+  & .custom-tracker-field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.15em 0.55em;
+  }
+  & .custom-tracker-key {
+    min-width: 4.5em;
+    font-size: 0.85em;
+    font-weight: 500;
+    color: var(--muted-foreground);
+  }
+  & .custom-tracker-val {
+    flex: 1;
+    min-width: 12rem;
+    color: var(--foreground);
+    opacity: 0.88;
+  }
+  & .custom-tracker-muted {
+    color: var(--muted-foreground);
+    opacity: 0.7;
   }
   & .custom-tracker-note {
     color: var(--muted-foreground);
@@ -546,6 +651,20 @@
 
 [data-internal-states="hidden"] .prose-chat .prose-internal-states {
   display: none;
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility prose-preview {
+  &[data-overflow="true"] {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 2.75rem), transparent);
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.75rem), transparent);
+  }
 }
 
 @utility mask-fade-left {

@@ -285,8 +285,8 @@ const detailsOf = (model: Models_Shown) => {
   const prices =
     prompt === "" && completion === ""
       ? ""
-      : `${prompt || "free"} in · ${completion || "free"} out`;
-  return [contextOf(model.context_length), prices].filter((part) => part !== "").join(" · ");
+      : `${prompt || "free"} in - ${completion || "free"} out`;
+  return [contextOf(model.context_length), prices].filter((part) => part !== "").join(" - ");
 };
 
 const ModelRow = (h: H, model: Models_Shown, chosen: boolean) =>

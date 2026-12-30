@@ -443,7 +443,7 @@ export const SettingsPageNoDeps = SettingsDef.make({
     FailedOAuth: ($, { reason }) => $.evolve({ oauth: { tone: "error", message: reason } }),
     ClickedDismissOAuth: ($) => $.evolve({ oauth: null }),
   },
-  head: ({ props }) => [Head.title(`${sectionOf(props.section).label} · Settings`)],
+  head: ({ props }) => [Head.title(`${sectionOf(props.section).label} - Settings`)],
   view,
 });
 

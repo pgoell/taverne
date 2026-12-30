@@ -91,7 +91,7 @@ export const headerChatLabel = (
   const parsed = parseChatName(name, ownerName, now);
   return parsed.fork === null
     ? parsed.title
-    : `${parsed.fork.kind} #${parsed.fork.number} · ${parsed.title}`;
+    : `${parsed.fork.kind} #${parsed.fork.number} - ${parsed.title}`;
 };
 
 const emptyPlaceholders = new Set(["[The chat is empty]", "[The message is empty]"]);

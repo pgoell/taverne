@@ -9,7 +9,7 @@ import type {
   Keys_Provider,
   Tags_Shown,
 } from "../../api/generated.ts";
-import { pictureUrl, portraitUrl, Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
+import { Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
 import { ago } from "../../components/ago/ago.ts";
 import { Lightbox, LightboxState, lightboxKey } from "../../components/lightbox/Lightbox.ts";
 import { cn } from "../../components/ui/cn.ts";
@@ -21,8 +21,12 @@ import { ListTags } from "../../queries/characters/ListTags.ts";
 import { RecentChats } from "../../queries/chats/RecentChats.ts";
 import { ListKeys, reachable } from "../../queries/settings/connection/ListKeys.ts";
 import { ReadConnection } from "../../queries/settings/connection/ReadConnection.ts";
-import { CharactersTag } from "../../queries/tags.ts";
-import { AppRoute, chatUrl } from "../../routes.ts";
+import { ListPersonas } from "../../queries/settings/ListPersonas.ts";
+import { ListDisplayScripts } from "../../queries/settings/media/ListDisplayScripts.ts";
+import { policyOf, ReadExternalMedia } from "../../queries/settings/media/ReadExternalMedia.ts";
+import { CharactersTag, orUndefined } from "../../queries/tags.ts";
+import { AppRoute } from "../../routes.ts";
+import { personaFor, userNameOf } from "../chat/persona/Persona.ts";
 import {
   CharacterCard,
   CharactersError,
@@ -214,6 +218,15 @@ const HomeDef = Html.component({
     connection: { query: ReadConnection, args: () => ({}) },
     groups: { query: ListGroups, args: () => ({}) },
     tags: { query: ListTags, args: () => ({}) },
+    personas: { query: ListPersonas, args: () => ({}) },
+    media: { query: ReadExternalMedia, args: () => ({}) },
+    display: {
+      query: ListDisplayScripts,
+      args: ({ queries }) => {
+        const latest = AsyncResult.getOrElse(queries.recent, () => [])[0];
+        return latest === undefined ? undefined : { card: latest.card };
+      },
+    },
   },
 });
 
@@ -260,7 +273,12 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
       ? undefined
       : loadedCharacters.find((character) => character.stem === latest.card);
   return h.main
-    .class(cn(glass, "flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-4 sm:gap-7 sm:p-7"))
+    .class(
+      cn(
+        glass,
+        "flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-4 scrollbar-none sm:gap-7 sm:p-7",
+      ),
+    )
     .onMount(DropCards())
     .children(
       model.dragging && DropOverlay(h),
@@ -270,16 +288,18 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
           h,
           latest,
           latestCard?.modified,
+          {
+            media: policyOf(orUndefined(h.queries.media), latest.card),
+            display: {
+              scripts: orUndefined(h.queries.display)?.scripts ?? [],
+              char: latestCard?.name ?? latest.card,
+              user: userNameOf(personaFor(orUndefined(h.queries.personas), null)),
+            },
+          },
           HomeMessage.ClickedInspectImage({
             state: {
               items: [
-                {
-                  src: pictureUrl(latest.card, latestCard?.modified),
-                  preview: portraitUrl(latest.card, latestCard?.modified),
-                  title: latestCard?.name ?? latest.card,
-                  chatHref: chatUrl(latest.card, latest.name),
-                  editHref: AppRoute.print(AppRoute.Character({ params: { card: latest.card } })),
-                },
+                lightboxItemOf(latestCard ?? { stem: latest.card, name: latest.card }, latest.name),
               ],
               index: 0,
             },
@@ -464,7 +484,7 @@ export const HomeNoDeps = HomeDef.make({
     },
     CancelledUrl: ($) => $.evolve({ linking: null }),
     SucceededImport: ($, { cards, errors }) => {
-      const notice = errors.join(" · ");
+      const notice = errors.join(" - ");
       if (cards.length === 1 && errors.length === 0 && cards[0] !== undefined) {
         return $.evolve({ linking: null, importing: false, notice: "", status: "" }).run(
           Router.push(AppRoute, AppRoute.Character({ params: { card: cards[0] } })).pipe(
@@ -496,6 +516,9 @@ export const Home = HomeNoDeps.pipe(
       ReadConnection.layer,
       ListGroups.layer,
       ListTags.layer,
+      ListPersonas.layer,
+      ReadExternalMedia.layer,
+      ListDisplayScripts.layer,
       ImportCards.layer,
       ImportLinked.layer,
       RetryCharacters.layer,

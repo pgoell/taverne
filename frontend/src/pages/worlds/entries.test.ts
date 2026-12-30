@@ -85,7 +85,7 @@ describe("PromptPanel originLabel", () => {
   it("humanizes authorsNote and at-depth lorebook injection keys", () => {
     expect(originLabel({ kind: "prompt", identifier: "authorsNote" })).toBe("Author's note");
     expect(originLabel({ kind: "at_depth", depth: 4, parts: ["customDepthWI_4_0"] })).toBe(
-      "At depth 4 · Lorebook",
+      "At depth 4 - Lorebook",
     );
     expect(
       originLabel({
@@ -93,7 +93,7 @@ describe("PromptPanel originLabel", () => {
         depth: 2,
         parts: ["customDepthWI_2_1", "2_floating_prompt"],
       }),
-    ).toBe("At depth 2 · Lorebook (user), Author's note");
+    ).toBe("At depth 2 - Lorebook (user), Author's note");
   });
 });
 

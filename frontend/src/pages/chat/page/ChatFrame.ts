@@ -188,7 +188,11 @@ export const Header = (
                 .slice(0, 4)
                 .map((card) =>
                   h.img
-                    .class(cn("size-9 rounded-full object-cover ring-2 ring-border sm:size-8"))
+                    .class(
+                      cn(
+                        "size-9 rounded-full object-cover object-top ring-2 ring-border sm:size-8",
+                      ),
+                    )
                     .attrs({ src: thumbnailUrl(card), alt: "" }),
                 ),
             ),

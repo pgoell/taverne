@@ -58,7 +58,7 @@ describe("parseChatName and headerChatLabel", () => {
       generated: true,
     });
     expect(headerChatLabel("Tavern Arc - Checkpoint #1", "Alice", now)).toBe(
-      "Checkpoint #1 · Tavern Arc",
+      "Checkpoint #1 - Tavern Arc",
     );
     expect(headerChatLabel(undefined, "Alice", now)).toBe("Chats");
   });
@@ -269,7 +269,7 @@ describe("ChatsPanel", () => {
           text: "The bard tuned his lute by the fire.",
         },
       ]);
-      s.click(Locator.attr("title", "Old Tavern · message #17")).emitted(
+      s.click(Locator.attr("title", "Old Tavern - message #17")).emitted(
         ChatsPanelEvents.Picked({ chat: "Old Tavern", at: 17 }),
       );
 

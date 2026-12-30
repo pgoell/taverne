@@ -302,7 +302,7 @@ export const EntryView = (
               .children(text(entry, "comment") || "Untitled entry"),
             h.span
               .class(cn("truncate text-xs text-muted-foreground"))
-              .children(words.length === 0 ? "no keys" : words.join(" · ")),
+              .children(words.length === 0 ? "no keys" : words.join(", ")),
             h.span
               .class(cn("ml-auto"))
               .children(

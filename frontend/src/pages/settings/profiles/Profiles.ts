@@ -113,7 +113,7 @@ const tiny = cn(quietButton, "h-8 px-2.5 text-xs");
 const summary = (profile: Profiles_Profile) =>
   [profile.api, profile.model, profile.preset]
     .filter((part): part is string => typeof part === "string" && part !== "")
-    .join(" · ") || "No settings captured";
+    .join(" - ") || "No settings captured";
 
 const RenameForm = (h: H, renaming: typeof Renaming.Type) =>
   h.form

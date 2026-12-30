@@ -181,7 +181,7 @@ const UnallowedScripts = (h: ViewH, items: ReadonlyArray<Display_Unallowed>) =>
               (item) =>
                 `${item.kind === "preset" ? "Preset" : "Character"} "${item.name}" bundles ${item.count} display ${item.count === 1 ? "script" : "scripts"}`,
             )
-            .join(" · "),
+            .join(" - "),
         ),
       ...items.map((item) =>
         h.button

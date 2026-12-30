@@ -175,7 +175,7 @@ const Row = (
             ),
           h.span
             .class(cn("truncate text-xs text-muted-foreground"))
-            .children([prompt.role, where(prompt)].filter((part) => part !== "").join(" · ")),
+            .children([prompt.role, where(prompt)].filter((part) => part !== "").join(" - ")),
         ),
       h.button
         .class(iconButton)

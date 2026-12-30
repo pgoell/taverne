@@ -69,7 +69,7 @@ export const MemberStrip = (
           .on("click", ChatPageMessage.ClickedMember({ member: member.file }))
           .children(
             h.img
-              .class(cn("size-6 rounded-full object-cover"))
+              .class(cn("size-6 rounded-full object-cover object-top"))
               .attrs({ src: thumbnailUrl(member.card), alt: "" }),
             member.name,
           ),
@@ -107,7 +107,7 @@ const MemberRow = (
       .on("click", ChatPageMessage.ClickedInspectImage({ state: { items: gallery, index } }))
       .children(
         h.img
-          .class(cn("size-full object-cover"))
+          .class(cn("size-full object-cover object-top"))
           .attrs({ loading: "lazy", decoding: "async", src: thumbnailUrl(member.card), alt: "" }),
       ),
     h.div
@@ -175,7 +175,7 @@ export const MembersPanel = (
         .children(
           ...options.cast.slice(0, 3).map((member, index) =>
             h.button
-              .class(cn("cursor-zoom-in bg-muted bg-cover bg-[center_20%] bg-(image:--picture)"))
+              .class(cn("cursor-zoom-in bg-muted bg-cover bg-top bg-(image:--picture)"))
               .style({ "--picture": `url("${portraitUrl(member.card)}")` })
               .attrs({
                 type: "button",
@@ -194,7 +194,7 @@ export const MembersPanel = (
           h.p
             .class(cn("text-xs text-muted-foreground"))
             .children(
-              `${options.cast.length} members · ${options.messages} messages · ${strategyNames[options.group.strategy]}`,
+              `${options.cast.length} members - ${options.messages} messages - ${strategyNames[options.group.strategy]}`,
             ),
         ),
         h.div.class(cn("flex shrink-0 items-center gap-1")).children(

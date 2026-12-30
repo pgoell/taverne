@@ -1,7 +1,8 @@
+/** @vitest-environment jsdom */
 import type { Html } from "@effect/ui/html";
 import { describe, expect, it } from "vitest";
 import type { Characters_Entry, Chats_RecentChat } from "../../api/generated.ts";
-import { Snippet } from "./Snippet.ts";
+import { formatPreview, Snippet } from "./Snippet.ts";
 import {
   chatStats,
   chipsOf,
@@ -33,6 +34,48 @@ describe("Snippet", () => {
       "<em>nods</em>",
       ' *leans "Hello there',
     ]);
+  });
+});
+
+describe("formatPreview", () => {
+  const plain = { scripts: [], char: "Hana", user: "David" };
+
+  it("drops empty placeholders and internal-state tracker blocks", () => {
+    expect(formatPreview("[The chat is empty]", plain)).toBe("");
+    expect(formatPreview("[The message is empty]", plain)).toBe("");
+    expect(
+      formatPreview(
+        "Hana smiled.\n\n<!-- GFX_START -->\n<internal_states><details><summary>States</summary></details></internal_states>\n<!-- GFX_END -->",
+        plain,
+      ),
+    ).toBe("Hana smiled.");
+  });
+
+  it("runs display scripts at depth 0 with character and user names", () => {
+    const withScript = {
+      ...plain,
+      scripts: [
+        {
+          find: "/<ooc>[\\s\\S]*?<\\/ooc>/gi",
+          replace: "",
+          trim: [],
+          placement: [2],
+          min_depth: null,
+          max_depth: null,
+          substitute: "none" as const,
+        },
+        {
+          find: "/\\bHi\\b/",
+          replace: "Hello {{user}} from {{char}}",
+          trim: [],
+          placement: [2],
+          min_depth: 0,
+          max_depth: 0,
+          substitute: "none" as const,
+        },
+      ],
+    };
+    expect(formatPreview("<ooc>note</ooc>Hi!", withScript)).toBe("Hello David from Hana!");
   });
 });
 

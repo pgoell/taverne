@@ -210,7 +210,7 @@ const view = DiscoverDef.fragment((h, model: DiscoverModel) => {
       }),
       h.p
         .class(cn("hidden text-center text-[11px] text-muted-foreground sm:block"))
-        .children("Drag or press ← pass · ↑ favourite · → chat · Z undo · scroll card for details"),
+        .children("Drag or press ← pass, ↑ favourite, → chat, Z undo, scroll card for details"),
       model.viewing &&
         active !== undefined &&
         Lightbox(h, {

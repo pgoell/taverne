@@ -160,7 +160,7 @@ export const AppNoDeps = Html.component({
     changedData,
     sessionStatus,
   ],
-  head: () => [Head.titleTemplate((title) => `${title} · Taverne`), HtmlHead.lang("en")],
+  head: () => [Head.titleTemplate((title) => `${title} - Taverne`), HtmlHead.lang("en")],
   view: (h, { route, sessionExpired }) => {
     const inChat = route._tag === "Chat" || route._tag === "GroupChat";
     const look = AsyncResult.getOrElse(h.queries.look, () => ({

@@ -104,7 +104,7 @@ export const PersonaFace = <M>(
       initialsOf(options.name),
       options.picture !== undefined &&
         h.div
-          .class(cn("absolute inset-0 bg-cover bg-center bg-(image:--face)"))
+          .class(cn("absolute inset-0 bg-cover bg-top bg-(image:--face)"))
           .style({ "--face": `url("${options.picture}")` }),
     );
 
@@ -318,7 +318,7 @@ const view = PersonaPickerDef.fragment((h, model: PersonaPickerModel) => {
             current.title !== "" &&
             h.span
               .class(cn("hidden max-w-24 truncate text-muted-foreground sm:inline"))
-              .children(`· ${current.title}`),
+              .children(`- ${current.title}`),
           Icon(
             h,
             ChevronDown,
