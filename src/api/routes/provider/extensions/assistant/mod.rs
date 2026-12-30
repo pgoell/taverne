@@ -34,7 +34,7 @@ use crate::api::state::Shared;
 use crate::format::chat;
 use crate::prompt::build::chat_completion::message::{Role as Said, Source};
 use crate::provider::backend::{
-    Backend, Effort, Event as Arrived, Finish, Message, Request, Role, ToolCall,
+    Backend, Event as Arrived, Finish, Message, Request, Role, ToolCall,
 };
 use crate::provider::chat::connect::Client;
 use crate::store::chats::Folder;
@@ -231,10 +231,11 @@ fn prepare_request(shared: &Shared, client: &Client, request: &mut Request) {
     request.sampling.repetition_penalty = None;
     request.sampling.frequency_penalty = None;
     request.sampling.presence_penalty = None;
-    let reasoning = client.reasoning_active(request)
-        || (shared.model_reasons(&request.model)
-            && request.reasoning.and_then(|r| r.effort) != Some(Effort::None));
-    let floor = if reasoning { REASONING_LENGTH } else { LENGTH };
+    let floor = if shared.reasoning_active(client, request) {
+        REASONING_LENGTH
+    } else {
+        LENGTH
+    };
     let length = request.sampling.max_tokens.unwrap_or(0).max(floor);
     request.sampling.max_tokens = Some(length);
 }

@@ -122,10 +122,7 @@ impl Client {
                 .map_or_else(|| always_reasons(model), |kind| kind == "enabled"),
             Dialect::OpenAi | Dialect::Custom => {
                 always_reasons(model)
-                    || gemini::client::Client::thinks_for(
-                        model.rsplit('/').next().unwrap_or(model),
-                        request,
-                    )
+                    || gemini::client::Client::thinks_for(slug(model), request)
                     || openai_effort(model, effort).is_some_and(|e| e != Effort::None)
             }
             Dialect::XAi => always_reasons(model) || xai_effort(model, effort).is_some(),
@@ -305,10 +302,15 @@ fn grok_reasoner(model: &str) -> bool {
             || model.contains("grok-code"))
 }
 
+/// The model name after any `<provider>/` routing prefix.
+pub(crate) fn slug(model: &str) -> &str {
+    model.rsplit('/').next().unwrap_or(model)
+}
+
 /// Models that reason by default even when no `reasoning_effort` is sent,
 /// whether called directly or routed under a `<provider>/<model>` slug.
 pub(crate) fn always_reasons(model: &str) -> bool {
-    let slug = model.rsplit('/').next().unwrap_or(model);
+    let slug = slug(model);
     if slug.contains("non-reasoning") {
         return false;
     }

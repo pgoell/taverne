@@ -61,7 +61,7 @@ impl Client {
         if explicit {
             return true;
         }
-        let slug = request.model.rsplit('/').next().unwrap_or(&request.model);
+        let slug = compatible::slug(&request.model);
         gemini::client::Client::thinks_for(slug, request)
             || claude::client::Client::thinks_for(&slug.replace('.', "-"), request)
             || compatible::always_reasons(slug)

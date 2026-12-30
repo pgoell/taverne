@@ -349,3 +349,55 @@ async fn always_reasoning_models_raise_max_tokens_with_auto_effort() {
     .await;
     assert_eq!(groq_fake.bodies()[0]["max_tokens"], 8192);
 }
+
+#[tokio::test]
+async fn cached_openrouter_reasoning_parameter_raises_max_tokens_unless_effort_none() {
+    let catalog = json!({"data": [{
+        "id": "acme/new-model",
+        "name": "Acme New Model",
+        "context_length": 64_000,
+        "pricing": {},
+        "supported_parameters": ["reasoning"],
+    }]});
+    let scene = Scene::new(
+        "assistant-cached-model-reasoning",
+        vec![
+            Answer::Body(200, catalog.to_string()),
+            quick(&["Auto."], 0),
+            quick(&["None."], 0),
+        ],
+    )
+    .await;
+    let (status, _) = ask(scene.app.clone(), "GET", "/api/models", None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let asked = json!({
+        "messages": [{"role": "user", "text": "Check."}],
+        "card": BEA,
+        "model": "acme/new-model",
+    });
+    let events = scene.ask(asked.clone()).await;
+    assert_eq!(events.last().unwrap().0, "done");
+    assert_eq!(scene.fake.bodies()[1]["max_tokens"], 8192);
+
+    let (status, _) = ask(
+        scene.app.clone(),
+        "PUT",
+        "/api/presets/chat-completion/Default",
+        Some(json!({
+            "temperature": 1.0,
+            "openai_max_tokens": 300,
+            "show_thoughts": false,
+            "reasoning_effort": "min",
+            "prompts": [],
+            "prompt_order": [],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let events = scene.ask(asked).await;
+    assert_eq!(events.last().unwrap().0, "done");
+    assert_eq!(scene.fake.bodies()[2]["reasoning"]["effort"], "none");
+    assert_eq!(scene.fake.bodies()[2]["max_tokens"], 4096);
+}
