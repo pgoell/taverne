@@ -75,13 +75,13 @@ const EXAMPLES: Field = Field {
 };
 
 impl Party<'_> {
-    /// Every member's name, in the group's order: what `getGroupNames`
+    /// Every member's chat name, in the group's order: what `getGroupNames`
     /// answers, which the builders stop at and strip from a reply.
     #[must_use]
     pub fn names(&self) -> Vec<String> {
         self.members
             .iter()
-            .map(|member| member.card.name.clone())
+            .map(|member| member.card.chat_name().to_owned())
             .collect()
     }
 
@@ -112,11 +112,11 @@ impl Party<'_> {
             .members
             .iter()
             .filter(|member| !self.is_muted(member))
-            .map(|member| member.card.name.clone())
+            .map(|member| member.card.chat_name().to_owned())
             .collect();
         let speaker = self
             .speaker_card()
-            .map(|card| card.name.clone())
+            .map(|card| card.chat_name().to_owned())
             .unwrap_or_else(|| context.char.clone());
         let mut others: Vec<String> = names
             .iter()
@@ -174,7 +174,12 @@ impl Party<'_> {
             }
             let own = &member.card.extensions.depth_prompt;
             let text = self
-                .replaced(own.prompt.trim(), context, &member.card.name, variables)
+                .replaced(
+                    own.prompt.trim(),
+                    context,
+                    member.card.chat_name(),
+                    variables,
+                )
                 .unwrap_or_default();
             if !text.is_empty() {
                 found.push(DepthPrompt {
@@ -207,7 +212,7 @@ impl Party<'_> {
             if self.is_muted(member) && member.avatar != self.speaker && !with_muted {
                 continue;
             }
-            let name = &member.card.name;
+            let name = member.card.chat_name();
             let value = (field.read)(member.card).trim();
             if value.is_empty() {
                 continue;

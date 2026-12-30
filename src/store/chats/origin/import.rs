@@ -10,7 +10,7 @@ impl Chats {
     /// Imports the chats `text` holds into `chats/<card>`, as SillyTavern's
     /// `/api/chats/import` does
     /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/chats.js#L771>),
-    /// and answers the names the new chats got: `<character> - <now> imported`,
+    /// and answers the names the new chats got: `<prefix> - <now> imported`,
     /// with `<now>` as `humanizedDateTime` writes it. The names pass through
     /// the file name filter first, falling back on `User` and `Character`, so
     /// the messages carry them that way too. Where SillyTavern writes two
@@ -22,6 +22,7 @@ impl Chats {
     pub fn import(
         &self,
         card: &str,
+        prefix: &str,
         text: &str,
         source: Source,
         names: Names<'_>,
@@ -34,7 +35,8 @@ impl Chats {
             character: &character,
         };
         let bodies = import::convert(text, source, names, now)?;
-        let base = format!("{character} - {} imported", humanized(now));
+        let prefix = safe_name(prefix).unwrap_or_else(|| "Character".to_owned());
+        let base = format!("{prefix} - {} imported", humanized(now));
         self.put_all(Folder::Card(card), &base, &bodies)
     }
 

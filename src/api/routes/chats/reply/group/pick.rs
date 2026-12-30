@@ -25,7 +25,7 @@ pub(super) fn picked(ensemble: &Ensemble, chat: &Chat, choice: Choice<'_>) -> Ve
         .iter()
         .map(|(avatar, card)| Member {
             avatar,
-            name: &card.name,
+            name: card.chat_name(),
             talkativeness: card.extensions.talkativeness,
         })
         .collect();

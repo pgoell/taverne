@@ -77,7 +77,7 @@ pub struct Inputs<'a> {
 impl Inputs<'_> {
     /// The context these values make.
     ///
-    /// `{{group}}` and `{{charIfNotGroup}}` answer the character's own name,
+    /// `{{group}}` and `{{charIfNotGroup}}` answer the character's own chat name,
     /// which is what `MacroEnvBuilder` fills them with for a one-on-one chat.
     ///
     /// ```
@@ -108,7 +108,7 @@ impl Inputs<'_> {
     /// ```
     pub fn context(&self) -> Context {
         let card = self.card;
-        let name = field(card, |card| &card.name);
+        let name = field(card, Card::chat_name);
         Context {
             user: field(self.persona, |persona| &persona.name),
             group: name.clone(),
@@ -190,6 +190,6 @@ fn swipes(message: &crate::format::chat::Message<'_>) -> Option<Vec<String>> {
 
 /// A field of the card or the persona, trimmed as
 /// `getCharacterCardFieldsLazy` trims it, and empty when there is none.
-fn field<T>(source: Option<&T>, read: impl Fn(&T) -> &String) -> String {
+fn field<T>(source: Option<&T>, read: impl Fn(&T) -> &str) -> String {
     source.map_or_else(String::new, |found| read(found).trim().to_owned())
 }

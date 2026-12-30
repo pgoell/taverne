@@ -110,7 +110,11 @@ fn opening(
             continue;
         };
         filling.keep(&mut fresh);
-        let mut message = NewMessage::new(Speaker::Character(found.card.name), text, now);
+        let mut message = NewMessage::new(
+            Speaker::Character(found.card.chat_name().to_owned()),
+            text,
+            now,
+        );
         message.avatar = Some((*member).to_owned());
         fresh.append(message);
     }

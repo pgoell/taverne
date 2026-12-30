@@ -164,8 +164,8 @@ async fn checkpoint(
 /// An `application/jsonl` body is a SillyTavern chat, or a Chub one; an
 /// `application/json` body is a chat from text-generation-webui, Agnai,
 /// CAI Tools, KoboldAI Lite or RisuAI. Each chat is named
-/// `<character> - <date> imported`, and a message the file names no
-/// speaker for goes under the card's name or the user's.
+/// `<card's name> - <date> imported`, and a message the file names no
+/// speaker for goes under the character's chat name or the user's.
 #[utoipa::path(
     post,
     path = "/characters/{card}/imports",
@@ -207,10 +207,12 @@ async fn import(
     let user = personas::user_name(shared.data())?;
     let names = Names {
         user: &user,
-        character: &found.card.name,
+        character: found.card.chat_name(),
     };
     let text = String::from_utf8_lossy(&body);
-    let names = shared.chats().import(&card, &text, source, names, now())?;
+    let names = shared
+        .chats()
+        .import(&card, &found.card.name, &text, source, names, now())?;
     Ok(Rendered(StatusCode::CREATED, Imported { names }))
 }
 

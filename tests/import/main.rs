@@ -134,6 +134,7 @@ fn each_imported_chat_lands_under_the_name_sillytavern_gives_it() {
     let made = chats
         .import(
             "Ada",
+            "The Inn: \"by night\"",
             include_str!("sillytavern/cai.json"),
             Source::Json,
             names,
@@ -143,7 +144,7 @@ fn each_imported_chat_lands_under_the_name_sillytavern_gives_it() {
     let stamp = taverne::store::characters::humanized_time(
         std::time::UNIX_EPOCH + std::time::Duration::from_millis(1_767_603_787_042),
     );
-    let base = format!("Ada the first - {stamp} imported");
+    let base = format!("The Inn by night - {stamp} imported");
     assert_eq!(made, [base.clone(), format!("{base} (1)")]);
     let first = chats.read("Ada", &made[0]).unwrap();
     assert_eq!(first.message(0).unwrap().speaker().name(), &"Ada the first");
@@ -154,7 +155,7 @@ fn each_imported_chat_lands_under_the_name_sillytavern_gives_it() {
 fn a_file_that_does_not_import_writes_nothing() {
     let scratch = Scratch::new("refused");
     let chats = Chats::new(scratch.data.clone());
-    let refused = chats.import("Ada", "{}", Source::Json, NAMES, NOW);
+    let refused = chats.import("Ada", "Ada", "{}", Source::Json, NAMES, NOW);
     assert!(matches!(refused, Err(ChatError::Import(_))));
     assert!(chats.list("Ada").unwrap().is_empty());
 }

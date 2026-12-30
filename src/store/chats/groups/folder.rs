@@ -275,7 +275,7 @@ impl Groups {
             ..NewGroup::default()
         };
         let group = self.create(new, now)?;
-        let converted = solo.to_group(&character.card.name, &avatar, now.unix_millis());
+        let converted = solo.to_group(character.card.chat_name(), &avatar, now.unix_millis());
         chats.save(
             Folder::Group,
             &chat_name,
