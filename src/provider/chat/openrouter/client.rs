@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use crate::provider::backend::{
     Backend, Effort, Event, Events, Model, Request, Routing, Sampling, Verbosity,
 };
+use crate::provider::chat::compatible;
 use crate::provider::chat::openrouter::cache::{self, Sent};
 use crate::provider::chat::openrouter::models;
 use crate::provider::error::ProviderError;
@@ -50,12 +51,14 @@ impl Client {
         self
     }
 
-    /// Whether OpenRouter receives an explicit reasoning effort for `request`.
+    /// Whether reasoning is active for `request` on OpenRouter, either because
+    /// the wire sends an explicit effort or because the routed model always
+    /// reasons.
     pub fn reasoning_active(&self, request: &Request) -> bool {
-        request
-            .reasoning
-            .filter(|_| !request.in_tool_round())
-            .is_some_and(|r| r.effort.is_some_and(|e| e != Effort::None))
+        let explicit = thinking(request)
+            .and_then(|thinking| thinking.effort)
+            .is_some_and(|effort| effort != Effort::None);
+        explicit || compatible::always_reasons(&request.model)
     }
 
     fn signed(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
@@ -198,20 +201,28 @@ struct Plugin {
 /// <https://openrouter.ai/docs/guides/features/message-transforms>
 const MIDDLE_OUT: &str = "middle-out";
 
+/// The `reasoning` object OpenRouter's wire body sends for `request`, if any.
+fn thinking(request: &Request) -> Option<Thinking> {
+    request
+        .reasoning
+        .filter(|_| !request.in_tool_round())
+        .map(|reasoning| Thinking {
+            exclude: !reasoning.include,
+            effort: reasoning.effort,
+        })
+}
+
 impl<'a> Wire<'a> {
     fn new(request: &'a Request) -> Self {
-        let reasoning = request.reasoning.filter(|_| !request.in_tool_round());
+        let reasoning = thinking(request);
         Self {
             model: &request.model,
             messages: cache::sent(&request.model, &request.messages, &request.caching),
             stream: true,
             usage: Accounting { include: true },
             sampling: &request.sampling,
-            reasoning: reasoning.map(|reasoning| Thinking {
-                exclude: !reasoning.include,
-                effort: reasoning.effort,
-            }),
-            include_reasoning: reasoning.map(|reasoning| reasoning.include),
+            include_reasoning: reasoning.as_ref().map(|thinking| !thinking.exclude),
+            reasoning,
             provider: (!request.routing.is_default()).then_some(&request.routing),
             logit_bias: &request.logit_bias,
             verbosity: request.verbosity,

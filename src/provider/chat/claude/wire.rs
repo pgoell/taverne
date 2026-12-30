@@ -184,18 +184,8 @@ struct Thought {
 /// Whether the Messages API body turns thinking on for `request`.
 pub(super) fn thinks(request: &Request) -> bool {
     let family = Family::of(&request.model);
-    let Some(reasoning) = request
-        .reasoning
-        .filter(|_| family.thinking && !request.in_tool_round())
-    else {
-        return false;
-    };
-    match (reasoning.effort, family.adaptive) {
-        (Some(_), true) => true,
-        (None, true) => reasoning.include,
-        (Some(effort), false) => effort != Effort::None,
-        (None, false) => false,
-    }
+    let mut samplers = Samplers::of(request, &family);
+    think(request, &family, &mut samplers).config.is_some()
 }
 
 /// `calculateClaudeBudgetTokens`, with an effort of none asking for no

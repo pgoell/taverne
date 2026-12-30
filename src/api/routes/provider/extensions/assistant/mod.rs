@@ -58,7 +58,7 @@ const MAX_ASSISTANT_TEMP: f64 = 0.7;
 /// Minimum token budget for trimming long assistant histories; larger presets
 /// expand the budget to `openai_max_context - max_tokens`, while small chat
 /// defaults (such as 4095) never shrink the assistant below this floor.
-const DEFAULT_CONTEXT_BUDGET: usize = 32_000;
+const MIN_CONTEXT_BUDGET: usize = 32_000;
 
 const SYSTEM: &str = include_str!("system.md");
 
@@ -241,8 +241,8 @@ fn prepare_request(client: &Client, request: &mut Request) {
 }
 
 /// Trims oldest conversation turns when a long assistant session exceeds the
-/// larger of [`DEFAULT_CONTEXT_BUDGET`] and the active preset's available
-/// context (`openai_max_context - max_tokens`).
+/// larger of [`MIN_CONTEXT_BUDGET`] and the active preset's available context
+/// (`openai_max_context - max_tokens`).
 fn trim_history(shared: &Shared, request: &mut Request) {
     if request.messages.len() <= 2 {
         return;
@@ -251,7 +251,7 @@ fn trim_history(shared: &Shared, request: &mut Request) {
     let context = areas::prompts::active_context_limit(shared).unwrap_or(0);
     let budget = context
         .saturating_sub(reply_reserve)
-        .max(DEFAULT_CONTEXT_BUDGET);
+        .max(MIN_CONTEXT_BUDGET);
     let count = |message: &Message| COUNTER.count(&request.model, &message.content);
     let mut total: usize = request.messages.iter().map(count).sum();
     while total > budget && request.messages.len() > 2 {
