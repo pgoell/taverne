@@ -4,8 +4,9 @@ const DEFAULT_TALKATIVENESS: f64 = 0.5;
 const DEFAULT_DEPTH: i64 = 4;
 const DEFAULT_ROLE: &str = "system";
 
-const DATA_KEYS: [&str; 15] = [
+const DATA_KEYS: [&str; 16] = [
     "name",
+    "nickname",
     "description",
     "personality",
     "scenario",
@@ -31,6 +32,9 @@ const EXTENSION_KEYS: [&str; 4] = ["talkativeness", "fav", "world", "depth_promp
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Card {
     pub name: String,
+    /// V3's `nickname`, or `None` for a card without the key, which then gains
+    /// none. [`Self::chat_name`] reads it.
+    pub nickname: Option<String>,
     pub description: String,
     pub personality: String,
     pub scenario: String,
@@ -85,6 +89,7 @@ impl Card {
         let source = Source { data, top };
         Self {
             name: source.text("name"),
+            nickname: as_text(source.get("nickname")),
             description: source.text("description"),
             personality: source.text("personality"),
             scenario: source.text("scenario"),
@@ -106,6 +111,18 @@ impl Card {
                 .map(|fields| unknown_keys(fields, |key| DATA_KEYS.contains(&key)))
                 .unwrap_or_default(),
         }
+    }
+
+    /// The name the character goes by in a chat, which `{{char}}` becomes: the
+    /// nickname, or the card's name when the nickname is missing or blank
+    /// (<https://github.com/kwaroran/character-card-spec-v3/blob/main/SPEC_V3.md>).
+    #[must_use]
+    pub fn chat_name(&self) -> &str {
+        self.nickname
+            .as_deref()
+            .map(str::trim)
+            .filter(|nickname| !nickname.is_empty())
+            .unwrap_or(&self.name)
     }
 
     /// The card as SillyTavern's `charaFormatData` writes it: the V1 copies and
@@ -159,6 +176,9 @@ impl Card {
             ("character_version", self.character_version.clone().into()),
             ("extensions", self.extensions.to_value()),
         ]));
+        if let Some(nickname) = &self.nickname {
+            data.insert("nickname".to_owned(), nickname.clone().into());
+        }
         if let Some(book) = &self.character_book {
             data.insert("character_book".to_owned(), book.clone());
         }
