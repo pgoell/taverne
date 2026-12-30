@@ -258,15 +258,13 @@ impl Request {
         }
     }
 
-    /// Whether the request explicitly asks for a reasoning effort budget
-    /// (as opposed to leaving effort at `Auto`/`None`, even when `include`
-    /// defaults to `true` to display thoughts if a model happens to emit them).
-    pub fn reasoning_active(&self) -> bool {
-        self.reasoning
-            .is_some_and(|r| r.effort.is_some_and(|e| e != Effort::None))
-    }
-
     /// Whether the prompt ends on tool results after an assistant tool-call turn.
+    /// Provider wires disable thinking on such continuations because taverne does
+    /// not preserve prior thinking blocks or `reasoning_content`: Claude asks the
+    /// assistant tool-use turn to open with its thinking block
+    /// (<https://docs.claude.com/en/docs/build-with-claude/extended-thinking#extended-thinking-with-tool-use>),
+    /// DeepSeek rejects thinking mode unless `reasoning_content` is echoed, and
+    /// OpenRouter forwards to both.
     pub fn in_tool_round(&self) -> bool {
         self.messages
             .iter()

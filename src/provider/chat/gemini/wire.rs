@@ -52,6 +52,21 @@ const SAFETY: [&str; 5] = [
     "HARM_CATEGORY_CIVIC_INTEGRITY",
 ];
 
+/// Whether the Gemini request body turns thinking on for `request`.
+pub(super) fn thinks(request: &Request) -> bool {
+    let model = request.model.as_str();
+    let capable =
+        (THINKING_25.is_match(model) && !IMAGE.is_match(model)) || THINKING_3.is_match(model);
+    let Some(reasoning) = request.reasoning.filter(|_| capable) else {
+        return false;
+    };
+    let max_tokens = request.sampling.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS);
+    !matches!(
+        budget(model, max_tokens, reasoning.effort),
+        Some(Budget::Tokens(0))
+    )
+}
+
 /// The request body.
 pub(super) fn body(request: &Request) -> Value {
     let model = request.model.as_str();

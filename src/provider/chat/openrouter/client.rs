@@ -50,6 +50,14 @@ impl Client {
         self
     }
 
+    /// Whether OpenRouter receives an explicit reasoning effort for `request`.
+    pub fn reasoning_active(&self, request: &Request) -> bool {
+        request
+            .reasoning
+            .filter(|_| !request.in_tool_round())
+            .is_some_and(|r| r.effort.is_some_and(|e| e != Effort::None))
+    }
+
     fn signed(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
         request
             .header("Authorization", self.key.bearer())

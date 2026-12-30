@@ -55,8 +55,9 @@ const REASONING_LENGTH: u32 = 8192;
 /// Upper bound on sampling temperature for reliable tool-call JSON.
 const MAX_ASSISTANT_TEMP: f64 = 0.7;
 
-/// Default token budget for trimming long assistant histories when no preset
-/// context size is available.
+/// Minimum token budget for trimming long assistant histories; larger presets
+/// expand the budget to `openai_max_context - max_tokens`, while small chat
+/// defaults (such as 4095) never shrink the assistant below this floor.
 const DEFAULT_CONTEXT_BUDGET: usize = 32_000;
 
 const SYSTEM: &str = include_str!("system.md");
@@ -199,7 +200,7 @@ async fn ask(
         return Err(Error::new(Code::BadRequest, "ask the assistant something"));
     }
     let (client, mut request) = connected(&shared, asked.model.clone(), lines(&shared, &asked))?;
-    prepare_request(&mut request);
+    prepare_request(&client, &mut request);
     trim_history(&shared, &mut request);
     let (out, events) = mpsc::channel(256);
     let talk = Talk {
@@ -218,7 +219,7 @@ async fn ask(
 /// Removes RP-tuned preset overrides that degrade structured tool calling
 /// (high temperature, repetition penalties, logit biases, web search plugins)
 /// and ensures sufficient output tokens for full card/lorebook proposals.
-fn prepare_request(request: &mut Request) {
+fn prepare_request(client: &Client, request: &mut Request) {
     request.tools = tools::offered();
     request.web_search = false;
     request.logit_bias.clear();
@@ -230,7 +231,7 @@ fn prepare_request(request: &mut Request) {
     request.sampling.repetition_penalty = None;
     request.sampling.frequency_penalty = None;
     request.sampling.presence_penalty = None;
-    let floor = if request.reasoning_active() {
+    let floor = if client.reasoning_active(request) {
         REASONING_LENGTH
     } else {
         LENGTH
@@ -240,15 +241,17 @@ fn prepare_request(request: &mut Request) {
 }
 
 /// Trims oldest conversation turns when a long assistant session exceeds the
-/// selected preset's context budget (minus reserved reply tokens), falling
-/// back to [`DEFAULT_CONTEXT_BUDGET`] when no preset context limit is available.
+/// larger of [`DEFAULT_CONTEXT_BUDGET`] and the active preset's available
+/// context (`openai_max_context - max_tokens`).
 fn trim_history(shared: &Shared, request: &mut Request) {
     if request.messages.len() <= 2 {
         return;
     }
     let reply_reserve = request.sampling.max_tokens.unwrap_or(LENGTH) as usize;
-    let context = areas::prompts::active_context_limit(shared).unwrap_or(DEFAULT_CONTEXT_BUDGET);
-    let budget = context.saturating_sub(reply_reserve).max(LENGTH as usize);
+    let context = areas::prompts::active_context_limit(shared).unwrap_or(0);
+    let budget = context
+        .saturating_sub(reply_reserve)
+        .max(DEFAULT_CONTEXT_BUDGET);
     let count = |message: &Message| COUNTER.count(&request.model, &message.content);
     let mut total: usize = request.messages.iter().map(count).sum();
     while total > budget && request.messages.len() > 2 {

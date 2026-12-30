@@ -12,7 +12,9 @@ use std::collections::VecDeque;
 use futures_util::StreamExt;
 use serde_json::{Map, Value, json};
 
-use crate::provider::backend::{Backend, Event, Events, Inputs, Model, Price, Request, Role};
+use crate::provider::backend::{
+    Backend, Effort, Event, Events, Inputs, Model, Price, Request, Role,
+};
 use crate::provider::chat::openrouter::cache;
 use crate::provider::error::ProviderError;
 use crate::provider::http::{self, stream};
@@ -106,6 +108,24 @@ impl Client {
     pub fn with_policy(mut self, policy: http::Policy) -> Self {
         self.http = http::Client::with_policy(policy);
         self
+    }
+
+    /// Whether this dialect's wire body activates reasoning for `request`.
+    pub fn reasoning_active(&self, request: &Request) -> bool {
+        let Some(reasoning) = request.reasoning else {
+            return false;
+        };
+        let explicit = reasoning.effort.is_some_and(|e| e != Effort::None);
+        match self.dialect {
+            Dialect::DeepSeek => reasoning.include && !request.in_tool_round(),
+            Dialect::OpenAi | Dialect::Custom => {
+                let model = request.model.as_str();
+                (openai_reasoner(model) || model.contains("gpt-5")) && explicit
+            }
+            Dialect::Groq | Dialect::Perplexity | Dialect::SubQ => explicit,
+            Dialect::XAi => request.model.contains("grok-3-mini") && reasoning.effort.is_some(),
+            Dialect::Mistral | Dialect::Cohere => false,
+        }
     }
 
     fn signed(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {

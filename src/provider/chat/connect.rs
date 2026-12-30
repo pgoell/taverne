@@ -67,6 +67,16 @@ impl Client {
             Self::Compatible(client) => Self::Compatible(client.with_policy(policy)),
         }
     }
+
+    /// Whether this backend's wire format activates reasoning for `request`.
+    pub fn reasoning_active(&self, request: &Request) -> bool {
+        match self {
+            Self::OpenRouter(client) => client.reasoning_active(request),
+            Self::Claude(client) => client.reasoning_active(request),
+            Self::Gemini(client) => client.reasoning_active(request),
+            Self::Compatible(client) => client.reasoning_active(request),
+        }
+    }
 }
 
 impl Backend for Client {

@@ -5,6 +5,8 @@ use axum::Router;
 use axum::http::StatusCode;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
+use taverne::provider::chat::compatible::Dialect;
+use taverne::provider::chat::connect::Api;
 use taverne::store::characters::Characters;
 use tower::ServiceExt;
 
@@ -361,4 +363,189 @@ async fn model_refusal_without_text_emits_error_event() {
     let scene = Scene::new("assistant-refused", vec![refused]).await;
     let events = scene.ask(asking("Say something.")).await;
     assert_eq!(events.last().unwrap().0, "error");
+}
+
+#[tokio::test]
+async fn default_4095_preset_keeps_earlier_turns_and_trims_past_floor() {
+    let scene = Scene::new(
+        "assistant-trim-history",
+        vec![quick(&["Kept."], 0), quick(&["Trimmed."], 0)],
+    )
+    .await;
+    let (status, _) = ask(
+        scene.app.clone(),
+        "PUT",
+        "/api/presets/chat-completion/Default",
+        Some(json!({
+            "temperature": 1.0,
+            "openai_max_context": 4095,
+            "openai_max_tokens": 300,
+            "prompts": [],
+            "prompt_order": [],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let paragraph = "context turn detail ".repeat(500);
+    let medium: Vec<Value> = (0..6)
+        .map(|i| {
+            let role = if i % 2 == 0 { "user" } else { "assistant" };
+            json!({"role": role, "text": format!("turn-{i}: {paragraph}")})
+        })
+        .collect();
+    let events = scene
+        .ask(json!({"messages": medium, "card": BEA, "model": MODEL}))
+        .await;
+    assert_eq!(events.last().unwrap().0, "done");
+    let sent = scene.fake.bodies()[0]["messages"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(
+        sent.len(),
+        7,
+        "4095-context preset must keep all 6 turns under the 32k floor"
+    );
+    assert!(sent[1]["content"].as_str().unwrap().starts_with("turn-0:"));
+
+    let huge = "overflow history words ".repeat(2500);
+    let long: Vec<Value> = (0..10)
+        .map(|i| {
+            let role = if i % 2 == 0 { "user" } else { "assistant" };
+            json!({"role": role, "text": format!("long-{i}: {huge}")})
+        })
+        .collect();
+    let events = scene
+        .ask(json!({"messages": long, "card": BEA, "model": MODEL}))
+        .await;
+    assert_eq!(events.last().unwrap().0, "done");
+    let trimmed = scene.fake.bodies()[1]["messages"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert!(
+        trimmed.len() < 11,
+        "history over 32k tokens should trim oldest turns: {}",
+        trimmed.len()
+    );
+    assert_eq!(trimmed[0]["role"], "system");
+    assert!(
+        trimmed.last().unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .starts_with("long-9:")
+    );
+}
+
+fn claude_reply(text: &str) -> Answer {
+    Answer::Stream {
+        pieces: vec![
+            data(&json!({"type": "message_start", "message": {"usage": {"input_tokens": 10}}})),
+            data(&json!({
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {"type": "text_delta", "text": text},
+            })),
+            data(&json!({
+                "type": "message_delta",
+                "delta": {"stop_reason": "end_turn"},
+                "usage": {"output_tokens": 5},
+            })),
+        ],
+        pause: std::time::Duration::from_millis(2),
+    }
+}
+
+#[tokio::test]
+async fn deepseek_and_claude_adaptive_raise_max_tokens_for_show_thoughts_auto_effort() {
+    let fixture = Fixture::new("assistant-deepseek-auto-thinking");
+    bea(&fixture);
+    let fake = Fake::start(vec![quick(&["DeepSeek ok."], 0)]).await;
+    let app = fixture.app_sending(Api::Compatible(Dialect::DeepSeek), &fake.base);
+    let (status, _) = ask(
+        app.clone(),
+        "PUT",
+        "/api/keys/deepseek",
+        Some(json!({"key": "sk-ds-test"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = ask(
+        app.clone(),
+        "PUT",
+        "/api/connection",
+        Some(json!({"provider": "deepseek", "model": "deepseek-chat"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let answer = app
+        .clone()
+        .oneshot(posted(
+            "/api/assistant",
+            &json!({"messages": [{"role": "user", "text": "Check."}], "card": BEA}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(answer.status(), StatusCode::OK);
+    let bytes = answer.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(
+        events(std::str::from_utf8(&bytes).unwrap())
+            .last()
+            .unwrap()
+            .0,
+        "done"
+    );
+    let body = &fake.bodies()[0];
+    assert_eq!(body["thinking"], json!({"type": "enabled"}));
+    assert_eq!(body["max_tokens"], 8192);
+
+    let claude_fixture = Fixture::new("assistant-claude-auto-thinking");
+    bea(&claude_fixture);
+    let claude_fake = Fake::start(vec![claude_reply("Adaptive."), claude_reply("Budgeted.")]).await;
+    let claude_app = claude_fixture.app_sending(Api::Claude, &claude_fake.base);
+    let (status, _) = ask(
+        claude_app.clone(),
+        "PUT",
+        "/api/keys/claude",
+        Some(json!({"key": "sk-ant-test"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = ask(
+        claude_app.clone(),
+        "PUT",
+        "/api/connection",
+        Some(json!({"provider": "claude", "model": "claude-opus-4-7"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    for (model, expect_thinking, expect_tokens) in [
+        ("claude-opus-4-7", true, 8192),
+        ("claude-sonnet-4-5", false, 4096),
+    ] {
+        let answer = claude_app
+            .clone()
+            .oneshot(posted(
+                "/api/assistant",
+                &json!({"messages": [{"role": "user", "text": "Check."}], "card": BEA, "model": model}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(answer.status(), StatusCode::OK);
+        let bytes = answer.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(
+            events(std::str::from_utf8(&bytes).unwrap())
+                .last()
+                .unwrap()
+                .0,
+            "done"
+        );
+        let bodies = claude_fake.bodies();
+        let body = bodies.last().unwrap();
+        assert_eq!(body.get("thinking").is_some(), expect_thinking, "{body}");
+        assert_eq!(body["max_tokens"], expect_tokens, "{body}");
+    }
 }

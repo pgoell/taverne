@@ -38,6 +38,11 @@ impl Client {
         self
     }
 
+    /// Whether the Gemini wire body activates thinking for `request`.
+    pub fn reasoning_active(&self, request: &Request) -> bool {
+        wire::thinks(request)
+    }
+
     fn signed(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
         request.header("x-goog-api-key", self.key.secret())
     }
