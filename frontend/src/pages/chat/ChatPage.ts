@@ -164,7 +164,9 @@ export const ChatPageNoDeps = ChatPageDef.make({
     ClickedHistory: ($) => $.evolve({ ...closed, history: (on) => !on }),
     RequestedCloseHistory: ($) => $.evolve({ history: false }),
     PickedHistoryChat: ($, { chat, at }) =>
-      $.evolve({ confirmingChatDelete: false }).run(openChat($.props.owner, chat, at ?? undefined)),
+      $.evolve({ confirmingChatDelete: false, history: false }).run(
+        openChat($.props.owner, chat, at ?? undefined),
+      ),
     ClickedInspect: ($) => $.evolve({ ...closed, inspecting: (on) => !on }),
     ClickedNote: ($) => $.evolve({ ...closed, noting: (on) => !on }),
     RequestedCloseNote: ($) => $.evolve({ noting: false }),

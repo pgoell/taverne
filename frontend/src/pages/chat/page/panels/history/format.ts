@@ -1,6 +1,7 @@
 import type { Schema } from "effect";
 import type { Chats_Summary } from "../../../../../api/generated.ts";
 import { timeOf } from "../../../../../components/ago.ts";
+import { newestFirst } from "../../../../../queries/chats/ListChats.ts";
 
 /** How the chat history list orders its items. */
 export type ChatSort = "recent" | "messages" | "name";
@@ -120,15 +121,6 @@ export const timeBucket = (date: Schema.Json, now: number = Date.now()): TimeBuc
   return "Earlier";
 };
 
-const compareRecency = (a: Chats_Summary, b: Chats_Summary): number => {
-  const ta = timeOf(a.last_date);
-  const tb = timeOf(b.last_date);
-  if (!Number.isNaN(ta) && !Number.isNaN(tb) && tb !== ta) return tb - ta;
-  if (!Number.isNaN(tb) && Number.isNaN(ta)) return 1;
-  if (!Number.isNaN(ta) && Number.isNaN(tb)) return -1;
-  return String(b.last_date).localeCompare(String(a.last_date));
-};
-
 /** Filters chats by query (raw name, display title, or last message) and sorts them. */
 export const filterAndSortChats = (
   chats: ReadonlyArray<Chats_Summary>,
@@ -150,16 +142,16 @@ export const filterAndSortChats = (
           );
         });
   if (sort === "messages") {
-    return filtered.sort((a, b) => b.messages - a.messages || compareRecency(a, b));
+    return filtered.sort((a, b) => b.messages - a.messages || newestFirst(a, b));
   }
   if (sort === "name") {
     return filtered.sort((a, b) => {
       const la = parseChatName(a.name, ownerName, now).title;
       const lb = parseChatName(b.name, ownerName, now).title;
-      return la.localeCompare(lb, undefined, { sensitivity: "base" }) || compareRecency(a, b);
+      return la.localeCompare(lb, undefined, { sensitivity: "base" }) || newestFirst(a, b);
     });
   }
-  return filtered.sort(compareRecency);
+  return filtered.sort(newestFirst);
 };
 
 /** Groups sorted chats into contiguous recency sections while preserving order. */

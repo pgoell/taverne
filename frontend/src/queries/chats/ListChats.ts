@@ -6,7 +6,8 @@ import { timeOf } from "../../components/ago.ts";
 import { ChatsTag } from "../tags.ts";
 import { byOwner, Owner } from "./Owner.ts";
 
-const newestFirst = (a: Chats_Summary, b: Chats_Summary) => {
+/** Compares two chat summaries newest-first using parsed timestamps with string fallback. */
+export const newestFirst = (a: Chats_Summary, b: Chats_Summary) => {
   const ta = timeOf(a.last_date);
   const tb = timeOf(b.last_date);
   if (!Number.isNaN(ta) && !Number.isNaN(tb) && tb !== ta) return tb - ta;
