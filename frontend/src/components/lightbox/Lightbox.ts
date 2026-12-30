@@ -1,9 +1,16 @@
 import { Mount, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
-import { Effect, Queue, Schema, Stream } from "effect";
-import { ChevronLeft, ChevronRight, RotateCcw, RotateCw, X, ZoomIn, ZoomOut } from "lucide";
+import { Schema } from "effect";
+import { ChevronLeft, ChevronRight, RotateCw, X } from "lucide";
 import { cn } from "../ui/cn.ts";
 import { Icon } from "../ui/Icon.ts";
+import {
+  type Corner,
+  normalizeDeltaDeg,
+  type OverlayGestureEvent,
+  OverlayGestures,
+  resizeCursor,
+} from "./gestures.ts";
 
 /** One picture shown inside [`Lightbox`]. */
 export const LightboxItem = Schema.Struct({
@@ -23,28 +30,33 @@ export const LightboxState = Schema.Struct({
 });
 export type LightboxState = typeof LightboxState.Type;
 
-const MIN_SCALE = 0.5;
-const MAX_SCALE = 5;
-const ZOOM_FACTOR = 1.25;
+const clampIndex = (index: number, count: number): number =>
+  count <= 0 ? 0 : ((index % count) + count) % count;
 
-/** Clamps a zoom scale factor to the viewer's supported bounds. */
-export const clampScale = (value: number): number =>
-  Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(value * 100) / 100));
+/** Stable child key for an open [`Lightbox`], changing when another picture is selected. */
+export const lightboxKey = (state: LightboxState): string => {
+  const index = clampIndex(state.index, state.items.length);
+  const item = state.items[index];
+  return `lightbox:${index}:${item?.src ?? ""}`;
+};
 
-/** Steps zoom in or out by one increment. */
-export const stepScale = (current: number, direction: "in" | "out"): number =>
-  clampScale(direction === "in" ? current * ZOOM_FACTOR : current / ZOOM_FACTOR);
+const InteractionMode = Schema.Literals(["move", "resize", "rotate", "pinch"]);
 
 const LightboxMessage = UiSchema.TaggedEnum({
   ClickedClose: {},
-  ClickedBackdrop: {},
   ClickedStep: { by: Schema.Number },
-  ZoomedBy: { factor: Schema.Number },
-  SetScale: { scale: Schema.Number },
-  RotatedBy: { degrees: Schema.Number },
-  PannedBy: { dx: Schema.Number, dy: Schema.Number },
-  ClickedReset: {},
+  MeasuredOverlay: { width: Schema.Number, height: Schema.Number },
+  StartedGesture: { mode: InteractionMode },
+  TransformedOverlay: {
+    x: Schema.Number,
+    y: Schema.Number,
+    scale: Schema.Number,
+    rotation: Schema.Number,
+  },
+  EndedGesture: {},
   DoubleClickedImage: {},
+  DoubleClickedRotateHandle: {},
+  PressedResetKey: {},
   LoadedImage: { src: Schema.String },
   FailedImage: { src: Schema.String },
 });
@@ -58,10 +70,13 @@ const LightboxEvents = UiSchema.TaggedEnum({
 
 const LightboxModel = Schema.Struct({
   index: Schema.Number,
+  x: Schema.Number,
+  y: Schema.Number,
   scale: Schema.Number,
   rotation: Schema.Number,
-  panX: Schema.Number,
-  panY: Schema.Number,
+  baseWidth: Schema.Number,
+  baseHeight: Schema.Number,
+  interacting: Schema.NullOr(InteractionMode),
   loaded: Schema.String,
   failed: Schema.String,
 });
@@ -76,216 +91,114 @@ const LightboxDef = Html.component({
   model: LightboxModel,
   message: LightboxMessage,
   events: LightboxEvents,
+  restore: false,
 });
 
-const clampIndex = (index: number, count: number): number =>
-  count <= 0 ? 0 : ((index % count) + count) % count;
-
-const touchDistance = (touches: TouchList): number => {
-  const a = touches[0];
-  const b = touches[1];
-  if (a === undefined || b === undefined) return 0;
-  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+const mapGesture = (event: OverlayGestureEvent): LightboxMessage => {
+  switch (event._tag) {
+    case "Measured":
+      return LightboxMessage.MeasuredOverlay({ width: event.width, height: event.height });
+    case "Started":
+      return LightboxMessage.StartedGesture({ mode: event.mode });
+    case "Transformed":
+      return LightboxMessage.TransformedOverlay(event.transform);
+    case "Ended":
+      return LightboxMessage.EndedGesture();
+  }
 };
 
-interface GestureState {
-  scale: number;
-  dragging: boolean;
-  lastX: number;
-  lastY: number;
-  pinchStart: number;
-  pinchScale: number;
-}
+const CORNERS: ReadonlyArray<{ readonly id: Corner; readonly position: string }> = [
+  { id: "nw", position: "-top-2.5 -left-2.5" },
+  { id: "ne", position: "-top-2.5 -right-2.5" },
+  { id: "sw", position: "-bottom-2.5 -left-2.5" },
+  { id: "se", position: "-bottom-2.5 -right-2.5" },
+];
 
-const wheelFactor = (deltaY: number): number => {
-  const scaled = Math.exp(-deltaY * 0.002);
-  return Math.min(ZOOM_FACTOR, Math.max(1 / ZOOM_FACTOR, scaled));
+const frameStyle = (model: LightboxModel) => ({
+  transform: `translate3d(calc(-50% + ${model.x}px), calc(-50% + ${model.y}px), 0) rotate(${model.rotation}deg)`,
+});
+
+const mediaStyle = (model: LightboxModel) =>
+  model.baseWidth > 0 && model.baseHeight > 0
+    ? {
+        width: `${Math.max(48, Math.round(model.baseWidth * model.scale))}px`,
+        height: `${Math.max(48, Math.round(model.baseHeight * model.scale))}px`,
+      }
+    : {
+        maxWidth: `${Math.round(300 * model.scale)}px`,
+        maxHeight: `${Math.round(400 * model.scale)}px`,
+      };
+
+const angleLabel = (rotation: number): string => {
+  const normalized = Math.round(normalizeDeltaDeg(rotation));
+  return `${normalized === 0 ? 0 : normalized}°`;
 };
-
-const bindStageGestures = (
-  node: HTMLElement,
-  state: GestureState,
-  emit: (message: LightboxMessage) => void,
-) => {
-  const onWheel = (event: WheelEvent) => {
-    if (event.deltaY === 0) return;
-    event.preventDefault();
-    emit(LightboxMessage.ZoomedBy({ factor: wheelFactor(event.deltaY) }));
-  };
-  const onPointerDown = (event: PointerEvent) => {
-    if (event.pointerType === "touch" || event.button !== 0 || state.scale <= 1) return;
-    state.dragging = true;
-    state.lastX = event.clientX;
-    state.lastY = event.clientY;
-    node.setPointerCapture?.(event.pointerId);
-  };
-  const onPointerMove = (event: PointerEvent) => {
-    if (!state.dragging) return;
-    const dx = event.clientX - state.lastX;
-    const dy = event.clientY - state.lastY;
-    state.lastX = event.clientX;
-    state.lastY = event.clientY;
-    if (dx !== 0 || dy !== 0) emit(LightboxMessage.PannedBy({ dx, dy }));
-  };
-  const onPointerUp = () => {
-    state.dragging = false;
-  };
-  const onTouchStart = (event: TouchEvent) => {
-    if (event.touches.length === 2) {
-      state.pinchStart = touchDistance(event.touches);
-      state.pinchScale = state.scale;
-      state.dragging = false;
-    } else if (event.touches.length === 1 && state.scale > 1) {
-      const touch = event.touches[0];
-      if (touch === undefined) return;
-      state.dragging = true;
-      state.lastX = touch.clientX;
-      state.lastY = touch.clientY;
-    }
-  };
-  const onTouchMove = (event: TouchEvent) => {
-    if (event.touches.length === 2 && state.pinchStart > 0) {
-      event.preventDefault();
-      const ratio = touchDistance(event.touches) / state.pinchStart;
-      emit(LightboxMessage.SetScale({ scale: clampScale(state.pinchScale * ratio) }));
-    } else if (event.touches.length === 1 && state.dragging) {
-      const touch = event.touches[0];
-      if (touch === undefined) return;
-      event.preventDefault();
-      const dx = touch.clientX - state.lastX;
-      const dy = touch.clientY - state.lastY;
-      state.lastX = touch.clientX;
-      state.lastY = touch.clientY;
-      if (dx !== 0 || dy !== 0) emit(LightboxMessage.PannedBy({ dx, dy }));
-    }
-  };
-  const onTouchEnd = () => {
-    state.dragging = false;
-    state.pinchStart = 0;
-  };
-  node.addEventListener("wheel", onWheel, { passive: false });
-  node.addEventListener("pointerdown", onPointerDown);
-  node.addEventListener("pointermove", onPointerMove);
-  node.addEventListener("pointerup", onPointerUp);
-  node.addEventListener("pointercancel", onPointerUp);
-  node.addEventListener("touchstart", onTouchStart, { passive: true });
-  node.addEventListener("touchmove", onTouchMove, { passive: false });
-  node.addEventListener("touchend", onTouchEnd, { passive: true });
-  return () => {
-    node.removeEventListener("wheel", onWheel);
-    node.removeEventListener("pointerdown", onPointerDown);
-    node.removeEventListener("pointermove", onPointerMove);
-    node.removeEventListener("pointerup", onPointerUp);
-    node.removeEventListener("pointercancel", onPointerUp);
-    node.removeEventListener("touchstart", onTouchStart);
-    node.removeEventListener("touchmove", onTouchMove);
-    node.removeEventListener("touchend", onTouchEnd);
-  };
-};
-
-/** Wheel zoom, pinch-to-zoom, and drag-to-pan gestures on the lightbox stage. */
-const StageGestures = Mount.makeStream(
-  "StageGestures",
-  { args: { scale: Schema.Number } },
-  (node: HTMLElement, initial, changes) => {
-    const state: GestureState = {
-      scale: initial.scale,
-      dragging: false,
-      lastX: 0,
-      lastY: 0,
-      pinchStart: 0,
-      pinchScale: initial.scale,
-    };
-    return Stream.callback<LightboxMessage>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() =>
-          bindStageGestures(node, state, (message) => {
-            Queue.offerUnsafe(queue, message);
-          }),
-        ),
-        (cleanup) => Effect.sync(cleanup),
-      ),
-    ).pipe(
-      Stream.merge(
-        changes.pipe(
-          Stream.tap(({ scale }) =>
-            Effect.sync(() => {
-              state.scale = scale;
-            }),
-          ),
-          Stream.drain,
-        ),
-      ),
-    );
-  },
-);
 
 const navButton = cn(
-  "fixed top-1/2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-black/55 text-foreground transition-colors hover:bg-black/80",
+  "absolute top-1/2 z-20 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/60 text-foreground/90 shadow-md backdrop-blur-sm transition-colors hover:bg-black/85 hover:text-foreground",
 );
 
-const pillButton = cn(
-  "flex size-8 items-center justify-center rounded-full text-foreground/85 transition-colors hover:bg-white/15 hover:text-foreground disabled:opacity-35",
-);
-
-const Controls = (h: H, scale: number, rotation: number) =>
-  h.div
-    .class(
-      cn(
-        "fixed bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-white/15 bg-black/60 px-1.5 py-1 shadow-xl backdrop-blur-md",
+const CornerHandles = (h: H, model: LightboxModel) =>
+  CORNERS.map((corner) =>
+    h.div
+      .class(
+        cn(
+          "group/handle absolute z-20 flex size-5 items-center justify-center",
+          corner.position,
+          resizeCursor(corner.id, model.rotation),
+        ),
+      )
+      .attrs({
+        "data-handle": corner.id,
+        title: "Drag corner to resize",
+      })
+      .children(
+        h.span.class(
+          cn(
+            "size-2.5 rounded-full border border-white/60 bg-popover shadow-sm transition-all group-hover/handle:scale-125 group-hover/handle:border-primary group-hover/handle:bg-primary",
+            model.interacting === "resize"
+              ? "opacity-100"
+              : "opacity-75 sm:opacity-0 sm:group-hover/overlay:opacity-100",
+          ),
+        ),
       ),
-    )
+  );
+
+const RotateHandle = (h: H, rotation: number, interacting: LightboxModel["interacting"]) =>
+  h.div
+    .class(cn("absolute -bottom-10 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center"))
     .children(
-      h.button
-        .class(pillButton)
-        .attrs({ type: "button", "aria-label": "Zoom out", title: "Zoom out (-)" })
-        .disabled(scale <= MIN_SCALE)
-        .on("click", LightboxMessage.ZoomedBy({ factor: 1 / ZOOM_FACTOR }))
-        .children(Icon(h, ZoomOut, "size-4")),
-      h.button
+      h.span.class(cn("h-3 w-px bg-white/25")),
+      h.div
         .class(
           cn(
-            "min-w-12 rounded-full px-2 py-1 text-center text-xs font-medium text-foreground/85 tabular-nums transition-colors hover:bg-white/15 hover:text-foreground",
+            "flex size-7 items-center justify-center rounded-full border border-white/20 bg-popover/90 text-foreground/85 shadow-lg backdrop-blur-md transition-colors hover:border-primary hover:text-foreground",
+            interacting === "rotate"
+              ? "cursor-grabbing border-primary text-foreground"
+              : "cursor-grab",
           ),
         )
         .attrs({
-          type: "button",
-          "aria-label": "Reset zoom and rotation",
-          title: scale !== 1 || rotation !== 0 ? "Reset view (0)" : "Zoom level",
+          role: "slider",
+          "aria-label": "Drag to rotate",
+          "aria-valuemin": "-180",
+          "aria-valuemax": "180",
+          "aria-valuenow": String(Math.round(normalizeDeltaDeg(rotation))),
+          "data-handle": "rotate",
+          title: "Drag to rotate freely (double-click to straighten)",
         })
-        .on("click", LightboxMessage.ClickedReset())
-        .children(`${Math.round(scale * 100)}%`),
-      h.button
-        .class(pillButton)
-        .attrs({ type: "button", "aria-label": "Zoom in", title: "Zoom in (+)" })
-        .disabled(scale >= MAX_SCALE)
-        .on("click", LightboxMessage.ZoomedBy({ factor: ZOOM_FACTOR }))
-        .children(Icon(h, ZoomIn, "size-4")),
-      h.span.class(cn("mx-1 h-4 w-px bg-white/15")),
-      h.button
-        .class(pillButton)
-        .attrs({ type: "button", "aria-label": "Rotate left", title: "Rotate left (L)" })
-        .on("click", LightboxMessage.RotatedBy({ degrees: -90 }))
-        .children(Icon(h, RotateCcw, "size-4")),
-      h.button
-        .class(pillButton)
-        .attrs({ type: "button", "aria-label": "Rotate right", title: "Rotate right (R)" })
-        .on("click", LightboxMessage.RotatedBy({ degrees: 90 }))
-        .children(Icon(h, RotateCw, "size-4")),
+        .on("dblclick", LightboxMessage.DoubleClickedRotateHandle())
+        .children(Icon(h, RotateCw, "size-3.5")),
     );
 
-const transformStyle = (model: LightboxModel) => ({
-  transform: `translate3d(${model.panX}px, ${model.panY}px, 0) scale(${model.scale}) rotate(${model.rotation}deg)`,
-});
-
-const imageClass = (pendingPreview: boolean, zoomed: boolean) =>
+const imageClass = (pendingPreview: boolean, moving: boolean) =>
   cn(
-    "max-h-[92dvh] max-w-[94vw] rounded-md object-contain shadow-2xl shadow-black/70 transition-transform duration-150 ease-out select-none",
+    "block object-contain select-none",
     pendingPreview
       ? "pointer-events-none absolute size-px opacity-0"
-      : zoomed
-        ? "relative cursor-grab active:cursor-grabbing"
-        : "relative cursor-zoom-in",
+      : moving
+        ? "cursor-grabbing"
+        : "cursor-grab",
   );
 
 const view = LightboxDef.fragment((h, model: LightboxModel) => {
@@ -296,50 +209,83 @@ const view = LightboxDef.fragment((h, model: LightboxModel) => {
   if (current === undefined) return h.div;
   const many = count > 1;
   const waitingForFull = current.preview !== undefined && model.loaded !== current.src;
-  const style = transformStyle(model);
+  const sizeStyle = mediaStyle(model);
+  const showAngle = model.interacting === "rotate" || model.interacting === "pinch";
   return h.div
     .class(
       cn(
-        "fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/90 backdrop-blur-md",
+        "group/overlay fixed top-1/2 left-1/2 z-50 rounded-xl border border-white/15 bg-card/85 shadow-2xl shadow-black/75 ring-1 ring-black/40 touch-none select-none",
       ),
     )
-    .attrs({ role: "dialog", "aria-modal": "true", "aria-label": current.title || "Image viewer" })
+    .style(frameStyle(model))
+    .attrs({
+      role: "dialog",
+      "aria-modal": "false",
+      "aria-label": current.title || "Image viewer",
+    })
+    .onMount(
+      OverlayGestures({
+        src: current.src,
+        x: model.x,
+        y: model.y,
+        scale: model.scale,
+        rotation: model.rotation,
+      }).pipe(Mount.map(mapGesture)),
+    )
     .children(
-      h.div.class(cn("fixed inset-0")).on("click", LightboxMessage.ClickedBackdrop()),
+      showAngle &&
+        h.span
+          .class(
+            cn(
+              "pointer-events-none absolute -top-9 left-1/2 z-20 -translate-x-1/2 rounded-full border border-white/15 bg-black/75 px-2.5 py-0.5 text-xs font-medium text-foreground tabular-nums shadow-md backdrop-blur-sm",
+            ),
+          )
+          .children(angleLabel(model.rotation)),
       h.button
         .class(
           cn(
-            "fixed top-3 right-3 z-20 flex size-8 items-center justify-center rounded-full border border-white/15 bg-black/55 text-foreground/85 backdrop-blur-sm transition-colors hover:bg-black/80 hover:text-foreground",
+            "absolute top-2.5 right-2.5 z-20 flex size-7 items-center justify-center rounded-full border border-white/15 bg-black/60 text-foreground/90 shadow-md backdrop-blur-sm transition-colors hover:bg-black/85 hover:text-foreground",
           ),
         )
-        .attrs({ type: "button", "aria-label": "Close", title: "Close (Esc)" })
+        .attrs({
+          type: "button",
+          "data-action": "close",
+          "aria-label": "Close",
+          title: "Close (Esc)",
+        })
         .on("click", LightboxMessage.ClickedClose())
-        .children(Icon(h, X, "size-4")),
+        .children(Icon(h, X, "size-3.5")),
       many &&
         h.button
-          .class(cn(navButton, "left-3 sm:left-5"))
-          .attrs({ type: "button", "aria-label": "Previous image", title: "Previous (←)" })
+          .class(cn(navButton, "left-2"))
+          .attrs({
+            type: "button",
+            "data-action": "prev",
+            "aria-label": "Previous image",
+            title: "Previous (←)",
+          })
           .on("click", LightboxMessage.ClickedStep({ by: -1 }))
-          .children(Icon(h, ChevronLeft, "size-5")),
+          .children(Icon(h, ChevronLeft, "size-4")),
       h.div
-        .class(cn("relative z-10 flex items-center justify-center touch-none"))
-        .onMount(StageGestures({ scale: model.scale }))
+        .class(cn("relative overflow-hidden rounded-[11px]"))
+        .attr("data-overlay-stage", "true")
         .on("dblclick", LightboxMessage.DoubleClickedImage())
         .children(
           waitingForFull &&
             h.img
               .class(
                 cn(
-                  "max-h-[92dvh] max-w-[94vw] rounded-md object-contain shadow-2xl shadow-black/70 transition-transform duration-150 ease-out select-none",
+                  "block object-contain select-none",
+                  model.interacting === "move" ? "cursor-grabbing" : "cursor-grab",
                 ),
               )
-              .style(style)
+              .style(sizeStyle)
               .attrs({ src: current.preview, alt: current.title, draggable: "false" })
               .key(`preview:${current.preview}`),
           model.failed !== current.src &&
             h.img
-              .class(imageClass(waitingForFull, model.scale > 1))
-              .style(style)
+              .class(imageClass(waitingForFull, model.interacting === "move"))
+              .style(sizeStyle)
               .attrs({
                 decoding: "async",
                 src: current.src,
@@ -352,82 +298,83 @@ const view = LightboxDef.fragment((h, model: LightboxModel) => {
         ),
       many &&
         h.button
-          .class(cn(navButton, "right-3 sm:right-5"))
-          .attrs({ type: "button", "aria-label": "Next image", title: "Next (→)" })
+          .class(cn(navButton, "right-2"))
+          .attrs({
+            type: "button",
+            "data-action": "next",
+            "aria-label": "Next image",
+            title: "Next (→)",
+          })
           .on("click", LightboxMessage.ClickedStep({ by: 1 }))
-          .children(Icon(h, ChevronRight, "size-5")),
-      Controls(h, model.scale, model.rotation),
+          .children(Icon(h, ChevronRight, "size-4")),
+      ...CornerHandles(h, model),
+      RotateHandle(h, model.rotation, model.interacting),
     );
 });
 
-const keyAction = (key: string, many: boolean): LightboxMessage | undefined => {
+const keyAction = (key: string, many: boolean, editable: boolean): LightboxMessage | undefined => {
   if (key === "Escape") return LightboxMessage.ClickedClose();
+  if (editable) return undefined;
   if (many && key === "ArrowLeft") return LightboxMessage.ClickedStep({ by: -1 });
   if (many && key === "ArrowRight") return LightboxMessage.ClickedStep({ by: 1 });
-  if (key === "+" || key === "=") return LightboxMessage.ZoomedBy({ factor: ZOOM_FACTOR });
-  if (key === "-" || key === "_") return LightboxMessage.ZoomedBy({ factor: 1 / ZOOM_FACTOR });
-  if (key === "0") return LightboxMessage.ClickedReset();
-  if (key === "r") return LightboxMessage.RotatedBy({ degrees: 90 });
-  if (key === "R" || key === "l" || key === "L") return LightboxMessage.RotatedBy({ degrees: -90 });
+  if (key === "0") return LightboxMessage.PressedResetKey();
   return undefined;
 };
 
+const isDefaultTransform = (model: LightboxModel): boolean =>
+  model.scale === 1 &&
+  Math.abs(normalizeDeltaDeg(model.rotation)) <= 0.5 &&
+  Math.abs(model.x) <= 2 &&
+  Math.abs(model.y) <= 2;
+
 /**
- * Minimal full-screen image viewer with only a small top-right close button,
- * smooth zoom/pan, and 90-degree rotation.
+ * Compact floating picture overlay with direct-manipulation drag to move,
+ * corner/wheel/pinch resizing, and freehand rotation by drag or two-finger twist.
  */
 export const Lightbox = LightboxDef.make({
   init: ($) => ({
     index: clampIndex($.props.initialIndex, $.props.items.length),
+    x: 0,
+    y: 0,
     scale: 1,
     rotation: 0,
-    panX: 0,
-    panY: 0,
+    baseWidth: 0,
+    baseHeight: 0,
+    interacting: null,
     loaded: "",
     failed: "",
   }),
   update: {
     ClickedClose: ($) => $.emit(LightboxEvents.Closed()),
-    ClickedBackdrop: ($) => $.emit(LightboxEvents.Closed()),
     ClickedStep: ($, { by }) =>
       $.evolve({
         index: (index) => clampIndex(index + by, $.props.items.length),
-        scale: 1,
         rotation: 0,
-        panX: 0,
-        panY: 0,
+        baseWidth: 0,
+        baseHeight: 0,
+        loaded: "",
+        failed: "",
       }),
-    ZoomedBy: ($, { factor }) => {
-      const next = clampScale($.model.scale * factor);
-      return $.evolve({
-        scale: next,
-        ...(next <= 1 ? { panX: 0, panY: 0 } : {}),
-      });
-    },
-    SetScale: ($, { scale }) => {
-      const next = clampScale(scale);
-      return $.evolve({
-        scale: next,
-        ...(next <= 1 ? { panX: 0, panY: 0 } : {}),
-      });
-    },
-    RotatedBy: ($, { degrees }) => $.evolve({ rotation: (angle) => angle + degrees }),
-    PannedBy: ($, { dx, dy }) =>
-      $.evolve({
-        panX: (x) => x + dx,
-        panY: (y) => y + dy,
-      }),
-    ClickedReset: ($) => $.evolve({ scale: 1, rotation: 0, panX: 0, panY: 0 }),
+    MeasuredOverlay: ($, { width, height }) => $.evolve({ baseWidth: width, baseHeight: height }),
+    StartedGesture: ($, { mode }) => $.evolve({ interacting: mode }),
+    TransformedOverlay: ($, { x, y, scale, rotation }) => $.evolve({ x, y, scale, rotation }),
+    EndedGesture: ($) => $.evolve({ interacting: null }),
     DoubleClickedImage: ($) =>
-      $.model.scale > 1 ? $.evolve({ scale: 1, panX: 0, panY: 0 }) : $.evolve({ scale: 2 }),
+      isDefaultTransform($.model)
+        ? $.evolve({ scale: 1.75 })
+        : $.evolve({ x: 0, y: 0, scale: 1, rotation: 0 }),
+    DoubleClickedRotateHandle: ($) => $.evolve({ rotation: 0 }),
+    PressedResetKey: ($) => $.evolve({ x: 0, y: 0, scale: 1, rotation: 0 }),
     LoadedImage: ($, { src }) => $.evolve({ loaded: src }),
     FailedImage: ($, { src }) => $.evolve({ failed: src }),
   },
   subscriptions: ({ props }) => [
     HtmlSubscription.onDocument(
       "keydown",
-      ({ key, ctrl, meta, alt }) =>
-        ctrl || meta || alt ? undefined : keyAction(key, props.items.length > 1),
+      ({ key, editable, ctrl, meta, alt, defaultPrevented }) =>
+        defaultPrevented || ctrl || meta || alt
+          ? undefined
+          : keyAction(key, props.items.length > 1, editable),
       { preventDefault: true },
     ),
   ],
