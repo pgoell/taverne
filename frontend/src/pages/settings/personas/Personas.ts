@@ -11,7 +11,7 @@ import {
   uploadOf,
   withReason,
 } from "../../../api/Taverne.ts";
-import { Lightbox, LightboxState } from "../../../components/lightbox/Lightbox.ts";
+import { Lightbox, LightboxState, lightboxKey } from "../../../components/lightbox/Lightbox.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../../../components/ui/Panel.ts";
@@ -401,9 +401,15 @@ const view = PersonasDef.fragment((h, model: PersonasModel) => {
     ),
     model.viewing !== null &&
       Lightbox(h, {
-        key: "lightbox",
-        props: { items: model.viewing.items, initialIndex: model.viewing.index },
-        onEmit: { Closed: () => PersonasMessage.ClosedLightbox() },
+        key: lightboxKey(model.viewing),
+        props: { items: model.viewing.items, index: model.viewing.index },
+        onEmit: {
+          Closed: () => PersonasMessage.ClosedLightbox(),
+          RequestedIndex: ({ index }) =>
+            PersonasMessage.ClickedInspectImage({
+              state: { items: model.viewing?.items ?? [], index },
+            }),
+        },
       }),
   );
 });

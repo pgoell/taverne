@@ -316,9 +316,9 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
               chatHref: chatUrl(card),
             },
           ],
-          initialIndex: 0,
+          index: 0,
         },
-        onEmit: { Closed: () => CharacterMessage.ClosedLightbox() },
+        onEmit: (e) => (e._tag === "Closed" ? CharacterMessage.ClosedLightbox() : undefined),
       }),
   );
 });
