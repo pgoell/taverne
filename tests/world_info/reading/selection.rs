@@ -191,6 +191,25 @@ fn selected_for_includes_persona_extra_and_all_group_member_books() {
             ("global-book".to_owned(), Group::Global),
         ]
     );
+
+    let shared_global = vec!["persona-book".to_owned()];
+    let persona_as_global: Vec<(String, Group)> = scratch
+        .worlds()
+        .selected_for(&taverne::store::worlds::Selection {
+            cards: &[],
+            extra: &[],
+            chat_book: None,
+            persona_book: Some("persona-book"),
+            global: &shared_global,
+        })
+        .expect("selection succeeds")
+        .into_iter()
+        .map(|book| (book.name, book.group))
+        .collect();
+    assert_eq!(
+        persona_as_global,
+        [("persona-book".to_owned(), Group::Global)]
+    );
 }
 
 #[test]

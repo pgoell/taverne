@@ -182,7 +182,9 @@ impl<'a> Worlds<'a> {
         if let Some(name) = selection.chat_book.filter(|name| !name.is_empty()) {
             wanted.push((name, Group::Chat));
         }
-        if let Some(name) = selection.persona_book.filter(|name| !name.is_empty()) {
+        if let Some(name) = selection.persona_book.filter(|name| !name.is_empty())
+            && !claimed(name, selection.chat_book, selection.global)
+        {
             wanted.push((name, Group::Persona));
         }
         for card in selection.cards {
