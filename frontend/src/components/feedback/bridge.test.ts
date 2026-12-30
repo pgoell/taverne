@@ -1,19 +1,15 @@
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  buildPairingUrl,
   createFeedbackMiddleware,
+  isLoopbackBind,
   type McpCallResult,
   type McpInvoker,
   resolveBridgeConfig,
-  startFeedbackBridge,
   validateBridgeRequest,
 } from "./bridge.ts";
-import { parsePairingHash, type TargetSummary } from "./inspect.ts";
+import type { TargetSummary } from "./inspect.ts";
 
 const sampleTarget: TargetSummary = {
   tag: "button",
@@ -35,7 +31,6 @@ const sampleTarget: TargetSummary = {
     { name: "aria-label", value: "Send" },
   ],
   ancestors: [{ tag: "form", label: "<form>", selector: "form.composer" }],
-  origin: "https://taverne.pgoell.com",
   route: "/chat/Alice?chat=first",
   viewport: { width: 1440, height: 900 },
 };
@@ -49,7 +44,6 @@ const connectedEnv: NodeJS.ProcessEnv = {
 
 interface MockResponse {
   readonly status: number;
-  readonly headers: Map<string, string>;
   readonly json: Record<string, unknown>;
   readonly nextCalled: boolean;
 }
@@ -70,7 +64,6 @@ const runMiddleware = (
     req.headers = { host: "127.0.0.1:5173", ...options.headers };
     req.destroy = (() => req) as IncomingMessage["destroy"];
 
-    const headers = new Map<string, string>();
     const chunks: Array<string> = [];
     let statusCode = 200;
     const res = {
@@ -80,15 +73,12 @@ const runMiddleware = (
       set statusCode(code: number) {
         statusCode = code;
       },
-      setHeader(name: string, value: string) {
-        headers.set(name.toLowerCase(), value);
-      },
+      setHeader() {},
       end(chunk?: string) {
         if (typeof chunk === "string") chunks.push(chunk);
         const raw = chunks.join("");
         resolve({
           status: statusCode,
-          headers,
           json: raw === "" ? {} : (JSON.parse(raw) as Record<string, unknown>),
           nextCalled: false,
         });
@@ -96,7 +86,7 @@ const runMiddleware = (
     } as unknown as ServerResponse;
 
     middleware(req, res, () => {
-      resolve({ status: 0, headers, json: {}, nextCalled: true });
+      resolve({ status: 0, json: {}, nextCalled: true });
     });
 
     if (options.body !== undefined) {
@@ -107,7 +97,7 @@ const runMiddleware = (
     }
   });
 
-describe("resolveBridgeConfig", () => {
+describe("resolveBridgeConfig and isLoopbackBind", () => {
   it("returns null when any required T3 MCP env var is missing", () => {
     expect(resolveBridgeConfig({})).toBeNull();
     expect(resolveBridgeConfig({ T3_ACP_MCP_NODE: "/bin/t3" })).toBeNull();
@@ -127,14 +117,22 @@ describe("resolveBridgeConfig", () => {
       defaultThreadId: "thread-pinned",
     });
   });
+
+  it("recognizes loopback bind settings and rejects wildcard or LAN hosts", () => {
+    expect(isLoopbackBind(undefined)).toBe(true);
+    expect(isLoopbackBind(false)).toBe(true);
+    expect(isLoopbackBind("127.0.0.1")).toBe(true);
+    expect(isLoopbackBind("localhost")).toBe(true);
+    expect(isLoopbackBind("::1")).toBe(true);
+    expect(isLoopbackBind(true)).toBe(false);
+    expect(isLoopbackBind("0.0.0.0")).toBe(false);
+    expect(isLoopbackBind("192.168.1.50")).toBe(false);
+  });
 });
 
 describe("validateBridgeRequest", () => {
   it("allows loopback same-origin GET and JSON POST requests", () => {
-    expect(validateBridgeRequest("GET", { host: "localhost:5173" })).toEqual({
-      ok: true,
-      corsOrigin: null,
-    });
+    expect(validateBridgeRequest("GET", { host: "localhost:5173" })).toEqual({ ok: true });
     expect(
       validateBridgeRequest("POST", {
         host: "127.0.0.1:5173",
@@ -142,10 +140,10 @@ describe("validateBridgeRequest", () => {
         "sec-fetch-site": "same-origin",
         "content-type": "application/json",
       }),
-    ).toEqual({ ok: true, corsOrigin: null });
+    ).toEqual({ ok: true });
   });
 
-  it("blocks non-loopback hosts, unapproved origins, cross-site requests, and non-JSON posts", () => {
+  it("blocks non-loopback hosts, cross-origin/cross-site requests, and non-JSON posts", () => {
     expect(validateBridgeRequest("GET", { host: "evil.example:5173" })).toMatchObject({
       ok: false,
       status: 403,
@@ -171,64 +169,6 @@ describe("validateBridgeRequest", () => {
       }),
     ).toMatchObject({ ok: false, status: 400 });
   });
-
-  it("requires an allowlisted origin and matching Bearer token for cross-origin requests", () => {
-    const policy = {
-      allowedOrigins: new Set(["https://taverne.pgoell.com"]),
-      allowedHosts: new Set<string>(),
-      authToken: "secret-bridge-token",
-    };
-
-    expect(
-      validateBridgeRequest(
-        "OPTIONS",
-        { host: "127.0.0.1:4319", origin: "https://taverne.pgoell.com" },
-        policy,
-      ),
-    ).toEqual({ ok: true, corsOrigin: "https://taverne.pgoell.com" });
-
-    expect(
-      validateBridgeRequest(
-        "GET",
-        { host: "127.0.0.1:4319", origin: "https://taverne.pgoell.com" },
-        policy,
-      ),
-    ).toMatchObject({ ok: false, status: 401 });
-
-    expect(
-      validateBridgeRequest(
-        "POST",
-        { host: "127.0.0.1:4319", "content-type": "application/json" },
-        policy,
-      ),
-    ).toMatchObject({ ok: false, status: 401 });
-
-    expect(validateBridgeRequest("GET", { host: "127.0.0.1:4319" }, policy)).toMatchObject({
-      ok: false,
-      status: 401,
-    });
-
-    expect(
-      validateBridgeRequest(
-        "GET",
-        { host: "127.0.0.1:4319", authorization: "Bearer secret-bridge-token" },
-        policy,
-      ),
-    ).toEqual({ ok: true, corsOrigin: null });
-
-    expect(
-      validateBridgeRequest(
-        "POST",
-        {
-          host: "127.0.0.1:4319",
-          origin: "https://taverne.pgoell.com",
-          authorization: "Bearer secret-bridge-token",
-          "content-type": "application/json",
-        },
-        policy,
-      ),
-    ).toEqual({ ok: true, corsOrigin: "https://taverne.pgoell.com" });
-  });
 });
 
 describe("createFeedbackMiddleware", () => {
@@ -238,20 +178,15 @@ describe("createFeedbackMiddleware", () => {
     expect(result.nextCalled).toBe(true);
   });
 
-  it("answers OPTIONS preflight with CORS and Private Network Access headers for allowed origins", async () => {
-    const middleware = createFeedbackMiddleware({
-      env: connectedEnv,
-      allowedOrigins: ["https://taverne.pgoell.com"],
-      authToken: "tok-123",
-    });
+  it("reports disconnected status when T3 env vars are absent", async () => {
+    const middleware = createFeedbackMiddleware({ env: {} });
     const result = await runMiddleware(middleware, {
-      method: "OPTIONS",
-      url: "/__t3_feedback",
-      headers: { host: "127.0.0.1:4319", origin: "https://taverne.pgoell.com" },
+      method: "GET",
+      url: "/__t3_feedback/status",
     });
-    expect(result.status).toBe(204);
-    expect(result.headers.get("access-control-allow-origin")).toBe("https://taverne.pgoell.com");
-    expect(result.headers.get("access-control-allow-private-network")).toBe("true");
+    expect(result.status).toBe(200);
+    expect(result.json.connected).toBe(false);
+    expect(result.json.threads).toEqual([]);
   });
 
   it("lists top-level threads with current thread sorted first and subagents filtered out", async () => {
@@ -307,21 +242,11 @@ describe("createFeedbackMiddleware", () => {
       calls.push({ tool, args });
       return { isError: false, structuredContent: { accepted: true } };
     };
-    const middleware = createFeedbackMiddleware({
-      env: connectedEnv,
-      allowedOrigins: ["https://taverne.pgoell.com"],
-      authToken: "tok-123",
-      invoker,
-    });
+    const middleware = createFeedbackMiddleware({ env: connectedEnv, invoker });
     const result = await runMiddleware(middleware, {
       method: "POST",
       url: "/__t3_feedback",
-      headers: {
-        host: "127.0.0.1:4319",
-        origin: "https://taverne.pgoell.com",
-        authorization: "Bearer tok-123",
-        "content-type": "application/json",
-      },
+      headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" },
       body: JSON.stringify({
         feedback: "Make this button smaller",
         target: sampleTarget,
@@ -331,8 +256,8 @@ describe("createFeedbackMiddleware", () => {
     expect(result.status).toBe(200);
     expect(result.json).toEqual({ ok: true, threadId: "thread-current", created: false });
     expect(calls[0]?.tool).toBe("t3_thread_send");
-    expect(String(calls[0]?.args.message)).toContain("https://taverne.pgoell.com");
     expect(String(calls[0]?.args.message)).toContain("Make this button smaller");
+    expect(String(calls[0]?.args.message)).toContain("<untrusted-page-context>");
   });
 
   it("launches a new T3 thread bound to the current worktree when requested", async () => {
@@ -367,55 +292,6 @@ describe("createFeedbackMiddleware", () => {
     expect(calls[0]?.args.workspaceStrategy).toEqual({
       type: "existing_worktree",
       worktreePath: "/tmp/taverne-worktree",
-    });
-  });
-
-  it("starts a standalone HTTP bridge and prints a round-trip pairing URL", async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "taverne-bridge-"));
-    const invoker: McpInvoker = async () => ({
-      isError: false,
-      structuredContent: { currentThreadId: "thread-1", threads: [] },
-    });
-    try {
-      const started = await startFeedbackBridge({
-        repoRoot: dir,
-        env: { ...connectedEnv, T3_FEEDBACK_PORT: "0" },
-        invoker,
-      });
-      try {
-        const hash = new URL(started.pairingUrl).hash;
-        const parsed = parsePairingHash(hash);
-        expect(parsed).not.toBeNull();
-        expect(parsed?.bridgeUrl).toBe(started.url);
-
-        const unauth = await fetch(`${started.url}/__t3_feedback/status`, {
-          headers: { Origin: "https://taverne.pgoell.com" },
-        });
-        expect(unauth.status).toBe(401);
-
-        const authed = await fetch(`${started.url}/__t3_feedback/status`, {
-          headers: {
-            Origin: "https://taverne.pgoell.com",
-            Authorization: `Bearer ${parsed?.token ?? ""}`,
-          },
-        });
-        expect(authed.status).toBe(200);
-        const body = (await authed.json()) as { readonly connected: boolean };
-        expect(body.connected).toBe(true);
-      } finally {
-        started.server.close();
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it("round-trips pairing URL encoding cleanly", () => {
-    const url = buildPairingUrl("https://taverne.pgoell.com/", "http://127.0.0.1:4319", "tok-xyz");
-    expect(url.startsWith("https://taverne.pgoell.com/#t3-feedback=")).toBe(true);
-    expect(parsePairingHash(new URL(url).hash)).toEqual({
-      bridgeUrl: "http://127.0.0.1:4319",
-      token: "tok-xyz",
     });
   });
 });

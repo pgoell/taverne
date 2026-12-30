@@ -1,15 +1,12 @@
-import { Component } from "@effect/ui";
 import { Locator, Scene } from "@effect/ui/testing";
 import { Effect } from "effect";
 import { describe, it } from "vitest";
 import { ToastProvider, ToastProviderMessage } from "../ui/Toasts.ts";
 import {
-  FeedbackEvents,
   FeedbackMessage,
   FeedbackOverlayNoDeps,
   FocusFeedbackInput,
   LoadFeedbackStatus,
-  SaveFeedbackSettings,
   SendFeedback,
 } from "./FeedbackOverlay.ts";
 import { ElementPicker, type TargetSummary } from "./inspect.ts";
@@ -54,7 +51,7 @@ describe("FeedbackOverlay", () => {
       );
 
       s.click(Locator.attr("data-t3-feedback-ui", "trigger"))
-        .expectHas(LoadFeedbackStatus.make({ bridgeUrl: "", token: "" }))
+        .expectHas(LoadFeedbackStatus.make({}))
         .expectMount(ElementPicker({}));
 
       s.resolve(
@@ -84,8 +81,6 @@ describe("FeedbackOverlay", () => {
       });
       s.click(Locator.text("Send to session")).expectHas(
         SendFeedback.make({
-          bridgeUrl: "",
-          token: "",
           feedback: "Add more spacing",
           target: targetForm,
           threadId: "thread-1",
@@ -109,67 +104,42 @@ describe("FeedbackOverlay", () => {
     }).pipe(Effect.scoped, Effect.runSync);
   });
 
-  it("lets remote users save bridge URL and token or hide the overlay", () => {
+  it("shows the bridge error inline when sending fails", () => {
     Effect.gen(function* () {
-      const s = yield* Scene.make(FeedbackOverlayNoDeps, { allowHide: true });
+      const s = yield* Scene.make(FeedbackOverlayNoDeps, {});
       s.click(Locator.attr("data-t3-feedback-ui", "trigger"))
-        .expectHas(LoadFeedbackStatus.make({ bridgeUrl: "", token: "" }))
+        .expectHas(LoadFeedbackStatus.make({}))
         .expectMount(ElementPicker({}));
 
       s.resolve(
         LoadFeedbackStatus,
-        FeedbackMessage.FailedLoadStatus({ reason: "Bridge unreachable" }),
-      );
-
-      s.mounted(ElementPicker, { _tag: "Picked", candidates: [targetButton] }).expectMount(
-        FocusFeedbackInput({}),
-      );
-
-      s.fire(Locator.attr("aria-label", "Bridge URL"), "input", {
-        value: "http://127.0.0.1:4319",
-      });
-      s.fire(Locator.attr("aria-label", "Bridge token"), "input", {
-        value: "secret-tok",
-      });
-      s.click(Locator.text("Save & connect"))
-        .expectHas(
-          SaveFeedbackSettings.make({
-            enabled: true,
-            bridgeUrl: "http://127.0.0.1:4319",
-            token: "secret-tok",
-          }),
-        )
-        .expectHas(
-          LoadFeedbackStatus.make({
-            bridgeUrl: "http://127.0.0.1:4319",
-            token: "secret-tok",
-          }),
-        );
-
-      s.resolve(SaveFeedbackSettings, Component.noop);
-      s.resolve(
-        LoadFeedbackStatus,
         FeedbackMessage.SucceededLoadStatus({
           connected: true,
-          defaultThreadId: "thread-remote",
+          defaultThreadId: "thread-1",
           threads: [
-            { threadId: "thread-remote", title: "Live session", status: "idle", isCurrent: true },
+            { threadId: "thread-1", title: "Frontend feedback", status: "idle", isCurrent: true },
           ],
           reason: "",
         }),
       );
 
-      s.click(Locator.attr("aria-label", "Bridge connection settings"));
-      s.click(Locator.text("Hide feedback button"))
-        .expectHas(
-          SaveFeedbackSettings.make({
-            enabled: false,
-            bridgeUrl: "http://127.0.0.1:4319",
-            token: "secret-tok",
-          }),
-        )
-        .emitted(FeedbackEvents.RequestedHide());
-      s.resolve(SaveFeedbackSettings, Component.noop);
+      s.mounted(ElementPicker, { _tag: "Picked", candidates: [targetButton] }).expectMount(
+        FocusFeedbackInput({}),
+      );
+      s.fire(Locator.attr("aria-label", "Feedback for selected element"), "input", {
+        value: "Make it bigger",
+      });
+      s.click(Locator.text("Send to session")).expectHas(
+        SendFeedback.make({
+          feedback: "Make it bigger",
+          target: targetButton,
+          threadId: "thread-1",
+          createNewThread: false,
+        }),
+      );
+
+      s.resolve(SendFeedback, FeedbackMessage.FailedSend({ error: "Session unavailable" }));
+      s.expect(Locator.attr("role", "alert")).toHaveText("Session unavailable");
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });

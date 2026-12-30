@@ -1,16 +1,10 @@
 import { Command, Component, Head, Query, Router, Subscription, UiSchema } from "@effect/ui";
-import { Html, HtmlHead, HtmlSubscription } from "@effect/ui/html";
+import { Html, HtmlHead } from "@effect/ui/html";
 import { Effect, Layer, Schema, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { LogIn } from "lucide";
 import { Changes } from "./api/Changes.ts";
 import { authExpired, portraitUrl, Taverne } from "./api/Taverne.ts";
-import {
-  bootstrapFeedbackMode,
-  isFeedbackToggleShortcut,
-  loadFeedbackSettings,
-  saveFeedbackSettings,
-} from "./components/feedback/inspect.ts";
 import { Rail } from "./components/Rail.ts";
 import { cn } from "./components/ui/cn.ts";
 import { glass } from "./components/ui/glass.ts";
@@ -48,9 +42,11 @@ const SettingsPage = Component.lazy("SettingsPage", () =>
 const WorldsPage = Component.lazy("WorldsPage", () =>
   import("./pages/worlds/WorldsPage.ts").then((module) => module.WorldsPage),
 );
-const FeedbackOverlay = Component.lazy("FeedbackOverlay", () =>
-  import("./components/feedback/FeedbackOverlay.ts").then((module) => module.FeedbackOverlay),
-);
+const DevFeedback = import.meta.env.DEV
+  ? Component.lazy("DevFeedback", () =>
+      import("./components/feedback/FeedbackOverlay.ts").then((module) => module.FeedbackOverlay),
+    )
+  : null;
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
@@ -58,8 +54,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedData: { tags: Schema.Array(Schema.String) },
   ChangedSession: { expired: Schema.Boolean },
   ClickedSignIn: {},
-  PressedFeedbackShortcut: {},
-  RequestedHideFeedback: {},
 });
 
 /** Refetches every query under `tags` that is on screen. */
@@ -68,19 +62,6 @@ export class RefetchChanged extends Command.Service<RefetchChanged>()("app/Refet
   invalidates: ({ tags }) => tags.map(Query.Tag),
 }) {
   static readonly layer = this.toLayer(() => Effect.void);
-}
-
-/** Persists the user's opt-in to show the click-to-feedback overlay. */
-export class PersistFeedbackOptIn extends Command.Service<PersistFeedbackOptIn>()(
-  "app/PersistFeedbackOptIn",
-  {},
-) {
-  static readonly layer = this.toLayer(() =>
-    Effect.sync(() => {
-      const current = loadFeedbackSettings();
-      saveFeedbackSettings({ ...current, enabled: true });
-    }),
-  );
 }
 
 /** Reloads the document so a reverse-proxy auth gate can refresh the session. */
@@ -158,22 +139,14 @@ const SessionBanner = <M>(h: Html.H<M>, onSignIn: M) =>
 export const AppNoDeps = Html.component({
   name: "App",
   props: Schema.Struct({ route: AppRoute }),
-  model: Schema.Struct({
-    route: AppRoute,
-    sessionExpired: Schema.Boolean,
-    feedbackEnabled: Schema.Boolean,
-  }),
+  model: Schema.Struct({ route: AppRoute, sessionExpired: Schema.Boolean }),
   message: AppMessage,
   queries: {
     recent: { query: RecentChats, args: () => ({}) },
     look: { query: ReadMessageLook, args: () => ({}) },
   },
 }).make({
-  init: ($) => ({
-    route: $.props.route,
-    sessionExpired: false,
-    feedbackEnabled: bootstrapFeedbackMode(),
-  }),
+  init: ($) => ({ route: $.props.route, sessionExpired: false }),
   update: ($, message) =>
     AppMessage.match(message, {
       ChangedRoute: ({ route }) => $.evolve({ route }),
@@ -181,21 +154,14 @@ export const AppNoDeps = Html.component({
       ChangedData: ({ tags }) => $.run(RefetchChanged.make({ tags })),
       ChangedSession: ({ expired }) => $.evolve({ sessionExpired: expired }),
       ClickedSignIn: () => $.run(ReloadPage.make({})),
-      PressedFeedbackShortcut: () =>
-        $.evolve({ feedbackEnabled: true }).run(PersistFeedbackOptIn.make({})),
-      RequestedHideFeedback: () => $.evolve({ feedbackEnabled: false }),
     }),
   subscriptions: ({ model }) => [
     Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
     changedData,
     sessionStatus,
-    !model.feedbackEnabled &&
-      HtmlSubscription.onDocument("keydown", (event) =>
-        isFeedbackToggleShortcut(event) ? AppMessage.PressedFeedbackShortcut() : undefined,
-      ),
   ],
   head: () => [Head.titleTemplate((title) => `${title} · Taverne`), HtmlHead.lang("en")],
-  view: (h, { route, sessionExpired, feedbackEnabled }) => {
+  view: (h, { route, sessionExpired }) => {
     const inChat = route._tag === "Chat" || route._tag === "GroupChat";
     const look = AsyncResult.getOrElse(h.queries.look, () => ({
       look: "theme" as const,
@@ -218,12 +184,7 @@ export const AppNoDeps = Html.component({
           .children(
             sessionExpired && SessionBanner(h, AppMessage.ClickedSignIn()),
             ToastStack(h, { key: "toasts" }),
-            feedbackEnabled &&
-              FeedbackOverlay(h, {
-                key: "dev-feedback",
-                props: { allowHide: !import.meta.env.DEV },
-                onEmit: { RequestedHide: () => AppMessage.RequestedHideFeedback() },
-              }),
+            DevFeedback?.(h, { key: "dev-feedback" }),
             Scene(
               h,
               sceneOf(
@@ -341,7 +302,6 @@ export const App = AppNoDeps.pipe(
     Layer.mergeAll(
       Layer.mergeAll(RecentChats.layer, ReadMessageLook.layer).pipe(Layer.provide(Taverne.layer())),
       RefetchChanged.layer,
-      PersistFeedbackOptIn.layer,
       ReloadPage.layer,
       Changes.layer,
       toastLayer,
