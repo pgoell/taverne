@@ -2,10 +2,8 @@ import type { Html } from "@effect/ui/html";
 import {
   BookOpenText,
   Check,
-  CornerLeftUp,
   Info,
   NotebookPen,
-  Pencil,
   PenLine,
   Plus,
   Repeat,
@@ -13,7 +11,6 @@ import {
   Search,
   SendHorizontal,
   Square,
-  Trash2,
 } from "lucide";
 import type { Chats_Summary } from "../../../api/generated.ts";
 import { thumbnailUrl } from "../../../api/Taverne.ts";
@@ -32,6 +29,7 @@ import { CommandBar } from "../script/CommandBar.ts";
 import type { Offer } from "../script/Completion.ts";
 import { ComposerBox } from "./ComposerBox.ts";
 import { ChatMenuButton } from "./menu/ChatMenu.ts";
+import { ChatSwitcher } from "./panels/history/ChatRow.ts";
 
 /** The look of the one main button on a page. */
 export const primaryButton =
@@ -53,84 +51,6 @@ const folded = "max-sm:hidden";
 /** Button text label shown once the header container has enough width to fit every chip cleanly. */
 const headerLabel = "hidden @[54rem]:inline";
 
-/**
- * How wide the chat's name may grow, and how it gives that width back: it
- * fills a phone's bar, where nothing else but the portrait and the menu is
- * left, and from `sm` it truncates inside the picker without crowding the
- * buttons beside it.
- */
-const nameWidth = "min-w-0 flex-1 sm:w-36 sm:max-w-52 @[64rem]:w-52";
-
-const forkPattern = /^(.*) - (Branch|Checkpoint) #(\d+)$/;
-
-/** Formats a chat name in the picker, indenting branches and checkpoints visually. */
-const chatOptionLabel = (name: string) => {
-  const match = forkPattern.exec(name);
-  return match === null ? name : `↳ ${match[2]} #${match[3]} · ${match[1]}`;
-};
-
-const ChatPicker = (
-  h: Html.H<ChatPageMessage>,
-  chat: string | undefined,
-  chats: ReadonlyArray<Chats_Summary>,
-  parentChat: string | undefined,
-  confirmingDelete: boolean,
-) =>
-  h.div
-    .class(cn("flex min-w-0 flex-1 items-center gap-1 sm:min-w-36 sm:grow-0 sm:basis-auto"))
-    .children(
-      h.select
-        .class(
-          cn(
-            nameWidth,
-            "h-10 truncate rounded-lg border border-border bg-input px-2 text-sm text-foreground sm:h-auto sm:rounded-md sm:py-1 sm:text-xs sm:text-muted-foreground",
-          ),
-        )
-        .attr("aria-label", "Chat")
-        .value(chat ?? "")
-        .on("change", ({ value }) => ChatPageMessage.PickedChat({ chat: value }))
-        .children(
-          ...chats.map((one) =>
-            h.option.attr("value", one.name).children(chatOptionLabel(one.name)),
-          ),
-        ),
-      parentChat !== undefined &&
-        chats.some((one) => one.name === parentChat) &&
-        h.button
-          .class(cn(headerButton, folded))
-          .attrs({
-            type: "button",
-            "aria-label": `Back to ${parentChat}`,
-            title: `Parent chat: ${parentChat}`,
-          })
-          .on("click", ChatPageMessage.PickedChat({ chat: parentChat }))
-          .children(Icon(h, CornerLeftUp, "size-3.5")),
-      h.button
-        .class(cn(headerButton, folded))
-        .attrs({ type: "button", "aria-label": "Rename chat", title: "Rename chat" })
-        .on("click", ChatPageMessage.ClickedRenameChat())
-        .children(Icon(h, Pencil, "size-3.5")),
-      h.button
-        .class(
-          cn(
-            headerButton,
-            folded,
-            "hover:text-destructive",
-            confirmingDelete && "bg-destructive/15 text-destructive",
-          ),
-        )
-        .attrs({
-          type: "button",
-          "aria-label": confirmingDelete ? "Click again to delete this chat" : "Delete chat",
-          title: confirmingDelete ? "Click again to delete this chat" : "Delete chat",
-        })
-        .on("click", ChatPageMessage.ClickedDeleteChat())
-        .children(
-          Icon(h, Trash2, "size-3.5"),
-          confirmingDelete && h.span.class(cn("hidden sm:inline")).children("Delete?"),
-        ),
-    );
-
 const NameForm = (h: Html.H<ChatPageMessage>, name: string) =>
   h.form
     .class(cn("flex min-w-0 flex-1 items-center gap-1 sm:grow-0 sm:basis-auto"))
@@ -139,7 +59,7 @@ const NameForm = (h: Html.H<ChatPageMessage>, name: string) =>
       h.input
         .class(
           cn(
-            nameWidth,
+            "min-w-0 flex-1 sm:w-52 sm:grow-0 sm:basis-auto",
             "h-10 rounded-lg border border-primary/50 bg-input px-2 text-sm outline-none sm:h-auto sm:rounded-md sm:py-1 sm:text-xs",
           ),
         )
@@ -226,13 +146,13 @@ export const Header = (
     readonly chats: ReadonlyArray<Chats_Summary>;
     readonly parentChat: string | undefined;
     readonly total: number;
+    readonly history: boolean;
     readonly searching: boolean;
     readonly inspecting: boolean;
     readonly noting: boolean;
     readonly summarizing: boolean;
     readonly about: boolean;
     readonly renaming: string | null;
-    readonly confirmingDelete: boolean;
     readonly menu: boolean;
     /** Whether a group's auto mode runs, or null in a character's chat, which has none. */
     readonly auto: boolean | null;
@@ -268,13 +188,26 @@ export const Header = (
         ),
       options.chats.length > 0 &&
         (options.renaming === null
-          ? ChatPicker(h, options.chat, options.chats, options.parentChat, options.confirmingDelete)
+          ? ChatSwitcher(h, {
+              ownerName: options.name,
+              chat: options.chat,
+              chats: options.chats,
+              parentChat: options.parentChat,
+              open: options.history,
+            })
           : NameForm(h, options.renaming)),
       h.button
-        .class(cn(headerButton, folded))
-        .attrs({ type: "button", "aria-label": "New chat", title: "New chat" })
+        .class(
+          cn(
+            "flex size-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary/15 text-primary transition-colors hover:bg-primary/25 sm:h-8 sm:w-auto sm:rounded-md sm:px-2.5 sm:text-xs sm:font-medium",
+          ),
+        )
+        .attrs({ type: "button", "aria-label": "New chat", title: "Start a new chat" })
         .on("click", ChatPageMessage.ClickedNewChat())
-        .children(Icon(h, Plus, "size-3.5"), h.span.class(cn(headerLabel)).children("New chat")),
+        .children(
+          Icon(h, Plus, "size-4 sm:size-3.5"),
+          h.span.class(cn(headerLabel)).children("New chat"),
+        ),
       AutoButton(h, options.auto),
       SearchButton(h, options.chat, options.searching),
       HeaderToggle(h, {
@@ -463,12 +396,12 @@ export const Composer = (
           ? h.button
               .class(
                 cn(
-                  "flex size-10 shrink-0 items-center justify-center rounded-sm bg-foreground text-background transition-opacity hover:opacity-90",
+                  "flex size-10 shrink-0 items-center justify-center rounded-sm border border-destructive/35 bg-destructive/15 text-destructive transition-colors hover:bg-destructive/25",
                 ),
               )
               .attrs({ type: "button", "aria-label": "Stop" })
               .on("click", ChatPageMessage.ClickedStop())
-              .children(Icon(h, Square, "size-4 fill-current"))
+              .children(Icon(h, Square, "size-3.5 fill-current"))
           : h.button
               .class(
                 cn(

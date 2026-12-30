@@ -46,6 +46,7 @@ export const ChatPageModel = Schema.Struct({
     Schema.Struct({ index: Schema.Number, token: Schema.Number, from: Schema.Boolean }),
   ),
   searching: Schema.Boolean,
+  history: Schema.Boolean,
   inspecting: Schema.Boolean,
   noting: Schema.Boolean,
   summarizing: Schema.Boolean,
@@ -317,11 +318,12 @@ export const growStreamed =
 export const cardOf = (owner: Owner) =>
   byOwner<string | null>(owner, { card: (card) => card, group: () => null });
 
-export const openChat = (owner: Owner, chat: string) =>
-  Router.push(AppRoute, chatRoute(owner, chat)).pipe(Command.asNoop);
+export const openChat = (owner: Owner, chat: string, at?: number) =>
+  Router.push(AppRoute, chatRoute(owner, chat, at)).pipe(Command.asNoop);
 
 /** Every side panel and the chat's menu shut, which opening one of the panels starts from. */
 export const closed = {
+  history: () => false,
   inspecting: () => false,
   noting: () => false,
   summarizing: () => false,

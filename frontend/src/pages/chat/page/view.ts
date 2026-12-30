@@ -294,6 +294,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const display = displayOf(h, who, persona);
   const unallowed = orUndefined(h.queries.display)?.unallowed ?? [];
   const look = orUndefined(h.queries.look)?.look ?? "theme";
+  const controls = controlsOf(model, page, card, chat);
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
     ...(card === undefined
       ? []
@@ -312,12 +313,12 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         chats,
         parentChat: parentChatOf(page?.header),
         total,
+        history: model.history,
         searching: model.searching,
         inspecting: model.inspecting,
         noting: model.noting,
         about: model.about,
         renaming: model.renaming,
-        confirmingDelete: model.confirmingChatDelete,
         menu: model.menu,
         summarizing: model.summarizing,
         auto,
@@ -332,7 +333,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
       UnallowedScripts(h, unallowed),
       Body(h, chat, page, shown, {
         portrait: who.portrait,
-        controls: controlsOf(model, page, card, chat),
+        controls,
         persona,
         media,
         display,
@@ -381,17 +382,21 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
     SidePanel(h, {
       card: who.portrait,
       owner: h.props.owner,
+      ownerName: who.name,
       chat,
+      chats,
       page,
       character: who.character,
       group: who.group,
       cast: who.cast,
       messages: total,
+      history: model.history,
       inspecting: model.inspecting,
       noting: model.noting,
       summarizing: model.summarizing,
       about: model.about,
       ready: ready && !busy,
+      busy: controls.busy,
       prompt: h.queries.prompt,
       media: media.policy,
     }),

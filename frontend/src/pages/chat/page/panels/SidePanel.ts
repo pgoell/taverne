@@ -1,6 +1,6 @@
 import type { Html } from "@effect/ui/html";
 import type { AsyncResult } from "effect/reactivity";
-import type { Reply_Prompt } from "../../../../api/generated.ts";
+import type { Chats_Summary, Reply_Prompt } from "../../../../api/generated.ts";
 import type { Group } from "../../../../queries/characters/ListGroups.ts";
 import type { Character } from "../../../../queries/characters/ReadCharacter.ts";
 import type { Owner } from "../../../../queries/chats/Owner.ts";
@@ -8,14 +8,16 @@ import type { MediaPolicy } from "../../../../queries/settings/media/ReadExterna
 import { ChatPageMessage } from "../../actions.ts";
 import type { ChatPage as Page } from "../../messages/Message.ts";
 import { CharacterPanel } from "./CharacterPanel.ts";
+import { ChatsPanel } from "./history/ChatsPanel.ts";
 import { type Member, MembersPanel } from "./MembersPanel.ts";
-import { NotePanel } from "./NotePanel.ts";
+import { NotePanel } from "./note/NotePanel.ts";
 import { PromptPanel } from "./PromptPanel.ts";
 import { SummaryPanel } from "./SummaryPanel.ts";
 
 /**
- * The column beside the chat: the next prompt while inspecting it, the chat's
- * author's note while writing one, its summary while reading it, else who the chat is with, a character or
+ * The column beside the chat: the chat history while picking or creating one,
+ * the next prompt while inspecting it, the chat's author's note while writing
+ * one, its summary while reading it, else who the chat is with, a character or
  * a group's members.
  */
 export const SidePanel = (
@@ -25,13 +27,16 @@ export const SidePanel = (
     readonly card: string | undefined;
     /** Whose chat it is, which the author's note and the summary are written through. */
     readonly owner: Owner;
+    readonly ownerName: string;
     readonly chat: string | undefined;
+    readonly chats: ReadonlyArray<Chats_Summary>;
     /** The page the chat is read at, which the note and its revision come from. */
     readonly page: Page | undefined;
     readonly character: Character | undefined;
     readonly group: Group | undefined;
     readonly cast: ReadonlyArray<Member>;
     readonly messages: number;
+    readonly history: boolean;
     readonly inspecting: boolean;
     readonly noting: boolean;
     readonly summarizing: boolean;
@@ -39,11 +44,33 @@ export const SidePanel = (
     readonly about: boolean;
     /** Whether a member can be asked to speak now. */
     readonly ready: boolean;
+    /** Whether the active chat is currently busy replying or deleting. */
+    readonly busy: boolean;
     readonly prompt: AsyncResult.AsyncResult<Reply_Prompt, string>;
     /** Whether the character's creator notes load media from another origin. */
     readonly media: MediaPolicy;
   },
 ) => {
+  if (options.history)
+    return ChatsPanel(h, {
+      key: "history",
+      props: {
+        owner: options.owner,
+        ownerName: options.ownerName,
+        activeChat: options.chat ?? null,
+        activeRevision: options.page?.revision ?? null,
+        chats: options.chats,
+        greetings: options.character?.greetings ?? [],
+        busy: options.busy,
+      },
+      onEmit: {
+        RequestedClose: () => ChatPageMessage.RequestedCloseHistory(),
+        Picked: ({ chat, at }) => ChatPageMessage.PickedHistoryChat({ chat, at }),
+        Created: ({ chat }) => ChatPageMessage.OpenedChat({ chat }),
+        RenamedActive: ({ chat }) => ChatPageMessage.OpenedChat({ chat }),
+        DeletedActive: () => ChatPageMessage.DeletedChat(),
+      },
+    });
   if (options.inspecting)
     return PromptPanel(h, options.prompt, options.messages, ChatPageMessage.ClickedInspect());
   const { chat, page } = options;

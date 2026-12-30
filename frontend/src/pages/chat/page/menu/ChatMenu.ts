@@ -11,7 +11,6 @@ import {
   NotebookPen,
   Palette,
   Pencil,
-  Plus,
   Repeat,
   ScrollText,
   Search,
@@ -94,16 +93,6 @@ const Row = (
  */
 const Folded = (h: H, options: Options) =>
   h.div.class(cn("flex flex-col gap-0.5 sm:hidden")).children(
-    Row(h, { icon: Plus, label: "New chat", message: ChatPageMessage.ClickedNewChat() }),
-    Row(h, { icon: Pencil, label: "Rename chat", message: ChatPageMessage.ClickedRenameChat() }),
-    h.button
-      .class(cn(item, options.confirmingDelete && "bg-destructive/15 text-destructive"))
-      .attr("type", "button")
-      .on("click", ChatPageMessage.ClickedDeleteChat())
-      .children(
-        Icon(h, Trash2, "size-4 text-muted-foreground"),
-        options.confirmingDelete ? "Tap again to delete" : "Delete chat",
-      ),
     options.auto !== null &&
       Row(h, {
         icon: Repeat,
@@ -111,7 +100,6 @@ const Folded = (h: H, options: Options) =>
         message: ChatPageMessage.ClickedAuto(),
         on: options.auto,
       }),
-    h.div.class(cn("my-0.5 h-px bg-border")).children(),
     Row(h, {
       icon: Search,
       label: "Search in chat",
@@ -143,6 +131,22 @@ const Folded = (h: H, options: Options) =>
       on: options.about,
     }),
   );
+
+const CurrentChat = (h: H, confirmingDelete: boolean) => [
+  Row(h, { icon: Pencil, label: "Rename chat", message: ChatPageMessage.ClickedRenameChat() }),
+  h.button
+    .class(cn(item, confirmingDelete && "bg-destructive/15 text-destructive"))
+    .attr("type", "button")
+    .on("click", ChatPageMessage.ClickedDeleteChat())
+    .children(
+      Icon(
+        h,
+        Trash2,
+        cn("size-4", confirmingDelete ? "text-destructive" : "text-muted-foreground"),
+      ),
+      confirmingDelete ? "Click again to delete" : "Delete chat",
+    ),
+];
 
 /** The background and the exports, whose routes a group chat has no card for. */
 const Files = (h: H, card: string, chat: string) => [
@@ -210,6 +214,8 @@ export const ChatMenu = (h: H, options: Options) => {
       .children(
         Folded(h, options),
         h.div.class(cn("my-0.5 h-px bg-border sm:hidden")).children(),
+        ...CurrentChat(h, options.confirmingDelete),
+        h.div.class(cn("my-0.5 h-px bg-border")).children(),
         ProfileSwitcher(h, { key: "profile-switcher" }),
         h.div.class(cn("my-0.5 h-px bg-border")).children(),
         Row(h, {

@@ -251,6 +251,9 @@ describe("ChatPage keyboard subscriptions", () => {
         .expectDefaultPrevented()
         .expectHas(PickSwipe)
         .resolve(PickSwipe, ChatPageMessage.ChangedChat());
+
+      s.click(Locator.attr("aria-label", "Chats"));
+      expect(s.get(Locator.attr("aria-label", "Chats")).attrs?.["aria-expanded"]).toBe("true");
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });
