@@ -126,6 +126,40 @@ describe("takePacedChunk", () => {
       spent: 2,
     });
   });
+
+  it("exits instant mode when a close tag is split across two chunks", () => {
+    const first = takePacedChunk("<internal_states>x</internal_st", 2, false, "Hi.");
+    expect(first).toEqual({
+      chunk: "<internal_states>x</internal_st",
+      rest: "",
+      spent: 0,
+      instant: true,
+    });
+
+    const second = takePacedChunk(
+      "ates>\nMore prose goes on.",
+      3,
+      true,
+      "Hi.<internal_states>x</internal_st",
+    );
+    expect(second).toEqual({
+      chunk: "ates>\nMo",
+      rest: "re prose goes on.",
+      spent: 3,
+    });
+
+    const splitGfxClose = takePacedChunk(
+      "END -->\nNext line.",
+      3,
+      true,
+      "Hi.<!-- GFX_START -->x<!-- GFX_",
+    );
+    expect(splitGfxClose).toEqual({
+      chunk: "END -->\nNe",
+      rest: "xt line.",
+      spent: 3,
+    });
+  });
 });
 
 describe("paceStream", () => {

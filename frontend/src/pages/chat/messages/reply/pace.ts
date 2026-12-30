@@ -15,6 +15,7 @@ const opaqueBlockOpener = /^<(style|svg)\b/i;
 const instantBlockOpen = /<internal_states(?=[ \t/>])|<!--\s*GFX_START\s*-->/i;
 const instantBlockOpenAll = /<internal_states(?=[ \t/>])|<!--\s*GFX_START\s*-->/gi;
 const instantBlockClose = /<\/internal_states\s*>|<!--\s*GFX_END\s*-->/i;
+const instantBlockCloseAll = /<\/internal_states\s*>|<!--\s*GFX_END\s*-->/gi;
 
 /** A single paced slice taken from a buffered text string. */
 export interface PacedChunk {
@@ -79,7 +80,15 @@ const tagBoundaryIn = (buffer: string, emitted: string): number | undefined => {
   return hit === null ? undefined : hit.index;
 };
 
-const instantCloseEnd = (buffer: string, from: number): number | undefined => {
+const instantCloseEnd = (buffer: string, from: number, emitted = ""): number | undefined => {
+  if (from === 0 && emitted !== "") {
+    const joined = emitted + buffer;
+    for (const match of joined.matchAll(instantBlockCloseAll)) {
+      const start = match.index ?? 0;
+      const end = start + match[0].length;
+      if (start < emitted.length && end > emitted.length) return end - emitted.length;
+    }
+  }
   const found = instantBlockClose.exec(buffer.slice(from));
   return found === null ? undefined : from + found.index + found[0].length;
 };
@@ -105,8 +114,8 @@ interface Cursor {
   readonly trackerBoundary: number | undefined;
 }
 
-const enterTagInstant = (buffer: string, cursor: Cursor) => {
-  const closed = instantCloseEnd(buffer, cursor.at);
+const enterTagInstant = (buffer: string, cursor: Cursor, emitted = "") => {
+  const closed = instantCloseEnd(buffer, cursor.at, emitted);
   if (closed === undefined) {
     cursor.at = buffer.length;
     cursor.instant = true;
@@ -173,7 +182,7 @@ export const takePacedChunk = (
     tagBoundary: undefined,
     trackerBoundary: inInstant ? undefined : trailingTrackerAt(buffer, emitted),
   };
-  if (cursor.instant) enterTagInstant(buffer, cursor);
+  if (cursor.instant) enterTagInstant(buffer, cursor, emitted);
   else cursor.tagBoundary = nextTagBoundary(buffer, 0, emitted);
 
   if (!cursor.instant) consumeInstantAtCursor(buffer, cursor);

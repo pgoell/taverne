@@ -29,6 +29,11 @@ const titleOf = (line: string) => {
 
 const isBodyLine = (line: string) => item.test(line) || keyValue.test(line) || indented.test(line);
 
+/**
+ * The sections a run of lines holds when every one of them is a heading line
+ * with list or key-value items under it, or nothing when any line is something
+ * else.
+ */
 const sectionsOf = (lines: ReadonlyArray<string>): ReadonlyArray<TrackerSection> | undefined => {
   const sections: Array<{ title: string; body: Array<string> }> = [];
   for (const line of lines) {
@@ -45,9 +50,11 @@ const sectionsOf = (lines: ReadonlyArray<string>): ReadonlyArray<TrackerSection>
 const spare = (line: string | undefined) =>
   line !== undefined && (blank.test(line) || rule.test(line));
 
+/** Where the text ends once the blank lines and breaks after its last words are left off. */
 const storyEnd = (lines: ReadonlyArray<string>, end: number): number =>
   end > 0 && spare(lines[end - 1]) ? storyEnd(lines, end - 1) : end;
 
+/** The longest run of sections that ends at `end`, going no further back than a break. */
 const trailing = (lines: ReadonlyArray<string>, end: number) => {
   let found:
     | { readonly sections: ReadonlyArray<TrackerSection>; readonly start: number }
@@ -63,9 +70,19 @@ const trailing = (lines: ReadonlyArray<string>, end: number) => {
   return found;
 };
 
+/**
+ * A last line that may still be arriving as a reply streams in: a heading
+ * whose words or closing `**` are still to come, or a bullet with no text
+ * yet. A finished line of story, such as `**She smiled.** Then she left.`, is
+ * none of these.
+ */
 const arriving =
   /^ {0,3}(?:#{1,6}(?:[ \t].*)?|\*\*[^*]*(?:\*\*:?[ \t]*)?|(?:[-*+•]|\d{1,3}[.)]?)[ \t]*)$/;
 
+/**
+ * The sections the text ends in, holding back the lines still arriving: at
+ * most a heading and the first bullet under it, as `**NPC THOUGHTS**\n-`.
+ */
 const settling = (
   lines: ReadonlyArray<string>,
   end: number,
@@ -84,6 +101,7 @@ const settling = (
   return settling(lines, storyEnd(lines, end - 1), held + 1);
 };
 
+/** Where the story ends before `start`: past its blank lines and the one break that opened the trackers. */
 const breakBefore = (lines: ReadonlyArray<string>, start: number) => {
   let before = start;
   while (before > 0 && blank.test(lines[before - 1] ?? "")) before--;
