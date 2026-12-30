@@ -13,7 +13,7 @@ import {
 } from "lucide";
 import type { Characters_Entry, Chats_RecentChat } from "../../api/generated.ts";
 import { pictureUrl, portraitUrl } from "../../api/Taverne.ts";
-import { ago } from "../../components/ago.ts";
+import { ago } from "../../components/ago/ago.ts";
 import type { LightboxItem } from "../../components/lightbox/Lightbox.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";

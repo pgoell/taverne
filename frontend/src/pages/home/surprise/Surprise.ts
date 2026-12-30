@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html";
 import { Duration, Effect, Layer, Schema } from "effect";
 import { Dices, Star, X } from "lucide";
 import { portraitUrl, thumbnailUrl } from "../../../api/Taverne.ts";
-import { ago } from "../../../components/ago.ts";
+import { ago } from "../../../components/ago/ago.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { chatUrl } from "../../../routes.ts";

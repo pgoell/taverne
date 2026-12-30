@@ -1,5 +1,5 @@
 import type { Characters_Entry, Chats_RecentChat, Tags_Shown } from "../../api/generated.ts";
-import { timeOf } from "../../components/ago.ts";
+import { timeOf } from "../../components/ago/ago.ts";
 
 /** One tag of the gallery, by name: its colours and the cards that carry it. */
 export interface Chip {

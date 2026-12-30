@@ -10,7 +10,7 @@ import type {
   Tags_Shown,
 } from "../../api/generated.ts";
 import { pictureUrl, portraitUrl, Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
-import { ago } from "../../components/ago.ts";
+import { ago } from "../../components/ago/ago.ts";
 import { Lightbox, LightboxState, lightboxKey } from "../../components/lightbox/Lightbox.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
