@@ -441,6 +441,10 @@ fn profile_text(card: &card::Card) -> String {
     out
 }
 
+pub(super) fn profile_hash(card: &card::Card) -> i64 {
+    fnv1a_hash(&profile_text(card), card)
+}
+
 /// Stable 64-bit FNV-1a hash of the indexed card profile so embedding and AI
 /// tag caches invalidate when card text or tags change.
 fn fnv1a_hash(profile: &str, card: &card::Card) -> i64 {

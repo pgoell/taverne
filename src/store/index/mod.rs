@@ -99,6 +99,11 @@ pub struct CardEntry {
     pub size: u64,
 }
 
+/// The [`CardProfile::profile_hash`] the index stores for `card`.
+pub fn profile_hash(card: &crate::format::card::Card) -> i64 {
+    refresh::profile_hash(card)
+}
+
 /// Extended indexed metadata and bounded prose profile used by the Discover
 /// recommender, embeddings, and AI retagging without re-reading every PNG.
 #[derive(Clone, Debug, PartialEq)]

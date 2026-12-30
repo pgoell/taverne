@@ -108,13 +108,19 @@ pub struct AiTagRecord {
     pub updated_at_ms: i64,
 }
 
+#[derive(Debug)]
+struct Open {
+    db: Connection,
+    file: Option<(u64, u64)>,
+}
+
 /// Durable SQLite store for Discover feedback events and AI-generated tags.
 /// Unlike the disposable index cache, schema upgrades migrate in place so swipe
 /// history is preserved.
 #[derive(Clone, Debug)]
 pub struct DiscoverStore {
     path: PathBuf,
-    db: Arc<Mutex<Option<Connection>>>,
+    db: Arc<Mutex<Option<Open>>>,
 }
 
 impl DiscoverStore {
@@ -282,22 +288,52 @@ impl DiscoverStore {
         work: impl FnOnce(&mut Connection) -> Result<T, IndexError>,
     ) -> Result<T, IndexError> {
         let mut kept = self.db.lock().unwrap_or_else(PoisonError::into_inner);
-        let db = match &mut *kept {
-            Some(db) => db,
+        let on_disk = file_identity(&self.path);
+        if kept
+            .as_ref()
+            .is_some_and(|open| open.file.is_some() && open.file != on_disk)
+        {
+            *kept = None;
+        }
+        let open = match &mut *kept {
+            Some(open) => open,
             empty => empty.insert(self.connect()?),
         };
-        work(db)
+        let result = work(&mut open.db);
+        if result.is_err() {
+            *kept = None;
+        }
+        result
     }
 
-    fn connect(&self) -> Result<Connection, IndexError> {
+    fn connect(&self) -> Result<Open, IndexError> {
         if let Some(folder) = self.path.parent() {
             fs::create_dir_all(folder).map_err(|source| IndexError::Io {
                 path: folder.to_path_buf(),
                 source,
             })?;
         }
-        Ok(open_migrated(&self.path)?)
+        let db = open_migrated(&self.path)?;
+        Ok(Open {
+            db,
+            file: file_identity(&self.path),
+        })
     }
+}
+
+fn file_identity(path: &Path) -> Option<(u64, u64)> {
+    fs::metadata(path).ok().map(|meta| identity(&meta))
+}
+
+#[cfg(unix)]
+fn identity(file: &fs::Metadata) -> (u64, u64) {
+    use std::os::unix::fs::MetadataExt;
+    (file.dev(), file.ino())
+}
+
+#[cfg(not(unix))]
+fn identity(_file: &fs::Metadata) -> (u64, u64) {
+    (0, 0)
 }
 
 fn open_migrated(path: &Path) -> Result<Connection, rusqlite::Error> {

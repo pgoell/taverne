@@ -148,7 +148,6 @@ async fn run_retag_job(
     let jobs = shared.discover_jobs();
     let store = shared.discover_store();
     let mut cancelled = false;
-    let mut edited = Vec::new();
     for batch in pending.chunks(RETAG_BATCH) {
         if cancel.load(Ordering::Relaxed) {
             cancelled = true;
@@ -158,8 +157,7 @@ async fn run_retag_job(
         let (saved_stems, last_err, fallback_single) =
             match tag_batch_with_retry(&client, &options, &refs, &cancel).await {
                 Ok(parsed) => {
-                    let (saved, err) =
-                        persist_batch(&shared, store, batch, parsed, &options, &mut edited);
+                    let (saved, err) = persist_batch(&shared, store, batch, parsed, &options);
                     (saved, err, true)
                 }
                 Err(err) => (HashSet::new(), Some(err.message), err.fallback_single),
@@ -182,46 +180,12 @@ async fn run_retag_job(
             jobs.advance(0, missing.len(), last_err);
             continue;
         }
-        if retry_missing_cards(
-            &shared,
-            &client,
-            &options,
-            &missing,
-            last_err,
-            &cancel,
-            &mut edited,
-        )
-        .await
-        {
+        if retry_missing_cards(&shared, &client, &options, &missing, last_err, &cancel).await {
             cancelled = true;
             break;
         }
     }
-    jobs.finish(cancelled, rehash(&shared, store, edited).err());
-}
-
-fn rehash(
-    shared: &Shared,
-    store: &DiscoverStore,
-    mut edited: Vec<AiTagRecord>,
-) -> Result<(), String> {
-    if edited.is_empty() {
-        return Ok(());
-    }
-    let fresh_cards = shared
-        .index()
-        .and_then(|index| Ok(index.card_profiles()?))
-        .map_err(|err| err.to_string())?;
-    let hashes: HashMap<String, i64> = fresh_cards
-        .into_iter()
-        .map(|card| (card.stem, card.profile_hash))
-        .collect();
-    for record in &mut edited {
-        if let Some(&hash) = hashes.get(&record.stem) {
-            record.profile_hash = hash;
-        }
-    }
-    store.upsert_ai_tags(&edited).map_err(|err| err.to_string())
+    jobs.finish(cancelled, None);
 }
 
 async fn retry_missing_cards(
@@ -231,7 +195,6 @@ async fn retry_missing_cards(
     missing: &[&CardProfile],
     mut fallback_err: Option<String>,
     cancel: &AtomicBool,
-    edited: &mut Vec<AiTagRecord>,
 ) -> bool {
     let jobs = shared.discover_jobs();
     let store = shared.discover_store();
@@ -243,8 +206,7 @@ async fn retry_missing_cards(
         let single_ref = [card];
         match tag_batch_with_retry(client, options, &single_ref, cancel).await {
             Ok(parsed) => {
-                let (one_saved, one_err) =
-                    persist_batch(shared, store, &single, parsed, options, edited);
+                let (one_saved, one_err) = persist_batch(shared, store, &single, parsed, options);
                 if one_saved.is_empty() {
                     jobs.advance(0, 1, one_err.or_else(|| fallback_err.take()));
                 } else {
@@ -332,7 +294,6 @@ fn persist_batch(
     batch: &[CardProfile],
     parsed: Vec<ParsedTagging>,
     options: &RetagOptions,
-    edited: &mut Vec<AiTagRecord>,
 ) -> (HashSet<String>, Option<String>) {
     let now_ms = Timestamp::now().as_millisecond();
     let by_stem: HashMap<&str, &CardProfile> = batch
@@ -350,15 +311,21 @@ fn persist_batch(
             last_error = Some(format!("model returned no usable tags for {}", card.stem));
             continue;
         }
-        if options.apply_mode != ApplyMode::RecommenderOnly
-            && let Err(err) = apply_tags_to_card(shared, &card.stem, &item.tags, options.apply_mode)
-        {
-            last_error = Some(err.to_string());
-            continue;
-        }
+        let profile_hash = if options.apply_mode == ApplyMode::RecommenderOnly {
+            card.profile_hash
+        } else {
+            match apply_tags_to_card(shared, &card.stem, &item.tags, options.apply_mode) {
+                Ok(Some(hash)) => hash,
+                Ok(None) => card.profile_hash,
+                Err(err) => {
+                    last_error = Some(err.to_string());
+                    continue;
+                }
+            }
+        };
         records.push(AiTagRecord {
             stem: card.stem.clone(),
-            profile_hash: card.profile_hash,
+            profile_hash,
             model: options.model.clone(),
             tags: item.tags,
             summary: item.summary,
@@ -369,10 +336,7 @@ fn persist_batch(
     if let Err(err) = store.upsert_ai_tags(&records) {
         return (HashSet::new(), Some(err.to_string()));
     }
-    let saved: HashSet<String> = records.iter().map(|rec| rec.stem.clone()).collect();
-    if options.apply_mode != ApplyMode::RecommenderOnly {
-        edited.extend(records);
-    }
+    let saved: HashSet<String> = records.into_iter().map(|rec| rec.stem).collect();
     (saved, last_error)
 }
 
@@ -381,9 +345,9 @@ fn apply_tags_to_card(
     stem: &str,
     new_tags: &[String],
     mode: ApplyMode,
-) -> Result<(), Error> {
+) -> Result<Option<i64>, Error> {
     if new_tags.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let characters = Characters::new(shared.data().clone());
     let mut found = characters.read(stem)?;
@@ -393,7 +357,7 @@ fn apply_tags_to_card(
         ApplyMode::MergeCardTags => merge_tag_lists(&found.card.tags, new_tags),
     };
     characters.edit(stem, &found.card)?;
-    Ok(())
+    Ok(Some(crate::store::index::profile_hash(&found.card)))
 }
 
 fn merge_tag_lists(existing: &[String], added: &[String]) -> Vec<String> {
