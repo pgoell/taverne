@@ -17,6 +17,7 @@ use crate::api::error::Error;
 use crate::api::state::Shared;
 use crate::provider::backend::{Backend, Caching, Effort, Event, Reasoning, Request, Sampling};
 use crate::provider::chat::connect::{Api, Client};
+use crate::provider::error::ProviderError;
 use crate::store::characters::Characters;
 use crate::store::index::CardProfile;
 use crate::store::index::discover::{AiTagRecord, DiscoverStore};
@@ -90,6 +91,53 @@ fn retag_client(shared: &Shared) -> Result<Client, Error> {
     Ok(shared.connect(&shared.settings()?)?.client)
 }
 
+#[derive(Debug)]
+struct BatchError {
+    message: String,
+    retryable: bool,
+    fallback_single: bool,
+}
+
+impl BatchError {
+    fn from_provider(err: ProviderError) -> Self {
+        let (retryable, fallback_single) = match &err {
+            ProviderError::RateLimit
+            | ProviderError::Upstream { .. }
+            | ProviderError::Transport(_)
+            | ProviderError::Protocol { .. } => (true, true),
+            ProviderError::Refused { .. } | ProviderError::BadRequest { .. } => (false, true),
+            ProviderError::NoKey { .. }
+            | ProviderError::NoProviderKey { .. }
+            | ProviderError::NoModel
+            | ProviderError::BadKey
+            | ProviderError::NoCredit
+            | ProviderError::ModelGone { .. }
+            | ProviderError::Blocked(_) => (false, false),
+        };
+        Self {
+            message: err.to_string(),
+            retryable,
+            fallback_single,
+        }
+    }
+
+    fn transient(message: String) -> Self {
+        Self {
+            message,
+            retryable: true,
+            fallback_single: true,
+        }
+    }
+
+    fn cancelled() -> Self {
+        Self {
+            message: "cancelled".to_owned(),
+            retryable: false,
+            fallback_single: false,
+        }
+    }
+}
+
 async fn run_retag_job(
     shared: Shared,
     client: Client,
@@ -106,10 +154,13 @@ async fn run_retag_job(
             break;
         }
         let refs: Vec<&CardProfile> = batch.iter().collect();
-        let (saved_stems, last_err) =
+        let (saved_stems, last_err, fallback_single) =
             match tag_batch_with_retry(&client, &options, &refs, &cancel).await {
-                Ok(parsed) => persist_batch(&shared, &store, batch, parsed, &options),
-                Err(err) => (HashSet::new(), Some(err)),
+                Ok(parsed) => {
+                    let (saved, err) = persist_batch(&shared, &store, batch, parsed, &options);
+                    (saved, err, true)
+                }
+                Err(err) => (HashSet::new(), Some(err.message), err.fallback_single),
             };
         if !saved_stems.is_empty() {
             jobs.advance(saved_stems.len(), 0, None);
@@ -121,12 +172,12 @@ async fn run_retag_job(
         if missing.is_empty() {
             continue;
         }
-        if batch.len() == 1 {
-            if cancel.load(Ordering::Relaxed) {
-                cancelled = true;
-                break;
-            }
-            jobs.advance(0, 1, last_err);
+        if cancel.load(Ordering::Relaxed) {
+            cancelled = true;
+            break;
+        }
+        if batch.len() == 1 || !fallback_single {
+            jobs.advance(0, missing.len(), last_err);
             continue;
         }
         if retry_missing_cards(
@@ -170,7 +221,7 @@ async fn retry_missing_cards(
                 if cancel.load(Ordering::Relaxed) {
                     return true;
                 }
-                jobs.advance(0, 1, Some(err));
+                jobs.advance(0, 1, Some(err.message));
             }
         }
     }
@@ -182,16 +233,20 @@ async fn tag_batch_with_retry(
     options: &RetagOptions,
     batch: &[&CardProfile],
     cancel: &AtomicBool,
-) -> Result<Vec<ParsedTagging>, String> {
-    let mut last_err = String::new();
+) -> Result<Vec<ParsedTagging>, BatchError> {
+    let mut last_err = BatchError::cancelled();
     for attempt in 0..RETAG_ATTEMPTS {
         if cancel.load(Ordering::Relaxed) {
-            return Err("cancelled".to_owned());
+            return Err(BatchError::cancelled());
         }
         match tag_batch(client, options, batch).await {
             Ok(parsed) => return Ok(parsed),
             Err(err) => {
+                let retryable = err.retryable;
                 last_err = err;
+                if !retryable {
+                    return Err(last_err);
+                }
                 if attempt + 1 < RETAG_ATTEMPTS {
                     tokio::time::sleep(Duration::from_millis(600 * (attempt as u64 + 1))).await;
                 }
@@ -205,7 +260,7 @@ async fn tag_batch(
     client: &Client,
     options: &RetagOptions,
     batch: &[&CardProfile],
-) -> Result<Vec<ParsedTagging>, String> {
+) -> Result<Vec<ParsedTagging>, BatchError> {
     let mut request = Request::new(
         &options.model,
         build_retag_messages(batch, options.max_card_chars),
@@ -226,15 +281,15 @@ async fn tag_batch(
     let mut events = client
         .reply(&request)
         .await
-        .map_err(|err| err.to_string())?;
+        .map_err(BatchError::from_provider)?;
     let mut text = String::new();
     while let Some(event) = events.next().await {
-        if let Event::Text(piece) = event.map_err(|err| err.to_string())? {
+        if let Event::Text(piece) = event.map_err(BatchError::from_provider)? {
             text.push_str(&piece);
         }
     }
     let stems: Vec<&str> = batch.iter().map(|card| card.stem.as_str()).collect();
-    parse_retag_response(&text, &stems)
+    parse_retag_response(&text, &stems).map_err(BatchError::transient)
 }
 
 fn persist_batch(
@@ -329,4 +384,142 @@ fn merge_tag_lists(existing: &[String], added: &[String]) -> Vec<String> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    use axum::Router;
+    use axum::http::{StatusCode, header};
+    use axum::routing::post;
+    use serde_json::{Value, json};
+    use tokio::net::TcpListener;
+
+    use super::{ApplyMode, BatchError, RetagOptions, tag_batch_with_retry};
+    use crate::provider::chat::connect::{Api, Client};
+    use crate::provider::error::ProviderError;
+    use crate::provider::http::Policy;
+    use crate::provider::key::Key;
+    use crate::store::index::CardProfile;
+
+    fn card(stem: &str) -> CardProfile {
+        CardProfile {
+            stem: stem.to_owned(),
+            name: stem.to_owned(),
+            tags: Vec::new(),
+            fav: false,
+            creator: String::new(),
+            profile: format!("Name: {stem}"),
+            profile_hash: 1,
+            has_lorebook: false,
+            alt_greetings: 0,
+            modified: jiff::Timestamp::UNIX_EPOCH,
+        }
+    }
+
+    fn options() -> RetagOptions {
+        RetagOptions {
+            model: "z-ai/glm-5.2".to_owned(),
+            apply_mode: ApplyMode::RecommenderOnly,
+            only_missing: true,
+            max_card_chars: 1_000,
+        }
+    }
+
+    #[test]
+    fn classifies_provider_errors_for_retry_and_fallback() {
+        let auth = BatchError::from_provider(ProviderError::BadKey);
+        assert!(!auth.retryable && !auth.fallback_single);
+        let credit = BatchError::from_provider(ProviderError::NoCredit);
+        assert!(!credit.retryable && !credit.fallback_single);
+        let refused = BatchError::from_provider(ProviderError::Refused {
+            reasons: vec!["safety".to_owned()],
+        });
+        assert!(!refused.retryable && refused.fallback_single);
+        let rate = BatchError::from_provider(ProviderError::RateLimit);
+        assert!(rate.retryable && rate.fallback_single);
+    }
+
+    #[tokio::test]
+    async fn retries_transient_failure_and_skips_retry_on_unauthorized() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&calls);
+        let mock = Router::new().route(
+            "/chat/completions",
+            post(move |axum::Json(_body): axum::Json<Value>| {
+                let seen = Arc::clone(&seen);
+                async move {
+                    if seen.fetch_add(1, Ordering::SeqCst) == 0 {
+                        let chunk = json!({"choices": [{"delta": {"content": "not json"}, "finish_reason": "stop"}]});
+                        return (
+                            StatusCode::OK,
+                            [(header::CONTENT_TYPE, "text/event-stream")],
+                            format!("data: {chunk}\n\ndata: [DONE]\n\n"),
+                        );
+                    }
+                    let content = json!({"cards": [{"id": 1, "tags": ["fantasy"], "summary": "Ok."}]}).to_string();
+                    let chunk = json!({"choices": [{"delta": {"content": content}, "finish_reason": "stop"}]});
+                    (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, "text/event-stream")],
+                        format!("data: {chunk}\n\ndata: [DONE]\n\n"),
+                    )
+                }
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, mock).await.unwrap();
+        });
+
+        let client = Client::new(
+            Api::OpenRouter,
+            Key::new("sk-test"),
+            format!("http://{addr}"),
+        )
+        .with_policy(Policy::AllowPrivate);
+        let alpha = card("Alpha");
+        let parsed = tag_batch_with_retry(&client, &options(), &[&alpha], &AtomicBool::new(false))
+            .await
+            .expect("second attempt succeeds");
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        let auth_calls = Arc::new(AtomicUsize::new(0));
+        let auth_seen = Arc::clone(&auth_calls);
+        let auth_mock = Router::new().route(
+            "/chat/completions",
+            post(move || {
+                let auth_seen = Arc::clone(&auth_seen);
+                async move {
+                    auth_seen.fetch_add(1, Ordering::SeqCst);
+                    (
+                        StatusCode::UNAUTHORIZED,
+                        axum::Json(json!({"error": {"code": 401, "message": "bad key"}})),
+                    )
+                }
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, auth_mock).await.unwrap();
+        });
+
+        let auth_client = Client::new(
+            Api::OpenRouter,
+            Key::new("sk-bad"),
+            format!("http://{addr}"),
+        )
+        .with_policy(Policy::AllowPrivate);
+        let err =
+            tag_batch_with_retry(&auth_client, &options(), &[&alpha], &AtomicBool::new(false))
+                .await
+                .expect_err("401 should fail");
+        assert!(!err.fallback_single);
+        assert_eq!(auth_calls.load(Ordering::SeqCst), 1);
+    }
 }

@@ -228,6 +228,14 @@ pub fn parse_retag_response(raw: &str, stems: &[&str]) -> Result<Vec<ParsedTaggi
         .map_err(|err| format!("model returned invalid tag JSON: {err}"))?;
     let raw_items = extract_items(&value)
         .ok_or_else(|| "model returned JSON without a cards array".to_owned())?;
+    if stems.len() > 1
+        && raw_items
+            .iter()
+            .filter_map(|item| item.as_object().and_then(|obj| parse_id(obj.get("id"))))
+            .any(|id| id == 0)
+    {
+        return Err("model returned 0-based card ids".to_owned());
+    }
     let normalized_stems: HashMap<String, &str> = stems
         .iter()
         .map(|&stem| (normalize_stem_key(stem), stem))
@@ -430,5 +438,12 @@ mod tests {
         let parsed = parse_retag_response(raw, &stems).expect("matches solo card");
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].stem, "Solo Card ");
+    }
+
+    #[test]
+    fn rejects_zero_based_ids_in_multi_card_batch() {
+        let stems = ["Card A", "Card B"];
+        let raw = r#"{"cards":[{"id":0,"tags":["fantasy"],"summary":"A"},{"id":1,"tags":["sci-fi"],"summary":"B"}]}"#;
+        assert!(parse_retag_response(raw, &stems).is_err());
     }
 }

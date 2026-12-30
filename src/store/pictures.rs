@@ -7,6 +7,7 @@ use crate::format::picture::{self, Shape};
 use crate::store::data_dir::{DataDir, DataDirError, Kind};
 
 const PORTRAITS: &str = "portrait-top";
+const LEGACY_PORTRAITS: &str = "portrait";
 
 /// A folder of pictures, each with its thumbnails in a folder of its own, as
 /// SillyTavern's `src/endpoints/thumbnails.js` pairs them
@@ -54,7 +55,7 @@ pub enum Size {
     Whole,
     /// SillyTavern's small thumbnail (see [`Pictures::thumbnail`]).
     Thumbnail,
-    /// A 512 by 768 JPEG for a portrait shown large, kept in `thumbnails/portrait`
+    /// A 512 by 768 JPEG for a portrait shown large, kept in `thumbnails/portrait-top`
     /// beside SillyTavern's thumbnails. A background has none and answers its
     /// thumbnail.
     Portrait,
@@ -242,7 +243,11 @@ impl Pictures {
     pub fn forget_thumbnail(&self, album: Album, name: &str) -> Result<(), AlbumError> {
         let thumbnail = self.data.file(album.thumbnails(), &[name])?;
         let portrait = self.portrait_of(album, name)?;
-        for kept in [thumbnail, portrait] {
+        let legacy = self.data.file(
+            Kind::Thumbnails,
+            &[LEGACY_PORTRAITS, album.folder().folder(), name],
+        )?;
+        for kept in [thumbnail, portrait, legacy] {
             if let Err(error) = self.data.remove_file(&kept)
                 && !error.is_not_found()
             {
