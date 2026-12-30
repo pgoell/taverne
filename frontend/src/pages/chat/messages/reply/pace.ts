@@ -1,4 +1,5 @@
 import { type Cause, Clock, Deferred, Duration, Effect, Fiber, Queue, Stream } from "effect";
+import { trackerStartOffset } from "../prose/scripts/sections.ts";
 
 /** Comfortable reading-plus pace so fast models stay easy to follow without making readers wait. */
 export const DEFAULT_CHARS_PER_SECOND = 85;
@@ -8,16 +9,12 @@ export const DEFAULT_TICK_MS = 32;
 
 const MAX_ELAPSED_MS = 1000;
 const MAX_TAG_LOOKAHEAD = 512;
-const TAIL_LOOKBACK = 96;
 
 const tagOpener = /^<(?:\/?[A-Za-z][\w:-]*|!--)/;
 const opaqueBlockOpener = /^<(style|svg)\b/i;
 const instantBlockOpen = /<internal_states(?=[ \t/>])|<!--\s*GFX_START\s*-->/i;
 const instantBlockOpenAll = /<internal_states(?=[ \t/>])|<!--\s*GFX_START\s*-->/gi;
 const instantBlockClose = /<\/internal_states\s*>|<!--\s*GFX_END\s*-->/i;
-const markdownTrackerStart =
-  /(?:^|\n)[ \t]*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})[ \t]*\n[ \t]*\n?[ \t]*(?:#{1,6}[ \t]+[^\n]{1,60}|\*\*[^*\n]{1,60}\*\*:?[ \t]*)\n[ \t]*(?:[-*+•]|\d{1,3}[.)]|[A-Za-z][^:\n]{0,28}:)[ \t]+\S/;
-const markdownTrackerStartAll = new RegExp(markdownTrackerStart.source, "g");
 
 /** A single paced slice taken from a buffered text string. */
 export interface PacedChunk {
@@ -62,22 +59,12 @@ const straddlesSeam = (joined: string, seam: number, pattern: RegExp): boolean =
   return false;
 };
 
-const instantBoundaryIn = (buffer: string, emittedTail: string): number | undefined => {
-  if (emittedTail !== "") {
-    const joined = emittedTail + buffer;
-    if (
-      straddlesSeam(joined, emittedTail.length, instantBlockOpenAll) ||
-      straddlesSeam(joined, emittedTail.length, markdownTrackerStartAll)
-    ) {
-      return 0;
-    }
+const tagBoundaryIn = (buffer: string, emitted: string): number | undefined => {
+  if (emitted !== "" && straddlesSeam(emitted + buffer, emitted.length, instantBlockOpenAll)) {
+    return 0;
   }
-  const tagHit = instantBlockOpen.exec(buffer);
-  const mdHit = markdownTrackerStart.exec(buffer);
-  if (tagHit === null && mdHit === null) return undefined;
-  if (tagHit === null) return mdHit?.index;
-  if (mdHit === null) return tagHit.index;
-  return Math.min(tagHit.index, mdHit.index);
+  const hit = instantBlockOpen.exec(buffer);
+  return hit === null ? undefined : hit.index;
 };
 
 const instantCloseEnd = (buffer: string, from: number): number | undefined => {
@@ -88,36 +75,51 @@ const instantCloseEnd = (buffer: string, from: number): number | undefined => {
 const makeSlice = (chunk: string, rest: string, spent: number, instant: boolean): PacedChunk =>
   instant ? { chunk, rest, spent, instant: true } : { chunk, rest, spent };
 
-const nextBoundary = (buffer: string, from: number, emittedTail: string): number | undefined => {
-  const offset = instantBoundaryIn(buffer.slice(from), emittedTail);
+const nextTagBoundary = (buffer: string, from: number, emitted: string): number | undefined => {
+  const offset = tagBoundaryIn(buffer.slice(from), emitted);
   return offset === undefined ? undefined : from + offset;
+};
+
+const trailingTrackerAt = (buffer: string, emitted: string): number | undefined => {
+  const offset = trackerStartOffset(emitted + buffer);
+  return offset === undefined ? undefined : Math.max(0, offset - emitted.length);
 };
 
 interface Cursor {
   at: number;
   spent: number;
   instant: boolean;
-  boundary: number | undefined;
+  tagBoundary: number | undefined;
+  readonly trackerBoundary: number | undefined;
 }
 
-const enterInstant = (buffer: string, cursor: Cursor) => {
+const enterTagInstant = (buffer: string, cursor: Cursor) => {
   const closed = instantCloseEnd(buffer, cursor.at);
   if (closed === undefined) {
     cursor.at = buffer.length;
     cursor.instant = true;
-    cursor.boundary = undefined;
+    cursor.tagBoundary = undefined;
     return;
   }
   cursor.at = closed;
   cursor.instant = false;
-  cursor.boundary = nextBoundary(buffer, cursor.at, "");
+  cursor.tagBoundary = nextTagBoundary(buffer, cursor.at, "");
+};
+
+const consumeInstantAtCursor = (buffer: string, cursor: Cursor): boolean => {
+  if (cursor.tagBoundary !== undefined && cursor.at >= cursor.tagBoundary) {
+    enterTagInstant(buffer, cursor);
+    return true;
+  }
+  if (cursor.trackerBoundary !== undefined && cursor.at >= cursor.trackerBoundary) {
+    cursor.at = buffer.length;
+    return true;
+  }
+  return false;
 };
 
 const stepNormal = (buffer: string, cursor: Cursor) => {
-  if (cursor.boundary !== undefined && cursor.at >= cursor.boundary) {
-    enterInstant(buffer, cursor);
-    return;
-  }
+  if (consumeInstantAtCursor(buffer, cursor)) return;
   if (buffer.charCodeAt(cursor.at) === 60) {
     const end = tagEnd(buffer, cursor.at);
     if (end !== undefined) {
@@ -140,30 +142,34 @@ const absorbTrailingTags = (buffer: string, cursor: Cursor) => {
 /**
  * Slices up to `budget` visible characters from `buffer` without splitting
  * UTF-16 surrogate pairs or complete HTML/custom tags. Complete tags,
- * `<style>`/`<svg>` blocks and `<internal_states>` tracker blocks emit
- * immediately at zero visible-character cost so prose paces smoothly while
- * internal state metadata streams instantly.
+ * `<style>`/`<svg>` blocks, `<internal_states>` blocks and trailing
+ * plain-Markdown tracker blocks emit immediately at zero visible-character cost
+ * so prose paces smoothly while internal state metadata streams instantly.
  */
 export const takePacedChunk = (
   buffer: string,
   budget: number,
   inInstant = false,
-  emittedTail = "",
+  emitted = "",
 ): PacedChunk => {
   if (buffer.length === 0) return makeSlice("", "", 0, inInstant);
-  const cursor: Cursor = { at: 0, spent: 0, instant: inInstant, boundary: undefined };
-  if (cursor.instant) enterInstant(buffer, cursor);
-  else cursor.boundary = nextBoundary(buffer, 0, emittedTail);
+  const cursor: Cursor = {
+    at: 0,
+    spent: 0,
+    instant: inInstant,
+    tagBoundary: undefined,
+    trackerBoundary: inInstant ? undefined : trailingTrackerAt(buffer, emitted),
+  };
+  if (cursor.instant) enterTagInstant(buffer, cursor);
+  else cursor.tagBoundary = nextTagBoundary(buffer, 0, emitted);
 
-  if (!cursor.instant && cursor.boundary === cursor.at) enterInstant(buffer, cursor);
+  if (!cursor.instant) consumeInstantAtCursor(buffer, cursor);
 
   const target = Math.floor(budget);
   while (cursor.at < buffer.length && !cursor.instant && cursor.spent < target) {
     stepNormal(buffer, cursor);
   }
-  if (!cursor.instant && cursor.boundary !== undefined && cursor.at >= cursor.boundary) {
-    enterInstant(buffer, cursor);
-  }
+  if (!cursor.instant) consumeInstantAtCursor(buffer, cursor);
   absorbTrailingTags(buffer, cursor);
   return makeSlice(
     buffer.slice(0, cursor.at),
@@ -312,7 +318,7 @@ interface BudgetClock {
   budget: number;
   lastEmitAt: number | null;
   instant: boolean;
-  tail: string;
+  emitted: string;
 }
 
 const emitFromHead = <A, E>(
@@ -335,19 +341,19 @@ const emitFromHead = <A, E>(
     head.text,
     clock.budget,
     clock.instant,
-    clock.tail,
+    clock.emitted,
   );
   clock.instant = instant === true;
   if (chunk !== "") {
     Queue.offerUnsafe(out, makeText(chunk));
-    clock.tail = (clock.tail + chunk).slice(-TAIL_LOOKBACK);
+    clock.emitted += chunk;
   }
   clock.budget = Math.max(0, clock.budget - spent);
   if (rest === "") {
     state.pending.shift();
     if (state.pending[0]?.kind === "item") {
       clock.instant = false;
-      clock.tail = "";
+      clock.emitted = "";
     }
     drainLeadingItems(state, out);
   } else {
@@ -393,11 +399,11 @@ const runConsumer = <A, E>(
   tickDuration: Duration.Duration,
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
-    const clock: BudgetClock = { budget: maxBurst, lastEmitAt: null, instant: false, tail: "" };
+    const clock: BudgetClock = { budget: maxBurst, lastEmitAt: null, instant: false, emitted: "" };
     while (true) {
       if (state.pending[0]?.kind === "item") {
         clock.instant = false;
-        clock.tail = "";
+        clock.emitted = "";
       }
       drainReady(state, out, makeText);
       if (state.pending.length === 0) {

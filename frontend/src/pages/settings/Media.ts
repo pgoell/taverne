@@ -13,7 +13,12 @@ import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { Note, Panel, Switch } from "../../components/ui/Panel.ts";
 import { MediaChoice, ReadExternalMedia } from "../../queries/settings/media/ReadExternalMedia.ts";
-import { MessageLook, ReadMessageLook } from "../../queries/settings/media/ReadMessageLook.ts";
+import {
+  MessageLook,
+  MessageLookChangeArgs,
+  messageLookPayload,
+  ReadMessageLook,
+} from "../../queries/settings/media/ReadMessageLook.ts";
 import { ReadRegexOverview } from "../../queries/settings/media/ReadRegexOverview.ts";
 import { SettingsTag } from "../../queries/tags.ts";
 import { assistantUrl } from "../../routes.ts";
@@ -84,29 +89,15 @@ class SettleExternalMedia extends Command.Service<SettleExternalMedia>()(
 }
 
 class ChangeMessageLook extends Command.Service<ChangeMessageLook>()("settings/ChangeMessageLook", {
-  args: {
-    look: Schema.optional(MessageLook),
-    showThinking: Schema.optional(Schema.Boolean),
-    showInternalStates: Schema.optional(Schema.Boolean),
-  },
+  args: MessageLookChangeArgs,
   success: MediaMessage,
   invalidates: () => [SettingsTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ look, showThinking, showInternalStates }) =>
-        withReason(
-          taverne.changeMessageLook({
-            payload: {
-              ...(look === undefined ? {} : { look }),
-              ...(showThinking === undefined ? {} : { show_thinking: showThinking }),
-              ...(showInternalStates === undefined
-                ? {}
-                : { show_internal_states: showInternalStates }),
-            },
-          }),
-        ).pipe(
+      return (change) =>
+        withReason(taverne.changeMessageLook({ payload: messageLookPayload(change) })).pipe(
           Effect.match({
             onSuccess: () => MediaMessage.SucceededSave(),
             onFailure: (reason) => MediaMessage.FailedSave({ reason }),

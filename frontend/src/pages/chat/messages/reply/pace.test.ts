@@ -56,7 +56,25 @@ describe("takePacedChunk", () => {
   it("emits trailing markdown tracker sections immediately once reached", () => {
     const text = "Done.\n---\n**BONDS**\n- Hana ↔ David | BOND: +6\n**QUESTS**\n- Check door";
     const taken = takePacedChunk(text, 5);
-    expect(taken).toEqual({ chunk: text, rest: "", spent: 5, instant: true });
+    expect(taken).toEqual({ chunk: text, rest: "", spent: 5 });
+
+    const continued = takePacedChunk("\n- Another item", 1, false, text);
+    expect(continued).toEqual({ chunk: "\n- Another item", rest: "", spent: 0 });
+  });
+
+  it("keeps pacing normal prose after a mid-story scene break and bold heading", () => {
+    const sceneBreak = "A.\n---\n\n**Later that night**\nHana: Where are you going? Stay here.";
+    const taken = takePacedChunk(sceneBreak, 12);
+    expect(taken.instant).toBeUndefined();
+    expect(taken.spent).toBe(12);
+    expect(taken.rest.length).toBeGreaterThan(0);
+
+    const proseAfterSections =
+      "A.\n---\n**BONDS**\n- a\n\n**QUESTS**\n- b\n\nAnd then she walked away.";
+    const afterProse = takePacedChunk(proseAfterSections, 10);
+    expect(afterProse.instant).toBeUndefined();
+    expect(afterProse.spent).toBe(10);
+    expect(afterProse.rest.length).toBeGreaterThan(0);
   });
 
   it("resumes normal pacing when an already-closed instant block sits in emittedTail", () => {

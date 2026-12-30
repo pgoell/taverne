@@ -5,7 +5,11 @@ import { Taverne, withReason } from "../../api/Taverne.ts";
 import { LightboxState } from "../../components/lightbox/Lightbox.ts";
 import { byOwner, Owner } from "../../queries/chats/Owner.ts";
 import { MediaChoice } from "../../queries/settings/media/ReadExternalMedia.ts";
-import { MessageLook } from "../../queries/settings/media/ReadMessageLook.ts";
+import {
+  MessageLook,
+  MessageLookChangeArgs,
+  messageLookPayload,
+} from "../../queries/settings/media/ReadMessageLook.ts";
 import { ChatsTag, SettingsTag } from "../../queries/tags.ts";
 import { Message } from "./messages/Message.ts";
 
@@ -385,11 +389,7 @@ export class AllowDisplayScripts extends Command.Service<AllowDisplayScripts>()(
 export class SwitchMessageLook extends Command.Service<SwitchMessageLook>()(
   "chat/SwitchMessageLook",
   {
-    args: {
-      look: Schema.optional(MessageLook),
-      showThinking: Schema.optional(Schema.Boolean),
-      showInternalStates: Schema.optional(Schema.Boolean),
-    },
+    args: MessageLookChangeArgs,
     success: ChatPageMessage,
     invalidates: () => [SettingsTag],
   },
@@ -397,18 +397,8 @@ export class SwitchMessageLook extends Command.Service<SwitchMessageLook>()(
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ look, showThinking, showInternalStates }) =>
-        withReason(
-          taverne.changeMessageLook({
-            payload: {
-              ...(look === undefined ? {} : { look }),
-              ...(showThinking === undefined ? {} : { show_thinking: showThinking }),
-              ...(showInternalStates === undefined
-                ? {}
-                : { show_internal_states: showInternalStates }),
-            },
-          }),
-        ).pipe(
+      return (change) =>
+        withReason(taverne.changeMessageLook({ payload: messageLookPayload(change) })).pipe(
           Effect.match({
             onSuccess: () => ChatPageMessage.ChangedChat(),
             onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
