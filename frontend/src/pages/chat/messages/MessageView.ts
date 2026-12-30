@@ -120,7 +120,7 @@ const Avatar = (h: H, card: string, name: string) =>
     )
     .children(
       h.img
-        .class(cn("size-full object-cover"))
+        .class(cn("size-full object-cover object-top"))
         .attrs({ loading: "lazy", decoding: "async", src: thumbnailUrl(card), alt: "" }),
     );
 
@@ -252,8 +252,8 @@ const CharacterHeader = (
         )
         .attrs(badge === undefined ? {} : { title: badge.title })
         .children(
-          h.span.children(time === "" ? `#${shown.index}` : `#${shown.index} · ${time}`),
-          badge?.cacheLabel !== undefined && h.span.attr("aria-hidden", "true").children("·"),
+          h.span.children(time === "" ? `#${shown.index}` : `#${shown.index} - ${time}`),
+          badge?.cacheLabel !== undefined && h.span.attr("aria-hidden", "true").children("-"),
           badge?.cacheLabel !== undefined &&
             h.span
               .class(cn(badge.cached ? "font-medium text-positive/85" : "text-muted-foreground"))
@@ -291,16 +291,21 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
         .onMount(swipeMount(shown, controls))
         .children(
           card !== undefined &&
-            h.div
+            h.img
               .class(
                 cn(
-                  "pointer-events-none absolute right-0 hidden bg-cover bg-[center_20%] bg-(image:--picture) sm:block",
+                  "pointer-events-none absolute top-0 right-0 hidden w-64 object-cover object-top sm:block",
                   rich
-                    ? "mask-fade-corner top-0 h-52 w-64 opacity-20"
-                    : "mask-fade-portrait top-0 h-full max-h-96 w-64 opacity-85",
+                    ? "mask-fade-corner h-52 opacity-20"
+                    : "mask-fade-portrait h-auto max-h-full opacity-85",
                 ),
               )
-              .style({ "--picture": `url("${portraitUrl(card)}")` }),
+              .attrs({
+                loading: "lazy",
+                decoding: "async",
+                src: pictureUrl(card),
+                alt: "",
+              }),
           h.div
             .class(cn("relative"))
             .children(
@@ -363,7 +368,7 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
             .children(
               h.span.class(cn("hidden sm:inline")).children(shown.message.name),
               time !== "" &&
-                h.span.class(cn("hidden sm:inline")).attr("aria-hidden", "true").children("·"),
+                h.span.class(cn("hidden sm:inline")).attr("aria-hidden", "true").children("-"),
               time !== "" && h.span.class(cn("tabular-nums")).children(time),
               hidden && HiddenPill(h),
             ),

@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use crate::format::picture::{self, Shape};
 use crate::store::data_dir::{DataDir, DataDirError, Kind};
 
-const PORTRAITS: &str = "portrait";
+const PORTRAITS: &str = "portrait-top";
 
 /// A folder of pictures, each with its thumbnails in a folder of its own, as
 /// SillyTavern's `src/endpoints/thumbnails.js` pairs them
@@ -195,7 +195,7 @@ impl Pictures {
             .map_err(|source| io_error(&path, source))?
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap_or_default();
-        Ok(format!("{:x}-{:x}", found.len(), changed.as_nanos()))
+        Ok(format!("top-{:x}-{:x}", found.len(), changed.as_nanos()))
     }
 
     /// The thumbnail of the picture `name`, kept in the album's thumbnail

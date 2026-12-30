@@ -178,7 +178,7 @@ const reasonOf = (pick: Candidate) =>
     pick.last === null ? "No recent chats" : `Last chatted ${ago(pick.last)}`,
   ]
     .filter((part) => part !== "")
-    .join(" · ");
+    .join(" - ");
 
 const Actions = (h: Html.H<SurpriseMessage>, landed: Candidate | null) =>
   h.div.class(cn("mt-4 flex gap-2")).children(
@@ -249,7 +249,7 @@ const Portrait = (
         h.img
           .class(
             cn(
-              "pointer-events-none absolute inset-0 size-full object-cover",
+              "pointer-events-none absolute inset-0 size-full object-cover object-top",
               stem === face && !loading ? "opacity-100" : "opacity-0",
             ),
           )

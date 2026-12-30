@@ -311,7 +311,7 @@ export const withReason = <A, E, R>(call: Effect.Effect<A, E, R>): Effect.Effect
 const characterPath = (card: string) => `/api/characters/${encodeURIComponent(card)}`;
 
 const versioned = (path: string, version?: number): string =>
-  version === undefined ? path : `${path}?v=${version}`;
+  version === undefined ? path : `${path}?v=${version}-t2`;
 
 /**
  * The URL of a character's 512 by 768 portrait, the picture to show large.
