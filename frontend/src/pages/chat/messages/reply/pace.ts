@@ -59,8 +59,20 @@ const straddlesSeam = (joined: string, seam: number, pattern: RegExp): boolean =
   return false;
 };
 
+const hasUnclosedOpener = (emitted: string): boolean => {
+  let lastOpenEnd = -1;
+  for (const match of emitted.matchAll(instantBlockOpenAll)) {
+    lastOpenEnd = (match.index ?? 0) + match[0].length;
+  }
+  return lastOpenEnd >= 0 && !instantBlockClose.test(emitted.slice(lastOpenEnd));
+};
+
 const tagBoundaryIn = (buffer: string, emitted: string): number | undefined => {
-  if (emitted !== "" && straddlesSeam(emitted + buffer, emitted.length, instantBlockOpenAll)) {
+  if (
+    emitted !== "" &&
+    (hasUnclosedOpener(emitted) ||
+      straddlesSeam(emitted + buffer, emitted.length, instantBlockOpenAll))
+  ) {
     return 0;
   }
   const hit = instantBlockOpen.exec(buffer);
@@ -133,6 +145,7 @@ const stepNormal = (buffer: string, cursor: Cursor) => {
 
 const absorbTrailingTags = (buffer: string, cursor: Cursor) => {
   while (!cursor.instant && cursor.at < buffer.length && buffer.charCodeAt(cursor.at) === 60) {
+    if (consumeInstantAtCursor(buffer, cursor)) continue;
     const end = tagEnd(buffer, cursor.at);
     if (end === undefined) break;
     cursor.at = end;

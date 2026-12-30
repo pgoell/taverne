@@ -97,6 +97,35 @@ describe("takePacedChunk", () => {
     const splitOpener = takePacedChunk("ates>x</internal_states>", 2, false, "Hi.<internal_st");
     expect(splitOpener).toEqual({ chunk: "ates>x</internal_states>", rest: "", spent: 0 });
   });
+
+  it("enters instant mode when an ordinary tag sits right before an instant opener", () => {
+    const closed = takePacedChunk("ab<br><internal_states>x</internal_states>more", 2);
+    expect(closed).toEqual({
+      chunk: "ab<br><internal_states>x</internal_states>",
+      rest: "more",
+      spent: 2,
+    });
+
+    const open = takePacedChunk("ab</p><internal_states>x", 2);
+    expect(open).toEqual({
+      chunk: "ab</p><internal_states>x",
+      rest: "",
+      spent: 2,
+      instant: true,
+    });
+
+    const unclosedInTail = takePacedChunk(
+      "x</internal_states>more",
+      2,
+      false,
+      "ab<br><internal_states>",
+    );
+    expect(unclosedInTail).toEqual({
+      chunk: "x</internal_states>mo",
+      rest: "re",
+      spent: 2,
+    });
+  });
 });
 
 describe("paceStream", () => {
