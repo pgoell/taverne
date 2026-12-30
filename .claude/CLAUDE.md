@@ -29,7 +29,7 @@ mise run check-commits  # cocogitto on unpushed commits
 - `cargo deny` fails on a dependency whose licence is not in `deny.toml`, and `cargo machete` on one the code does not use.
 - The frontend is Effect UI, a preview whose API still changes. Read `frontend/node_modules/@effect/ui/AGENTS.md` before writing a component: it is the guide for the installed version.
 - At most about 7 entries per folder; above that, group by concept into a subfolder with one entry point. `scripts/check-fan-out` enforces it, with `.fan-out-baseline` for accepted overages and `.fan-out-excludes` for folders that are lists by design.
-- No file passes 5000 tokens (bytes/4); `scripts/check-file-size` enforces it. A Claude Code hook in `.claude/settings.json` runs both checks on each edit.
+- No file passes 5000 tokens (bytes/4); `scripts/check-file-size` enforces it. Hooks in `.claude/settings.json` and `.agents/hooks.json` run both checks on each edit.
 
 ## Comments and pull requests
 
