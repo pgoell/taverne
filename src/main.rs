@@ -4,12 +4,13 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use taverne::api::app;
-use taverne::api::serve::{Config, StartError, serve};
+use taverne::api::serve::{Config, StartError, healthcheck, serve};
 use taverne::store::data_dir::check;
 use taverne::store::data_dir::{DataDir, DataDirError};
 use tracing_subscriber::EnvFilter;
 
-const USAGE: &str = "usage: taverne | taverne openapi | taverne check <folder> [--names]";
+const USAGE: &str =
+    "usage: taverne | taverne openapi | taverne healthcheck | taverne check <folder> [--names]";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -20,9 +21,20 @@ async fn main() -> ExitCode {
             print!("{}", app::document());
             ExitCode::SUCCESS
         }
+        [word] if word == "healthcheck" => check_health(),
         [word, folder, rest @ ..] if word == "check" => check_data_dir(Path::new(folder), rest),
         _ => {
             eprintln!("{USAGE}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn check_health() -> ExitCode {
+    match healthcheck() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{}: {error}", taverne::NAME);
             ExitCode::FAILURE
         }
     }

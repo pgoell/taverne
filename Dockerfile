@@ -29,4 +29,6 @@ ENV TAVERNE_DATA=/data \
     TAVERNE_WEB=/web
 EXPOSE 8000
 VOLUME /data
+HEALTHCHECK --interval=10s --timeout=10s --start-period=10s --retries=3 \
+    CMD ["/usr/local/bin/taverne", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/taverne"]

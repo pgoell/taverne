@@ -471,3 +471,53 @@ async fn only_the_loopback_names_and_the_given_ones_are_answered() {
     let (status, _) = ask(app, asking("/api/health")).await;
     assert_eq!(status, StatusCode::OK, "no Host");
 }
+
+#[tokio::test]
+async fn healthcheck_probe_accepts_live_server_and_rejects_failures() {
+    use std::net::{Ipv4Addr, SocketAddr};
+    use taverne::api::serve::{HealthcheckError, probe_health};
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpListener;
+
+    let data = DataDir::open(&std::env::temp_dir()).expect("the data folder opens");
+    let shared = Shared::new(data, "http://127.0.0.1:1/api/v1");
+    let app = router(shared, Hosts::new(["taverne.example"]));
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await });
+
+    let probe_addr = SocketAddr::from((Ipv4Addr::UNSPECIFIED, addr.port()));
+    let result = tokio::task::spawn_blocking(move || probe_health(probe_addr))
+        .await
+        .unwrap();
+    assert!(result.is_ok(), "{result:?}");
+    server.abort();
+
+    let bad_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let bad_addr = bad_listener.local_addr().unwrap();
+    let bad_server = tokio::spawn(async move {
+        if let Ok((mut stream, _)) = bad_listener.accept().await {
+            let _ = stream
+                .write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n")
+                .await;
+        }
+    });
+    let status_err = tokio::task::spawn_blocking(move || probe_health(bad_addr))
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert!(
+        matches!(status_err, HealthcheckError::Status(_)),
+        "{status_err:?}"
+    );
+    bad_server.abort();
+
+    let closed = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let closed_addr = closed.local_addr().unwrap();
+    drop(closed);
+    let io_err = tokio::task::spawn_blocking(move || probe_health(closed_addr))
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert!(matches!(io_err, HealthcheckError::Io(_)), "{io_err:?}");
+}

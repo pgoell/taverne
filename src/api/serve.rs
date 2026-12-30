@@ -1,6 +1,6 @@
 use std::future::pending;
-use std::io;
-use std::net::SocketAddr;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::path::Path;
 use std::str::FromStr;
 use std::time::Duration;
@@ -19,6 +19,8 @@ use crate::store::settings::secrets::{SecretsCipher, SecretsKeyError};
 
 const ADDR_ENV: &str = "TAVERNE_ADDR";
 const DEFAULT_ADDR: &str = "127.0.0.1:8000";
+const HEALTHCHECK_TIMEOUT: Duration = Duration::from_secs(2);
+const HEALTHCHECK_MAX_STATUS_BYTES: u64 = 1024;
 const HOSTS_ENV: &str = "TAVERNE_HOSTS";
 const NO_WATCH_ENV: &str = "TAVERNE_NO_WATCH";
 const WEB_ENV: &str = "TAVERNE_WEB";
@@ -28,6 +30,17 @@ const MAX_REPLIES_ENV: &str = "TAVERNE_MAX_CONCURRENT_REPLIES";
 const MAX_VECTORS_ENV: &str = "TAVERNE_MAX_VECTORS";
 const MAX_SCRIPT_STEPS_ENV: &str = "TAVERNE_MAX_SCRIPT_STEPS";
 const SCRIPT_TIMEOUT_ENV: &str = "TAVERNE_SCRIPT_TIMEOUT_MS";
+
+/// Why the `/api/health` probe failed.
+#[derive(Debug, thiserror::Error)]
+pub enum HealthcheckError {
+    #[error("{ADDR_ENV}={0:?} is no address; it takes one like {DEFAULT_ADDR}")]
+    Addr(String),
+    #[error("healthcheck failed: {0}")]
+    Io(#[from] io::Error),
+    #[error("healthcheck answered {0:?}")]
+    Status(String),
+}
 
 /// Why the server could not start, or could not go on.
 #[derive(Debug, thiserror::Error)]
@@ -87,16 +100,7 @@ impl Config {
     /// localhost or a container network, behind the reverse proxy that asks
     /// for the login.
     pub fn from_env() -> Result<Self, StartError> {
-        let set = std::env::var_os(ADDR_ENV).unwrap_or_default();
-        let read = set.to_string_lossy();
-        let text = if read.is_empty() {
-            DEFAULT_ADDR
-        } else {
-            read.as_ref()
-        };
-        let addr = text
-            .parse()
-            .map_err(|_| StartError::Addr(text.to_owned()))?;
+        let addr = addr_from_env().map_err(StartError::Addr)?;
         let hosts = std::env::var(HOSTS_ENV).unwrap_or_default();
         let pages = std::env::var_os(WEB_ENV)
             .filter(|folder| !folder.is_empty())
@@ -148,6 +152,66 @@ where
             var,
             value: text.into_owned(),
         }),
+    }
+}
+
+fn addr_from_env() -> Result<SocketAddr, String> {
+    let set = std::env::var_os(ADDR_ENV).unwrap_or_default();
+    let read = set.to_string_lossy();
+    let text = if read.is_empty() {
+        DEFAULT_ADDR
+    } else {
+        read.as_ref()
+    };
+    text.parse().map_err(|_| text.to_owned())
+}
+
+/// Probes `GET /api/health` on the address `TAVERNE_ADDR` names (or
+/// `127.0.0.1:8000` when unset), for container healthchecks without `curl`.
+pub fn healthcheck() -> Result<(), HealthcheckError> {
+    let addr = addr_from_env().map_err(HealthcheckError::Addr)?;
+    probe_health(addr)
+}
+
+/// Probes `GET /api/health` on `addr`, substituting loopback when `addr` is
+/// unspecified, and succeeds only on an HTTP 200 status line.
+pub fn probe_health(addr: SocketAddr) -> Result<(), HealthcheckError> {
+    let target = loopback_target(addr);
+    let mut stream = TcpStream::connect_timeout(&target, HEALTHCHECK_TIMEOUT)?;
+    stream.set_read_timeout(Some(HEALTHCHECK_TIMEOUT))?;
+    stream.set_write_timeout(Some(HEALTHCHECK_TIMEOUT))?;
+    let request = format!(
+        "GET /api/health HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+        host_header(target)
+    );
+    stream.write_all(request.as_bytes())?;
+    stream.flush()?;
+    let mut status = String::new();
+    BufReader::new(stream.take(HEALTHCHECK_MAX_STATUS_BYTES)).read_line(&mut status)?;
+    let line = status.trim_end_matches(['\r', '\n']);
+    let http1 = line.starts_with("HTTP/1.1 ") || line.starts_with("HTTP/1.0 ");
+    if http1 && matches!(line.split_whitespace().nth(1), Some("200")) {
+        return Ok(());
+    }
+    Err(HealthcheckError::Status(line.to_owned()))
+}
+
+fn loopback_target(addr: SocketAddr) -> SocketAddr {
+    match addr.ip() {
+        IpAddr::V4(ip) if ip.is_unspecified() => {
+            SocketAddr::from((Ipv4Addr::LOCALHOST, addr.port()))
+        }
+        IpAddr::V6(ip) if ip.is_unspecified() => {
+            SocketAddr::from((Ipv6Addr::LOCALHOST, addr.port()))
+        }
+        _ => addr,
+    }
+}
+
+fn host_header(addr: SocketAddr) -> String {
+    match addr.ip() {
+        IpAddr::V4(ip) => format!("{ip}:{}", addr.port()),
+        IpAddr::V6(ip) => format!("[{ip}]:{}", addr.port()),
     }
 }
 
