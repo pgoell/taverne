@@ -1,6 +1,6 @@
 import { Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
-import { ChevronDown, ChevronUp, Maximize2, Pencil, Sparkles, Star } from "lucide";
+import { ChevronDown, ChevronUp, Pencil, Sparkles, Star } from "lucide";
 import type { Characters_Entry, Discover_DeckFilter } from "../../../api/generated.ts";
 import { pictureUrl } from "../../../api/Taverne.ts";
 import { ago } from "../../../components/ago/ago.ts";
@@ -221,14 +221,6 @@ export const SwipeCardBody = <M>(
             "aria-label": `View full image of ${card.name}`,
           })
           .on("click", options.onInspectImage),
-        h.span
-          .class(
-            cn(
-              "pointer-events-none absolute top-3 left-3 flex size-8 items-center justify-center rounded-full bg-black/50 text-foreground/85 backdrop-blur-sm",
-            ),
-          )
-          .attr("aria-hidden", "true")
-          .children(Icon(h, Maximize2, "size-4")),
         card.fav &&
           h.span
             .class(
@@ -251,7 +243,7 @@ export const SwipeCardBody = <M>(
                 cn("mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground"),
               )
               .children(
-                h.span.class(cn("truncate")).children(metaParts.join(" · ")),
+                h.span.class(cn("truncate")).children(metaParts.join(" - ")),
                 h.span
                   .class(cn("inline-flex shrink-0 items-center gap-1 text-foreground/75"))
                   .children("Details", Icon(h, ChevronDown, "size-3.5")),

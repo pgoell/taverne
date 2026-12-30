@@ -1,7 +1,7 @@
 import { Mount, UiSchema } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Schema } from "effect";
-import { ChevronLeft, ChevronRight, RotateCw, X } from "lucide";
+import { ChevronLeft, ChevronRight, Maximize2, Minimize2, RotateCw, X } from "lucide";
 import { cn } from "../ui/cn.ts";
 import { Icon } from "../ui/Icon.ts";
 import {
@@ -58,6 +58,7 @@ const MeasuredBox = Schema.Struct({
 const LightboxMessage = UiSchema.TaggedEnum({
   ClickedClose: {},
   ClickedStep: { by: Schema.Number },
+  ClickedToggleFullView: {},
   MeasuredOverlay: { src: Schema.String, width: Schema.Number, height: Schema.Number },
   StartedGesture: { mode: InteractionMode },
   TransformedOverlay: {
@@ -90,6 +91,9 @@ const LightboxModel = Schema.Struct({
   scale: Schema.Number,
   rotation: Schema.Number,
   measured: Schema.NullOr(MeasuredBox),
+  fullView: Schema.Boolean,
+  fullViewFor: Schema.String,
+  fullViewManual: Schema.Boolean,
   interacting: Schema.NullOr(InteractionMode),
   loaded: Schema.String,
   failed: Schema.String,
@@ -159,8 +163,14 @@ const angleLabel = (rotation: number): string => {
   return `${normalized === 0 ? 0 : normalized}°`;
 };
 
+const TALL_VIEW_RATIO = 1.65;
+
 const navButton = cn(
   "absolute top-1/2 z-20 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/60 text-foreground/90 shadow-md backdrop-blur-sm transition-colors hover:bg-black/85 hover:text-foreground",
+);
+
+const topButton = cn(
+  "flex size-7 items-center justify-center rounded-full border border-white/15 bg-black/60 text-foreground/90 shadow-md backdrop-blur-sm transition-colors hover:bg-black/85 hover:text-foreground",
 );
 
 const CornerHandles = (h: H, rotation: number, interacting: LightboxModel["interacting"]) =>
@@ -231,15 +241,83 @@ const RotateHandle = (h: H, rotation: number, interacting: LightboxModel["intera
         .children(Icon(h, RotateCw, "size-3.5")),
     );
 
-const imageClass = (pendingPreview: boolean, moving: boolean) =>
-  cn(
-    "block object-contain select-none",
-    pendingPreview
-      ? "pointer-events-none absolute size-px opacity-0"
-      : moving
-        ? "cursor-grabbing"
-        : "cursor-grab",
+const imageClass = (pendingPreview: boolean, moving: boolean, fullView: boolean) => {
+  if (pendingPreview) return cn("pointer-events-none absolute block size-px opacity-0 select-none");
+  if (fullView) return cn("block h-auto w-full object-contain select-none");
+  return cn("block object-contain select-none", moving ? "cursor-grabbing" : "cursor-grab");
+};
+
+const TopControls = (h: H, fullView: boolean) =>
+  h.div.class(cn("absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5")).children(
+    h.button
+      .class(topButton)
+      .attrs({
+        type: "button",
+        "data-action": "toggle-full",
+        "aria-label": fullView ? "Compact view" : "Full view",
+        title: fullView ? "Compact floating view" : "Full scrollable view",
+      })
+      .on("click", LightboxMessage.ClickedToggleFullView())
+      .children(Icon(h, fullView ? Minimize2 : Maximize2, "size-3.5")),
+    h.button
+      .class(topButton)
+      .attrs({
+        type: "button",
+        "data-action": "close",
+        "aria-label": "Close",
+        title: "Close (Esc)",
+      })
+      .on("click", LightboxMessage.ClickedClose())
+      .children(Icon(h, X, "size-3.5")),
   );
+
+const Stage = (
+  h: H,
+  current: LightboxItem,
+  model: LightboxModel,
+  sizeStyle: Record<string, string>,
+  fullView: boolean,
+) => {
+  const waitingForFull = current.preview !== undefined && model.loaded !== current.src;
+  const moving = model.interacting === "move";
+  return h.div
+    .class(
+      cn(
+        "relative rounded-[11px]",
+        fullView
+          ? "max-h-[86dvh] overflow-y-auto overscroll-contain scrollbar-none"
+          : "overflow-hidden",
+      ),
+    )
+    .attr("data-overlay-stage", "true")
+    .on("dblclick", LightboxMessage.DoubleClickedImage())
+    .children(
+      waitingForFull &&
+        h.img
+          .class(imageClass(false, moving, fullView))
+          .style(sizeStyle)
+          .attrs({
+            src: current.preview,
+            alt: current.title,
+            draggable: "false",
+          })
+          .key(`preview:${current.preview}`),
+      model.failed !== current.src &&
+        h.img
+          .class(imageClass(waitingForFull, moving, fullView))
+          .style(sizeStyle)
+          .attrs({
+            decoding: "async",
+            src: current.src,
+            alt: current.title,
+            draggable: "false",
+            "data-overlay-src": current.src,
+          })
+          .on("load", LightboxMessage.LoadedImage({ src: current.src }))
+          .on("error", LightboxMessage.FailedImage({ src: current.src }))
+          .key(current.src),
+    );
+};
 
 const view = LightboxDef.fragment((h, model: LightboxModel) => {
   const items = h.props.items;
@@ -250,20 +328,25 @@ const view = LightboxDef.fragment((h, model: LightboxModel) => {
   const many = count > 1;
   const key = `${at}:${current.src}`;
   const transform = activeTransform(model, key);
-  const waitingForFull = current.preview !== undefined && model.loaded !== current.src;
-  const sizeStyle = mediaStyle(model, current.src, transform.scale);
-  const showAngle = model.interacting === "rotate" || model.interacting === "pinch";
-  return h.div
+  const fullView = model.fullViewFor === current.src && model.fullView;
+  const sizeStyle = fullView ? {} : mediaStyle(model, current.src, transform.scale);
+  const showAngle = !fullView && (model.interacting === "rotate" || model.interacting === "pinch");
+  const dialog = h.div
+    .key("lightbox-dialog")
     .class(
       cn(
-        "group/overlay fixed top-1/2 left-1/2 z-50 rounded-xl border border-white/15 bg-card/85 shadow-2xl shadow-black/75 ring-1 ring-black/40 touch-none select-none",
+        "group/overlay fixed top-1/2 left-1/2 z-50 rounded-xl border border-white/15 bg-card/85 shadow-2xl shadow-black/75 ring-1 ring-black/40 select-none",
+        fullView
+          ? "w-[min(92vw,34rem)] -translate-x-1/2 -translate-y-1/2 touch-pan-y"
+          : "touch-none",
       ),
     )
-    .style(frameStyle(transform))
+    .style(fullView ? {} : frameStyle(transform))
     .attrs({
       role: "dialog",
       "aria-modal": "false",
       "aria-label": current.title || "Image viewer",
+      "data-scroll-view": fullView ? "true" : "false",
     })
     .onMount(
       OverlayGestures({
@@ -283,20 +366,7 @@ const view = LightboxDef.fragment((h, model: LightboxModel) => {
             ),
           )
           .children(angleLabel(transform.rotation)),
-      h.button
-        .class(
-          cn(
-            "absolute top-2.5 right-2.5 z-20 flex size-7 items-center justify-center rounded-full border border-white/15 bg-black/60 text-foreground/90 shadow-md backdrop-blur-sm transition-colors hover:bg-black/85 hover:text-foreground",
-          ),
-        )
-        .attrs({
-          type: "button",
-          "data-action": "close",
-          "aria-label": "Close",
-          title: "Close (Esc)",
-        })
-        .on("click", LightboxMessage.ClickedClose())
-        .children(Icon(h, X, "size-3.5")),
+      TopControls(h, fullView),
       many &&
         h.button
           .class(cn(navButton, "left-2"))
@@ -308,42 +378,7 @@ const view = LightboxDef.fragment((h, model: LightboxModel) => {
           })
           .on("click", LightboxMessage.ClickedStep({ by: -1 }))
           .children(Icon(h, ChevronLeft, "size-4")),
-      h.div
-        .class(cn("relative overflow-hidden rounded-[11px]"))
-        .attr("data-overlay-stage", "true")
-        .on("dblclick", LightboxMessage.DoubleClickedImage())
-        .children(
-          waitingForFull &&
-            h.img
-              .class(
-                cn(
-                  "block object-contain select-none",
-                  model.interacting === "move" ? "cursor-grabbing" : "cursor-grab",
-                ),
-              )
-              .style(sizeStyle)
-              .attrs({
-                src: current.preview,
-                alt: current.title,
-                draggable: "false",
-                "data-overlay-src": current.src,
-              })
-              .key(`preview:${current.preview}`),
-          model.failed !== current.src &&
-            h.img
-              .class(imageClass(waitingForFull, model.interacting === "move"))
-              .style(sizeStyle)
-              .attrs({
-                decoding: "async",
-                src: current.src,
-                alt: current.title,
-                draggable: "false",
-                "data-overlay-src": current.src,
-              })
-              .on("load", LightboxMessage.LoadedImage({ src: current.src }))
-              .on("error", LightboxMessage.FailedImage({ src: current.src }))
-              .key(current.src),
-        ),
+      Stage(h, current, model, sizeStyle, fullView),
       many &&
         h.button
           .class(cn(navButton, "right-2"))
@@ -355,8 +390,18 @@ const view = LightboxDef.fragment((h, model: LightboxModel) => {
           })
           .on("click", LightboxMessage.ClickedStep({ by: 1 }))
           .children(Icon(h, ChevronRight, "size-4")),
-      ...CornerHandles(h, transform.rotation, model.interacting),
-      RotateHandle(h, transform.rotation, model.interacting),
+      ...(!fullView ? CornerHandles(h, transform.rotation, model.interacting) : []),
+      !fullView && RotateHandle(h, transform.rotation, model.interacting),
+    );
+  return h.div
+    .class(cn("contents"))
+    .children(
+      fullView &&
+        h.div
+          .class(cn("fixed inset-0 z-40 bg-black/60 backdrop-blur-xs"))
+          .attr("data-action", "backdrop")
+          .on("click", LightboxMessage.ClickedClose()),
+      dialog,
     );
 });
 
@@ -387,6 +432,9 @@ export const Lightbox = LightboxDef.make({
     scale: 1,
     rotation: 0,
     measured: null,
+    fullView: false,
+    fullViewFor: "",
+    fullViewManual: false,
     interacting: null,
     loaded: "",
     failed: "",
@@ -395,11 +443,36 @@ export const Lightbox = LightboxDef.make({
     ClickedClose: ($) => $.emit(LightboxEvents.Closed()),
     ClickedStep: ($, { by }) => {
       const next = clampIndex($.props.index + by, $.props.items.length);
-      return $.evolve({ transformFor: "", ...ZERO_TRANSFORM }).emit(
-        LightboxEvents.RequestedIndex({ index: next }),
-      );
+      return $.evolve({
+        transformFor: "",
+        fullView: false,
+        fullViewFor: "",
+        fullViewManual: false,
+        ...ZERO_TRANSFORM,
+      }).emit(LightboxEvents.RequestedIndex({ index: next }));
     },
-    MeasuredOverlay: ($, { src, width, height }) => $.evolve({ measured: { src, width, height } }),
+    ClickedToggleFullView: ($) => {
+      const currentSrc = $.props.items[clampIndex($.props.index, $.props.items.length)]?.src ?? "";
+      const active = $.model.fullViewFor === currentSrc && $.model.fullView;
+      return $.evolve({
+        fullView: !active,
+        fullViewFor: currentSrc,
+        fullViewManual: true,
+        transformFor: "",
+        ...ZERO_TRANSFORM,
+      });
+    },
+    MeasuredOverlay: ($, { src, width, height }) =>
+      $.evolve({
+        measured: { src, width, height },
+        ...($.model.fullViewFor === src && $.model.fullViewManual
+          ? {}
+          : {
+              fullView: width > 0 && height / width > TALL_VIEW_RATIO,
+              fullViewFor: src,
+              fullViewManual: false,
+            }),
+      }),
     StartedGesture: ($, { mode }) => $.evolve({ interacting: mode }),
     TransformedOverlay: ($, { x, y, scale, rotation }) =>
       $.evolve({

@@ -407,7 +407,7 @@ const bindOverlayGestures = (
   };
 
   const onWheel = (event: WheelEvent) => {
-    if (event.deltaY === 0) return;
+    if (node.dataset.scrollView === "true" || event.deltaY === 0) return;
     event.preventDefault();
     const nextScale = clampScale(state.transform.scale * wheelFactor(event.deltaY, event.ctrlKey));
     if (nextScale === state.transform.scale) return;
@@ -420,6 +420,9 @@ const bindOverlayGestures = (
     if (event.pointerType === "mouse" && event.button !== 0) return;
     const target = event.target as Element | null;
     if (target?.closest("[data-action]") !== null) return;
+    if (node.dataset.scrollView === "true" && target?.closest("[data-overlay-stage]") !== null) {
+      return;
+    }
     const point = { x: event.clientX, y: event.clientY };
     state.pointers.set(event.pointerId, point);
     if (state.pointers.size >= 2) {
