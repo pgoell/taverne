@@ -87,10 +87,10 @@ export const groupChatUrl = (group: string, chat?: string, at?: number): string 
   AppRoute.print(AppRoute.GroupChat({ params: { group }, search: chatSearch(chat, at) }));
 
 /** The route of one chat of a character or a group. */
-export const chatRoute = (owner: Owner, chat: string): AppRoute =>
+export const chatRoute = (owner: Owner, chat: string, at?: number): AppRoute =>
   byOwner<AppRoute>(owner, {
-    card: (card) => AppRoute.Chat({ params: { card }, search: { chat } }),
-    group: (group) => AppRoute.GroupChat({ params: { group }, search: { chat } }),
+    card: (card) => AppRoute.Chat({ params: { card }, search: chatSearch(chat, at) }),
+    group: (group) => AppRoute.GroupChat({ params: { group }, search: chatSearch(chat, at) }),
   });
 
 /** The link to the assistant, optionally pre-scoped to a character, group, chat, or lorebook. */

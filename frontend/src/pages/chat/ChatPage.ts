@@ -91,6 +91,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     editing: null,
     deleting: null,
     searching: false,
+    history: false,
     inspecting: false,
     noting: false,
     summarizing: false,
@@ -160,6 +161,12 @@ export const ChatPageNoDeps = ChatPageDef.make({
       return open === undefined ? $.model : $.run(StopReply.make(open));
     },
     ClickedNewChat: ($) => $.evolve({ menu: false }).run(CreateChat.make({ owner: $.props.owner })),
+    ClickedHistory: ($) => $.evolve({ ...closed, history: (on) => !on }),
+    RequestedCloseHistory: ($) => $.evolve({ history: false }),
+    PickedHistoryChat: ($, { chat, at }) =>
+      $.evolve({ confirmingChatDelete: false, history: false }).run(
+        openChat($.props.owner, chat, at ?? undefined),
+      ),
     ClickedInspect: ($) => $.evolve({ ...closed, inspecting: (on) => !on }),
     ClickedNote: ($) => $.evolve({ ...closed, noting: (on) => !on }),
     RequestedCloseNote: ($) => $.evolve({ noting: false }),
@@ -339,7 +346,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     },
     ChangedChat: ($) => $.model,
     OpenedChat: ($, { chat }) =>
-      $.evolve({ confirmingChatDelete: false }).run(openChat($.props.owner, chat)),
+      $.evolve({ confirmingChatDelete: false, history: false }).run(openChat($.props.owner, chat)),
     ClickedRenameChat: ($) => $.evolve({ renaming: target($)?.chat ?? null, menu: false }),
     UpdatedChatName: ($, { text }) => $.evolve({ renaming: text }),
     SubmittedChatName: ($) => {

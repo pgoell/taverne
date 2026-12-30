@@ -11,10 +11,20 @@ export const Character = Schema.Struct({
   tags: Schema.Array(Schema.String),
   fav: Schema.Boolean,
   world: Schema.String,
+  greetings: Schema.optional(Schema.Array(Schema.String)),
 });
 export type Character = typeof Character.Type;
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
+
+const greetingsOf = (data: Record<string, unknown>): ReadonlyArray<string> => {
+  const first = text(data.first_mes);
+  const alternates = Array.isArray(data.alternate_greetings)
+    ? data.alternate_greetings.filter((item): item is string => typeof item === "string")
+    : [];
+  if (alternates.length === 0) return first === "" ? [] : [first];
+  return first === "" ? alternates : [first, ...alternates];
+};
 
 /** One character's card, read from its PNG. */
 export class ReadCharacter extends Query.Service<ReadCharacter>()("queries/ReadCharacter", {
@@ -41,6 +51,7 @@ export class ReadCharacter extends Query.Service<ReadCharacter>()("queries/ReadC
                 : [],
               fav: extensions.fav === true || shown.fav === true,
               world: text(extensions.world),
+              greetings: greetingsOf(data),
             };
           }),
           withReason,

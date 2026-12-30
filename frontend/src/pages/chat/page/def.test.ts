@@ -1,15 +1,18 @@
 /** @vitest-environment jsdom */
-import type { Mount, View } from "@effect/ui";
+import { type Mount, Router, type View } from "@effect/ui";
 import { HtmlScene } from "@effect/ui/html/testing";
 import { Locator } from "@effect/ui/testing";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
+import { AppRoute } from "../../../routes.ts";
 import { ChatPageMessage, PickSwipe } from "../actions.ts";
 import { ChatPageNoDeps } from "../ChatPage.ts";
 import type { Picture } from "../extensions/caption/PictureRow.ts";
 import { type ChatPage, type Message, parentChatOf, usageBadge } from "../messages/Message.ts";
 import { prependEarlier, shownMessages } from "../messages/reply/Pending.ts";
 import { restored, sending } from "./def.ts";
+import { ChatsPanelEvents } from "./panels/history/actions.ts";
+import { ChatsPanel } from "./panels/history/ChatsPanel.ts";
 
 const door: Picture = { url: "/user/images/Bea/1.png", kind: "image", captioning: false };
 
@@ -251,6 +254,18 @@ describe("ChatPage keyboard subscriptions", () => {
         .expectDefaultPrevented()
         .expectHas(PickSwipe)
         .resolve(PickSwipe, ChatPageMessage.ChangedChat());
+
+      s.click(Locator.attr("aria-label", "Chats"));
+      expect(s.get(Locator.attr("aria-label", "Chats")).attrs?.["aria-expanded"]).toBe("true");
+
+      const push = Router.push(
+        AppRoute,
+        AppRoute.Chat({ params: { card: "Alice" }, search: { chat: "Morning", at: 0 } }),
+      );
+      s.childEmit(ChatsPanel, "history", ChatsPanelEvents.Picked({ chat: "Morning", at: 0 }))
+        .expectHas(push)
+        .resolve(push, "navigated");
+      expect(s.get(Locator.attr("aria-label", "Chats")).attrs?.["aria-expanded"]).toBe("false");
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });
