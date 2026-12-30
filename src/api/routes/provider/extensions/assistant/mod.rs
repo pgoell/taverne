@@ -28,21 +28,37 @@ use utoipa_axum::routes;
 
 use self::change::Proposal;
 use self::tools::Refusal;
-use crate::api::error::{Error, Failure, Json, panic_reason};
-use crate::api::routes::chats::reply::connected;
+use crate::api::error::{Code, Error, Failure, Json, panic_reason};
+use crate::api::routes::chats::reply::{COUNTER, connected};
 use crate::api::state::Shared;
 use crate::format::chat;
 use crate::prompt::build::chat_completion::message::{Role as Said, Source};
-use crate::provider::backend::{Backend, Event as Arrived, Message, Request, Role, ToolCall};
+use crate::provider::backend::{
+    Backend, Event as Arrived, Finish, Message, Request, Role, ToolCall,
+};
 use crate::provider::chat::connect::Client;
+use crate::store::chats::Folder;
+use crate::store::worlds;
 
 /// How many rounds of tool calls one answer may make. The request after the
 /// last may call none, so the answer ends in text.
-const ROUNDS: usize = 8;
+const ROUNDS: usize = 12;
 
-/// The fewest tokens an answer may run to: a proposal carries whole card
-/// fields, which a chat preset's reply length is too short for.
+/// Minimum output token budget: proposals carry full card fields, which a chat
+/// preset's reply length is often too short for.
 const LENGTH: u32 = 4096;
+
+/// Minimum output token budget when reasoning is enabled so thinking tokens
+/// do not starve structured tool calls.
+const REASONING_LENGTH: u32 = 8192;
+
+/// Upper bound on sampling temperature for reliable tool-call JSON.
+const MAX_ASSISTANT_TEMP: f64 = 0.7;
+
+/// Minimum token budget for trimming long assistant histories; larger presets
+/// expand the budget to `openai_max_context - max_tokens`, while small chat
+/// defaults (such as 4095) never shrink the assistant below this floor.
+const MIN_CONTEXT_BUDGET: usize = 32_000;
 
 const SYSTEM: &str = include_str!("system.md");
 
@@ -75,7 +91,12 @@ pub struct Asked {
     /// character" means.
     #[serde(default)]
     pub card: Option<String>,
-    /// The chat name the user has open for `card`, which "this chat" means.
+    /// The group id of the group chat the user has open, which "this group"
+    /// means.
+    #[serde(default)]
+    pub group: Option<String>,
+    /// The chat name the user has open for `card` or `group`, which "this
+    /// chat" means.
     #[serde(default)]
     pub chat: Option<String>,
     /// The lorebook name the user has open, which "this lorebook" means.
@@ -171,7 +192,16 @@ async fn ask(
     State(shared): State<Shared>,
     Json(asked): Json<Asked>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, Error> {
-    let (client, request) = connected(&shared, asked.model.clone(), lines(&shared, &asked))?;
+    if !asked
+        .messages
+        .iter()
+        .any(|line| !line.text.trim().is_empty())
+    {
+        return Err(Error::new(Code::BadRequest, "ask the assistant something"));
+    }
+    let (client, mut request) = connected(&shared, asked.model.clone(), lines(&shared, &asked))?;
+    prepare_request(&shared, &client, &mut request);
+    trim_history(&shared, &mut request);
     let (out, events) = mpsc::channel(256);
     let talk = Talk {
         shared,
@@ -186,26 +216,54 @@ async fn ask(
     Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
 }
 
-/// The system prompt, naming the character the user has open, then the
-/// conversation.
+/// Removes RP-tuned preset overrides that degrade structured tool calling
+/// (high temperature, repetition penalties, logit biases, web search plugins)
+/// and ensures sufficient output tokens for full card/lorebook proposals.
+fn prepare_request(shared: &Shared, client: &Client, request: &mut Request) {
+    request.tools = tools::offered();
+    request.web_search = false;
+    request.logit_bias.clear();
+    if let Some(temp) = request.sampling.temperature
+        && temp > MAX_ASSISTANT_TEMP
+    {
+        request.sampling.temperature = Some(MAX_ASSISTANT_TEMP);
+    }
+    request.sampling.repetition_penalty = None;
+    request.sampling.frequency_penalty = None;
+    request.sampling.presence_penalty = None;
+    let floor = if shared.reasoning_active(client, request) {
+        REASONING_LENGTH
+    } else {
+        LENGTH
+    };
+    let length = request.sampling.max_tokens.unwrap_or(0).max(floor);
+    request.sampling.max_tokens = Some(length);
+}
+
+/// Trims oldest conversation turns when a long assistant session exceeds the
+/// larger of [`MIN_CONTEXT_BUDGET`] and the active preset's available context
+/// (`openai_max_context - max_tokens`).
+fn trim_history(shared: &Shared, request: &mut Request) {
+    if request.messages.len() <= 2 {
+        return;
+    }
+    let reply_reserve = request.sampling.max_tokens.unwrap_or(LENGTH) as usize;
+    let context = areas::prompts::active_context_limit(shared).unwrap_or(0);
+    let budget = context
+        .saturating_sub(reply_reserve)
+        .max(MIN_CONTEXT_BUDGET);
+    let count = |message: &Message| COUNTER.count(&request.model, &message.content);
+    let mut total: usize = request.messages.iter().map(count).sum();
+    while total > budget && request.messages.len() > 2 {
+        let removed = request.messages.remove(1);
+        total = total.saturating_sub(count(&removed));
+    }
+}
+
+/// The system prompt, naming the character, group, chat, lorebook and active
+/// setup the user has open, followed by the conversation.
 fn lines(shared: &Shared, asked: &Asked) -> Vec<(Said, String, Source)> {
-    let mut system = SYSTEM.to_owned();
-    if let Some(card) = &asked.card {
-        let name = areas::characters::name_of(shared, card).unwrap_or_default();
-        system.push_str(&format!(
-            "\n\nThe user has the character {name:?} open, card id {card:?}. \"This character\" means that one.",
-        ));
-    }
-    if let Some(chat) = &asked.chat {
-        system.push_str(&format!(
-            "\nThe user has the chat {chat:?} open. \"This chat\" means that one; use read_chat to inspect its summary and recent messages.",
-        ));
-    }
-    if let Some(world) = &asked.world {
-        system.push_str(&format!(
-            "\nThe user has the lorebook {world:?} open. \"This lorebook\" means that one.",
-        ));
-    }
+    let system = build_system(shared, asked);
     std::iter::once((Said::System, system, Source::QuietPrompt))
         .chain(asked.messages.iter().map(|line| {
             let role = match line.role {
@@ -215,6 +273,73 @@ fn lines(shared: &Shared, asked: &Asked) -> Vec<(Said, String, Source)> {
             (role, line.text.clone(), Source::QuietPrompt)
         }))
         .collect()
+}
+
+fn build_system(shared: &Shared, asked: &Asked) -> String {
+    let mut system = SYSTEM.to_owned();
+    let mut context = Vec::new();
+    if let Some(card) = &asked.card {
+        match areas::characters::card_context(shared, card) {
+            Some((name, linked_world)) => {
+                let mut line = format!(
+                    "The user has the character {name:?} open, card id {card:?}. \"This character\" means that one."
+                );
+                if !linked_world.is_empty() {
+                    line.push_str(&format!(" Its linked lorebook is {linked_world:?}."));
+                }
+                context.push(line);
+            }
+            None => context.push(format!(
+                "The user's link named card id {card:?}, which no longer exists."
+            )),
+        }
+    }
+    if let Some(group) = &asked.group
+        && let Some((name, members)) = areas::characters::group_context(shared, group)
+    {
+        context.push(format!(
+            "The user has the group {name:?} open, group id {group:?}, members {members:?}. \"This group\" means that one."
+        ));
+    }
+    if let Some(chat) = &asked.chat {
+        let folder = if asked.group.is_some() {
+            Some(Folder::Group)
+        } else {
+            asked.card.as_deref().map(Folder::Card)
+        };
+        let mut line = if asked.group.is_some() {
+            format!(
+                "The user has the group chat {chat:?} open. \"This chat\" means that one; use read_group_chat to inspect it."
+            )
+        } else {
+            format!(
+                "The user has the chat {chat:?} open. \"This chat\" means that one; use read_chat to inspect its summary and recent messages."
+            )
+        };
+        if let Some(bound) = folder.and_then(|f| areas::characters::chat_world(shared, f, chat)) {
+            line.push_str(&format!(" This chat's bound lorebook is {bound:?}."));
+        }
+        context.push(line);
+    }
+    if let Some(world) = &asked.world {
+        context.push(format!(
+            "The user has the lorebook {world:?} open. \"This lorebook\" means that one."
+        ));
+    }
+    if let Some(preset) = areas::prompts::active_preset_name(shared) {
+        context.push(format!("Active chat completion preset: {preset:?}."));
+    }
+    if let Ok(settings) = shared.settings() {
+        let global = worlds::global(&settings);
+        if !global.is_empty() {
+            context.push(format!("Globally active lorebooks: {global:?}."));
+        }
+    }
+    if !context.is_empty() {
+        system.push_str("\n\n");
+        system.push_str(&context.join("\n"));
+    }
+    system
 }
 
 /// One answer under way.
@@ -246,51 +371,86 @@ impl Talk {
     /// Asks round after round until the model calls no tool. Answers the
     /// event that ends the stream, or `None` once the reader is gone.
     async fn rounds(&mut self) -> Option<Streamed> {
-        self.request.tools = tools::offered();
-        let length = self.request.sampling.max_tokens.unwrap_or(0).max(LENGTH);
-        self.request.sampling.max_tokens = Some(length);
         let mut wrote = false;
         for round in 0..=ROUNDS {
             self.request.may_call = round < ROUNDS;
-            let mut events = match self.client.reply(&self.request).await {
-                Ok(events) => events,
-                Err(refused) => return Some(Streamed::failure(refused.to_string())),
+            let turn = match self.read_round(wrote).await {
+                RoundOutcome::Done(turn) => turn,
+                RoundOutcome::Error(failed) => return Some(failed),
+                RoundOutcome::Closed => return None,
             };
-            let mut text = String::new();
-            let mut calls = Vec::new();
-            while let Some(event) = events.next().await {
-                let piece = match event {
-                    Ok(Arrived::Text(piece)) => piece,
-                    Ok(Arrived::Reasoning(piece)) => {
-                        self.send(Streamed::Reasoning(Text { text: piece })).await?;
-                        continue;
-                    }
-                    Ok(Arrived::ToolCalls(called)) => {
-                        calls = called;
-                        continue;
-                    }
-                    Ok(Arrived::Finish(_) | Arrived::Usage(_)) => continue,
-                    Err(failed) => return Some(Streamed::failure(failed.to_string())),
-                };
-                let gap = if text.is_empty() && wrote { "\n\n" } else { "" };
-                text.push_str(&piece);
-                self.send(Streamed::Text(Text {
-                    text: format!("{gap}{piece}"),
-                }))
-                .await?;
-            }
-            wrote |= !text.is_empty();
-            if calls.is_empty() {
+            wrote |= !turn.text.is_empty();
+            if turn.calls.is_empty() {
+                if turn.finish == Some(Finish::Refused) && turn.text.is_empty() {
+                    return Some(Streamed::failure("The model refused to answer."));
+                }
                 return Some(Streamed::Done {});
             }
-            self.call(text, calls).await?;
+            if round == ROUNDS {
+                return Some(Streamed::failure(
+                    "The assistant reached its tool-call limit before finishing.",
+                ));
+            }
+            let truncated = turn.finish == Some(Finish::Length);
+            self.call(turn.text, turn.calls, truncated).await?;
         }
         Some(Streamed::Done {})
     }
 
+    async fn read_round(&self, wrote: bool) -> RoundOutcome {
+        let mut events = match self.client.reply(&self.request).await {
+            Ok(events) => events,
+            Err(refused) => return RoundOutcome::Error(Streamed::failure(refused.to_string())),
+        };
+        let mut text = String::new();
+        let mut calls = Vec::new();
+        let mut finish = None;
+        while let Some(event) = events.next().await {
+            let piece = match event {
+                Ok(Arrived::Text(piece)) => piece,
+                Ok(Arrived::Reasoning(piece)) => {
+                    if self
+                        .send(Streamed::Reasoning(Text { text: piece }))
+                        .await
+                        .is_none()
+                    {
+                        return RoundOutcome::Closed;
+                    }
+                    continue;
+                }
+                Ok(Arrived::ToolCalls(called)) => {
+                    calls = called;
+                    continue;
+                }
+                Ok(Arrived::Finish(reason)) => {
+                    finish = Some(reason);
+                    continue;
+                }
+                Ok(Arrived::Usage(_)) => continue,
+                Err(failed) => return RoundOutcome::Error(Streamed::failure(failed.to_string())),
+            };
+            let gap = if text.is_empty() && wrote { "\n\n" } else { "" };
+            text.push_str(&piece);
+            if self
+                .send(Streamed::Text(Text {
+                    text: format!("{gap}{piece}"),
+                }))
+                .await
+                .is_none()
+            {
+                return RoundOutcome::Closed;
+            }
+        }
+        RoundOutcome::Done(RoundTurn {
+            text,
+            calls,
+            finish,
+        })
+    }
+
     /// Runs the calls of one round and adds them and their results to the
     /// request.
-    async fn call(&mut self, text: String, calls: Vec<ToolCall>) -> Option<()> {
+    async fn call(&mut self, text: String, calls: Vec<ToolCall>, truncated: bool) -> Option<()> {
         let mut asked = Message::text(Role::Assistant, text);
         asked.tool_calls = calls.clone();
         self.request.messages.push(asked);
@@ -310,6 +470,13 @@ impl Talk {
                     ran.result.to_string()
                 }
                 Err(Refusal(reason)) => {
+                    let reason = if truncated && reason.starts_with("the arguments are no JSON") {
+                        format!(
+                            "{reason}. Your output hit the max token limit; split large updates into smaller proposals."
+                        )
+                    } else {
+                        reason
+                    };
                     self.send(Streamed::Tool(Called {
                         name: call.name.clone(),
                         shown: call.name.replace('_', " "),
@@ -330,6 +497,18 @@ impl Talk {
     async fn send(&self, streamed: Streamed) -> Option<()> {
         self.out.send(streamed.event()).await.ok()
     }
+}
+
+struct RoundTurn {
+    text: String,
+    calls: Vec<ToolCall>,
+    finish: Option<Finish>,
+}
+
+enum RoundOutcome {
+    Done(RoundTurn),
+    Error(Streamed),
+    Closed,
 }
 
 /// The assistant's routes.

@@ -241,9 +241,10 @@ export const AppNoDeps = Html.component({
                 }),
               Assistant: (route) =>
                 AssistantPage(h, {
-                  key: `assistant?${route.search.card ?? ""}&${route.search.chat ?? ""}&${route.search.world ?? ""}`,
+                  key: `assistant?${route.search.card ?? ""}&${route.search.group ?? ""}&${route.search.chat ?? ""}&${route.search.world ?? ""}`,
                   props: {
                     card: route.search.card ?? null,
+                    group: route.search.group ?? null,
                     chat: route.search.chat ?? null,
                     world: route.search.world ?? null,
                   },

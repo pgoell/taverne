@@ -1,6 +1,8 @@
 import { Schema } from "effect";
 import type { Assistant_Said } from "../../api/generated.ts";
-import { Target } from "./targets.ts";
+import { mergeKeepingExisting } from "./proposal/diff.ts";
+import { shownField } from "./proposal/format.ts";
+import { Target } from "./proposal/targets.ts";
 
 /** One field a proposal changes, as the server sent it. */
 export const ProposedField = Schema.Struct({
@@ -32,6 +34,10 @@ export const Choice = Schema.Struct({
   error: Schema.String,
   /** What applying wrote, such as the card id of a character, new or not. */
   written: Schema.NullOr(Schema.String),
+  /** Field keys already written across one or more applies. */
+  appliedKeys: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** User inline edits overriding a proposed field's `after` value before apply. */
+  edits: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
 });
 export type Choice = typeof Choice.Type;
 
@@ -48,6 +54,40 @@ export const Turn = Schema.Struct({
 });
 export type Turn = typeof Turn.Type;
 
+/** Scope parameters identifying which conversation thread to load and save. */
+export interface ScopeProps {
+  readonly card: string | null;
+  readonly group: string | null;
+  readonly chat: string | null;
+  readonly world: string | null;
+}
+
+/** Stable conversation scope key, or `null` for the default global conversation. */
+export const scopeKeyOf = (scope: ScopeProps): string | null => {
+  const parts: Array<string> = [];
+  if (scope.card !== null && scope.card !== "") parts.push(`card:${scope.card}`);
+  if (scope.group !== null && scope.group !== "") parts.push(`group:${scope.group}`);
+  if (scope.chat !== null && scope.chat !== "") parts.push(`chat:${scope.chat}`);
+  if (scope.world !== null && scope.world !== "") parts.push(`world:${scope.world}`);
+  return parts.length === 0 ? null : parts.join("|");
+};
+
+/** The value to apply for `field`, honoring any inline edit by the user. */
+export const effectiveAfter = (choice: Choice, field: ProposedField): Schema.Json =>
+  choice.edits !== undefined && Object.hasOwn(choice.edits, field.key)
+    ? (choice.edits[field.key] ?? field.after)
+    : field.after;
+
+/** Field keys already applied on `choice`. */
+export const appliedKeysOf = (choice: Choice): ReadonlyArray<string> =>
+  choice.appliedKeys ?? (choice.standing === "applied" ? choice.kept : []);
+
+/** Fields of `choice` not yet written to disk. */
+export const remainingFieldsOf = (choice: Choice): ReadonlyArray<ProposedField> => {
+  const done = new Set(appliedKeysOf(choice));
+  return choice.proposal.fields.filter((field) => !done.has(field.key));
+};
+
 /** An answer that has nothing in it yet. */
 export const silent = (turn: Turn): boolean =>
   turn.role === "assistant" &&
@@ -56,9 +96,8 @@ export const silent = (turn: Turn): boolean =>
   turn.choices.length === 0;
 
 /**
- * The turns as they are kept: no answer that has nothing in it, and a
- * proposal this page was applying left open, since the save cannot know how
- * applying ends.
+ * Normalizes turns for storage or restore: drops empty answers and resets
+ * in-flight `"applying"` choices back to `"open"`.
  */
 export const kept = (turns: ReadonlyArray<Turn>): ReadonlyArray<Turn> =>
   turns
@@ -66,7 +105,9 @@ export const kept = (turns: ReadonlyArray<Turn>): ReadonlyArray<Turn> =>
     .map((turn) => ({
       ...turn,
       choices: turn.choices.map((choice) =>
-        choice.standing === "applying" ? { ...choice, standing: "open" as const } : choice,
+        choice.standing === "applying"
+          ? { ...choice, standing: "open" as const, error: "" }
+          : { ...choice, error: "" },
       ),
     }));
 
@@ -109,21 +150,113 @@ export const toChoice = (
 export const findChoice = (turns: ReadonlyArray<Turn>, id: string): Choice | undefined =>
   turns.flatMap((turn) => turn.choices).find((choice) => choice.proposal.id === id);
 
+/** Updates a choice's inline edit map with a merged list that keeps all `before` items. */
+export const withKeptExistingItems = (choice: Choice, key: string): Choice => {
+  const field = choice.proposal.fields.find((item) => item.key === key);
+  if (field === undefined || !Array.isArray(field.before)) return choice;
+  const current = effectiveAfter(choice, field);
+  if (!Array.isArray(current)) return choice;
+  const merged = mergeKeepingExisting(field.before, current);
+  return {
+    ...choice,
+    edits: { ...choice.edits, [key]: merged },
+  };
+};
+
+/**
+ * Merges incoming server turns with local turns so background refreshes do not
+ * clobber unsaved checkbox selections, inline edits, apply errors, or
+ * in-flight `"applying"` states on matching open proposals.
+ */
+export const mergeRemoteTurns = (
+  local: ReadonlyArray<Turn>,
+  remote: ReadonlyArray<Turn>,
+): ReadonlyArray<Turn> => {
+  const localChoices = new Map<string, Choice>();
+  for (const turn of local) {
+    for (const choice of turn.choices) {
+      localChoices.set(choice.proposal.id, choice);
+    }
+  }
+  return remote.map((turn) => ({
+    ...turn,
+    choices: turn.choices.map((choice) => {
+      const mine = localChoices.get(choice.proposal.id);
+      if (mine === undefined || choice.standing !== "open") return choice;
+      return {
+        ...choice,
+        kept: mine.kept,
+        standing: mine.standing === "applying" ? "applying" : choice.standing,
+        error: mine.error,
+        ...(mine.edits === undefined ? {} : { edits: mine.edits }),
+      };
+    }),
+  }));
+};
+
+/**
+ * Resolves a 409 save conflict by preserving resolved proposal states from the
+ * remote conversation while keeping local turns (or appending remote turns if
+ * the remote conversation advanced further).
+ */
+export const mergeConflictTurns = (
+  remote: ReadonlyArray<Turn>,
+  local: ReadonlyArray<Turn>,
+): ReadonlyArray<Turn> => {
+  if (local.length === 0) return [];
+  const remoteChoices = new Map<string, Choice>();
+  for (const turn of remote) {
+    for (const choice of turn.choices) {
+      remoteChoices.set(choice.proposal.id, choice);
+    }
+  }
+  const merged = local.map((turn) => ({
+    ...turn,
+    choices: turn.choices.map((choice) => {
+      const theirs = remoteChoices.get(choice.proposal.id);
+      if (theirs === undefined) return choice;
+      if (choice.standing === "open" && theirs.standing !== "open") return theirs;
+      return choice;
+    }),
+  }));
+  return kept(merged);
+};
+
+const MAX_DIGEST_FIELD_CHARS = 500;
+
+const clipDigest = (text: string): string =>
+  text.length > MAX_DIGEST_FIELD_CHARS ? `${text.slice(0, MAX_DIGEST_FIELD_CHARS)}…` : text;
+
+const fieldDigest = (choice: Choice): string =>
+  choice.proposal.fields
+    .map((field) => {
+      const shown = clipDigest(
+        shownField(field.key, effectiveAfter(choice, field), choice.proposal.target.area),
+      );
+      return `${field.key}=${JSON.stringify(shown)}`;
+    })
+    .join("; ");
+
 const outcome = (choice: Choice): string => {
   const what = `${choice.proposal.title}: ${choice.proposal.summary}`;
   switch (choice.standing) {
-    case "applied":
-      return `[The user applied your proposal for ${what} Fields written: ${choice.kept.join(", ")}.]`;
+    case "applied": {
+      const writtenKeys = appliedKeysOf(choice);
+      const targetNote =
+        choice.written !== null && choice.written !== "" ? ` (target id: ${choice.written})` : "";
+      return `[The user applied your proposal for ${what}${targetNote} Fields written: ${writtenKeys.join(", ")}.]`;
+    }
     case "dismissed":
-      return `[The user dismissed your proposal for ${what}]`;
+      return `[The user dismissed your proposal for ${what} Proposed fields were: ${fieldDigest(choice)}]`;
     default:
-      return `[Your proposal for ${what} is waiting for the user.]`;
+      return `[Your proposal for ${what} is waiting for the user. Proposed fields: ${fieldDigest(choice)}]`;
   }
 };
 
 /**
  * The conversation as the server takes it. An answer carries what became of
- * its proposals, so the model knows what was written.
+ * its proposals and a compact digest of unapplied proposals so follow-up turns
+ * can refine them.
  */
 export const linesOf = (turns: ReadonlyArray<Turn>): ReadonlyArray<Assistant_Said> =>
   turns
@@ -132,106 +265,3 @@ export const linesOf = (turns: ReadonlyArray<Turn>): ReadonlyArray<Assistant_Sai
       text: [turn.text, ...turn.choices.map(outcome)].filter((part) => part !== "").join("\n\n"),
     }))
     .filter((line) => line.text !== "");
-
-/** A field's value as text to read: a list one item per paragraph, a flag on or off. */
-export const shownValue = (value: Schema.Json): string =>
-  Array.isArray(value)
-    ? value.map(shownValue).join("\n\n")
-    : typeof value === "string"
-      ? value
-      : typeof value === "boolean"
-        ? value
-          ? "On"
-          : "Off"
-        : JSON.stringify(value);
-
-const named: Readonly<Record<string, Readonly<Record<number, string>>>> = {
-  placement: {
-    1: "Your messages",
-    2: "Replies",
-    3: "Slash commands",
-    5: "World info",
-    6: "Reasoning",
-  },
-  substituteRegex: { 0: "None", 1: "Raw", 2: "Escaped" },
-};
-
-/** A field's value as text to read, a number the field names shown by its name. */
-export const shownField = (key: string, value: Schema.Json): string =>
-  Array.isArray(value)
-    ? value.map((item) => shownField(key, item)).join(", ")
-    : typeof value === "number"
-      ? (named[key]?.[value] ?? shownValue(value))
-      : shownValue(value);
-
-/** Whether a list reads better one item to a block than on one line, as greetings do and keys do not. */
-export const isLong = (value: Schema.Json): value is ReadonlyArray<Schema.Json> =>
-  Array.isArray(value) &&
-  value.some((item) => typeof item === "string" && (item.length > 80 || item.includes("\n")));
-
-const labels: Readonly<Record<string, string>> = {
-  name: "Name",
-  description: "Description",
-  personality: "Personality",
-  scenario: "Scenario",
-  first_mes: "First message",
-  mes_example: "Example dialogue",
-  alternate_greetings: "Alternate greetings",
-  tags: "Tags",
-  creator_notes: "Creator notes",
-  system_prompt: "System prompt",
-  post_history_instructions: "Post-history instructions",
-  creator: "Creator",
-  character_version: "Version",
-  comment: "Title",
-  key: "Keys",
-  keysecondary: "Secondary keys",
-  content: "Content",
-  constant: "Always on",
-  selective: "Selective",
-  disable: "Disabled",
-  order: "Order",
-  position: "Position",
-  depth: "Depth",
-  probability: "Probability",
-  useProbability: "Use probability",
-  excludeRecursion: "Not set off by other entries",
-  preventRecursion: "Does not set off other entries",
-  group: "Group",
-  role: "Role",
-  enabled: "On",
-  temperature: "Temperature",
-  top_p: "Top P",
-  top_k: "Top K",
-  min_p: "Min P",
-  frequency_penalty: "Frequency penalty",
-  presence_penalty: "Presence penalty",
-  repetition_penalty: "Repetition penalty",
-  openai_max_context: "Context length",
-  openai_max_tokens: "Reply length",
-  assistant_prefill: "Assistant prefill",
-  scriptName: "Name",
-  findRegex: "Find",
-  replaceString: "Replace with",
-  trimStrings: "Trim out",
-  placement: "Applies to",
-  disabled: "Disabled",
-  markdownOnly: "Only what is shown",
-  promptOnly: "Only what the model is sent",
-  runOnEdit: "Runs on edit",
-  substituteRegex: "Macros in the pattern",
-  label: "Label",
-  title: "Title",
-  message: "Message",
-  showLabel: "Show label",
-  isHidden: "Hidden",
-  executeOnStartup: "Runs on startup",
-  executeOnUser: "Runs after your message",
-  executeOnAi: "Runs after a reply",
-  executeOnChatChange: "Runs on chat change",
-  executeOnNewChat: "Runs on a new chat",
-  executeBeforeGeneration: "Runs before a reply",
-  lorebook: "Lorebook",
-};
-
-export const labelOf = (key: string): string => labels[key] ?? key;

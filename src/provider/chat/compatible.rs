@@ -12,7 +12,10 @@ use std::collections::VecDeque;
 use futures_util::StreamExt;
 use serde_json::{Map, Value, json};
 
-use crate::provider::backend::{Backend, Event, Events, Inputs, Model, Price, Request, Role};
+use crate::provider::backend::{
+    Backend, Effort, Event, Events, Inputs, Model, Price, Request, Role,
+};
+use crate::provider::chat::gemini;
 use crate::provider::chat::openrouter::cache;
 use crate::provider::error::ProviderError;
 use crate::provider::http::{self, stream};
@@ -106,6 +109,28 @@ impl Client {
     pub fn with_policy(mut self, policy: http::Policy) -> Self {
         self.http = http::Client::with_policy(policy);
         self
+    }
+
+    /// Whether reasoning is active for `request` on this dialect, either
+    /// because the wire enables it or because the dialect/model always reasons.
+    pub fn reasoning_active(&self, request: &Request) -> bool {
+        let model = request.model.as_str();
+        let effort = request.reasoning.and_then(|r| r.effort);
+        match self.dialect {
+            Dialect::SubQ => true,
+            Dialect::DeepSeek => deepseek_thinking(request)
+                .map_or_else(|| always_reasons(model), |kind| kind == "enabled"),
+            Dialect::OpenAi | Dialect::Custom => {
+                always_reasons(model)
+                    || gemini::client::Client::thinks_for(slug(model), request)
+                    || openai_effort(model, effort).is_some_and(|e| e != Effort::None)
+            }
+            Dialect::XAi => always_reasons(model) || xai_effort(model, effort).is_some(),
+            Dialect::Groq | Dialect::Perplexity => {
+                always_reasons(model) || effort.is_some_and(|e| e != Effort::None)
+            }
+            Dialect::Mistral | Dialect::Cohere => always_reasons(model),
+        }
     }
 
     fn signed(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
@@ -203,6 +228,7 @@ fn listed(id: &str, context_length: u32, image: bool) -> Model {
             image,
             ..Inputs::default()
         },
+        reasoning: false,
     }
 }
 
@@ -267,6 +293,63 @@ fn openai_reasoner(model: &str) -> bool {
         .any(|family| model.starts_with(family))
 }
 
+/// xAI's reasoning families (`grok-3-mini`, `grok-4`, `grok-code`), excluding
+/// explicit `non-reasoning` variants.
+fn grok_reasoner(model: &str) -> bool {
+    !model.contains("non-reasoning")
+        && (model.contains("grok-3-mini")
+            || model.contains("grok-4")
+            || model.contains("grok-code"))
+}
+
+/// The model name after any `<provider>/` routing prefix.
+pub(crate) fn slug(model: &str) -> &str {
+    model.rsplit('/').next().unwrap_or(model)
+}
+
+/// Models that reason by default even when no `reasoning_effort` is sent,
+/// whether called directly or routed under a `<provider>/<model>` slug.
+pub(crate) fn always_reasons(model: &str) -> bool {
+    let slug = slug(model);
+    if slug.contains("non-reasoning") {
+        return false;
+    }
+    openai_reasoner(slug)
+        || grok_reasoner(slug)
+        || slug.contains("gpt-oss")
+        || slug.starts_with("qwen3")
+        || slug.contains("reasoning")
+        || slug.contains("reasoner")
+        || slug.contains("thinking")
+        || slug.contains("deep-research")
+        || slug.starts_with("deepseek-r1")
+        || slug.starts_with("qwq")
+        || slug.starts_with("magistral")
+}
+
+/// The `thinking.type` value DeepSeek's wire body sends for `request`, if any.
+fn deepseek_thinking(request: &Request) -> Option<&'static str> {
+    request.reasoning.map(|reasoning| {
+        if reasoning.include && !request.in_tool_round() {
+            "enabled"
+        } else {
+            "disabled"
+        }
+    })
+}
+
+/// The `reasoning_effort` value OpenAI's wire body sends for `model`.
+fn openai_effort(model: &str, effort: Option<Effort>) -> Option<Effort> {
+    (openai_reasoner(model) || model.contains("gpt-5")).then_some(effort)?
+}
+
+/// The `reasoning_effort` value xAI's wire body sends for `model`.
+fn xai_effort(model: &str, effort: Option<Effort>) -> Option<&'static str> {
+    (grok_reasoner(model) && model.contains("grok-3-mini"))
+        .then_some(effort)?
+        .map(|e| if e == Effort::High { "high" } else { "low" })
+}
+
 /// The request body for `dialect`.
 pub(crate) fn body(dialect: Dialect, request: &Request) -> Value {
     let model = request.model.as_str();
@@ -314,7 +397,7 @@ pub(crate) fn body(dialect: Dialect, request: &Request) -> Value {
     if matches!(dialect, Dialect::OpenAi | Dialect::Custom) && !request.logit_bias.is_empty() {
         put("logit_bias", Some(json!(request.logit_bias)));
     }
-    if !request.tools.is_empty() {
+    if !request.tools.is_empty() && dialect != Dialect::Perplexity {
         let tools: Vec<Value> = request
             .tools
             .iter()
@@ -335,10 +418,8 @@ pub(crate) fn body(dialect: Dialect, request: &Request) -> Value {
             Some(json!(if request.may_call { "auto" } else { "none" })),
         );
     }
-    let effort = request
-        .reasoning
-        .and_then(|reasoning| reasoning.effort)
-        .map(|effort| json!(effort));
+    let effort = request.reasoning.and_then(|reasoning| reasoning.effort);
+    let effort_json = effort.map(|effort| json!(effort));
     match dialect {
         Dialect::OpenAi | Dialect::Custom => openai(&mut body, model, request, effort),
         Dialect::Mistral => {
@@ -348,18 +429,13 @@ pub(crate) fn body(dialect: Dialect, request: &Request) -> Value {
             body.insert("safe_prompt".into(), json!(false));
         }
         Dialect::Groq => {
-            put_some(&mut body, "reasoning_effort", effort);
+            put_some(&mut body, "reasoning_effort", effort_json);
         }
         Dialect::DeepSeek => {
             if body.get("top_p").and_then(Value::as_f64) == Some(0.0) {
                 body.insert("top_p".into(), json!(f64::EPSILON));
             }
-            if let Some(reasoning) = request.reasoning {
-                let kind = if reasoning.include {
-                    "enabled"
-                } else {
-                    "disabled"
-                };
+            if let Some(kind) = deepseek_thinking(request) {
                 body.insert("thinking".into(), json!({ "type": kind }));
             }
         }
@@ -368,10 +444,10 @@ pub(crate) fn body(dialect: Dialect, request: &Request) -> Value {
             body.remove("stop");
             body.remove("seed");
             put_some(&mut body, "top_k", request.sampling.top_k.map(Value::from));
-            put_some(&mut body, "reasoning_effort", effort);
+            put_some(&mut body, "reasoning_effort", effort_json);
         }
         Dialect::Cohere => cohere(&mut body),
-        Dialect::SubQ => subq(&mut body, effort),
+        Dialect::SubQ => subq(&mut body, effort_json),
     }
     Value::Object(body)
 }
@@ -386,7 +462,7 @@ fn put_some(body: &mut Map<String, Value>, key: &str, value: Option<Value>) {
 /// most of them no sampler settings; `reasoning_effort` and `verbosity` go to
 /// the models that take them.
 /// <https://platform.openai.com/docs/guides/reasoning>
-fn openai(body: &mut Map<String, Value>, model: &str, request: &Request, effort: Option<Value>) {
+fn openai(body: &mut Map<String, Value>, model: &str, request: &Request, effort: Option<Effort>) {
     let gpt5 = model.contains("gpt-5");
     let reasoner = openai_reasoner(model) || gpt5;
     if reasoner {
@@ -414,7 +490,11 @@ fn openai(body: &mut Map<String, Value>, model: &str, request: &Request, effort:
         for key in dropped {
             body.remove(*key);
         }
-        put_some(body, "reasoning_effort", effort);
+        put_some(
+            body,
+            "reasoning_effort",
+            openai_effort(model, effort).map(|e| json!(e)),
+        );
     }
     if gpt5 && let Some(verbosity) = request.verbosity {
         body.insert("verbosity".into(), json!(verbosity));
@@ -424,23 +504,20 @@ fn openai(body: &mut Map<String, Value>, model: &str, request: &Request, effort:
 /// xAI's Grok 4 and Grok 3 Mini take no penalties and no stop strings, and
 /// only Grok 3 Mini takes an effort, `low` or `high`.
 /// <https://docs.x.ai/docs/guides/reasoning>
-fn xai(body: &mut Map<String, Value>, model: &str, effort: Option<Value>) {
-    let mini = model.contains("grok-3-mini");
-    if mini || model.contains("grok-4") || model.contains("grok-code") {
+fn xai(body: &mut Map<String, Value>, model: &str, effort: Option<Effort>) {
+    let reasoning = grok_reasoner(model);
+    if reasoning || model.contains("grok-4") {
         body.remove("presence_penalty");
         body.remove("frequency_penalty");
-        if !model.contains("grok-4-fast-non-reasoning") {
+        if reasoning {
             body.remove("stop");
         }
     }
-    if mini && let Some(effort) = effort {
-        let level = if effort == json!("high") {
-            "high"
-        } else {
-            "low"
-        };
-        body.insert("reasoning_effort".into(), json!(level));
-    }
+    put_some(
+        body,
+        "reasoning_effort",
+        xai_effort(model, effort).map(Value::from),
+    );
 }
 
 /// SubQ turns down a `temperature` other than 1, more than four stop strings

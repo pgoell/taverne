@@ -11,7 +11,7 @@ use crate::extensions::script::quick_replies::Automatic;
 use crate::extensions::script::run::Budget as ScriptBudget;
 use crate::extensions::script::tools::Registered;
 use crate::prompt::injection::vectors::settings::Source;
-use crate::provider::backend::{Backend, Inputs, Model};
+use crate::provider::backend::{Backend, Effort, Inputs, Model, Request};
 use crate::provider::chat::compatible::Dialect;
 use crate::provider::chat::connect::{Api, Client};
 use crate::provider::chat::openrouter::embeddings::Embeddings;
@@ -55,8 +55,8 @@ pub struct Shared {
 }
 
 /// What the models of the provider whose list was read last take besides
-/// text.
-type Kept = (Option<Service>, HashMap<String, Inputs>);
+/// text, and whether the provider advertised reasoning support for each.
+type Kept = (Option<Service>, HashMap<String, (Inputs, bool)>);
 
 /// A client for the provider the settings connect to.
 pub(crate) struct Connected {
@@ -294,24 +294,29 @@ impl Shared {
         let mut kept = self.inputs.lock().unwrap_or_else(PoisonError::into_inner);
         kept.0 = Some(connected.service);
         kept.1.clear();
-        kept.1
-            .extend(found.iter().map(|model| (model.id.clone(), model.inputs)));
+        kept.1.extend(
+            found
+                .iter()
+                .map(|model| (model.id.clone(), (model.inputs, model.reasoning))),
+        );
         Ok(found)
+    }
+
+    /// What the cached model list for the connected provider knows of `model`,
+    /// or `None` when no list has been read for the connected provider yet.
+    fn cached_model(&self, settings: &Settings, model: &str) -> Option<(Inputs, bool)> {
+        let service = Connection::read(settings).ok().map(|source| source.service);
+        let kept = self.inputs.lock().unwrap_or_else(PoisonError::into_inner);
+        (kept.0.is_some() && kept.0 == service)
+            .then(|| kept.1.get(model).copied().unwrap_or_default())
     }
 
     /// What `model` takes besides text, from the model list this server read
     /// last of the connected provider, which it reads once when it has read
     /// none. A model the list does not name takes text alone.
     pub(crate) async fn inputs(&self, model: &str) -> Result<Inputs, Error> {
-        let service = Connection::read(&self.settings()?)
-            .ok()
-            .map(|source| source.service);
-        let known = {
-            let kept = self.inputs.lock().unwrap_or_else(PoisonError::into_inner);
-            (kept.0.is_some() && kept.0 == service)
-                .then(|| kept.1.get(model).copied().unwrap_or_default())
-        };
-        if let Some(inputs) = known {
+        let settings = self.settings()?;
+        if let Some((inputs, _)) = self.cached_model(&settings, model) {
             return Ok(inputs);
         }
         let found = self.fetch_models().await?;
@@ -320,6 +325,21 @@ impl Shared {
             .find(|found| found.id == model)
             .map(|found| found.inputs)
             .unwrap_or_default())
+    }
+
+    /// Whether reasoning is active for `request` on `client`, combining the
+    /// backend's wire and family rules with any cached provider model capability.
+    pub(crate) fn reasoning_active(&self, client: &Client, request: &Request) -> bool {
+        if client.reasoning_active(request) {
+            return true;
+        }
+        if request.reasoning.and_then(|r| r.effort) == Some(Effort::None) {
+            return false;
+        }
+        self.settings()
+            .ok()
+            .and_then(|settings| self.cached_model(&settings, &request.model))
+            .is_some_and(|(_, reasoning)| reasoning)
     }
 
     /// The replies under way, and the prompt each chat sent last.

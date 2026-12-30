@@ -257,6 +257,23 @@ impl Request {
             may_call: true,
         }
     }
+
+    /// Whether the prompt ends on tool results after an assistant tool-call turn.
+    /// Provider wires disable thinking on such continuations because taverne does
+    /// not preserve prior thinking blocks or `reasoning_content`: Claude asks the
+    /// assistant tool-use turn to open with its thinking block
+    /// (<https://docs.claude.com/en/docs/build-with-claude/extended-thinking#extended-thinking-with-tool-use>),
+    /// DeepSeek rejects thinking mode unless `reasoning_content` is echoed, and
+    /// OpenRouter forwards to both.
+    pub fn in_tool_round(&self) -> bool {
+        self.messages
+            .iter()
+            .rev()
+            .find(|message| message.role != Role::Tool)
+            .is_some_and(|message| {
+                message.role == Role::Assistant && !message.tool_calls.is_empty()
+            })
+    }
 }
 
 /// Why a reply ended.
@@ -335,6 +352,8 @@ pub struct Model {
     pub context_length: u32,
     pub price: Price,
     pub inputs: Inputs,
+    /// Whether the provider advertises reasoning support for this model.
+    pub reasoning: bool,
 }
 
 /// A chat provider. The prompt builder speaks this interface and knows nothing

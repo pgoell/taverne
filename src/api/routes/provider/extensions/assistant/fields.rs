@@ -1,6 +1,6 @@
-//! The fields of something the assistant changes, by kind: what the model is
-//! told it may write, the value each holds, which ones a proposal changes, and
-//! the values to write once the user keeps them.
+//! The fields of something the assistant changes, by kind and default: what
+//! the model is told it may write, the value each holds, which ones a proposal
+//! changes, and the values to write once the user keeps them.
 
 use serde_json::{Map, Value, json};
 
@@ -19,8 +19,190 @@ pub(super) enum Kind {
     Number,
 }
 
+/// The value a field holds when a stored file omits it or a new item starts.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum DefaultVal {
+    Empty,
+    Text(&'static str),
+    Flag(bool),
+    Whole(i64),
+    Wholes(&'static [i64]),
+    Number(f64),
+}
+
+/// One field of a target area, with its kind, default, and allowed values.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct FieldSpec {
+    pub key: &'static str,
+    pub kind: Kind,
+    pub default: DefaultVal,
+    pub description: &'static str,
+    pub choices: Option<&'static [&'static str]>,
+    pub allowed: Option<&'static [i64]>,
+}
+
 /// The fields of one kind of thing, by key, as the file holds them.
-pub(super) type Spec = &'static [(&'static str, Kind)];
+pub(super) type Spec = &'static [FieldSpec];
+
+impl FieldSpec {
+    pub(super) const fn new(key: &'static str, kind: Kind) -> Self {
+        Self {
+            key,
+            kind,
+            default: DefaultVal::Empty,
+            description: "",
+            choices: None,
+            allowed: None,
+        }
+    }
+
+    pub(super) const fn default_text(mut self, value: &'static str) -> Self {
+        self.default = DefaultVal::Text(value);
+        self
+    }
+
+    pub(super) const fn default_flag(mut self, value: bool) -> Self {
+        self.default = DefaultVal::Flag(value);
+        self
+    }
+
+    pub(super) const fn default_whole(mut self, value: i64) -> Self {
+        self.default = DefaultVal::Whole(value);
+        self
+    }
+
+    pub(super) const fn default_wholes(mut self, value: &'static [i64]) -> Self {
+        self.default = DefaultVal::Wholes(value);
+        self
+    }
+
+    pub(super) const fn default_number(mut self, value: f64) -> Self {
+        self.default = DefaultVal::Number(value);
+        self
+    }
+
+    pub(super) const fn description(mut self, description: &'static str) -> Self {
+        self.description = description;
+        self
+    }
+
+    pub(super) const fn choices(mut self, choices: &'static [&'static str]) -> Self {
+        self.choices = Some(choices);
+        self
+    }
+
+    pub(super) const fn allowed(mut self, allowed: &'static [i64]) -> Self {
+        self.allowed = Some(allowed);
+        self
+    }
+
+    pub(super) fn default_value(self) -> Value {
+        match self.default {
+            DefaultVal::Empty => self.kind.empty(),
+            DefaultVal::Text(text) => json!(text),
+            DefaultVal::Flag(flag) => json!(flag),
+            DefaultVal::Whole(whole) => json!(whole),
+            DefaultVal::Wholes(wholes) => json!(wholes),
+            DefaultVal::Number(number) => json!(number),
+        }
+    }
+
+    /// `value` as this field holds it, or its default when missing or wrong type.
+    pub(super) fn normal(self, value: Option<&Value>) -> Value {
+        match value {
+            Some(value) if self.kind.fits(value) => value.clone(),
+            _ => self.default_value(),
+        }
+    }
+
+    fn schema(self) -> Value {
+        let mut schema = self.kind.schema();
+        if let Some(obj) = schema.as_object_mut() {
+            if !self.description.is_empty() {
+                obj.insert("description".to_owned(), json!(self.description));
+            }
+            if let Some(choices) = self.choices {
+                obj.insert("enum".to_owned(), json!(choices));
+            }
+            if let Some(allowed) = self.allowed {
+                match self.kind {
+                    Kind::Whole => {
+                        obj.insert("enum".to_owned(), json!(allowed));
+                    }
+                    Kind::Wholes => {
+                        if let Some(items) = obj.get_mut("items").and_then(Value::as_object_mut) {
+                            items.insert("enum".to_owned(), json!(allowed));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        schema
+    }
+
+    fn validate(self, value: &Value) -> Result<(), String> {
+        if !self.kind.fits(value) {
+            return Err(format!("{} is {}", self.key, self.kind.named()));
+        }
+        if let Some(choices) = self.choices
+            && let Some(given) = value.as_str()
+            && !choices.contains(&given)
+        {
+            return Err(format!(
+                "{} must be one of: {}",
+                self.key,
+                choices.join(", ")
+            ));
+        }
+        if let Some(allowed) = self.allowed {
+            match self.kind {
+                Kind::Whole => {
+                    let valid = value.as_i64().is_some_and(|n| allowed.contains(&n));
+                    if !valid {
+                        return Err(format!("{} must be one of {:?}", self.key, allowed));
+                    }
+                }
+                Kind::Wholes => {
+                    let valid = value.as_array().is_some_and(|items| {
+                        items
+                            .iter()
+                            .all(|item| item.as_i64().is_some_and(|n| allowed.contains(&n)))
+                    });
+                    if !valid {
+                        return Err(format!("{} entries must be in {:?}", self.key, allowed));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(super) const fn text(key: &'static str) -> FieldSpec {
+    FieldSpec::new(key, Kind::Text)
+}
+
+pub(super) const fn texts(key: &'static str) -> FieldSpec {
+    FieldSpec::new(key, Kind::Texts)
+}
+
+pub(super) const fn flag(key: &'static str) -> FieldSpec {
+    FieldSpec::new(key, Kind::Flag)
+}
+
+pub(super) const fn whole(key: &'static str) -> FieldSpec {
+    FieldSpec::new(key, Kind::Whole)
+}
+
+pub(super) const fn wholes(key: &'static str) -> FieldSpec {
+    FieldSpec::new(key, Kind::Wholes)
+}
+
+pub(super) const fn number(key: &'static str) -> FieldSpec {
+    FieldSpec::new(key, Kind::Number)
+}
 
 impl Kind {
     fn schema(self) -> Value {
@@ -70,35 +252,25 @@ impl Kind {
             Self::Number => "a number",
         }
     }
-
-    /// `value` as a field of this kind holds it, or empty.
-    fn normal(self, value: Option<&Value>) -> Value {
-        match value {
-            Some(value) if self.fits(value) => value.clone(),
-            _ => self.empty(),
-        }
-    }
 }
 
-fn kind_of(spec: Spec, key: &str) -> Option<Kind> {
-    spec.iter()
-        .find(|(name, _)| *name == key)
-        .map(|(_, kind)| *kind)
+fn spec_of(spec: Spec, key: &str) -> Option<FieldSpec> {
+    spec.iter().find(|field| field.key == key).copied()
 }
 
 /// The JSON Schema properties the model may write.
 pub(super) fn properties(spec: Spec) -> Value {
     let properties: Map<String, Value> = spec
         .iter()
-        .map(|(key, kind)| ((*key).to_owned(), kind.schema()))
+        .map(|field| (field.key.to_owned(), field.schema()))
         .collect();
     json!({"type": "object", "properties": properties, "additionalProperties": false})
 }
 
-/// Every field of `held`, each as its kind holds it.
+/// Every field of `held`, each normalized against its spec default.
 pub(super) fn view(spec: Spec, held: &Map<String, Value>) -> Map<String, Value> {
     spec.iter()
-        .map(|(key, kind)| ((*key).to_owned(), kind.normal(held.get(*key))))
+        .map(|field| (field.key.to_owned(), field.normal(held.get(field.key))))
         .collect()
 }
 
@@ -112,7 +284,8 @@ fn same(one: &Value, other: &Value) -> bool {
 }
 
 /// The fields of `given` that change `held`, each with what it held. A new
-/// thing, `held` of `None`, starts from empty fields.
+/// thing (`held` of `None`) compares against each field's template default so
+/// explicit overrides of non-zero defaults are kept.
 pub(super) fn proposed(
     spec: Spec,
     held: Option<&Map<String, Value>>,
@@ -120,12 +293,10 @@ pub(super) fn proposed(
 ) -> Result<Vec<Field>, Refusal> {
     let mut fields = Vec::new();
     for (key, after) in given {
-        let kind =
-            kind_of(spec, key).ok_or_else(|| Refusal(format!("there is no field {key:?}")))?;
-        if !kind.fits(after) {
-            return Err(Refusal(format!("{key} is {}", kind.named())));
-        }
-        let before = kind.normal(held.and_then(|held| held.get(key)));
+        let field =
+            spec_of(spec, key).ok_or_else(|| Refusal(format!("there is no field {key:?}")))?;
+        field.validate(after).map_err(Refusal)?;
+        let before = field.normal(held.and_then(|held| held.get(key)));
         if !same(after, &before) {
             fields.push(Field {
                 key: key.clone(),
@@ -142,9 +313,27 @@ pub(super) fn proposed(
     Ok(fields)
 }
 
+/// Existing list items dropped by `fields`, keyed by field name.
+pub(super) fn removed_list_items(fields: &[Field]) -> Vec<(String, usize)> {
+    let mut removed = Vec::new();
+    for field in fields {
+        let (Some(before), Some(after)) = (field.before.as_array(), field.after.as_array()) else {
+            continue;
+        };
+        let dropped = before
+            .iter()
+            .filter(|item| !after.iter().any(|kept| same(item, kept)))
+            .count();
+        if dropped > 0 {
+            removed.push((field.key.clone(), dropped));
+        }
+    }
+    removed
+}
+
 /// The values to write for `fields`. Each must still hold the `before` it
 /// carries in `held`, so that a proposal never undoes a later edit; a new
-/// thing, `held` of `None`, has nothing to check.
+/// thing (`held` of `None`) has nothing to check.
 pub(super) fn chosen(
     spec: Spec,
     held: Option<&Map<String, Value>>,
@@ -152,20 +341,16 @@ pub(super) fn chosen(
 ) -> Result<Map<String, Value>, Error> {
     let mut afters = Map::new();
     for field in fields {
-        let kind = kind_of(spec, &field.key).ok_or_else(|| {
+        let def = spec_of(spec, &field.key).ok_or_else(|| {
             Error::new(
                 Code::BadRequest,
                 format!("there is no field {:?}", field.key),
             )
         })?;
-        if !kind.fits(&field.after) {
-            return Err(Error::new(
-                Code::BadRequest,
-                format!("{} is {}", field.key, kind.named()),
-            ));
-        }
+        def.validate(&field.after)
+            .map_err(|reason| Error::new(Code::BadRequest, reason))?;
         if let Some(held) = held
-            && !same(&kind.normal(held.get(&field.key)), &field.before)
+            && !same(&def.normal(held.get(&field.key)), &field.before)
         {
             return Err(Error::new(
                 Code::Conflict,

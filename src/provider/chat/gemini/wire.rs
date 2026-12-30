@@ -5,7 +5,7 @@
 //! and `sendMakerSuiteRequest` of `src/endpoints/backends/chat-completions.js`.
 //! <https://ai.google.dev/api/generate-content>
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -52,6 +52,33 @@ const SAFETY: [&str; 5] = [
     "HARM_CATEGORY_CIVIC_INTEGRITY",
 ];
 
+/// The `thinkingConfig` object for `model` with `request`, when the model
+/// supports thinking and `request.reasoning` is present.
+fn thinking_config(model: &str, request: &Request, max_tokens: u32) -> Option<Value> {
+    let capable =
+        (THINKING_25.is_match(model) && !IMAGE.is_match(model)) || THINKING_3.is_match(model);
+    let reasoning = request.reasoning.filter(|_| capable)?;
+    let mut thinking = Map::new();
+    thinking.insert("includeThoughts".into(), json!(reasoning.include));
+    match budget(model, max_tokens, reasoning.effort) {
+        Some(Budget::Tokens(tokens)) => {
+            thinking.insert("thinkingBudget".into(), json!(tokens));
+        }
+        Some(Budget::Level(level)) => {
+            thinking.insert("thinkingLevel".into(), json!(level));
+        }
+        None => {}
+    }
+    Some(Value::Object(thinking))
+}
+
+/// Whether the Gemini request body turns thinking on for `model` with `request`.
+pub(super) fn thinks_for(model: &str, request: &Request) -> bool {
+    let max_tokens = request.sampling.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS);
+    thinking_config(model, request, max_tokens)
+        .is_some_and(|config| config.get("thinkingBudget") != Some(&json!(0)))
+}
+
 /// The request body.
 pub(super) fn body(request: &Request) -> Value {
     let model = request.model.as_str();
@@ -84,22 +111,9 @@ pub(super) fn body(request: &Request) -> Value {
     } else {
         config.remove("candidateCount");
     }
-    let thinks =
-        (THINKING_25.is_match(model) && !IMAGE.is_match(model)) || THINKING_3.is_match(model);
-    if thinks && let Some(reasoning) = request.reasoning {
-        let mut thinking = Map::new();
-        thinking.insert("includeThoughts".into(), json!(reasoning.include));
-        let max_tokens = sampling.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS);
-        match budget(model, max_tokens, reasoning.effort) {
-            Some(Budget::Tokens(tokens)) => {
-                thinking.insert("thinkingBudget".into(), json!(tokens));
-            }
-            Some(Budget::Level(level)) => {
-                thinking.insert("thinkingLevel".into(), json!(level));
-            }
-            None => {}
-        }
-        config.insert("thinkingConfig".into(), Value::Object(thinking));
+    let max_tokens = sampling.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS);
+    if let Some(thinking) = thinking_config(model, request, max_tokens) {
+        config.insert("thinkingConfig".into(), thinking);
     }
     let mut body = Map::new();
     body.insert("contents".into(), Value::Array(contents));
@@ -223,7 +237,7 @@ fn convert(
         rest = &rest[1..];
     }
     let gemini_3 = model.contains("gemini-3");
-    let mut names: HashMap<&str, &str> = HashMap::new();
+    let mut names: HashMap<&str, VecDeque<&str>> = HashMap::new();
     let mut contents: Vec<Value> = Vec::new();
     for (index, message) in rest.iter().enumerate() {
         let role = match message.role {
@@ -243,10 +257,16 @@ fn convert(
                     part["thoughtSignature"] = json!(SKIP_SIGNATURE);
                 }
                 parts.push(part);
-                names.insert(&call.id, &call.name);
+                names
+                    .entry(call.id.as_str())
+                    .or_default()
+                    .push_back(call.name.as_str());
             }
         } else if let Some(id) = &message.tool_call_id {
-            let name = names.get(id.as_str()).copied().unwrap_or("unknown");
+            let name = names
+                .get_mut(id.as_str())
+                .and_then(VecDeque::pop_front)
+                .unwrap_or("unknown");
             parts.push(json!({
                 "functionResponse": {
                     "name": name,

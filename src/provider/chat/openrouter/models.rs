@@ -14,6 +14,7 @@ struct Entry {
     context_length: Option<u32>,
     pricing: Pricing,
     architecture: Architecture,
+    supported_parameters: Vec<String>,
 }
 
 #[derive(Default, serde::Deserialize)]
@@ -42,6 +43,10 @@ pub(crate) fn parse(body: &str) -> Result<Vec<Model>, ProviderError> {
 fn model(entry: Entry) -> Model {
     let modalities = entry.architecture.input_modalities;
     let takes = |name: &str| modalities.iter().any(|found| found == name);
+    let reasoning = entry
+        .supported_parameters
+        .iter()
+        .any(|parameter| parameter == "reasoning");
     Model {
         id: entry.id,
         name: entry.name,
@@ -55,6 +60,7 @@ fn model(entry: Entry) -> Model {
             video: takes("video"),
             audio: takes("audio"),
         },
+        reasoning,
     }
 }
 

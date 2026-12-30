@@ -1,8 +1,14 @@
 import type { Query } from "@effect/ui";
 import { Option, Schema } from "effect";
-import type { Assistant_Target } from "../../api/generated.ts";
-import { CharactersTag, QuickRepliesTag, SettingsTag, WorldsTag } from "../../queries/tags.ts";
-import { AppRoute } from "../../routes.ts";
+import type { Assistant_Target } from "../../../api/generated.ts";
+import {
+  CharactersTag,
+  ChatsTag,
+  QuickRepliesTag,
+  SettingsTag,
+  WorldsTag,
+} from "../../../queries/tags.ts";
+import { AppRoute, type SettingsSection } from "../../../routes.ts";
 
 /** What a proposal changes, one variant per area of the app; a new thing leaves its id out. */
 export const Target = Schema.Union([
@@ -54,9 +60,27 @@ export const isNew = (target: Target): boolean => {
   }
 };
 
-/** The field a new thing cannot be made without, which the user cannot leave out. */
-export const neededOf = (target: Target): string | undefined =>
-  target.area === "character" && target.card === undefined ? "name" : undefined;
+/** The fields a new thing cannot be made without, which the user cannot leave out. */
+export const neededFieldsOf = (target: Target): ReadonlyArray<string> => {
+  if (!isNew(target)) return [];
+  switch (target.area) {
+    case "character":
+    case "prompt":
+      return ["name"];
+    case "lorebook_entry":
+      return ["comment"];
+    case "regex":
+      return ["scriptName", "findRegex"];
+    case "quick_reply":
+      return ["label"];
+    case "preset":
+    case "persona":
+      return [];
+  }
+};
+
+/** First required field of a new target, kept for convenience. */
+export const neededOf = (target: Target): string | undefined => neededFieldsOf(target)[0];
 
 const nouns: Readonly<Record<Target["area"], string>> = {
   character: "character",
@@ -83,31 +107,37 @@ export const placeOf = (
   target: Target,
   title: string,
   written: string,
-): { readonly href: string; readonly label: string } | undefined => {
-  const settings = (section: "prompts" | "quick-replies" | "personas", label: string) => ({
+  appliedName?: string,
+): { readonly href: string; readonly label: string } => {
+  const settings = (section: SettingsSection, label: string) => ({
     href: AppRoute.print(AppRoute.Settings({ search: { section } })),
     label,
   });
   switch (target.area) {
-    case "character":
+    case "character": {
+      const display = appliedName && appliedName.trim() !== "" ? appliedName : title || written;
       return {
         href: AppRoute.print(AppRoute.Character({ params: { card: written } })),
-        label: `Open ${title || written}`,
+        label: `Open ${display}`,
       };
-    case "lorebook_entry":
+    }
+    case "lorebook_entry": {
+      const book = written || target.lorebook;
       return {
-        href: AppRoute.print(AppRoute.Worlds({ search: { name: target.lorebook } })),
-        label: `Open ${target.lorebook}`,
+        href: AppRoute.print(AppRoute.Worlds({ search: { name: book } })),
+        label: `Open ${book}`,
       };
+    }
     case "prompt":
-    case "preset":
       return settings("prompts", "Open prompts");
+    case "preset":
+      return settings("generation", "Open generation settings");
     case "quick_reply":
       return settings("quick-replies", "Open quick replies");
     case "persona":
       return settings("personas", "Open personas");
     case "regex":
-      return undefined;
+      return settings("media", "Open display & regex");
   }
 };
 
@@ -115,7 +145,7 @@ export const placeOf = (
 export const tagsOf = (target: Target): ReadonlyArray<Query.Tag> => {
   switch (target.area) {
     case "character":
-      return [CharactersTag];
+      return [CharactersTag, ChatsTag];
     case "lorebook_entry":
       return [WorldsTag];
     case "quick_reply":

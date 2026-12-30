@@ -19,8 +19,15 @@ async fn lists_the_models_with_context_size_and_price() {
             "name": "OpenAI: GPT-4o-mini",
             "context_length": 128_000,
             "pricing": {"prompt": "0.00000015", "completion": "0.0000006", "image": "0"},
+            "supported_parameters": ["temperature", "max_tokens"],
         },
-        {"id": "a/model-with-gaps", "name": "Gaps", "context_length": null, "pricing": {}},
+        {
+            "id": "a/model-with-gaps",
+            "name": "Gaps",
+            "context_length": null,
+            "pricing": {},
+            "supported_parameters": ["reasoning"],
+        },
     ]});
     let fake = Fake::start(Answer::Body(200, catalog.to_string())).await;
 
@@ -30,9 +37,11 @@ async fn lists_the_models_with_context_size_and_price() {
     assert_eq!(models[0].id, "openai/gpt-4o-mini");
     assert_eq!(models[0].name, "OpenAI: GPT-4o-mini");
     assert_eq!(models[0].context_length, 128_000);
+    assert!(!models[0].reasoning);
     assert!(about(models[0].price.prompt, 0.000_000_15));
     assert!(about(models[0].price.completion, 0.000_000_6));
     assert_eq!(models[1].context_length, 0);
+    assert!(models[1].reasoning);
     assert!(about(models[1].price.prompt, 0.0));
 }
 

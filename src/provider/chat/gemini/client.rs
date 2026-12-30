@@ -38,6 +38,17 @@ impl Client {
         self
     }
 
+    /// Whether the Gemini wire body activates thinking for `request`.
+    pub fn reasoning_active(&self, request: &Request) -> bool {
+        wire::thinks_for(&request.model, request)
+    }
+
+    /// Whether the Gemini wire body activates thinking for `model` with
+    /// `request`, shared with routed providers such as OpenRouter.
+    pub(crate) fn thinks_for(model: &str, request: &Request) -> bool {
+        wire::thinks_for(model, request)
+    }
+
     fn signed(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
         request.header("x-goog-api-key", self.key.secret())
     }
@@ -126,6 +137,7 @@ impl Backend for Client {
                         video: gemini,
                         audio: gemini,
                     },
+                    reasoning: false,
                 })
             })
             .collect())

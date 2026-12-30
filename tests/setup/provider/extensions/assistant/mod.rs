@@ -1,5 +1,6 @@
 mod areas;
 mod conversation;
+mod request;
 
 use axum::Router;
 use axum::http::StatusCode;
@@ -39,7 +40,7 @@ pub(super) fn calling(calls: &[(&str, &str, Value)]) -> Answer {
 pub(super) struct Scene {
     pub(super) fixture: Fixture,
     pub(super) fake: Fake,
-    app: Router,
+    pub(super) app: Router,
 }
 
 impl Scene {

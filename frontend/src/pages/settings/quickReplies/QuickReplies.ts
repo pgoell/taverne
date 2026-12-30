@@ -2,7 +2,7 @@ import { Component } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Plus } from "lucide";
+import { Plus, WandSparkles } from "lucide";
 import type { Quick_replies_Shown, Quick_replies_Switched } from "../../../api/generated.ts";
 import { Taverne } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
@@ -12,6 +12,7 @@ import { ListQuickReplySets } from "../../../queries/extensions/quickReplies/Lis
 import { ReadQuickReplySet } from "../../../queries/extensions/quickReplies/ReadSet.ts";
 import { ReadQuickReplySettings } from "../../../queries/extensions/quickReplies/ReadSettings.ts";
 import { QuickReplySet, withReply } from "../../../queries/extensions/quickReplies/Set.ts";
+import { assistantUrl } from "../../../routes.ts";
 import {
   CreateSet,
   DeleteSet,
@@ -185,6 +186,19 @@ const view = QuickRepliesDef.fragment((h, model: QuickRepliesModel) => {
                 .disabled(model.creating.trim() === "")
                 .children("Create"),
             ),
+      h.div.class(cn("flex justify-end")).children(
+        h.a
+          .class(
+            cn(
+              "inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            ),
+          )
+          .attr("href", assistantUrl())
+          .children(
+            Icon(h, WandSparkles, "size-3.5 text-primary"),
+            "Ask Assistant for quick replies",
+          ),
+      ),
       model.draft !== null &&
         SetEditor(h, {
           set: model.draft,
