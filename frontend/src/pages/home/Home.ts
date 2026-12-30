@@ -11,7 +11,7 @@ import type {
 } from "../../api/generated.ts";
 import { pictureUrl, portraitUrl, Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
 import { ago } from "../../components/ago.ts";
-import { Lightbox, LightboxState } from "../../components/lightbox/Lightbox.ts";
+import { Lightbox, LightboxState, lightboxKey } from "../../components/lightbox/Lightbox.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
@@ -403,7 +403,7 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
         ),
       model.viewing !== null &&
         Lightbox(h, {
-          key: "lightbox",
+          key: lightboxKey(model.viewing),
           props: { items: model.viewing.items, index: model.viewing.index },
           onEmit: {
             Closed: () => HomeMessage.ClosedLightbox(),

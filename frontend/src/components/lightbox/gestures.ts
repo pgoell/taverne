@@ -261,9 +261,9 @@ const measureImage = (img: HTMLImageElement): BoxSize | undefined => {
   return fitInitialBox(img.naturalWidth, img.naturalHeight, vp.width, vp.height);
 };
 
-const measuredBoxOf = (node: HTMLElement): BoxSize | undefined => {
+const measuredBoxOf = (node: HTMLElement, expectedSrc: string): BoxSize | undefined => {
   for (const img of node.querySelectorAll("img")) {
-    if (!img.complete) continue;
+    if (!img.complete || img.dataset.overlaySrc !== expectedSrc) continue;
     const box = measureImage(img);
     if (box !== undefined) return box;
   }
@@ -389,7 +389,7 @@ const bindOverlayGestures = (
   emit: (event: OverlayGestureEvent) => void,
 ) => {
   const reportLoaded = () => {
-    const box = measuredBoxOf(node);
+    const box = measuredBoxOf(node, state.src);
     if (box !== undefined) {
       emit({ _tag: "Measured", src: state.src, width: box.width, height: box.height });
     }
@@ -398,9 +398,11 @@ const bindOverlayGestures = (
   const onImageLoad = (event: Event) => {
     const target = event.target;
     if (!(target instanceof HTMLImageElement)) return;
+    const imgSrc = target.dataset.overlaySrc;
+    if (imgSrc === undefined || imgSrc !== state.src) return;
     const box = measureImage(target);
     if (box !== undefined) {
-      emit({ _tag: "Measured", src: state.src, width: box.width, height: box.height });
+      emit({ _tag: "Measured", src: imgSrc, width: box.width, height: box.height });
     }
   };
 

@@ -174,7 +174,7 @@ describe("Lightbox", () => {
     }).pipe(Effect.scoped, Effect.runSync);
   });
 
-  it("follows controlled index across stepping and re-selecting the first picture from the page", () => {
+  it("follows controlled index across stepping and resets transform when the page switches pictures", () => {
     Effect.gen(function* () {
       const items = [
         { src: "/img/mira.png", title: "Mira" },
@@ -185,14 +185,30 @@ describe("Lightbox", () => {
       s.expectMount(OverlayGestures({ src: "/img/mira.png", x: 0, y: 0, scale: 1, rotation: 0 }))
         .expect(Locator.attr("aria-label", "Mira"))
         .toExist()
-        .click(Locator.attr("aria-label", "Next image"))
-        .emitted({ _tag: "RequestedIndex", index: 1 })
-        .props({ items, index: 1 })
-        .expect(Locator.attr("aria-label", "Kael"))
-        .toExist()
+        .mounted(OverlayGestures, {
+          _tag: "Transformed",
+          transform: { x: 60, y: -30, scale: 1.6, rotation: 90 },
+        });
+
+      const rotated = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      expect(rotated.attrs.style).toContain("rotate(90deg)");
+
+      s.props({ items, index: 1 }).expect(Locator.attr("aria-label", "Kael")).toExist();
+      const pageSwitched = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      expect(pageSwitched.attrs.style).toContain(
+        "translate3d(calc(-50% + 0px), calc(-50% + 0px), 0) rotate(0deg)",
+      );
+
+      s.click(Locator.attr("aria-label", "Previous image"))
+        .emitted({ _tag: "RequestedIndex", index: 0 })
         .props({ items, index: 0 })
         .expect(Locator.attr("aria-label", "Mira"))
         .toExist();
+
+      const returned = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      expect(returned.attrs.style).toContain(
+        "translate3d(calc(-50% + 0px), calc(-50% + 0px), 0) rotate(0deg)",
+      );
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });

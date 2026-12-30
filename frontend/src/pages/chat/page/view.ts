@@ -1,7 +1,7 @@
 import { AsyncResult } from "effect/reactivity";
 import { RefreshCw, Sparkles } from "lucide";
 import type { Display_Unallowed } from "../../../api/generated.ts";
-import { Lightbox } from "../../../components/lightbox/Lightbox.ts";
+import { Lightbox, lightboxKey } from "../../../components/lightbox/Lightbox.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { glass } from "../../../components/ui/glass.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
@@ -261,7 +261,7 @@ const Notices = (h: ViewH, model: ChatPageModel) => [
 const Viewer = (h: ViewH, lightbox: ChatPageModel["lightbox"]) =>
   lightbox !== null &&
   Lightbox(h, {
-    key: "lightbox",
+    key: lightboxKey(lightbox),
     props: { items: lightbox.items, index: lightbox.index },
     onEmit: {
       Closed: () => ChatPageMessage.ClosedLightbox(),
