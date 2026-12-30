@@ -2,6 +2,9 @@
 //! `WorldInfoBuffer` and `matchKeys` build and search it
 //! (<https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/world-info.js>).
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use regex::{Regex, RegexBuilder};
 
 use crate::prompt::world_info::book::{Entry, Source};
@@ -28,13 +31,17 @@ pub(super) struct Buffer {
     recursed: Vec<String>,
     /// `#skew`: how far "min activations" has widened the global scan depth.
     skew: usize,
+    /// Each `/pattern/flags` key compiled once for the whole activation, or
+    /// `None` when it is no regular expression.
+    regexes: RefCell<HashMap<String, Option<Regex>>>,
 }
 
 /// The text one entry scans, held in both cases so that each of its keys is
 /// compared without folding the text again.
-pub(super) struct Haystack {
+pub(super) struct Haystack<'a> {
     plain: String,
     folded: String,
+    regexes: &'a RefCell<HashMap<String, Option<Regex>>>,
 }
 
 /// How a plain key is compared, from the entry's own fields or the global
@@ -60,6 +67,7 @@ impl Buffer {
             sources,
             recursed: Vec::new(),
             skew: 0,
+            regexes: RefCell::default(),
         };
         for (at, message) in messages.take(MAX_DEPTH).enumerate() {
             if at > 0 {
@@ -84,7 +92,7 @@ impl Buffer {
         entry: &Entry,
         scan_depth: usize,
         min_activations: bool,
-    ) -> Haystack {
+    ) -> Haystack<'_> {
         let depth = entry.scan_depth.unwrap_or(self.depth(scan_depth));
         let mut plain = String::new();
         if depth > 0 {
@@ -105,6 +113,7 @@ impl Buffer {
         Haystack {
             folded: plain.to_lowercase(),
             plain,
+            regexes: &self.regexes,
         }
     }
 
@@ -139,7 +148,7 @@ fn push_line(text: &mut String, line: &str) {
     text.push_str(line);
 }
 
-impl Haystack {
+impl Haystack<'_> {
     /// Whether `needle` is in the text.
     ///
     /// A key written as `/pattern/flags` is a regular expression and overrides
@@ -157,8 +166,8 @@ impl Haystack {
         if needle.is_empty() {
             return false;
         }
-        if let Some(pattern) = regex_key(needle) {
-            return pattern.is_match(&self.plain);
+        if let Some(matched) = self.regex_match(needle) {
+            return matched;
         }
         let (text, key) = if matching.case_sensitive {
             (&self.plain, needle.to_owned())
@@ -169,6 +178,19 @@ impl Haystack {
             return whole_word(text, &key);
         }
         text.contains(&key)
+    }
+
+    /// Whether the text matches `needle` read as a regular expression, or
+    /// `None` when `needle` is no regular expression.
+    fn regex_match(&self, needle: &str) -> Option<bool> {
+        if !needle.starts_with('/') {
+            return None;
+        }
+        let mut regexes = self.regexes.borrow_mut();
+        if !regexes.contains_key(needle) {
+            regexes.insert(needle.to_owned(), regex_key(needle));
+        }
+        Some(regexes[needle].as_ref()?.is_match(&self.plain))
     }
 
     /// How many of `keys` the text holds, which `getScore` adds up to rank an

@@ -228,28 +228,33 @@ impl Fit<'_> {
     /// oldest messages go until the whole prompt fits. Answers how many
     /// example blocks are left.
     fn shrink(&self, sent: &mut Vec<Entry>, ending: &str, mut used: usize) -> usize {
+        let chat = joined(sent);
+        let after = [ending, "\n", &self.tail, self.cycle].concat();
+        let mut dropped = 0;
+        let mut cut = 0;
         loop {
-            let chat = [self.frame.chat_start.as_str(), &joined(sent), ending].concat();
             let prompt = [
                 self.frame.story,
                 &self.frame.examples[..used].concat(),
-                &chat,
-                "\n",
-                &self.tail,
-                self.cycle,
+                &self.frame.chat_start,
+                &chat[cut..],
+                &after,
             ]
             .concat();
             if self.padded(&prompt) <= self.frame.budget {
-                return used;
+                break;
             }
             if used > 0 && !self.frame.pinned {
                 used -= 1;
-            } else if sent.is_empty() {
-                return used;
+            } else if dropped == sent.len() {
+                break;
             } else {
-                sent.remove(0);
+                cut += sent[dropped].text.len();
+                dropped += 1;
             }
         }
+        sent.drain(..dropped);
+        used
     }
 }
 

@@ -103,8 +103,8 @@ pub fn evaluate_dynamic(
     each: &dyn Fn(String) -> String,
     dynamic: Option<&dyn Dynamic>,
 ) -> String {
-    if text.is_empty() {
-        return String::new();
+    if inert(text) {
+        return text.to_owned();
     }
     let prepared = markers::prepare(text);
     let run = Run {
@@ -117,6 +117,16 @@ pub fn evaluate_dynamic(
     };
     let resolved = resolve(&prepared, 0, context.rules, &run, variables);
     markers::finish(&resolved)
+}
+
+/// Whether the engine would hand `text` back unchanged: it holds no byte that
+/// opens a macro (`{`), a legacy marker (`<`), an escape (`\`) or the else
+/// marker (`\0`), and is short enough that no pass cuts it.
+fn inert(text: &str) -> bool {
+    text.len() <= MAX_OUTPUT_BYTES
+        && !text
+            .bytes()
+            .any(|byte| matches!(byte, b'{' | b'<' | b'\\' | 0))
 }
 
 /// The most text, in bytes, one pass of the engine writes. SillyTavern has no

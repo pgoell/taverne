@@ -2,6 +2,7 @@
 pub mod variables;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use crate::prompt::template::instruct::Instruct;
 
@@ -230,8 +231,9 @@ pub struct Context {
     /// this with a fresh value per prompt; holding it still makes every draw
     /// repeatable.
     pub random_seed: u64,
-    /// The chat, oldest message first.
-    pub messages: Vec<Message>,
+    /// The chat, oldest message first, shared so a copy of the context with
+    /// one field changed does not copy the chat.
+    pub messages: Arc<[Message]>,
     /// `{{firstIncludedMessageId}}`: the chat metadata's
     /// `lastInContextMessageId`, the first message the context still holds.
     pub first_included_message_id: Option<usize>,

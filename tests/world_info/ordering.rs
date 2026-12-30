@@ -271,7 +271,8 @@ fn include_names_uses_each_messages_actual_speaker_name() {
             is_user: false,
             is_system: false,
             ..Message::default()
-        }],
+        }]
+        .into(),
         ..Context::default()
     };
 

@@ -143,12 +143,8 @@ pub(super) fn inject(
     model: &str,
 ) -> Vec<Message> {
     let mut newest_first: Vec<Message> = chat.into_iter().rev().collect();
-    let Some(deepest) = deepest(absolute, prompts) else {
-        newest_first.reverse();
-        return newest_first;
-    };
     let mut inserted = 0;
-    for depth in 0..=deepest {
+    for depth in depths(absolute, prompts) {
         let here: Vec<&&Entry> = absolute
             .iter()
             .filter(|entry| entry.depth == depth && !entry.text.is_empty())
@@ -299,16 +295,19 @@ pub(super) fn prefilled(
     }
 }
 
-/// How deep the pass has to look: the deepest text that picked a depth. Past
-/// that, SillyTavern's loop finds nothing at every remaining depth.
-fn deepest(absolute: &[&Entry], prompts: &Prompts) -> Option<i64> {
-    let own = absolute
+/// The depths the pass has to look at, shallowest first: each depth a text
+/// picked. At every other depth SillyTavern's loop finds nothing.
+fn depths(absolute: &[&Entry], prompts: &Prompts) -> Vec<i64> {
+    let mut depths: Vec<i64> = absolute
         .iter()
         .filter(|entry| !entry.text.is_empty())
-        .map(|entry| entry.depth.min(MAX_DEPTH))
-        .filter(|depth| *depth >= 0)
-        .max();
-    own.into_iter().chain(prompts.deepest()).max()
+        .map(|entry| entry.depth)
+        .filter(|depth| (0..=MAX_DEPTH).contains(depth))
+        .chain(prompts.depths())
+        .collect();
+    depths.sort_unstable();
+    depths.dedup();
+    depths
 }
 
 /// The injection orders of one depth, highest first, with the default order

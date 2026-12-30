@@ -97,7 +97,7 @@ pub(super) fn run(
         messages,
         budget: budget(settings),
         activated: Vec::new(),
-        failed: Vec::new(),
+        settled: vec![false; weighed.len()],
         spent_text: String::new(),
         over_budget: false,
     };
@@ -238,8 +238,9 @@ struct Pass<'a> {
     /// `allActivatedEntries`, by index into `weighed`, in the order they
     /// activated.
     activated: Vec<usize>,
-    /// `failedProbabilityChecks`: a roll is never taken twice.
-    failed: Vec<usize>,
+    /// By index into `weighed`, whether the entry has activated or failed its
+    /// roll (`failedProbabilityChecks`), so that no later pass weighs it again.
+    settled: Vec<bool>,
     /// `allActivatedText`: the budget-counted content activated in earlier
     /// passes.
     spent_text: String,
@@ -300,7 +301,7 @@ impl Pass<'_> {
 
     /// Whether an earlier pass has already settled the entry.
     fn spent(&self, at: usize) -> bool {
-        self.failed.contains(&at) || self.activated.contains(&at)
+        self.settled[at]
     }
 
     /// Narrows the candidates to the winner of each inclusion group. The
@@ -356,20 +357,21 @@ impl Pass<'_> {
                 break;
             }
             if !self.rolled(*at) {
-                self.failed.push(*at);
+                self.settled[*at] = true;
                 continue;
             }
             let text = self.resolve_content(*at);
             if !ignores {
-                let mut next = content.clone();
-                next.push_str(&text);
-                next.push('\n');
-                if spent + self.counter.count(&self.settings.model, &next) >= self.budget {
+                let kept = content.len();
+                content.push_str(&text);
+                content.push('\n');
+                if spent + self.counter.count(&self.settings.model, &content) >= self.budget {
+                    content.truncate(kept);
                     self.over_budget = true;
                     continue;
                 }
-                content = next;
             }
+            self.settled[*at] = true;
             self.activated.push(*at);
             added.push(*at);
         }
@@ -447,11 +449,12 @@ impl Pass<'_> {
             tags: self.tags,
             forced: self.forced,
             level: self.level,
+            haystacks: RefCell::default(),
         }
     }
 
     fn running(&self, at: usize, timer: Timer) -> bool {
-        self.timed.running(timer, self.weighed[at].hash)
+        self.timed.running(timer, &self.weighed[at])
     }
 
     fn resolve_content(&mut self, at: usize) -> String {

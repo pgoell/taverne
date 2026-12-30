@@ -290,13 +290,14 @@ fn score(query: &str, text: &str) -> f64 {
     let query: Vec<char> = query.chars().take(MAX_MATCH).collect();
     let text: Vec<char> = text.chars().take(MAX_MATCH).collect();
     let mut row: Vec<usize> = vec![0; text.len() + 1];
+    let mut next: Vec<usize> = vec![0; text.len() + 1];
     for (down, &letter) in query.iter().enumerate() {
-        let mut next = vec![down + 1; text.len() + 1];
+        next[0] = down + 1;
         for across in 0..text.len() {
             let swap = row[across] + usize::from(letter != text[across]);
             next[across + 1] = swap.min(row[across + 1] + 1).min(next[across] + 1);
         }
-        row = next;
+        core::mem::swap(&mut row, &mut next);
     }
     let ratio = row.into_iter().min().unwrap_or(query.len()) as f64 / query.len() as f64;
     ratio.min(1.0)

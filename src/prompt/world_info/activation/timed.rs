@@ -3,6 +3,8 @@
 //! `chat_metadata.timedWorldInfo`
 //! (<https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/world-info.js>).
 
+use std::cell::OnceCell;
+
 use serde_json::{Map, Value, json};
 
 use crate::prompt::world_info::book::Entry;
@@ -87,7 +89,7 @@ pub(crate) fn kept(stored: &Value, book: &str, entry: &Entry, name: &str) -> Opt
     let weighed = Weighed::new(book, entry);
     let held = ensured_of(stored);
     let found = effect(held.get(kept.key())?.get(weighed.key())?)?;
-    (found.hash == weighed.hash).then_some(found.end)
+    (found.hash == weighed.hash()).then_some(found.end)
 }
 
 /// `chat_metadata.timedWorldInfo` with the timer `name` started or dropped for
@@ -124,20 +126,27 @@ pub(super) struct Weighed<'a> {
     /// `entry.hash`. SillyTavern hashes `JSON.stringify(entry)` with its own
     /// string hash, which this cannot reproduce; the number only has to stay
     /// the same for an entry nobody has edited and change for one somebody
-    /// has.
-    pub(super) hash: u32,
+    /// has. Worked out only once a timer asks for it.
+    hash: OnceCell<u32>,
 }
 
 impl<'a> Weighed<'a> {
     pub(super) fn new(book: &'a str, entry: &'a Entry) -> Self {
-        let mut digest = crc32fast::Hasher::new();
-        digest.update(book.as_bytes());
-        digest.update(&serde_json::to_vec(entry).unwrap_or_default());
         Self {
             book,
             entry,
-            hash: digest.finalize(),
+            hash: OnceCell::new(),
         }
+    }
+
+    /// `entry.hash`.
+    pub(super) fn hash(&self) -> u32 {
+        *self.hash.get_or_init(|| {
+            let mut digest = crc32fast::Hasher::new();
+            digest.update(self.book.as_bytes());
+            digest.update(&serde_json::to_vec(self.entry).unwrap_or_default());
+            digest.finalize()
+        })
     }
 
     /// `#getEntryKey`: `${entry.world}.${entry.uid}`.
@@ -186,9 +195,11 @@ impl Timed {
         timed
     }
 
-    /// Whether `timer` is running for the entry of `hash`, `isEffectActive`.
-    pub(super) fn running(&self, timer: Timer, hash: u32) -> bool {
-        self.running.contains(&(timer, hash))
+    /// Whether `timer` is running for the entry, `isEffectActive`.
+    pub(super) fn running(&self, timer: Timer, weighed: &Weighed<'_>) -> bool {
+        self.running
+            .iter()
+            .any(|(held, hash)| *held == timer && *hash == weighed.hash())
     }
 
     /// Starts the sticky and cooldown timers of the entries the turn
@@ -222,7 +233,7 @@ impl Timed {
     /// whose entry no longer asks for the timer.
     fn check(&mut self, kept: Kept, weighed: &[Weighed<'_>]) {
         for (name, effect) in self.effects(kept) {
-            let found = weighed.iter().find(|weighed| weighed.hash == effect.hash);
+            let found = weighed.iter().find(|weighed| weighed.hash() == effect.hash);
             if self.messages <= effect.start && !effect.protected {
                 self.map(kept).remove(&name);
                 continue;
@@ -253,7 +264,7 @@ impl Timed {
     fn ended(&mut self, kept: Kept, weighed: &Weighed<'_>) {
         if kept == Kept::Sticky && weighed.entry.cooldown > 0 {
             self.store(Kept::Cooldown, weighed, true);
-            self.running.push((Timer::Cooldown, weighed.hash));
+            self.running.push((Timer::Cooldown, weighed.hash()));
         }
     }
 
@@ -262,7 +273,7 @@ impl Timed {
     fn delays(&mut self, weighed: &[Weighed<'_>]) {
         for weighed in weighed {
             if weighed.entry.delay > 0 && self.messages < weighed.entry.delay {
-                self.running.push((Timer::Delay, weighed.hash));
+                self.running.push((Timer::Delay, weighed.hash()));
             }
         }
     }
@@ -274,7 +285,7 @@ impl Timed {
             return;
         }
         let effect = Effect {
-            hash: weighed.hash,
+            hash: weighed.hash(),
             start: self.messages,
             end: self.messages + messages,
             protected,

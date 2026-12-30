@@ -89,7 +89,8 @@ pub fn fixture() -> Context {
                 swipe_id: Some(1),
                 ..Message::default()
             },
-        ],
+        ]
+        .into(),
         first_included_message_id: Some(4),
         first_displayed_message_id: Some(0),
     }

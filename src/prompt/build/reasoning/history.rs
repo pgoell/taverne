@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use super::stored::Reasoning;
 use super::template::Settings;
 use crate::format::chat::Chat;
@@ -30,10 +32,10 @@ pub struct Turn<'a> {
 /// reasoning, so the model goes on reasoning where it stopped.
 ///
 /// The chat itself is left alone; what comes back is a copy to build the
-/// prompt from.
+/// prompt from, or the chat itself when no reasoning was added.
 #[must_use]
-pub fn add(chat: &Chat, turn: &Turn<'_>, variables: &mut Variables) -> Chat {
-    let mut copy = chat.clone();
+pub fn add<'a>(chat: &'a Chat, turn: &Turn<'_>, variables: &mut Variables) -> Cow<'a, Chat> {
+    let mut copy: Option<Chat> = None;
     let taken: Vec<usize> = (0..chat.len())
         .filter(|&index| chat.message(index).is_some_and(|message| !message.hidden()))
         .collect();
@@ -67,9 +69,9 @@ pub fn add(chat: &Chat, turn: &Turn<'_>, variables: &mut Variables) -> Chat {
         }
         added += 1;
         let text = framed(message.text(), &reasoning, prefixing, turn, variables);
-        let _ = copy.edit(index, &text);
+        let _ = copy.get_or_insert_with(|| chat.clone()).edit(index, &text);
     }
-    copy
+    copy.map_or(Cow::Borrowed(chat), Cow::Owned)
 }
 
 /// `addToMessage`: the reasoning in the template's frame ahead of `text`.

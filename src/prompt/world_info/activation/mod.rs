@@ -277,17 +277,30 @@ pub fn activate(
         };
         place_into(&mut out, &taken.place, active);
     }
+    for entries in [
+        &mut out.before,
+        &mut out.after,
+        &mut out.an_top,
+        &mut out.an_bottom,
+        &mut out.em_top,
+        &mut out.em_bottom,
+    ] {
+        entries.reverse();
+    }
+    for group in &mut out.at_depth {
+        group.entries.reverse();
+    }
     out
 }
 
 fn place_into(out: &mut Activated, place: &Place, active: Active) {
     match place {
-        Place::Before => out.before.insert(0, active),
-        Place::After => out.after.insert(0, active),
-        Place::AnTop => out.an_top.insert(0, active),
-        Place::AnBottom => out.an_bottom.insert(0, active),
-        Place::EmTop => out.em_top.insert(0, active),
-        Place::EmBottom => out.em_bottom.insert(0, active),
+        Place::Before => out.before.push(active),
+        Place::After => out.after.push(active),
+        Place::AnTop => out.an_top.push(active),
+        Place::AnBottom => out.an_bottom.push(active),
+        Place::EmTop => out.em_top.push(active),
+        Place::EmBottom => out.em_bottom.push(active),
         Place::AtDepth { depth, role } => at_depth(&mut out.at_depth, *depth, *role, active),
         Place::Outlet(name) if name.is_empty() => {}
         Place::Outlet(name) => outlet(&mut out.outlets, name, active),
@@ -299,7 +312,7 @@ fn at_depth(groups: &mut Vec<DepthGroup>, depth: usize, role: Role, active: Acti
         .iter_mut()
         .find(|group| group.depth == depth && group.role == role)
     {
-        Some(group) => group.entries.insert(0, active),
+        Some(group) => group.entries.push(active),
         None => groups.push(DepthGroup {
             depth,
             role,

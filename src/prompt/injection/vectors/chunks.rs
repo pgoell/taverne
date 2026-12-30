@@ -7,6 +7,7 @@
 //! Lengths count characters, where JavaScript counts UTF-16 code units, so a
 //! text past the Basic Multilingual Plane makes a little longer chunks here.
 
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -37,37 +38,47 @@ pub fn split(input: &str, length: usize, delimiters: &[&str]) -> Vec<String> {
         return vec![input.to_owned()];
     }
     let delimiter = delimiters.first().copied().unwrap_or("");
+    if delimiter.is_empty() {
+        let letters = input
+            .char_indices()
+            .map(|(at, letter)| (&input[at..at + letter.len_utf8()], 1));
+        return merge(letters, length, delimiter);
+    }
     let rest = delimiters.get(1..).unwrap_or_default();
-    let parts: Vec<String> = if delimiter.is_empty() {
-        input.chars().map(String::from).collect()
-    } else {
-        input.split(delimiter).map(str::to_owned).collect()
-    };
-    let flat: Vec<String> = parts
-        .into_iter()
-        .flat_map(|part| {
-            if chars(&part) < length || delimiter.is_empty() {
-                vec![part]
-            } else {
-                split(&part, length, rest)
-            }
-        })
-        .collect();
+    let mut flat: Vec<(Cow<'_, str>, usize)> = Vec::new();
+    for part in input.split(delimiter) {
+        let count = chars(part);
+        if count < length {
+            flat.push((Cow::Borrowed(part), count));
+        } else {
+            flat.extend(split(part, length, rest).into_iter().map(|piece| {
+                let count = chars(&piece);
+                (Cow::Owned(piece), count)
+            }));
+        }
+    }
     merge(flat, length, delimiter)
 }
 
-/// Joins neighbouring parts with `delimiter` while the joined chunk stays
-/// within `length`.
-fn merge(parts: Vec<String>, length: usize, delimiter: &str) -> Vec<String> {
+/// Joins neighbouring parts, each with its length in characters, with
+/// `delimiter` while the joined chunk stays within `length`.
+fn merge<S: AsRef<str> + Into<String>>(
+    parts: impl IntoIterator<Item = (S, usize)>,
+    length: usize,
+    delimiter: &str,
+) -> Vec<String> {
+    let gap = chars(delimiter);
     let mut out: Vec<String> = Vec::new();
     let mut parts = parts.into_iter().peekable();
-    while let Some(mut chunk) = parts.next() {
-        while let Some(next) = parts.peek() {
-            if chars(&chunk) + chars(next) + chars(delimiter) > length {
+    while let Some((first, mut count)) = parts.next() {
+        let mut chunk: String = first.into();
+        while let Some((next, more)) = parts.peek() {
+            if count + more + gap > length {
                 break;
             }
             chunk.push_str(delimiter);
-            chunk.push_str(next);
+            chunk.push_str(next.as_ref());
+            count += more + gap;
             parts.next();
         }
         out.push(chunk);

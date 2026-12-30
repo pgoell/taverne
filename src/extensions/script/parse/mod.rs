@@ -58,6 +58,7 @@ pub fn parse(text: &str, flags: Flags, shapes: &impl Shapes) -> Result<Closure, 
         cur: Cursor::new(text, flags),
         shapes,
         depth: 0,
+        braces: (0, 0),
     }
     .closure(true)
 }
@@ -66,6 +67,9 @@ struct Parser<'a, S: Shapes> {
     cur: Cursor,
     shapes: &'a S,
     depth: usize,
+    /// Where [`Parser::inside_macro_braces`] stopped scanning and the depth it had
+    /// there, so the next scan resumes rather than starting over.
+    braces: (usize, usize),
 }
 
 impl<S: Shapes> Parser<'_, S> {
@@ -173,11 +177,10 @@ impl<S: Shapes> Parser<'_, S> {
 
     /// Whether more `{{` than `}}` stand before this point, which keeps a `|` inside
     /// a macro from ending the command.
-    fn inside_macro_braces(&self) -> bool {
+    fn inside_macro_braces(&mut self) -> bool {
         let behind = &self.cur.chars()[..self.cur.index()];
-        let mut depth = 0usize;
-        let mut at = 0;
-        while at < behind.len() {
+        let (mut at, mut depth) = self.braces;
+        while at + 1 < behind.len() {
             match (behind[at], behind.get(at + 1)) {
                 ('{', Some('{')) => {
                     depth += 1;
@@ -190,6 +193,7 @@ impl<S: Shapes> Parser<'_, S> {
                 _ => at += 1,
             }
         }
+        self.braces = (at, depth);
         depth > 0
     }
 

@@ -5,7 +5,7 @@
 //! A script a user types and a tool's action the model calls both run here,
 //! so the two see the same chat, the same macros and the same variables.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use serde_json::{Map, Value as Json};
 
@@ -24,6 +24,8 @@ use crate::prompt::macros::context::{Clock, Context};
 use crate::store::characters::Characters;
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{self, Persona};
+
+static REGISTRY: LazyLock<Registry> = LazyLock::new(registry);
 
 /// A chat a script runs in, opened once and run in as often as the caller
 /// likes. Nothing the runs write into the two variable stores reaches the
@@ -94,8 +96,7 @@ impl<'a> Session<'a> {
         sink: &Sink,
         abort: Abort,
     ) -> Result<Value, RunError> {
-        let registry = registry();
-        let mut runtime = self.runtime(&registry, sink, abort);
+        let mut runtime = self.runtime(&REGISTRY, sink, abort);
         let ended = runtime.scoped(script, macros).await;
         let site = runtime.site().clone();
         drop(runtime);
@@ -112,8 +113,7 @@ impl<'a> Session<'a> {
         sink: &Sink,
         abort: Abort,
     ) -> Result<Value, RunError> {
-        let registry = registry();
-        let mut runtime = self.runtime(&registry, sink, abort);
+        let mut runtime = self.runtime(&REGISTRY, sink, abort);
         let finished = runtime.call(closure, None, provided, Vec::new()).await;
         let site = runtime.site().clone();
         drop(runtime);

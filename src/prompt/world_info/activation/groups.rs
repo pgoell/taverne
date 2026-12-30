@@ -150,9 +150,8 @@ fn by_timers(
 ) -> Vec<bool> {
     let mut sticky = Vec::new();
     for (_, members) in groups {
-        let running = |timer: Timer, held: usize| {
-            narrowing.timed.running(timer, narrowing.weighed[held].hash)
-        };
+        let running =
+            |timer: Timer, held: usize| narrowing.timed.running(timer, &narrowing.weighed[held]);
         let has_sticky = members.iter().any(|held| running(Timer::Sticky, *held));
         if has_sticky {
             for held in members

@@ -9,7 +9,7 @@
 //! on the turn that finds it missing, and what it holds that the chat or a
 //! book no longer does is taken out.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use regex::{NoExpand, Regex};
@@ -21,13 +21,16 @@ use super::settings::{Files, Settings};
 use crate::format::chat::{Chat, Message};
 use crate::prompt::build::text_completion::build::collapse;
 use crate::prompt::injection::prompts::{Place, Prompts};
-use crate::prompt::world_info::book::{Book, Entry};
+use crate::prompt::world_info::book::Book;
 use crate::provider::chat::openrouter::embeddings::Embeddings;
 use crate::provider::error::ProviderError;
 use crate::store::data_dir::attachments::Attachments;
 use crate::store::index::IndexError;
 use crate::store::index::vectors::{Found, Item, Vectors};
 use crate::store::settings::personas::Role;
+use lore::{activated, book_collection, searched};
+
+mod lore;
 
 /// The key chat memory is raised under, `EXTENSION_PROMPT_TAG`.
 pub const CHAT: &str = "3_vectors";
@@ -65,10 +68,6 @@ pub fn chat_collection(card: Option<&str>, chat: &str) -> String {
 /// The collection a stored file's chunks are kept in.
 pub fn file_collection(url: &str) -> String {
     format!("file:{url}")
-}
-
-fn book_collection(name: &str) -> String {
-    format!("world:{name}")
 }
 
 /// Where retrieval reads and writes, and how it is set up.
@@ -144,6 +143,7 @@ impl Memory<'_> {
             .enumerate()
             .filter(|(_, message)| !message.hidden())
             .collect();
+        let mut hashed = HashMap::new();
         if let Some(chats) = &self.settings.chats {
             let embedded: Vec<(usize, Message<'_>)> = asked
                 .chat
@@ -152,6 +152,7 @@ impl Memory<'_> {
                 .filter(|(_, message)| chats.keep_hidden || !message.hidden())
                 .collect();
             let items = chat_items(&embedded, chats.chunk_size, &self.settings.forced_delimiter);
+            hashed = items.iter().map(|item| (item.index, item.hash)).collect();
             self.sync(asked.collection, items).await?;
         }
         let banked = match &self.settings.files {
@@ -207,7 +208,7 @@ impl Memory<'_> {
                 .query(&collections, &vector, chats.insert, f32::NEG_INFINITY)
                 .await?;
             let hashes = unique(&found);
-            out.messages = brought_back(&messages, chats.protect, &hashes);
+            out.messages = brought_back(&messages, chats.protect, &hashes, &hashed);
             out.chat = (!out.messages.is_empty()).then(|| Raised {
                 text: filled(&chats.template, &chat_text(asked.chat, &out.messages)),
                 place: chats.place,
@@ -430,18 +431,31 @@ fn unique(found: &[Found]) -> Vec<i64> {
 /// out the `protect` newest, each text once, ordered so that the closest
 /// comes last, nearest the end of the prompt. With `protect` at zero nothing
 /// comes back, because SillyTavern's `chat.slice(-0)` keeps every message.
-fn brought_back(messages: &[(usize, Message<'_>)], protect: usize, hashes: &[i64]) -> Vec<usize> {
+///
+/// `hashed` is the hash of each message with text, by its index, as
+/// [`chat_items`] made them.
+fn brought_back(
+    messages: &[(usize, Message<'_>)],
+    protect: usize,
+    hashes: &[i64],
+    hashed: &HashMap<i64, i64>,
+) -> Vec<usize> {
     if protect == 0 {
         return Vec::new();
     }
+    let ranks: HashMap<i64, usize> = hashes
+        .iter()
+        .enumerate()
+        .rev()
+        .map(|(rank, hash)| (*hash, rank))
+        .collect();
     let older = messages.len().saturating_sub(protect);
     let mut seen = HashSet::new();
     let mut found: Vec<(usize, usize)> = messages[..older]
         .iter()
-        .filter(|(_, message)| !message.text().is_empty())
-        .filter_map(|(index, message)| {
-            let hash = hash(message.text());
-            let rank = hashes.iter().position(|found| *found == hash)?;
+        .filter_map(|(index, _)| {
+            let hash = *hashed.get(&i64::try_from(*index).ok()?)?;
+            let rank = *ranks.get(&hash)?;
             seen.insert(hash).then_some((*index, rank))
         })
         .collect();
@@ -490,34 +504,6 @@ fn bank_text(found: &[Found]) -> Option<String> {
         text.push_str("\n\n");
     }
     Some(text)
-}
-
-/// The entries of `book` a vector search weighs: switched on, non-constant,
-/// with content, and marked `vectorized` unless `every` entry is.
-fn searched(book: &Book, every: bool) -> impl Iterator<Item = &Entry> {
-    book.entries
-        .iter()
-        .filter(|entry| !entry.disabled && !entry.constant && !entry.content.is_empty())
-        .filter(move |entry| entry.vectorized || every)
-}
-
-fn activated(books: &[Book], every: bool, found: &[Found]) -> Vec<(String, i64)> {
-    let mut out: Vec<(String, i64)> = Vec::new();
-    for hit in found {
-        let Some(book) = books
-            .iter()
-            .find(|book| book_collection(&book.name) == hit.collection)
-        else {
-            continue;
-        };
-        for entry in searched(book, every).filter(|entry| hash(&entry.content) == hit.item.hash) {
-            let named = (book.name.clone(), entry.uid);
-            if !out.contains(&named) {
-                out.push(named);
-            }
-        }
-    }
-    out
 }
 
 /// `template` with the found text at each `{{text}}`.

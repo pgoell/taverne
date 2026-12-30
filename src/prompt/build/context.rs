@@ -14,6 +14,8 @@
 //! whether its newlines are collapsed, is the builder's to decide, because the
 //! two builders differ there.
 
+use std::sync::Arc;
+
 use serde_json::{Map, Value};
 
 use crate::format::card::Card;
@@ -156,9 +158,9 @@ impl Inputs<'_> {
 
     /// The chat as the macros read it, oldest message first. A line the file
     /// holds that is not a message is left out, as it is everywhere else.
-    fn messages(&self) -> Vec<Message> {
+    fn messages(&self) -> Arc<[Message]> {
         let Some(chat) = self.chat else {
-            return Vec::new();
+            return Arc::default();
         };
         chat.messages()
             .map(|message| Message {

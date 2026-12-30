@@ -271,6 +271,7 @@ fn cost(role: Role, text: &str, name: Option<&str>, counter: &TokenCounter, mode
 pub(super) fn squash(messages: Vec<Message>, counter: &TokenCounter, model: &str) -> Vec<Message> {
     let mut out: Vec<Message> = Vec::new();
     let mut joining = false;
+    let mut grown = false;
     for message in messages {
         if message.role == Role::System && message.text.is_empty() {
             continue;
@@ -278,20 +279,32 @@ pub(super) fn squash(messages: Vec<Message>, counter: &TokenCounter, model: &str
         let squashes = message.role == Role::System
             && message.name.is_none()
             && !matches!(message.source, Source::NewChat | Source::NewExampleChat)
-            && message.source != Source::Prompt(GROUP_NUDGE.to_owned());
+            && !matches!(&message.source, Source::Prompt(id) if id == GROUP_NUDGE);
         match out.last_mut() {
             Some(last) if squashes && joining => {
                 last.text.push('\n');
                 last.text.push_str(&message.text);
-                last.tokens = cost(last.role, &last.text, None, counter, model);
+                grown = true;
             }
             _ => {
+                recount(&mut out, &mut grown, counter, model);
                 joining = squashes;
                 out.push(message);
             }
         }
     }
+    recount(&mut out, &mut grown, counter, model);
     out
+}
+
+/// Counts the last message afresh once a run of system messages joined into
+/// it has ended.
+fn recount(out: &mut [Message], grown: &mut bool, counter: &TokenCounter, model: &str) {
+    if std::mem::take(grown)
+        && let Some(last) = out.last_mut()
+    {
+        last.tokens = cost(last.role, &last.text, None, counter, model);
+    }
 }
 
 /// The tokens left for the prompt, as `ChatCompletion`'s `tokenBudget` holds

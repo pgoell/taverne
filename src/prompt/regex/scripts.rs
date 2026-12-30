@@ -4,6 +4,7 @@
 //! `public/scripts/extensions/regex/engine.js`
 //! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/extensions/regex/engine.js>).
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -282,16 +283,19 @@ impl Scripts {
     /// SillyTavern counts from one deeper.
     ///
     /// The chat itself is left alone; what comes back is a copy to build the
-    /// prompt from.
+    /// prompt from, or the chat itself when no script changed a message.
     #[must_use]
-    pub fn prompt_chat(
+    pub fn prompt_chat<'a>(
         &self,
-        chat: &Chat,
+        chat: &'a Chat,
         continuing: bool,
         context: &Context,
         variables: &mut Variables,
-    ) -> Chat {
-        let mut copy = chat.clone();
+    ) -> Cow<'a, Chat> {
+        if !self.scripts.iter().any(|script| script.prompt_only) {
+            return Cow::Borrowed(chat);
+        }
+        let mut copy: Option<Chat> = None;
         let taken: Vec<usize> = (0..chat.len())
             .filter(|index| {
                 chat.message(*index)
@@ -317,10 +321,10 @@ impl Scripts {
             };
             let text = self.apply(message.text(), &at, context, variables);
             if text != message.text() {
-                let _ = copy.edit(index, &text);
+                let _ = copy.get_or_insert_with(|| chat.clone()).edit(index, &text);
             }
         }
-        copy
+        copy.map_or(Cow::Borrowed(chat), Cow::Owned)
     }
 
     /// `activated` as the prompt takes it: each entry's content through the
@@ -400,6 +404,9 @@ impl Scripts {
                 return text.to_owned();
             }
         };
+        if found.is_empty() {
+            return text.to_owned();
+        }
         replace_matches(
             script, text, &pattern, &found, character, context, variables,
         )
@@ -429,12 +436,14 @@ fn replace_matches(
     context: &Context,
     variables: &mut Variables,
 ) -> Option<String> {
-    let trim_context = character.map(|name| Context {
-        char: name.to_owned(),
-        ..context.clone()
-    });
+    let trim_context = character
+        .filter(|_| !script.trim.is_empty())
+        .map(|name| Context {
+            char: name.to_owned(),
+            ..context.clone()
+        });
     let trim_context = trim_context.as_ref().unwrap_or(context);
-    let mut out = String::new();
+    let mut out = String::with_capacity(text.len());
     let mut last = 0;
     for one in found {
         let Some(whole) = one.captures.get(0) else {

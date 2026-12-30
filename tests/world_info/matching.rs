@@ -450,7 +450,8 @@ fn the_persona_is_named_on_its_own_messages() {
             text: "hello there".to_owned(),
             is_user: true,
             ..Message::default()
-        }],
+        }]
+        .into(),
         ..chat(&[])
     };
 
@@ -468,7 +469,8 @@ fn a_system_note_is_not_scanned() {
             text: "a sword here".to_owned(),
             is_system: true,
             ..Message::default()
-        }],
+        }]
+        .into(),
         ..chat(&[])
     };
 
