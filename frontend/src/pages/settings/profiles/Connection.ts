@@ -12,7 +12,7 @@ import { ListKeys } from "../../../queries/settings/connection/ListKeys.ts";
 import { ListModels } from "../../../queries/settings/connection/ListModels.ts";
 import { ReadConnection } from "../../../queries/settings/connection/ReadConnection.ts";
 import { ReadTextConnection } from "../../../queries/settings/connection/ReadTextConnection.ts";
-import { SettingsTag } from "../../../queries/tags.ts";
+import { orUndefined, SettingsTag } from "../../../queries/tags.ts";
 import { openRouterCallbackUrl } from "./openRouterOAuth.ts";
 import { TextCompletion } from "./TextCompletion.ts";
 
@@ -119,9 +119,6 @@ const ConnectionModel = Schema.Struct({
   error: Schema.String,
 });
 type ConnectionModel = typeof ConnectionModel.Type;
-
-const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
-  AsyncResult.getOrElse(result, () => undefined);
 
 const ConnectionDef = Html.component({
   name: "Connection",

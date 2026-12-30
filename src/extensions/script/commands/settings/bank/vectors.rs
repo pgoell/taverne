@@ -110,10 +110,6 @@ async fn search(call: &mut Call<'_, '_>) -> Result<Value, Error> {
     let bank = banked(call, shelf)?;
     let collections = embedded(call, shelf).await?;
     let parts = Parts::of(call, &read.source)?;
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the store keeps the scores as f32, so the threshold is compared as one"
-    )]
     let found = call
         .run
         .sink()
@@ -329,10 +325,5 @@ fn counted(given: Option<&str>) -> Option<usize> {
     if !value.is_finite() || value.fract() != 0.0 || value < 1.0 {
         return None;
     }
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "the value is a whole number of 1 or more"
-    )]
     Some(value as usize)
 }

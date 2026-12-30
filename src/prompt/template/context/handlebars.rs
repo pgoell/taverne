@@ -1,5 +1,9 @@
 use super::whitespace;
 
+/// How deeply blocks may nest. SillyTavern has no limit and overflows its
+/// stack; a server reads templates it did not write, so this one stops.
+const MAX_DEPTH: usize = 128;
+
 /// A story string, parsed into the Handlebars features a context template
 /// uses: `{{field}}`, `{{{field}}}`, `{{#if}}`, `{{#unless}}`, `{{else}}`,
 /// `{{trim}}`, `{{! a comment }}`, nesting, and the whitespace control around
@@ -70,6 +74,9 @@ pub enum TemplateError {
     /// A block tag with no field to test.
     #[error("{0} names no field to test")]
     NoField(String),
+    /// Blocks nested deeper than taverne reads.
+    #[error("the story string nests blocks more than {MAX_DEPTH} deep")]
+    TooDeep,
 }
 
 #[derive(Clone, Debug)]
@@ -119,7 +126,10 @@ pub(super) struct Strip {
 impl Template {
     /// Parses a story string.
     pub fn parse(source: &str) -> Result<Self, TemplateError> {
-        let mut parser = Parser { rest: source };
+        let mut parser = Parser {
+            rest: source,
+            depth: 0,
+        };
         let (mut nodes, stop) = parser.collect()?;
         match stop {
             Stop::Source => {}
@@ -195,6 +205,7 @@ const MARKER: &str = "{{trim}}";
 
 struct Parser<'a> {
     rest: &'a str,
+    depth: usize,
 }
 
 enum Stop {
@@ -228,7 +239,15 @@ impl<'a> Parser<'a> {
             let node = match self.tag()? {
                 Tag::Close(name, strip) => return Ok((nodes, Stop::Close(name, strip))),
                 Tag::Else(strip) => return Ok((nodes, Stop::Else(strip))),
-                Tag::Open(kind, name, strip) => self.block(kind, name, strip)?,
+                Tag::Open(kind, name, strip) => {
+                    if self.depth >= MAX_DEPTH {
+                        return Err(TemplateError::TooDeep);
+                    }
+                    self.depth += 1;
+                    let block = self.block(kind, name, strip)?;
+                    self.depth -= 1;
+                    block
+                }
                 Tag::Field(name, strip) => Node::Field { name, strip },
                 Tag::Trim(strip) => Node::Trim { strip },
                 Tag::Comment(strip) => Node::Comment { strip },
@@ -416,4 +435,28 @@ fn field(body: &str) -> Result<String, TemplateError> {
         return Err(TemplateError::Unsupported(tag(name)));
     }
     Ok(name.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_DEPTH, Template, TemplateError};
+
+    fn nested(count: usize) -> String {
+        format!("{}x{}", "{{#if a}}".repeat(count), "{{/if}}".repeat(count))
+    }
+
+    #[test]
+    fn blocks_nested_past_the_limit_are_refused() {
+        assert!(Template::parse(&nested(MAX_DEPTH)).is_ok());
+        for source in [
+            nested(MAX_DEPTH + 1),
+            nested(5_000),
+            "{{#if a}}{{else}}".repeat(5_000),
+        ] {
+            assert!(matches!(
+                Template::parse(&source),
+                Err(TemplateError::TooDeep)
+            ));
+        }
+    }
 }

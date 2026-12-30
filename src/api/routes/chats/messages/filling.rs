@@ -63,7 +63,7 @@ impl Filling {
             persona: persona.as_ref(),
             chat: Some(chat),
             chat_id,
-            clock: clock(),
+            clock: Clock::now(),
             random_seed: seed(chat_id),
             model: "",
             input: "",
@@ -238,15 +238,6 @@ pub(in crate::api::routes) fn header_of(chat: &Chat) -> Value {
             .cloned()
             .unwrap_or_default(),
     )
-}
-
-/// This moment, in the zone the server runs in.
-pub(in crate::api::routes) fn clock() -> Clock {
-    let now = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system());
-    Clock {
-        now: now.timestamp().as_millisecond(),
-        offset: now.offset().seconds() / 60,
-    }
 }
 
 /// The seed `{{random}}` and its kin draw on in a chat's greeting, fixed by

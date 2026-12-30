@@ -7,7 +7,7 @@
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use super::Turn;
+use super::{Outgoing, Turn};
 use crate::api::routes::chats::reply::media::LeftOut;
 use crate::prompt::build::chat_completion::message::{Message, Source};
 
@@ -150,7 +150,10 @@ impl Shown {
 
 impl Prompt {
     pub(in crate::api::routes::chats::reply) fn of(turn: Turn) -> Self {
-        let cached_until = turn.deepest_breakpoint();
+        let cached_until = match &turn.outgoing {
+            Outgoing::Chat(chat) => chat.deepest_breakpoint(),
+            Outgoing::Text(_) => None,
+        };
         let (text, stops) = turn.text_prompt();
         Self {
             tokens: turn.tokens(),
@@ -160,8 +163,8 @@ impl Prompt {
                 .saturating_sub(turn.context.max_response),
             text,
             stops,
-            model: turn.request.model.clone(),
-            messages: turn.prompt.iter().map(Shown::of).collect(),
+            model: turn.model().to_owned(),
+            messages: turn.prompt().iter().map(Shown::of).collect(),
             exceeded: turn.exceeded,
             left_out: turn.left_out,
             cached_until,

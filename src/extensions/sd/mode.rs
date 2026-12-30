@@ -80,13 +80,6 @@ impl Mode {
         }
     }
 
-    /// Whether the prompt comes from the model rather than from the request or
-    /// the chat. Free text and the raw last message are the two that do not.
-    #[must_use]
-    pub fn asks_model(self) -> bool {
-        !matches!(self, Self::Free | Self::RawLast)
-    }
-
     /// Whether the character's own prefix is left off, SillyTavern's
     /// `noCharPrefix` in `sendGenerationRequest`: a picture that is not of the
     /// character takes the shared prefix alone.

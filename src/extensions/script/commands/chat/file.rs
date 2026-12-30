@@ -236,10 +236,6 @@ fn plain_index(at: Option<&str>, len: usize) -> Option<usize> {
     if found.trunc() != found || found < 0.0 {
         return None;
     }
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the value is whole, not negative, and checked against the chat's length"
-    )]
     let whole = found as u64;
     usize::try_from(whole).ok().filter(|&index| index < len)
 }

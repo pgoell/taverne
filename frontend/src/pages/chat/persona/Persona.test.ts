@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Personas_Listed, Personas_Shown } from "../../../api/generated.ts";
 import type { Message } from "../messages/Message.ts";
-import { initialsOf, lockedPersona, personaFor, personaNameOf, userPicture } from "./Persona.ts";
+import {
+  initialsOf,
+  lockedPersona,
+  personaFor,
+  personaNameOf,
+  userNameOf,
+  userPicture,
+} from "./Persona.ts";
 
 const persona = (avatar: string, name?: string): Personas_Shown =>
   ({ avatar, ...(name === undefined ? {} : { name }) }) as Personas_Shown;
@@ -70,6 +77,13 @@ describe("personaNameOf", () => {
     expect(personaNameOf(persona("ada.png", ""))).toBe("ada.png");
     expect(personaNameOf(persona("ada.png"))).toBe("ada.png");
     expect(personaNameOf(undefined)).toBe("You");
+  });
+});
+
+describe("userNameOf", () => {
+  it("writes under the persona's name, or the server's default without one", () => {
+    expect(userNameOf(persona("ada.png", "Ada"))).toBe("Ada");
+    expect(userNameOf(undefined)).toBe("User");
   });
 });
 

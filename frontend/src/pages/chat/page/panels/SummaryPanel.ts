@@ -11,7 +11,7 @@ import { Icon } from "../../../../components/ui/Icon.ts";
 import { byOwner, Owner } from "../../../../queries/chats/Owner.ts";
 import { ReadSummary } from "../../../../queries/extensions/summary/ReadSummary.ts";
 import { ReadSummarySettings } from "../../../../queries/extensions/summary/ReadSummarySettings.ts";
-import { ChatsTag, SettingsTag } from "../../../../queries/tags.ts";
+import { ChatsTag, orUndefined, SettingsTag } from "../../../../queries/tags.ts";
 
 const Setting = Schema.Union([Schema.String, Schema.Number, Schema.Boolean]);
 
@@ -163,9 +163,6 @@ const SummaryPanelDef = Html.component({
 });
 
 type H = Html.H<SummaryPanelMessage>;
-
-const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
-  AsyncResult.getOrElse(result, () => undefined);
 
 const field = cn(
   "w-full rounded-md border border-border bg-input px-3 text-sm outline-none placeholder:text-muted-foreground focus:border-primary/50",

@@ -477,7 +477,8 @@ const view = MediaDef.fragment((h, model: typeof MediaModel.Type) => {
     );
 });
 
-const MediaNoDepsInner = MediaDef.make({
+/** The settings tab for template rendering, display regex scripts, and external media. */
+export const MediaNoDeps = MediaDef.make({
   init: () => ({ error: "" }),
   update: {
     ToggledExternalMedia: ($, { forbid }) =>
@@ -498,9 +499,6 @@ const MediaNoDepsInner = MediaDef.make({
   },
   view,
 });
-
-/** The settings tab for template rendering, display regex scripts, and external media. */
-export const MediaNoDeps = MediaNoDepsInner;
 
 export const Media = MediaNoDeps.pipe(
   Component.provide(

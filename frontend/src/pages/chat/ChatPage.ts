@@ -15,6 +15,7 @@ import { ListPersonas } from "../../queries/settings/ListPersonas.ts";
 import { ListDisplayScripts } from "../../queries/settings/media/ListDisplayScripts.ts";
 import { ReadExternalMedia } from "../../queries/settings/media/ReadExternalMedia.ts";
 import { ReadMessageLook } from "../../queries/settings/media/ReadMessageLook.ts";
+import { orUndefined } from "../../queries/tags.ts";
 import { AppRoute } from "../../routes.ts";
 import { ReadCaptionSettings } from "../settings/extensions/caption/queries.ts";
 import {
@@ -61,7 +62,6 @@ import {
   growStreamed,
   lastOf,
   openChat,
-  orUndefined,
   restored,
   sending,
   target,

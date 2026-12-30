@@ -1,5 +1,7 @@
 import { Query } from "@effect/ui";
 import { Context, Effect, Layer, Queue, Schema, Stream } from "effect";
+import type { TaverneApi } from "../../../../api/generated.ts";
+import { Taverne, withReason } from "../../../../api/Taverne.ts";
 import { chunks } from "./narrate.ts";
 
 /** One of the voices the browser offers, as the settings panel lists it. */
@@ -98,50 +100,39 @@ export const voicesOf = (synthesis: Voices): Stream.Stream<ReadonlyArray<Voice>>
   );
 };
 
-/** Plays audio synthesized by the server's OpenAI-compatible `/api/speech` route. */
-const playServer = (said: Said) =>
-  Effect.callback<void>((resume) => {
-    const controller = new AbortController();
-    let audio: HTMLAudioElement | undefined;
-    let objectUrl: string | undefined;
-    const finish = () => {
-      if (objectUrl !== undefined) {
-        URL.revokeObjectURL(objectUrl);
-        objectUrl = undefined;
-      }
-      resume(Effect.void);
-    };
-    void fetch("/api/speech", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        text: said.text,
-        ...(said.voice === undefined ? {} : { voice: said.voice }),
-      }),
-      signal: controller.signal,
-    })
-      .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(String(res.status)))))
-      .then((blob) => {
-        objectUrl = URL.createObjectURL(blob);
-        audio = new Audio(objectUrl);
-        audio.onended = finish;
-        audio.onerror = finish;
-        return audio.play();
-      })
-      .catch(finish);
+const played = (url: string) =>
+  Effect.callback<void, string>((resume) => {
+    const audio = new Audio(url);
+    const failed = () => resume(Effect.fail("The browser could not play the speech."));
+    audio.onended = () => resume(Effect.void);
+    audio.onerror = failed;
+    audio.play().catch(failed);
     return Effect.sync(() => {
-      controller.abort();
-      if (audio !== undefined) {
-        audio.pause();
-        audio.onended = null;
-        audio.onerror = null;
-      }
-      if (objectUrl !== undefined) {
-        URL.revokeObjectURL(objectUrl);
-        objectUrl = undefined;
-      }
+      audio.onended = null;
+      audio.onerror = null;
+      audio.pause();
     });
   });
+
+const playServer = (taverne: TaverneApi, { text, voice }: Said) =>
+  withReason(
+    taverne.synthesizeSpeech({
+      payload: { text, ...(voice === undefined ? {} : { voice }) },
+      config: { includeResponse: true },
+    }),
+  ).pipe(
+    Effect.flatMap(([bytes, response]) =>
+      Effect.acquireUseRelease(
+        Effect.sync(() =>
+          URL.createObjectURL(
+            new Blob([new Uint8Array(bytes)], { type: response.headers["content-type"] ?? "" }),
+          ),
+        ),
+        played,
+        (url) => Effect.sync(() => URL.revokeObjectURL(url)),
+      ),
+    ),
+  );
 
 /** Reads one piece aloud, and ends when the browser has read it, failed over it, or was stopped. */
 const piece = (synthesis: SpeechSynthesis, said: Said, text: string) =>
@@ -214,39 +205,45 @@ export class Speaker extends Context.Service<
      * one empty list where the browser ships none.
      */
     readonly voices: Stream.Stream<ReadonlyArray<Voice>>;
-    /** Reads `said` aloud in pieces, and ends once the last is read or it is interrupted. */
-    readonly say: (said: Said) => Effect.Effect<void>;
+    /**
+     * Reads `said` aloud, and ends once it is read or interrupted. Fails with
+     * the reason where the server's voice cannot be had or played.
+     */
+    readonly say: (said: Said) => Effect.Effect<void, string>;
     /** What the microphone hears, until the stream is interrupted or the browser stops. */
     readonly hear: Stream.Stream<Heard>;
   }
 >()("taverne/speech/Speaker") {
-  static readonly layer = Layer.sync(Speaker, () => {
-    const synthesis = mouth();
-    const Ears = ears();
-    return {
-      speaks: synthesis !== undefined,
-      listens: Ears !== undefined,
-      voices:
-        synthesis === undefined
-          ? Stream.succeed<ReadonlyArray<Voice>>([])
-          : voicesOf({
-              getVoices: () => synthesis.getVoices().map(({ name, lang }) => ({ name, lang })),
-              addEventListener: (event, listener) => synthesis.addEventListener(event, listener),
-              removeEventListener: (event, listener) =>
-                synthesis.removeEventListener(event, listener),
-            }),
-      say: (said: Said) => {
-        if (said.text === "") return Effect.void;
-        if (said.server === true) return playServer(said);
-        return synthesis === undefined
-          ? Effect.void
-          : Effect.forEach(chunks(said.text), (text) => piece(synthesis, said, text), {
-              discard: true,
-            });
-      },
-      hear: Ears === undefined ? Stream.empty : hearing(Ears),
-    };
-  });
+  static readonly layer = Layer.effect(
+    Speaker,
+    Effect.map(Taverne, (taverne) => {
+      const synthesis = mouth();
+      const Ears = ears();
+      return {
+        speaks: synthesis !== undefined,
+        listens: Ears !== undefined,
+        voices:
+          synthesis === undefined
+            ? Stream.succeed<ReadonlyArray<Voice>>([])
+            : voicesOf({
+                getVoices: () => synthesis.getVoices().map(({ name, lang }) => ({ name, lang })),
+                addEventListener: (event, listener) => synthesis.addEventListener(event, listener),
+                removeEventListener: (event, listener) =>
+                  synthesis.removeEventListener(event, listener),
+              }),
+        say: (said: Said) => {
+          if (said.text === "") return Effect.void;
+          if (said.server === true) return playServer(taverne, said);
+          return synthesis === undefined
+            ? Effect.void
+            : Effect.forEach(chunks(said.text), (text) => piece(synthesis, said, text), {
+                discard: true,
+              });
+        },
+        hear: Ears === undefined ? Stream.empty : hearing(Ears),
+      };
+    }),
+  ).pipe(Layer.provide(Taverne.layer()));
 }
 
 /**
@@ -278,12 +275,20 @@ export class ListVoices extends Query.StreamService<ListVoices>()("queries/ListV
 
 /**
  * Reading `said` aloud as the Stream of a Subscription: it answers `done` when
- * the browser has finished, and stops the browser when its key leaves.
+ * the browser has finished or `failed` with the reason it could not, and stops
+ * the browser when its key leaves.
  */
-export const reading = <M>(said: ReadonlyArray<Said>, done: M): Stream.Stream<M, never, Speaker> =>
+export const reading = <M, F>(
+  said: ReadonlyArray<Said>,
+  done: M,
+  failed: (reason: string) => F,
+): Stream.Stream<M | F, never, Speaker> =>
   Stream.fromEffect(
     Effect.flatMap(Speaker, (speaker) =>
-      Effect.as(Effect.forEach(said, speaker.say, { discard: true }), done),
+      Effect.match(Effect.forEach(said, speaker.say, { discard: true }), {
+        onSuccess: () => done,
+        onFailure: failed,
+      }),
     ),
   );
 

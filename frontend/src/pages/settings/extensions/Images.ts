@@ -6,7 +6,7 @@ import { Sd_Drawing, Sd_Settings } from "../../../api/generated.ts";
 import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../../../components/ui/Panel.ts";
-import { SettingsTag } from "../../../queries/tags.ts";
+import { orUndefined, SettingsTag } from "../../../queries/tags.ts";
 import { modeLabels } from "../../chat/extensions/images/draw.ts";
 
 /** The image generation settings, every key at its default. */
@@ -85,9 +85,6 @@ const ImagesModel = Schema.Struct({
   error: Schema.String,
 });
 type ImagesModel = typeof ImagesModel.Type;
-
-const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
-  AsyncResult.getOrElse(result, () => undefined);
 
 const ImagesDef = Html.component({
   name: "Images",

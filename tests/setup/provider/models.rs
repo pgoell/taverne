@@ -1,10 +1,13 @@
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use taverne::api::app::router;
+use taverne::api::guard::Hosts;
+use taverne::api::state::Shared;
 use taverne::provider::chat::openrouter::client::KEY_VAR;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-use crate::{Fixture, get};
+use crate::{Fixture, get, put};
 
 /// A server of this machine's own that answers `status` and `body` to whatever
 /// is asked of it, so that no test reaches OpenRouter. Answers the API root to
@@ -30,11 +33,10 @@ async fn stub(status: u16, body: String) -> String {
     base
 }
 
-/// Puts a key in the environment for this test. `cargo nextest` runs each test
-/// in a process of its own, so no other test sees it.
-fn with_key(key: &str) {
-    // SAFETY: nothing else in this process reads the environment yet.
-    unsafe { std::env::set_var(KEY_VAR, key) };
+async fn store_key(fixture: &Fixture) {
+    let sent = json!({"key": "sk-or-v1-test"});
+    let (status, body) = put(fixture.app(), "/api/keys/openrouter", sent).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 }
 
 fn catalog() -> Value {
@@ -52,8 +54,8 @@ fn catalog() -> Value {
 
 #[tokio::test]
 async fn lists_the_models_the_provider_offers() {
-    with_key("sk-or-v1-test");
     let fixture = Fixture::new("models-list");
+    store_key(&fixture).await;
     let base = stub(200, catalog().to_string()).await;
 
     let (status, body) = get(fixture.app_asking(&base), "/api/models").await;
@@ -84,8 +86,8 @@ async fn lists_the_models_the_provider_offers() {
 
 #[tokio::test]
 async fn a_provider_that_turns_the_request_down_answers_upstream() {
-    with_key("sk-or-v1-test");
     let fixture = Fixture::new("models-refused");
+    store_key(&fixture).await;
     let refusal = json!({"error": {"code": 401, "message": "No auth credentials"}});
     let base = stub(401, refusal.to_string()).await;
 
@@ -104,11 +106,10 @@ async fn a_provider_that_turns_the_request_down_answers_upstream() {
 
 #[tokio::test]
 async fn a_provider_with_no_key_asks_for_one_rather_than_failing() {
-    // SAFETY: nothing else in this process reads the environment yet.
-    unsafe { std::env::remove_var(KEY_VAR) };
     let fixture = Fixture::new("models-no-key");
+    let shared = Shared::new(fixture.data(), "http://127.0.0.1:1/api/v1").with_key_env([]);
 
-    let (status, body) = get(fixture.app(), "/api/models").await;
+    let (status, body) = get(router(shared, Hosts::default()), "/api/models").await;
 
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"]["code"], "bad_request");

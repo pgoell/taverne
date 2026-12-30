@@ -16,7 +16,7 @@ import {
   saveButton,
 } from "../../../../components/ui/Panel.ts";
 import { Unsaved } from "../../../../components/unsaved/Unsaved.ts";
-import { SettingsTag } from "../../../../queries/tags.ts";
+import { orUndefined, SettingsTag } from "../../../../queries/tags.ts";
 import { ListGlobalDataBank, ReadVectorSettings } from "./queries.ts";
 
 const SettingValue = Schema.Union([Schema.String, Schema.Number, Schema.Boolean]);
@@ -149,9 +149,6 @@ const VectorsDef = Html.component({
 });
 
 type H = Html.H<VectorsMessage>;
-
-const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
-  AsyncResult.getOrElse(result, () => undefined);
 
 const strOf = (
   settings: Vectors_Settings | undefined,

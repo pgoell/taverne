@@ -242,12 +242,9 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         turn.avatar = Some(cast.avatar());
     }
     if let Some(length) = asking.length {
-        turn.request.sampling.max_tokens = Some(length);
+        turn.outgoing.limit_reply(length);
     }
-    turn.request
-        .sampling
-        .stop
-        .extend(asking.stop.iter().cloned());
+    turn.outgoing.add_stops(&asking.stop);
     let variables = turn.variables.clone();
     let (out, mut events) = mpsc::unbounded_channel();
     let mut revision = save_user(

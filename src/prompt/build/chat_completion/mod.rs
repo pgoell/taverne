@@ -22,16 +22,16 @@
 //! then reads the same text, so [`build`] resolves them once as well and
 //! resolves each prompt's own macros where it goes in.
 //!
-//! Out of scope: tool calls, media, text completion and the
-//! per-provider changes a request takes on its way out other than
-//! OpenRouter's, which [`request`] makes.
+//! Media joins the messages after the build, and each provider's client makes
+//! its own changes to the [`request`] on its way out. Text completion prompts
+//! are [`text_completion`](crate::prompt::build::text_completion)'s.
 
 mod collection;
 pub(crate) mod examples;
 mod history;
 /// One message of the request, where it came from, and what it costs.
 pub mod message;
-/// The request OpenRouter receives for a built prompt.
+/// The provider request made from a built prompt.
 pub mod request;
 /// What shapes the request outside the preset's own prompts.
 pub mod settings;
@@ -75,17 +75,14 @@ const SYSTEM: [&str; 2] = ["nsfw", collection::JAILBREAK];
 /// What a continue nudge reads the message to continue from.
 const LAST_CHAT_MESSAGE: &str = "{{lastChatMessage}}";
 
-/// The marker the chat's own messages go in at.
 const CHAT_HISTORY: &str = "chatHistory";
 
-/// The marker the card's dialogue examples go in at.
 const DIALOGUE_EXAMPLES: &str = "dialogueExamples";
 
 /// The prompt that asks the model for more about the character, which
 /// `populateChatCompletion` adds after the user's own prompts.
 const ENHANCE_DEFINITIONS: &str = "enhanceDefinitions";
 
-/// Everything one chat completion prompt is built from.
 pub struct Request<'a> {
     /// The chat completion preset: its prompts, their order and the budget.
     pub preset: &'a Preset,
@@ -123,7 +120,6 @@ pub struct Request<'a> {
     pub counter: &'a TokenCounter,
 }
 
-/// A built prompt.
 pub struct Built {
     /// The messages, in the order the request carries them.
     pub messages: Vec<Message>,
@@ -135,8 +131,6 @@ pub struct Built {
     pub exceeded: Option<String>,
 }
 
-/// Builds the prompt.
-///
 /// Every prompt the preset turns on goes in at its place in the order, markers
 /// among them. The budget is the preset's context size less the room its reply
 /// needs; when it runs out, the chat history loses its oldest messages first,
@@ -276,7 +270,6 @@ impl Filling<'_, '_> {
         Ok(())
     }
 
-    /// The control prompts, which go after everything else.
     fn control(&mut self) -> Vec<Message> {
         match self.request.kind {
             Kind::Impersonate => self.prompt_message(IMPERSONATE).into_iter().collect(),
@@ -291,7 +284,6 @@ impl Filling<'_, '_> {
         }
     }
 
-    /// A prompt of the collection as one message, wherever it then goes.
     fn prompt_message(&self, identifier: &str) -> Option<Message> {
         let entry = self.collection.at(self.collection.index(identifier)?);
         Some(self.message(
@@ -383,7 +375,6 @@ impl Filling<'_, '_> {
         Ok(())
     }
 
-    /// The chat with everything that picked a depth spliced in.
     fn inject(&mut self, chat: Vec<Message>) -> Vec<Message> {
         let model = self.request.context.model.clone();
         history::inject(

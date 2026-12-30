@@ -12,7 +12,7 @@
 
 use serde_json::Value;
 
-use crate::api::routes::chats::reply::turn::Turn;
+use super::Chat;
 use crate::provider::backend::{Caching, Lifetime};
 use crate::store::settings::file::Settings;
 
@@ -44,9 +44,9 @@ pub(crate) fn read(settings: &Settings) -> Caching {
     }
 }
 
-impl Turn {
+impl Chat {
     /// The deepest breakpoint the request carries, as an index into
-    /// [`Turn::prompt`]: the newest built message the cached prefix holds,
+    /// [`Chat::prompt`]: the newest built message the cached prefix holds,
     /// which post-processing may have merged into fewer messages.
     pub fn deepest_breakpoint(&self) -> Option<usize> {
         let deepest = *crate::provider::chat::openrouter::cache::breakpoints(

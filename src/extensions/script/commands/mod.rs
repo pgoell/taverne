@@ -1,19 +1,19 @@
 /// The commands that read and write the open chat: its messages, its swipes,
 /// its metadata and the two variable stores.
 pub mod chat;
-/// The 34 commands only a browser can run, each sent to the client as an
+/// The commands only a browser can run, each sent to the client as an
 /// effect.
 pub mod client;
-/// The 11 commands that ask the model.
+/// The commands that ask the model.
 pub mod generate;
-/// The 43 commands the runtime answers by itself: grammar, flow, scope
+/// The commands the runtime answers by itself: grammar, flow, scope
 /// variables, arithmetic, strings and lists.
 pub mod language;
-/// The 57 commands over the settings and the files around them: the prompt
+/// The commands over the settings and the files around them: the prompt
 /// templates, the connection, the regex scripts, reasoning, the tools and
 /// the data bank.
 pub mod settings;
-/// The 39 commands over the characters, tags, groups, personas and world info.
+/// The commands over the characters, tags, groups, personas and world info.
 pub mod stores;
 
 use std::collections::HashMap;

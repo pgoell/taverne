@@ -220,10 +220,9 @@ fn dated(call: &Call<'_, '_>, fields: &mut Map<String, Json>) {
     );
 }
 
-/// The `extra` a message a command made carries: `bias`, which is empty
-/// because a `{{bias}}` of its own never reaches here, the moment it was made,
-/// the compact flag, and the api and model SillyTavern names a manual message
-/// with.
+/// The `extra` a message a command made carries: `kind` as its `type` when it
+/// has one, a `bias` that is always null here, the moment it was made, the
+/// compact flag, and the api and model SillyTavern names a manual message with.
 fn made_by(call: &Call<'_, '_>, kind: Option<&str>) -> Map<String, Json> {
     let mut extra = Map::new();
     if let Some(kind) = kind {

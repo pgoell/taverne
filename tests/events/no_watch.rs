@@ -126,6 +126,18 @@ async fn without_watch_emits_settings_worlds_presets_and_groups() {
         events.next().await.1,
         json!({"kind": "world", "world": "Atlas"})
     );
+    Worlds::new(&data).rename("Atlas", "Globe").unwrap();
+    events
+        .every(&[
+            json!({"kind": "world", "world": "Atlas"}),
+            json!({"kind": "world", "world": "Globe"}),
+        ])
+        .await;
+    Worlds::new(&data).delete("Globe").unwrap();
+    assert_eq!(
+        events.next().await.1,
+        json!({"kind": "world", "world": "Globe"})
+    );
 
     let presets = PresetFolder::new(&data, Kind::OpenAiSettings);
     presets.save("Warm", &serde_json::Map::new()).unwrap();

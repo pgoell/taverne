@@ -4,8 +4,8 @@
 //! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/extensions/tts/index.js>),
 //! with the `System` provider's own keys under `System`
 //! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/extensions/tts/system.js>).
-//! Speaking and listening themselves happen in the browser, so there is
-//! nothing here but what is stored.
+//! The browser speaks with its own voices and does the listening;
+//! `POST /api/speech` synthesizes with the `OpenAI Compatible` provider.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -47,8 +47,8 @@ pub struct Speech {
     /// Whether the chat offers to speak at all.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
-    /// Which provider speaks. taverne speaks with the browser's own voices,
-    /// `System`, whatever this names.
+    /// Which provider speaks: `System`, the browser's own voices, or
+    /// `OpenAI Compatible`, the server `POST /api/speech` asks.
     #[serde(rename = "currentProvider", skip_serializing_if = "Option::is_none")]
     pub current_provider: Option<String>,
     /// Whether each reply is read aloud as it arrives.
@@ -316,9 +316,9 @@ fn is_openai_host(url: &reqwest::Url) -> bool {
 fn tts_key(shared: &Shared, url: &reqwest::Url) -> Result<Option<Key>, Error> {
     let secrets = shared.secrets()?;
     let picked = if is_openai_host(url) {
-        Key::pick("OPENAI_API_KEY", secrets.active("api_key_openai"))
+        shared.pick_key("OPENAI_API_KEY", secrets.active("api_key_openai"))
     } else {
-        Key::pick(
+        shared.pick_key(
             "CUSTOM_OPENAI_TTS_API_KEY",
             secrets.active("api_key_custom_openai_tts"),
         )

@@ -3,10 +3,9 @@ import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema, Stream } from "effect";
 import { RotateCcw, Sparkles, Square, Tags, X } from "lucide";
 import {
-  type Discover_ApplyMode,
+  Discover_ApplyMode,
   type Discover_JobStatus,
   type Discover_Status,
-  Discover_ApplyMode as DiscoverApplyModeSchema,
   Discover_JobStatus as DiscoverJobStatusSchema,
   Discover_Status as DiscoverStatusSchema,
 } from "../../../api/generated.ts";
@@ -14,9 +13,8 @@ import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { CharactersTag } from "../../../queries/tags.ts";
-import { type ApplyMode, formatUsd } from "./deck.ts";
 
-const applyModes: ReadonlyArray<{ readonly id: ApplyMode; readonly label: string }> = [
+const applyModes: ReadonlyArray<{ readonly id: Discover_ApplyMode; readonly label: string }> = [
   { id: "recommender_only", label: "Recommender only" },
   { id: "merge_card_tags", label: "Merge card tags" },
   { id: "replace_card_tags", label: "Replace card tags" },
@@ -28,7 +26,7 @@ const TuningMessage = UiSchema.TaggedEnum({
   TickedStatusPoll: {},
   UpdatedEmbedModel: { value: Schema.String },
   UpdatedRetagModel: { value: Schema.String },
-  PickedApplyMode: { mode: DiscoverApplyModeSchema },
+  PickedApplyMode: { mode: Discover_ApplyMode },
   ToggledOnlyMissing: {},
   ClickedStartEmbed: { force: Schema.Boolean },
   ClickedStartRetag: {},
@@ -53,7 +51,7 @@ const TuningModel = Schema.Struct({
   embedModel: Schema.String,
   embedModelEdited: Schema.Boolean,
   retagModel: Schema.String,
-  applyMode: DiscoverApplyModeSchema,
+  applyMode: Discover_ApplyMode,
   onlyMissing: Schema.Boolean,
   notice: Schema.String,
   error: Schema.String,
@@ -104,7 +102,7 @@ class StartEmbed extends Command.Service<StartEmbed>()("discover/StartEmbed", {
 class StartRetag extends Command.Service<StartRetag>()("discover/StartRetag", {
   args: {
     model: Schema.String,
-    applyMode: DiscoverApplyModeSchema,
+    applyMode: Discover_ApplyMode,
     onlyMissing: Schema.Boolean,
   },
   success: TuningMessage,
@@ -172,6 +170,12 @@ class ResetSwipes extends Command.Service<ResetSwipes>()("discover/ResetSwipes",
     }),
   );
 }
+
+export const formatUsd = (amount: number): string => {
+  if (amount <= 0) return "$0.00";
+  if (amount < 0.01) return "<$0.01";
+  return `$${amount.toFixed(2)}`;
+};
 
 const TuningDef = Html.component({
   name: "DiscoverTuningPanel",

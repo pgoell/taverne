@@ -173,3 +173,11 @@ fn repairs_comments_styles_summaries_attributes_and_containers() {
     let css = r#"<style>.a::before { content: ""; } * { margin: 0; }</style>"#;
     assert_eq!(complete(css), css);
 }
+
+#[test]
+fn closes_a_summary_whose_next_line_is_not_ascii() {
+    assert_eq!(
+        complete("<details><summary>Stats\nééééé</details>"),
+        "<details><summary>Stats</summary>\nééééé</details>"
+    );
+}

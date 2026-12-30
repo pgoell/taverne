@@ -82,7 +82,6 @@ impl Dialect {
     }
 }
 
-/// A client for one OpenAI-style API.
 #[derive(Clone)]
 pub struct Client {
     http: http::Client,
@@ -104,7 +103,6 @@ impl Client {
         }
     }
 
-    /// The same client, enforcing `policy` on outbound requests.
     #[must_use]
     pub fn with_policy(mut self, policy: http::Policy) -> Self {
         self.http = http::Client::with_policy(policy);
@@ -302,7 +300,6 @@ fn grok_reasoner(model: &str) -> bool {
             || model.contains("grok-code"))
 }
 
-/// The model name after any `<provider>/` routing prefix.
 pub(crate) fn slug(model: &str) -> &str {
     model.rsplit('/').next().unwrap_or(model)
 }
@@ -327,15 +324,12 @@ pub(crate) fn always_reasons(model: &str) -> bool {
         || slug.starts_with("magistral")
 }
 
-/// The `thinking.type` value DeepSeek's wire body sends for `request`, if any.
 fn deepseek_thinking(request: &Request) -> Option<&'static str> {
-    request.reasoning.map(|reasoning| {
-        if reasoning.include && !request.in_tool_round() {
-            "enabled"
-        } else {
-            "disabled"
-        }
-    })
+    request.reasoning?;
+    let shown = request
+        .effective_reasoning()
+        .is_some_and(|reasoning| reasoning.include);
+    Some(if shown { "enabled" } else { "disabled" })
 }
 
 /// The `reasoning_effort` value OpenAI's wire body sends for `model`.
@@ -350,7 +344,6 @@ fn xai_effort(model: &str, effort: Option<Effort>) -> Option<&'static str> {
         .map(|e| if e == Effort::High { "high" } else { "low" })
 }
 
-/// The request body for `dialect`.
 pub(crate) fn body(dialect: Dialect, request: &Request) -> Value {
     let model = request.model.as_str();
     let mut body = Map::new();

@@ -1,12 +1,13 @@
 import { Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
 import { Square, Volume2 } from "lucide";
 import { Taverne } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
+import { iconButton } from "../../../../components/ui/Panel.ts";
 import { ReadSpeech } from "../../../../queries/settings/ReadSpeech.ts";
+import { orUndefined } from "../../../../queries/tags.ts";
 import type { Message } from "../../messages/Message.ts";
 import { narrate, OPENAI, read, type Speech, spokenText, voiceFor } from "./narrate.ts";
 import { ListVoices, reading, type Said, Speaker } from "./Speaker.ts";
@@ -15,7 +16,10 @@ const SpeakMessage = UiSchema.TaggedEnum({
   ClickedSpeak: {},
   ClickedSilence: {},
   FinishedSpeaking: {},
+  FailedSpeaking: { reason: Schema.String },
 });
+
+const SpeakEvents = UiSchema.TaggedEnum({ Failed: { reason: Schema.String } });
 
 /** The message this action reads, as the chat holds it. */
 const Spoken = Schema.Struct({
@@ -36,14 +40,12 @@ const SpeakDef = Html.component({
     reading: Schema.Boolean,
   }),
   message: SpeakMessage,
+  events: SpeakEvents,
   queries: {
     speech: { query: ReadSpeech, args: () => ({}) },
     browser: { query: ListVoices, args: () => ({}) },
   },
 });
-
-const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
-  AsyncResult.getOrElse(result, () => undefined);
 
 /**
  * What reading this message aloud would say, and in which voice. It is
@@ -77,13 +79,7 @@ const view = SpeakDef.view((h, model) => {
   );
   const stop = model.reading;
   return h.button
-    .class(
-      cn(
-        "flex size-8 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-foreground",
-        spoken === undefined && "hidden",
-        stop ? "text-primary" : "text-muted-foreground",
-      ),
-    )
+    .class(cn(iconButton, spoken === undefined && "hidden", stop && "text-primary"))
     .attrs({
       type: "button",
       "aria-label": stop ? "Stop speaking" : "Speak",
@@ -105,6 +101,8 @@ export const SpeakNoDeps = SpeakDef.make({
     ClickedSpeak: ($) => $.evolve({ asked: (asked) => asked + 1, reading: true }),
     ClickedSilence: ($) => $.evolve({ reading: false }),
     FinishedSpeaking: ($) => $.evolve({ reading: false }),
+    FailedSpeaking: ($, { reason }) =>
+      $.evolve({ reading: false }).emit(SpeakEvents.Failed({ reason })),
   },
   subscriptions: ($) => {
     const spoken = $.model.reading
@@ -117,7 +115,9 @@ export const SpeakNoDeps = SpeakDef.make({
     return [
       spoken !== undefined &&
         Subscription.make("speak", $.model.asked, () =>
-          reading([spoken], SpeakMessage.FinishedSpeaking()),
+          reading([spoken], SpeakMessage.FinishedSpeaking(), (reason) =>
+            SpeakMessage.FailedSpeaking({ reason }),
+          ),
         ),
     ];
   },
@@ -133,7 +133,12 @@ export const Speak = SpeakNoDeps.pipe(
 );
 
 /** The Speak action on one message, as the message toolbar places it. */
-export const SpeakAction = <M>(h: Html.H<M>, key: string, message: Message) =>
+export const SpeakAction = <M>(
+  h: Html.H<M>,
+  key: string,
+  message: Message,
+  failed: (reason: string) => M,
+) =>
   Speak(h, {
     key,
     props: {
@@ -142,4 +147,5 @@ export const SpeakAction = <M>(h: Html.H<M>, key: string, message: Message) =>
       name: message.name,
       user: message.is_user === true,
     },
+    onEmit: { Failed: ({ reason }) => failed(reason) },
   });

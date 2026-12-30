@@ -2,9 +2,15 @@
 //! open chat with, and the automation id of a world info entry that activates
 //! while a reply is built.
 
+use std::io;
+use std::sync::{Arc, Mutex};
+
 use axum::Router;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use taverne::api::app::router;
+use taverne::api::guard::Hosts;
+use taverne::api::state::Shared;
 use taverne::format::chat::{Chat, Header};
 use taverne::store::chats::Revision;
 use taverne::store::data_dir::Kind;
@@ -69,7 +75,10 @@ impl Scene {
             Some(fake) => {
                 settings["oai_settings"]["chat_completion_source"] = json!("openrouter");
                 settings["oai_settings"]["openrouter_model"] = json!("openai/gpt-4o-mini");
-                fixture.app_asking(&fake.base)
+                router(
+                    Shared::new(fixture.data(), &fake.base).with_key_env([]),
+                    Hosts::default(),
+                )
             }
             None => fixture.app(),
         };
@@ -312,8 +321,6 @@ async fn a_reply_with_no_key_runs_no_before_generation_reply() {
     let scene = Scene::replying("qr-no-key", json!([writing])).await;
     let (status, _) = ask(scene.app.clone(), "DELETE", "/api/keys/openrouter", None).await;
     assert_eq!(status, StatusCode::OK);
-    // SAFETY: nextest runs each test in a process of its own, so no thread reads it.
-    unsafe { std::env::remove_var("OPENROUTER_API_KEY") };
 
     let streamed = scene.reply("Hi.").await;
 
@@ -349,4 +356,50 @@ fn saved_after_them(scene: &Scene, streamed: &[(String, Value)]) {
         Revision::of(text.as_bytes()).as_str(),
         "{done}"
     );
+}
+
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().expect("the log").write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_failed_quick_reply_logs_what_failed_and_none_of_the_chat() {
+    let mut aborting = reply(1, "aborting", json!({"executeOnChatChange": true}));
+    aborting["message"] = json!("/abort secret words: {{lastMessage}}");
+    let mut unknown = reply(2, "unknown", json!({"executeOnChatChange": true}));
+    unknown["message"] = json!("/no-such-secret-command");
+    let scene = Scene::new("qr-log", json!([aborting, unknown])).await;
+    let log = Log::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+
+    let listening = tracing::subscriber::set_default(subscriber);
+    let (status, body) = scene.opened().await;
+    drop(listening);
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["ran"], json!([]));
+    let bytes = log.0.lock().expect("the log").clone();
+    let logged = String::from_utf8(bytes).expect("utf-8");
+    assert!(
+        logged.contains(r#"kind="aborted" position=None"#),
+        "{logged}"
+    );
+    assert!(
+        logged.contains(r#"kind="unreadable" position=Some((1, "#),
+        "{logged}"
+    );
+    assert!(!logged.contains("secret"), "{logged}");
 }

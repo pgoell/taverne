@@ -96,10 +96,6 @@ fn substr(call: &mut Call<'_, '_>) -> Result<Value, Error> {
 /// One index of `/substr`, counted from the end where it is negative and held
 /// inside the string either way.
 fn place(index: f64, length: usize) -> usize {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the index is held inside the string's own length right after"
-    )]
     let whole = index.trunc() as i64;
     let length = i64::try_from(length).unwrap_or(i64::MAX);
     let found = if whole < 0 { length + whole } else { whole };
@@ -302,10 +298,6 @@ fn score(query: &str, text: &str) -> f64 {
         }
         row = next;
     }
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "both lengths are capped well inside the range a f64 holds exactly"
-    )]
     let ratio = row.into_iter().min().unwrap_or(query.len()) as f64 / query.len() as f64;
     ratio.min(1.0)
 }

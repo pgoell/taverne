@@ -14,7 +14,7 @@ use crate::api::guard::Hosts;
 use crate::api::routes::provider::connection::keys::{self, Shown};
 use crate::api::state::Shared;
 use crate::provider::chat::openrouter::oauth::{self, DEFAULT_LABEL};
-use crate::store::settings::secrets::Service;
+use crate::store::settings::secrets::{Secrets, Service};
 
 /// Parameters to begin an OpenRouter OAuth PKCE flow.
 #[derive(Debug, Deserialize, ToSchema)]
@@ -123,9 +123,10 @@ async fn finish(
         other => Error::new(Code::Upstream, other.to_string()),
     })?;
     let label = clean_label(given.label.as_deref()).unwrap_or(&started_label);
-    let mut secrets = shared.secrets()?;
-    secrets.add(&Service::OpenRouter.name(), key.secret(), label);
-    secrets.save(shared.data())?;
+    Secrets::change::<_, Error>(shared.data(), |secrets| {
+        secrets.add(&Service::OpenRouter.name(), key.secret(), label);
+        Ok(())
+    })?;
     keys::shown(&shared, Service::OpenRouter)
 }
 

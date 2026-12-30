@@ -1,3 +1,5 @@
+use sha2::{Digest, Sha256};
+
 /// A folder of the user folder, with the name SillyTavern gives it. The list
 /// follows `USER_DIRECTORY_TEMPLATE` in SillyTavern's `src/users.js`
 /// (<https://github.com/SillyTavern/SillyTavern/blob/release/src/users.js>).
@@ -116,6 +118,8 @@ const RESERVED: [&str; 24] = [
 
 const NAME_BYTES: usize = 255;
 
+const MAX_EXTENSION_BYTES: usize = 16;
+
 pub(crate) fn safe_name(name: &str) -> Option<String> {
     let kept: String = name
         .chars()
@@ -133,8 +137,28 @@ pub(crate) fn safe_name(name: &str) -> Option<String> {
         return None;
     }
     let trimmed = kept.trim_end_matches(['.', ' ']);
-    let cut = &trimmed[..boundary(trimmed, NAME_BYTES)];
-    (!cut.is_empty()).then(|| cut.to_owned())
+    (!trimmed.is_empty()).then(|| fitted(trimmed))
+}
+
+fn fitted(name: &str) -> String {
+    if name.len() <= NAME_BYTES {
+        return name.to_owned();
+    }
+    let Some((stem, extension)) = name.rsplit_once('.').filter(|(_, extension)| {
+        extension.len() <= MAX_EXTENSION_BYTES
+            && extension.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    }) else {
+        return name[..boundary(name, NAME_BYTES)].to_owned();
+    };
+    let digest = Sha256::digest(name.as_bytes());
+    let mark: String = digest
+        .iter()
+        .take(4)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let tail = format!("~{mark}.{extension}");
+    let kept = boundary(stem, NAME_BYTES - tail.len());
+    format!("{}{tail}", &stem[..kept])
 }
 
 fn boundary(text: &str, limit: usize) -> usize {

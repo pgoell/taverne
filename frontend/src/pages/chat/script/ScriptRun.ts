@@ -24,7 +24,6 @@ const ScriptRunMessage = UiSchema.TaggedEnum({
 });
 type ScriptRunMessage = typeof ScriptRunMessage.Type;
 
-/** What the run tells whoever started it. */
 export const ScriptRunEvents = UiSchema.TaggedEnum({
   /**
    * What a command wrote for the reader, such as the text `/genstream` streams.
@@ -154,7 +153,6 @@ const phone = () =>
 const button =
   "inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold transition-colors";
 
-/** What a press of one of the dialog's buttons sends. */
 const closing = (how: Closed["how"], label = "") =>
   ScriptRunMessage.ClosedDialog({ closed: { how, label } });
 

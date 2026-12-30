@@ -165,4 +165,49 @@ describe("a URL in a style", () => {
       render('<div style="background: url(javascript:alert(1))">x</div>', "allowed").html,
     ).not.toContain("javascript");
   });
+
+  it.each([
+    [
+      "an escaped url() behind a variable",
+      String.raw`--a: \75rl(https://example.com/a.png); background-image: var(--a)`,
+    ],
+    ["a shorthand that holds a variable", "background: url(https://example.com/a.png) var(--e,)"],
+    [
+      "a string an image-set() takes from a variable",
+      "--a: 'https://example.com/a.png'; background-image: image-set(var(--a) 1x)",
+    ],
+    [
+      "a string a src() takes from a variable",
+      "--a: 'https://example.com/a.png'; background-image: src(var(--a))",
+    ],
+    ["an escaped scheme", String.raw`--a: url(https\3a //example.com/a.png)`],
+    ["an escaped quote in the URL", String.raw`--a: \75rl("https://example.com/\"a.png")`],
+    ["escaped white space before the URL", String.raw`--a: url(\9 https://example.com/a.png)`],
+    [
+      "a quote in a comment",
+      `--a: image-set(/*'*/ 'https://example.com/a.png' 1x); background-image: var(--a)`,
+    ],
+  ])("cannot hide from the policy behind %s", (_name, css) => {
+    const element = document.createElement("div");
+    element.setAttribute("style", css);
+    for (const text of [`${element.outerHTML}\n`, `<style>.a { ${css} }</style><p>x</p>`]) {
+      const { html, blocked } = render(text, "blocked");
+      expect(html).not.toMatch(/(?:url|image-set|src)\(/);
+      expect(blocked).toBe(true);
+      expect(render(text, "allowed").html).toContain("example.com");
+      expect(render(text, "allowed").blocked).toBe(false);
+    }
+  });
+
+  it("leaves variables, local URLs and shorthands alone while media is blocked", () => {
+    const { html, blocked } = render(
+      '<div style="--tint: red; --pic: url(/a.png); background: var(--pic); color: var(--tint)">x</div>',
+      "blocked",
+    );
+    const style = html.replaceAll("&quot;", '"');
+    expect(style).toContain("--tint: red");
+    expect(style).toMatch(/--pic: url\("?\/a\.png"?\)/);
+    expect(style).toContain("background: var(--pic)");
+    expect(blocked).toBe(false);
+  });
 });

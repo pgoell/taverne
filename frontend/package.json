@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@94271bb",
-    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@94271bb",
     "@fontsource-variable/noto-sans": "^5.3.0",
     "@fontsource/noto-serif": "^5.3.0",
     "dompurify": "^3.5.0",

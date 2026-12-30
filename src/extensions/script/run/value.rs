@@ -65,14 +65,6 @@ impl Value {
             Self::Closure(closure) => Some(closure),
         }
     }
-
-    /// Whether the value is text that reads as a number, which decides
-    /// whether `/if` compares its operands as numbers.
-    #[must_use]
-    pub fn is_numeric(&self) -> bool {
-        self.as_text()
-            .is_some_and(|text| !text.trim().is_empty() && number(text).is_some())
-    }
 }
 
 /// JavaScript's `Number(text)`, with `None` for the `NaN` it answers for text
@@ -112,10 +104,6 @@ fn radix_digits(text: &str) -> Option<Option<f64>> {
         "0b" => (&text[2..], 2),
         _ => return None,
     };
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "JavaScript's Number holds every value as a f64, so a long literal loses the same digits there"
-    )]
     Some(
         u128::from_str_radix(digits, radix)
             .ok()

@@ -15,23 +15,15 @@ import { NotePanel } from "./note/NotePanel.ts";
 import { PromptPanel } from "./PromptPanel.ts";
 import { SummaryPanel } from "./SummaryPanel.ts";
 
-/**
- * The column beside the chat: the chat history while picking or creating one,
- * the next prompt while inspecting it, the chat's author's note while writing
- * one, its summary while reading it, else who the chat is with, a character or
- * a group's members.
- */
 export const SidePanel = (
   h: Html.H<ChatPageMessage>,
   options: {
     /** The character's card, nothing in a group's chat. */
     readonly card: string | undefined;
-    /** Whose chat it is, which the author's note and the summary are written through. */
     readonly owner: Owner;
     readonly ownerName: string;
     readonly chat: string | undefined;
     readonly chats: ReadonlyArray<Chats_Summary>;
-    /** The page the chat is read at, which the note and its revision come from. */
     readonly page: Page | undefined;
     readonly character: Character | undefined;
     readonly group: Group | undefined;
@@ -43,9 +35,7 @@ export const SidePanel = (
     readonly summarizing: boolean;
     /** Whether the panel stands over the chat, which only a narrow screen needs. */
     readonly about: boolean;
-    /** Whether a member can be asked to speak now. */
     readonly ready: boolean;
-    /** Whether the active chat is currently busy replying or deleting. */
     readonly busy: boolean;
     readonly prompt: AsyncResult.AsyncResult<Reply_Prompt, string>;
     /** Whether the character's creator notes load media from another origin. */

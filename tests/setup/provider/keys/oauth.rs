@@ -13,24 +13,16 @@ use taverne::api::guard::Hosts;
 use taverne::api::state::Shared;
 use taverne::provider::chat::openrouter::client::KEY_VAR;
 use taverne::provider::chat::openrouter::oauth::challenge_of;
+use taverne::provider::key::Key;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tower::ServiceExt;
 
+use super::{app_with_env, keyless};
 use crate::{Fixture, get};
 
 const MINTED_KEY: &str = "sk-or-v1-minted-oauth-secret-987";
 const ENV_KEY: &str = "sk-or-v1-env-override-secret-env";
-
-fn without_env_key() {
-    // SAFETY: nextest runs each test in a process of its own, so no thread reads it.
-    unsafe { std::env::remove_var(KEY_VAR) };
-}
-
-fn with_env_key() {
-    // SAFETY: as in `without_env_key`.
-    unsafe { std::env::set_var(KEY_VAR, ENV_KEY) };
-}
 
 struct Recorded {
     path: String,
@@ -161,10 +153,9 @@ fn secrets_file(fixture: &Fixture) -> Value {
 
 #[tokio::test]
 async fn pkce_flow_verifies_s256_and_saves_key_server_side_without_exposing_it() {
-    without_env_key();
     let fixture = Fixture::new("oauth-happy");
     let fake = FakeOpenRouter::start(200, json!({"key": MINTED_KEY})).await;
-    let app = fixture.app_asking(&fake.base);
+    let app = keyless(&fixture, &fake.base);
 
     let (status, started) = post_with_headers(
         app.clone(),
@@ -250,10 +241,9 @@ async fn pkce_flow_verifies_s256_and_saves_key_server_side_without_exposing_it()
 
 #[tokio::test]
 async fn custom_label_from_start_is_saved_in_secrets_json() {
-    without_env_key();
     let fixture = Fixture::new("oauth-label");
     let fake = FakeOpenRouter::start(200, json!({"key": MINTED_KEY})).await;
-    let app = fixture.app_asking(&fake.base);
+    let app = keyless(&fixture, &fake.base);
 
     let (status, started) = post_with_headers(
         app.clone(),
@@ -284,7 +274,6 @@ async fn custom_label_from_start_is_saved_in_secrets_json() {
 
 #[tokio::test]
 async fn expired_and_unknown_states_are_rejected_without_calling_upstream() {
-    without_env_key();
     let fixture = Fixture::new("oauth-expired");
     let fake = FakeOpenRouter::start(200, json!({"key": MINTED_KEY})).await;
     let shared = Shared::new(fixture.data(), &fake.base).with_oauth_ttl(Duration::from_millis(25));
@@ -339,14 +328,13 @@ async fn expired_and_unknown_states_are_rejected_without_calling_upstream() {
 
 #[tokio::test]
 async fn upstream_exchange_error_scrubs_code_and_writes_no_key() {
-    without_env_key();
     let fixture = Fixture::new("oauth-upstream-err");
     let fake = FakeOpenRouter::start(
         401,
         json!({"error": {"message": "rejected auth_code_secret_xyz"}}),
     )
     .await;
-    let app = fixture.app_asking(&fake.base);
+    let app = keyless(&fixture, &fake.base);
 
     let (_, started) = post_with_headers(
         app.clone(),
@@ -377,7 +365,6 @@ async fn upstream_exchange_error_scrubs_code_and_writes_no_key() {
 
 #[tokio::test]
 async fn callback_url_validation_respects_hosts_origin_and_blocks_open_redirects() {
-    without_env_key();
     let fixture = Fixture::new("oauth-callback-validation");
     let shared = Shared::new(fixture.data(), "http://127.0.0.1:1/api/v1");
     let app = router(shared, Hosts::new(["taverne.example"]));
@@ -461,10 +448,9 @@ async fn callback_url_validation_respects_hosts_origin_and_blocks_open_redirects
 
 #[tokio::test]
 async fn environment_key_override_still_saves_oauth_key_and_reports_environment_origin() {
-    with_env_key();
     let fixture = Fixture::new("oauth-env-override");
     let fake = FakeOpenRouter::start(200, json!({"key": MINTED_KEY})).await;
-    let app = fixture.app_asking(&fake.base);
+    let app = app_with_env(&fixture, &fake.base, [(KEY_VAR, Key::new(ENV_KEY))]);
 
     let (_, started) = post_with_headers(
         app.clone(),

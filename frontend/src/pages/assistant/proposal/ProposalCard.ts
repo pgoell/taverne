@@ -11,17 +11,9 @@ import {
   type ProposedField,
   remainingFieldsOf,
 } from "../conversation.ts";
-import {
-  FieldBody,
-  formatForEdit,
-  InlineEditor,
-  PlainValue,
-  parseEditedValue,
-} from "./FieldView.ts";
+import { FieldBody, InlineEditor, PlainValue } from "./FieldView.ts";
 import { isEmpty, labelOf, shownField } from "./format.ts";
 import { headingOf, isNew, neededFieldsOf, nounOf, placeOf, type Target } from "./targets.ts";
-
-export { formatForEdit, parseEditedValue };
 
 type H = Html.H<AssistantMessage>;
 

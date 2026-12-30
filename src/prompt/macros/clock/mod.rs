@@ -16,6 +16,18 @@ pub(super) use humanize::span;
 /// `{{timeDiff}}` answers when either side is no date.
 pub(super) const INVALID: &str = "Invalid date";
 
+impl Clock {
+    /// This moment, in the zone the server runs in.
+    #[must_use]
+    pub fn now() -> Self {
+        let now = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system());
+        Self {
+            now: now.timestamp().as_millisecond(),
+            offset: now.offset().seconds() / 60,
+        }
+    }
+}
+
 /// The same instant read at another offset, as `{{time::UTC+2}}` reads it.
 pub(super) fn at(clock: Clock, offset: i32) -> Clock {
     Clock {

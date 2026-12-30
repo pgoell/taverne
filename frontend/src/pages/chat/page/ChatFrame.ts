@@ -29,20 +29,12 @@ import { type Reply, streaming } from "../messages/reply/Pending.ts";
 import { PersonaPicker } from "../persona/Persona.ts";
 import { CommandBar } from "../script/CommandBar.ts";
 import type { Offer } from "../script/Completion.ts";
-import { ComposerBox } from "./ComposerBox.ts";
+import { ComposerBox, touchFirst } from "./ComposerBox.ts";
 import { ChatMenuButton } from "./menu/ChatMenu.ts";
 import { ChatSwitcher } from "./panels/history/ChatRow.ts";
 
-/** The look of the one main button on a page. */
 export const primaryButton =
   "inline-flex h-9 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50";
-
-/**
- * SillyTavern's "Send on Enter: Auto": a phone or tablet keyboard's Enter
- * starts a new line and only the Send button sends.
- */
-const touchFirst = () =>
-  globalThis.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
 
 const headerButton =
   "flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
@@ -50,7 +42,6 @@ const headerButton =
 /** A chip too small for a thumb: from `sm` it is in the bar, below it in the chat's menu. */
 const folded = "max-sm:hidden";
 
-/** Button text label shown once the header container has enough width to fit every chip cleanly. */
 const headerLabel = "hidden @[54rem]:inline";
 
 const NameForm = (h: Html.H<ChatPageMessage>, name: string) =>
@@ -140,14 +131,12 @@ const HeaderToggle = (
       h.span.class(cn(headerLabel)).children(options.label),
     );
 
-/** The bar above a chat: who it is with, which of their chats, and how long it is. */
 export const Header = (
   h: Html.H<ChatPageMessage>,
   options: {
     /** The card stems of who the chat is with: the character, or a group's members. */
     readonly pictures: ReadonlyArray<string>;
     readonly name: string;
-    /** The page that edits the character or the group. */
     readonly edit: string;
     readonly chat: string | undefined;
     readonly chats: ReadonlyArray<Chats_Summary>;
@@ -281,7 +270,6 @@ export const Header = (
 /** What the empty box says: a name too long for one line at phone width is left out. */
 const placeholderFor = (name: string) => (name.length > 18 ? "Message…" : `Message ${name}…`);
 
-/** What a key in the composer does: an open completion list takes it first. */
 const typed = (
   options: { readonly offer: Offer | null; readonly picked: number },
   pressed: { readonly key: string; readonly shift: boolean; readonly composing: boolean },
@@ -325,7 +313,6 @@ export const Composer = (
     /** The chat a picture would be drawn into: a group's chat draws none. */
     readonly owner: Owner;
     readonly chat: string | undefined;
-    /** What the command input offers, or null when it offers nothing. */
     readonly offer: Offer | null;
     readonly picked: number;
     /** Where the last completion taken left the caret, which the box restores. */
@@ -406,7 +393,9 @@ export const Composer = (
                     .class(cn("mr-auto min-w-0 sm:order-first sm:mr-0 sm:basis-full"))
                     .children(PersonaPicker(h, { props: options.persona })),
                 AttachButton(h, tool),
-                AutoNarration(h, arrived(options.reply)),
+                AutoNarration(h, arrived(options.reply), (reason) =>
+                  ChatPageMessage.FailedChange({ reason }),
+                ),
                 DrawPicture(h, {
                   card: byOwner<string | null>(options.owner, {
                     card: (card) => card,
@@ -452,7 +441,6 @@ export const Composer = (
       ),
   );
 
-/** What a chat page shows before its character or group has any chat. */
 export const NoChats = (h: Html.H<ChatPageMessage>) =>
   h.div
     .class(cn("m-auto flex flex-col items-center gap-3"))

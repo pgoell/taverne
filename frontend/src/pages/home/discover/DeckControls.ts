@@ -9,12 +9,12 @@ import {
   Trash2,
   X,
 } from "lucide";
+import type { Discover_DeckFilter, Discover_DeckMode } from "../../../api/generated.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { AppRoute } from "../../../routes.ts";
-import type { DeckFilter, DeckMode } from "./deck.ts";
 
-const filterOptions: ReadonlyArray<{ readonly id: DeckFilter; readonly label: string }> = [
+const filterOptions: ReadonlyArray<{ readonly id: Discover_DeckFilter; readonly label: string }> = [
   { id: "all", label: "All" },
   { id: "unchatted", label: "Unchatted" },
   { id: "favourites", label: "Favourites" },
@@ -24,13 +24,13 @@ const filterOptions: ReadonlyArray<{ readonly id: DeckFilter; readonly label: st
 export const DeckHeader = <M>(
   h: Html.H<M>,
   options: {
-    readonly filter: DeckFilter;
-    readonly mode: DeckMode;
+    readonly filter: Discover_DeckFilter;
+    readonly mode: Discover_DeckMode;
     readonly remaining: number;
     readonly total: number;
     readonly tuningOpen: boolean;
-    readonly onMode: (mode: DeckMode) => M;
-    readonly onFilter: (filter: DeckFilter) => M;
+    readonly onMode: (mode: Discover_DeckMode) => M;
+    readonly onFilter: (filter: Discover_DeckFilter) => M;
     readonly onToggleTuning: M;
     readonly onShuffle: M;
   },
@@ -224,7 +224,7 @@ export const EmptyDeck = <M>(
   h: Html.H<M>,
   options: {
     readonly total: number;
-    readonly filter: DeckFilter;
+    readonly filter: Discover_DeckFilter;
     readonly onReset: M;
     readonly onShowAll: M;
   },

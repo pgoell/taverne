@@ -27,16 +27,15 @@ use text::{Server, Text};
 
 use super::Kind;
 use super::lore::{self, TurnLore};
-use super::media::{self, LeftOut, Pending};
+use super::media::{self, LeftOut};
 use crate::api::error::Error;
 use crate::api::routes::chats::messages::filling::{
-    Filled, Filling, Place, clock, fill_greeting, persona_of, user_name,
+    Filled, Filling, Place, fill_greeting, persona_of, user_name,
 };
 use crate::api::state::Shared;
 use crate::extensions::script::tools::Actions;
 use crate::format::chat::{Chat, Header, NewMessage};
-use crate::prompt::build::chat_completion::message::Message;
-use crate::prompt::build::chat_completion::request::processing::{Processed, PromptNames, process};
+use crate::prompt::build::chat_completion::request::processing::PromptNames;
 use crate::prompt::build::chat_completion::settings::Settings as Builder;
 use crate::prompt::build::chat_completion::{Request as Build, build};
 use crate::prompt::build::context::Inputs;
@@ -51,17 +50,17 @@ use crate::prompt::build::tools::set::{Action, Tools};
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
 use crate::prompt::injection::summary::{Settings as Summaries, held};
+use crate::prompt::macros::context::Clock;
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine::evaluate;
 use crate::prompt::regex::script::Placement;
 use crate::prompt::regex::scripts::{self, At, Scripts, Stage};
 use crate::prompt::tokens::TokenCounter;
-use crate::provider::backend::Request;
+use crate::provider::backend::Sampling;
 use crate::store::characters::Characters;
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::personas::Position;
-use crate::store::settings::profiles::source::Source;
 use chat::preset::{Inlining, builder_settings, model_of, preset_fields};
 
 pub(crate) static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
@@ -84,11 +83,9 @@ pub(super) struct Turn {
     /// The round a group's reply belongs to, `extra.gen_id`, which a
     /// regenerated round takes off the chat whole.
     pub gen_id: Option<i64>,
-    /// The prompt as the builder made it, each message with its source.
-    pub prompt: Vec<Message>,
     /// The prompt the budget ran out on, when it did.
     pub exceeded: Option<String>,
-    pub request: Request,
+    pub outgoing: Outgoing,
     /// The variables as the build left them.
     pub variables: Variables,
     /// The two stores as the files held them when the turn was prepared.
@@ -124,20 +121,31 @@ pub(super) struct Turn {
     pub left_out: Vec<LeftOut>,
     /// The tools the model is told of, none when the preset offers none.
     pub tools: Tools,
-    pending: Vec<Pending>,
-    inlining: Inlining,
     pub builder: Builder,
-    /// The prompt and request of a turn for a text completion server, which
-    /// then sends nothing of [`Self::prompt`] and [`Self::request`].
-    pub text: Option<Text>,
-    /// The chat completion source the settings name, which a chat completion
-    /// turn's message keeps as `extra.api`.
-    source: String,
-    /// Where each message of the processed request came from, once it is
-    /// ready.
-    origins: Option<Vec<Option<usize>>>,
     scripts: Scripts,
     pub context: Context,
+}
+
+pub(super) enum Outgoing {
+    Chat(Box<chat::Chat>),
+    Text(Box<Text>),
+}
+
+impl Outgoing {
+    fn sampling(&mut self) -> &mut Sampling {
+        match self {
+            Self::Chat(chat) => &mut chat.request.sampling,
+            Self::Text(text) => &mut text.completion.samplers.common,
+        }
+    }
+
+    pub fn limit_reply(&mut self, tokens: u32) {
+        self.sampling().max_tokens = Some(tokens);
+    }
+
+    pub fn add_stops(&mut self, stops: &[String]) {
+        self.sampling().stop.extend_from_slice(stops);
+    }
 }
 
 impl Turn {
@@ -155,9 +163,9 @@ impl Turn {
 
     /// `text` the model sent, as a text completion turn cleans it up.
     pub fn cleaned(&mut self, text: &str) -> String {
-        match &self.text {
-            Some(found) => found.clean(text, &self.context, &mut self.variables),
-            None => text.to_owned(),
+        match &self.outgoing {
+            Outgoing::Text(found) => found.clean(text, &self.context, &mut self.variables),
+            Outgoing::Chat(_) => text.to_owned(),
         }
     }
 
@@ -166,24 +174,16 @@ impl Turn {
     /// preset's post-processing runs, which may merge messages and so must
     /// come after the media find their messages.
     pub async fn ready(&mut self, shared: &Shared) {
-        let pending = std::mem::take(&mut self.pending);
-        media::attach(
-            shared,
-            pending,
-            self.inlining,
-            &mut self.request,
-            &mut self.left_out,
-        )
-        .await;
+        let Outgoing::Chat(chat) = &mut self.outgoing else {
+            return;
+        };
         let names = PromptNames {
             char: &self.character,
             user: &self.context.user,
             group: &self.members,
         };
-        let messages = std::mem::take(&mut self.request.messages);
-        let Processed { messages, origins } = process(messages, self.builder.processing, &names);
-        self.request.messages = messages;
-        self.origins = Some(origins);
+        chat.ready(shared, self.builder.processing, &names, &mut self.left_out)
+            .await;
     }
 
     /// The reply as `cleanUpMessage` leaves it: a group member's without the
@@ -255,7 +255,7 @@ pub(super) async fn prepare(
             usize::try_from(preset.openai_max_tokens).unwrap_or_default(),
         ),
     };
-    let clock = clock();
+    let clock = Clock::now();
     let random_seed = random();
     let context_of = |chat: &Chat, variables: &mut Variables| {
         let persona = persona_of(&settings, chat);
@@ -405,7 +405,7 @@ pub(super) async fn prepare(
     recalled.raise(&mut injections);
     let mut builder = builder_settings(&preset, &settings);
     let generation = kind.generation(wanted.instruction);
-    let (prompt, exceeded, variables, text) = match server {
+    let (outgoing, exceeded, tools, variables) = match server {
         Some(server) => {
             builder.continue_postfix.clear();
             let inputs = TextInputs {
@@ -423,7 +423,12 @@ pub(super) async fn prepare(
             let count = |text: &str| COUNTER.count(&model, text);
             let continued = continued.map(|message| message.text().to_owned());
             let text = Text::build(server, &inputs, &context, &mut variables, &count, continued)?;
-            (Vec::new(), None, variables, Some(text))
+            (
+                Outgoing::Text(Box::new(text)),
+                None,
+                Tools::default(),
+                variables,
+            )
         }
         None => {
             let built = build(Build {
@@ -441,28 +446,36 @@ pub(super) async fn prepare(
                 variables,
                 counter: &COUNTER,
             });
-            (built.messages, built.exceeded, built.variables, None)
+            let tools = if builder.function_calling {
+                let scripted = cast
+                    .ensemble
+                    .is_none()
+                    .then(|| Arc::new(Actions::new(shared, card, chat_id)) as Arc<dyn Action>);
+                Tools::read(&settings, scripted).with_policy(shared.outbound_policy())
+            } else {
+                Tools::default()
+            };
+            let sent = chat::Chat::new(
+                chat::Built {
+                    model: &model,
+                    prompt: built.messages,
+                    preset: &preset,
+                    settings: &builder,
+                    file: &settings,
+                    tools: &tools,
+                    may_call: matches!(plan, Some(Plan::Append | Plan::Replace(_))),
+                },
+                &prompted,
+                Inlining::of(&fields),
+            );
+            (
+                Outgoing::Chat(Box::new(sent)),
+                built.exceeded,
+                tools,
+                built.variables,
+            )
         }
     };
-    let pending = media::pending(&prompt, &prompted);
-    let tools = if builder.function_calling && text.is_none() {
-        let scripted = cast
-            .ensemble
-            .is_none()
-            .then(|| Arc::new(Actions::new(shared, card, chat_id)) as Arc<dyn Action>);
-        Tools::read(&settings, scripted).with_policy(shared.outbound_policy())
-    } else {
-        Tools::default()
-    };
-    let request = chat::request(&chat::Built {
-        model: &model,
-        prompt: &prompt,
-        preset: &preset,
-        settings: &builder,
-        file: &settings,
-        tools: &tools,
-        may_call: matches!(plan, Some(Plan::Append | Plan::Replace(_))),
-    });
     Ok(Turn {
         members: names.unwrap_or_default(),
         trimming: GroupTrimming::read(&settings),
@@ -475,9 +488,8 @@ pub(super) async fn prepare(
         } else {
             Placement::AiOutput
         },
-        prompt,
         exceeded,
-        request,
+        outgoing,
         variables_before: before,
         variables,
         timers_before,
@@ -491,15 +503,7 @@ pub(super) async fn prepare(
         earlier,
         left_out,
         tools,
-        pending,
-        inlining: Inlining::of(&fields),
         builder,
-        text,
-        source: Source::read(&settings).map_or_else(
-            |_| "openrouter".to_owned(),
-            |source| source.service.slug().to_owned(),
-        ),
-        origins: None,
         scripts,
         context,
     })

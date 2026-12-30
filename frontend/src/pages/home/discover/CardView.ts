@@ -1,7 +1,7 @@
 import { Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 import { ChevronDown, ChevronUp, Maximize2, Pencil, Sparkles, Star } from "lucide";
-import type { Characters_Entry } from "../../../api/generated.ts";
+import type { Characters_Entry, Discover_DeckFilter } from "../../../api/generated.ts";
 import { pictureUrl } from "../../../api/Taverne.ts";
 import { ago } from "../../../components/ago.ts";
 import { cn } from "../../../components/ui/cn.ts";
@@ -14,7 +14,6 @@ import { EmptyDeck } from "./DeckControls.ts";
 import {
   type CardDetails,
   cardMotionStyle,
-  type DeckFilter,
   type DragState,
   dragPreview,
   type QueueItem,
@@ -341,7 +340,7 @@ export const CardStage = <M>(
     readonly loaded: boolean;
     readonly failed: boolean;
     readonly total: number;
-    readonly filter: DeckFilter;
+    readonly filter: Discover_DeckFilter;
     readonly active: { readonly card: Characters_Entry; readonly meta: QueueItem } | undefined;
     readonly next: { readonly card: Characters_Entry; readonly meta: QueueItem } | undefined;
     readonly chips: ReadonlyArray<Chip>;

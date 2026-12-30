@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 use super::super::Streamed;
 use super::super::run::{Arrived, Reply};
 use super::plan::Plan;
-use super::random;
+use super::{Outgoing, random};
 use crate::api::error::Error;
 use crate::api::routes::chats::now;
 use crate::prompt::build::chat_completion::request::processing::{PromptNames, process};
@@ -109,17 +109,17 @@ impl Reply {
             failed,
         };
         let _gone = self.out.send(Streamed::Tools(called).event());
-        self.send_back(&arrived.text, &invocations);
-        if round >= ROUNDS {
-            self.turn.request.may_call = false;
-        }
+        self.send_back(&arrived.text, &invocations, round < ROUNDS);
         Ok(())
     }
 
     /// The calls and their results, added to the request as
     /// `populateChatHistory` sends them. A post-processing mode that keeps no
     /// tool calls turns them into text.
-    fn send_back(&mut self, text: &str, invocations: &[Invocation]) {
+    fn send_back(&mut self, text: &str, invocations: &[Invocation], may_call: bool) {
+        let Outgoing::Chat(chat) = &mut self.turn.outgoing else {
+            return;
+        };
         let mut calls = Message::text(Role::Assistant, text);
         calls.tool_calls = invocations.iter().map(Invocation::call).collect();
         let results = invocations.iter().map(|invocation| {
@@ -142,6 +142,7 @@ impl Reply {
                 process(added, Processing::Merge, &names).messages
             }
         };
-        self.turn.request.messages.extend(added);
+        chat.request.messages.extend(added);
+        chat.request.may_call = may_call;
     }
 }

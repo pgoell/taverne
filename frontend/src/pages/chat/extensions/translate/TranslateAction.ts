@@ -5,6 +5,7 @@ import { Languages } from "lucide";
 import { Taverne, withReason } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
+import { iconButton } from "../../../../components/ui/Panel.ts";
 import { ChatsTag } from "../../../../queries/tags.ts";
 
 const TranslateActionMessage = UiSchema.TaggedEnum({
@@ -77,15 +78,6 @@ const TranslateActionDef = Html.component({
   restore: () => ({ busy: false }),
 });
 
-/**
- * The look of the other actions in a message's toolbar. It is written here
- * rather than taken from `Controls.ts`, which declares this component, so the
- * two files do not import each other.
- */
-const action = cn(
-  "flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40",
-);
-
 const view = TranslateActionDef.fragment((h, model: { readonly busy: boolean }) => {
   const label = model.busy
     ? "Translating…"
@@ -93,7 +85,7 @@ const view = TranslateActionDef.fragment((h, model: { readonly busy: boolean }) 
       ? "Show the original"
       : "Translate";
   return h.button
-    .class(cn(action, h.props.translated && "text-primary"))
+    .class(cn(iconButton, h.props.translated && "text-primary"))
     .attrs({ type: "button", "aria-label": label, title: label })
     .attr("aria-pressed", h.props.translated ? "true" : "false")
     .disabled(model.busy)

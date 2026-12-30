@@ -279,6 +279,26 @@ let activeScope = "";
 const purify = DOMPurify(globalThis.window);
 keepMadeUpTags(purify, () => activeScope);
 
+const MAX_CACHED_RENDERS = 1000;
+
+/**
+ * Keeps the last results made, by key: every view of the chat draws each
+ * message again, a key typed in the composer among them. A Map keeps insertion
+ * order, so the first key is the one used longest ago.
+ */
+export const remembering = <A>() => {
+  const kept = new Map<string, A>();
+  return (key: string, make: () => A): A => {
+    const value = kept.get(key) ?? make();
+    kept.delete(key);
+    kept.set(key, value);
+    if (kept.size > MAX_CACHED_RENDERS) kept.delete(kept.keys().next().value ?? key);
+    return value;
+  };
+};
+
+const rendered = remembering<Rendered>();
+
 /** A message's Markdown, ready to put in the document. */
 export interface Rendered {
   readonly html: string;
@@ -304,30 +324,8 @@ export const render = (
   streaming = false,
 ): Rendered => {
   const key = `${policy}:${scope}:${streaming ? "1" : "0"}:${text}`;
-  const known = rendered.get(key);
-  if (known !== undefined) {
-    rendered.delete(key);
-    rendered.set(key, known);
-    return known;
-  }
-  const fresh = renderAnew(text, policy, scope, streaming);
-  rendered.set(key, fresh);
-  if (rendered.size > KEPT) rendered.delete(rendered.keys().next().value ?? key);
-  return fresh;
+  return rendered(key, () => renderAnew(text, policy, scope, streaming));
 };
-
-/**
- * How many rendered messages [`render`] keeps: a full page of the chat with
- * room for each message's reasoning, its swipes and a reply streaming in.
- */
-const KEPT = 1000;
-
-/**
- * Every view of the chat draws each message again, a key typed in the composer
- * among them, and Markdown with DOMPurify is the bulk of that cost. Map keeps
- * insertion order, so the first key is the one used longest ago.
- */
-const rendered = new Map<string, Rendered>();
 
 const sceneBarPattern = /^\[\s*([^\n[\]]+)\s*\]$/;
 const unclosedSceneBarPattern = /^\[\s*([^\n[\]]+?)\s*\]?$/;

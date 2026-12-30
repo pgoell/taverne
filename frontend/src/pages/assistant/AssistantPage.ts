@@ -46,12 +46,8 @@ import {
   toChoice,
   withKeptExistingItems,
 } from "./conversation.ts";
-import {
-  formatForEdit,
-  ProposalCard,
-  type ProposalViewState,
-  parseEditedValue,
-} from "./proposal/ProposalCard.ts";
+import { formatForEdit, parseEditedValue } from "./proposal/FieldView.ts";
+import { ProposalCard, type ProposalViewState } from "./proposal/ProposalCard.ts";
 
 const EditingField = Schema.Struct({
   id: Schema.String,

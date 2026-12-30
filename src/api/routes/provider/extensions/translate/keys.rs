@@ -8,6 +8,7 @@ use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::extensions::translate::backend::{DEEPL_KEY, LIBRE_KEY, LIBRE_URL};
 use crate::provider::key::Key;
+use crate::store::settings::secrets::Secrets;
 
 /// The label a value set here carries in SillyTavern's key list.
 const LABEL: &str = "taverne";
@@ -134,9 +135,10 @@ async fn set(
     if value.is_empty() {
         return Err(Error::new(Code::BadRequest, "the value is empty"));
     }
-    let mut secrets = shared.secrets()?;
-    secrets.add(secret.name(), value, LABEL);
-    secrets.save(shared.data())?;
+    Secrets::change::<_, Error>(shared.data(), |secrets| {
+        secrets.add(secret.name(), value, LABEL);
+        Ok(())
+    })?;
     shown(&shared)
 }
 
@@ -157,10 +159,10 @@ async fn clear(
     Path(secret): Path<String>,
 ) -> Result<axum::Json<Keys>, Error> {
     let secret = named(&secret)?;
-    let mut secrets = shared.secrets()?;
-    if secrets.remove_active(secret.name()) {
-        secrets.save(shared.data())?;
-    }
+    Secrets::change::<_, Error>(shared.data(), |secrets| {
+        secrets.remove_active(secret.name());
+        Ok(())
+    })?;
     shown(&shared)
 }
 

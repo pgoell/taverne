@@ -271,3 +271,41 @@ fn the_binary_names_the_missing_data_folder_and_fails() {
     );
     assert!(said.contains("TAVERNE_DATA"), "{said}");
 }
+
+#[test]
+fn keeps_the_extension_of_a_name_it_cuts() {
+    let scratch = Scratch::new("long-extension");
+    let data = scratch.open();
+    let file = |name: &str| {
+        let path = data.file(Kind::Worlds, &[name]).expect("a name");
+        path.file_name()
+            .expect("a file name")
+            .to_string_lossy()
+            .into_owned()
+    };
+
+    for stem in ["a".repeat(300), "\u{1f409}".repeat(80)] {
+        let cut = file(&format!("{stem}.json"));
+        assert!((252..=255).contains(&cut.len()), "{} bytes", cut.len());
+        assert!(cut.ends_with(".json"), "{cut}");
+        assert_eq!(file(&cut), cut);
+        assert_ne!(cut, file(&format!("{stem}2.json")));
+    }
+
+    let whole = format!("{}.json", "a".repeat(250));
+    assert_eq!(file(&whole), whole);
+    let sentence = format!("Dr. {}", "a b ".repeat(80));
+    assert_eq!(file(&sentence), sentence[..255]);
+}
+
+#[test]
+fn writes_a_file_whose_name_is_as_long_as_a_name_may_be() {
+    let scratch = Scratch::new("long-write");
+    let data = scratch.open();
+    let name = format!("{}.json", "a".repeat(250));
+    let path = data.file(Kind::Worlds, &[&name]).expect("a name");
+
+    data.write(&path, &mut &b"{}"[..]).expect("a write");
+
+    assert_eq!(names(&data.path(Kind::Worlds)), [name]);
+}

@@ -147,7 +147,7 @@ impl After {
             shared: reply.shared.clone(),
             who: Who::Card(reply.home.card()?.to_owned()),
             chat: reply.chat.clone(),
-            model: Some(reply.turn.request.model.clone()),
+            model: Some(reply.turn.model().to_owned()),
         })
     }
 
@@ -224,7 +224,7 @@ async fn ask(
     let mut turn = turn::prepare(shared, &cast, chat, opened.chat, None, wanted).await?;
     turn.ready(shared).await;
     if settings.response_length > 0 {
-        turn.request.sampling.max_tokens = Some(settings.response_length);
+        turn.outgoing.limit_reply(settings.response_length);
     }
     let (out, mut events) = mpsc::unbounded_channel();
     let drained = tokio::spawn(async move { while events.recv().await.is_some() {} });

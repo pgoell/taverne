@@ -4,7 +4,6 @@ import { trackerStartOffset } from "../prose/scripts/sections.ts";
 /** Comfortable reading-plus pace so fast models stay easy to follow without making readers wait. */
 export const DEFAULT_CHARS_PER_SECOND = 85;
 
-/** Cadence between paced emissions in milliseconds (~31 Hz). */
 export const DEFAULT_TICK_MS = 32;
 
 const MAX_ELAPSED_MS = 1000;
@@ -17,7 +16,6 @@ const instantBlockOpenAll = /<internal_states(?=[ \t/>])|<!--\s*GFX_START\s*-->/
 const instantBlockClose = /<\/internal_states\s*>|<!--\s*GFX_END\s*-->/i;
 const instantBlockCloseAll = /<\/internal_states\s*>|<!--\s*GFX_END\s*-->/gi;
 
-/** A single paced slice taken from a buffered text string. */
 export interface PacedChunk {
   readonly chunk: string;
   readonly rest: string;
@@ -201,21 +199,15 @@ export const takePacedChunk = (
   );
 };
 
-/** Configuration for pacing text emissions in a reply event stream. */
 export interface PaceOptions<A> {
-  /** Extracts the text payload from an item to pace, or undefined for non-text items. */
   readonly textOf: (item: A) => string | undefined;
-  /** Rebuilds a text item for a paced slice. */
   readonly makeText: (text: string) => A;
   /** Items that pass through immediately without waiting behind buffered text. */
   readonly immediate?: (item: A) => boolean;
   /** Items that flush all buffered text immediately before passing through. */
   readonly flushOn?: (item: A) => boolean;
-  /** Optional external signal that flushes buffered text immediately. */
   readonly flush?: Effect.Effect<void>;
-  /** Target pace in visible characters per second. */
   readonly charsPerSecond?: number;
-  /** Interval between paced ticks in milliseconds. */
   readonly tickMs?: number;
 }
 
@@ -238,7 +230,6 @@ const registerReplyFlush = (key: string, onFlush: () => void): (() => void) => {
   };
 };
 
-/** Flushes any active paced stream for `key` immediately. */
 export const triggerReplyFlush = (key: string): void => {
   const set = flushListeners.get(key);
   if (set === undefined) return;

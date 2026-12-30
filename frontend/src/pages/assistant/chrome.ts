@@ -4,13 +4,11 @@ import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { input, quietButton } from "../../components/ui/Panel.ts";
 import { AppRoute, chatUrl, groupChatUrl } from "../../routes.ts";
+import { touchFirst } from "../chat/page/ComposerBox.ts";
 import { AssistantMessage } from "./actions.ts";
 import type { ScopeProps } from "./conversation.ts";
 
 type H = Html.H<AssistantMessage>;
-
-const touchFirst = () =>
-  globalThis.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
 
 const suggestions = (
   name: string | null,

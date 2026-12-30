@@ -5,7 +5,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::error::{Code, Error, Failure, Json};
-use crate::api::state::{Shared, picked};
+use crate::api::state::Shared;
 use crate::provider::key::Source;
 use crate::store::settings::secrets::{Secrets, Service};
 
@@ -80,9 +80,9 @@ fn service(slug: &str) -> Result<Service, Error> {
     })
 }
 
-fn shown_of(secrets: &Secrets, service: Service) -> Shown {
+fn shown_of(shared: &Shared, secrets: &Secrets, service: Service) -> Shown {
     let entries = secrets.list(&service.name());
-    let found = picked(service, secrets.active(&service.name()));
+    let found = shared.pick_service(service, secrets.active(&service.name()));
     Shown {
         hint: found.as_ref().map(|(key, _)| key.hint()),
         origin: found.map(|(_, source)| match source {
@@ -102,7 +102,7 @@ fn shown_of(secrets: &Secrets, service: Service) -> Shown {
 }
 
 pub(super) fn shown(shared: &Shared, service: Service) -> Result<axum::Json<Shown>, Error> {
-    Ok(axum::Json(shown_of(&shared.secrets()?, service)))
+    Ok(axum::Json(shown_of(shared, &shared.secrets()?, service)))
 }
 
 /// Every provider taverne keeps keys for, with the keys of each, masked.
@@ -120,7 +120,7 @@ async fn list(State(shared): State<Shared>) -> Result<axum::Json<Vec<Provider>>,
             .into_iter()
             .map(|service| Provider {
                 provider: service.slug().to_owned(),
-                shown: shown_of(&secrets, service),
+                shown: shown_of(&shared, &secrets, service),
             })
             .collect(),
     ))
@@ -180,9 +180,10 @@ async fn set(
         .map(str::trim)
         .filter(|label| !label.is_empty())
         .unwrap_or(LABEL);
-    let mut secrets = shared.secrets()?;
-    secrets.add(&service.name(), key, label);
-    secrets.save(shared.data())?;
+    Secrets::change::<_, Error>(shared.data(), |secrets| {
+        secrets.add(&service.name(), key, label);
+        Ok(())
+    })?;
     shown(&shared, service)
 }
 
@@ -206,10 +207,10 @@ async fn clear(
     Path(provider): Path<String>,
 ) -> Result<axum::Json<Shown>, Error> {
     let service = service(&provider)?;
-    let mut secrets = shared.secrets()?;
-    if secrets.remove_active(&service.name()) {
-        secrets.save(shared.data())?;
-    }
+    Secrets::change::<_, Error>(shared.data(), |secrets| {
+        secrets.remove_active(&service.name());
+        Ok(())
+    })?;
     shown(&shared, service)
 }
 
@@ -233,11 +234,13 @@ async fn pick(
     Path((provider, id)): Path<(String, String)>,
 ) -> Result<axum::Json<Shown>, Error> {
     let service = service(&provider)?;
-    let mut secrets = shared.secrets()?;
-    if !secrets.select(&service.name(), &id) {
-        return Err(no_key(&id));
-    }
-    secrets.save(shared.data())?;
+    Secrets::change(shared.data(), |secrets| {
+        if secrets.select(&service.name(), &id) {
+            Ok(())
+        } else {
+            Err(no_key(&id))
+        }
+    })?;
     shown(&shared, service)
 }
 
@@ -262,11 +265,13 @@ async fn remove(
     Path((provider, id)): Path<(String, String)>,
 ) -> Result<axum::Json<Shown>, Error> {
     let service = service(&provider)?;
-    let mut secrets = shared.secrets()?;
-    if !secrets.remove(&service.name(), &id) {
-        return Err(no_key(&id));
-    }
-    secrets.save(shared.data())?;
+    Secrets::change(shared.data(), |secrets| {
+        if secrets.remove(&service.name(), &id) {
+            Ok(())
+        } else {
+            Err(no_key(&id))
+        }
+    })?;
     shown(&shared, service)
 }
 

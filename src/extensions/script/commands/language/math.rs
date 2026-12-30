@@ -257,10 +257,6 @@ fn written(value: f64) -> String {
 fn fraction() -> f64 {
     let mut bytes = [0u8; 8];
     getrandom::getrandom(&mut bytes).expect("the system has a random source");
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "the drawn value is reduced to the 53 bits a f64 fraction holds, as Math.random does"
-    )]
     let drawn = (u64::from_le_bytes(bytes) >> 11) as f64;
     drawn / 9_007_199_254_740_992.0
 }

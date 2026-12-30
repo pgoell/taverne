@@ -97,9 +97,10 @@ impl Folder<'_> {
 pub struct Chats {
     pub(super) data: DataDir,
     limits: Backups,
-    backed_up: Mutex<HashMap<String, Timestamp>>,
-    writing: Mutex<()>,
+    writing: Mutex<BackedUp>,
 }
+
+pub(super) type BackedUp = HashMap<String, Timestamp>;
 
 /// A chat as [`Chats::open`] read it, with the revision a change to it names.
 #[derive(Debug)]
@@ -121,8 +122,7 @@ impl Chats {
         Self {
             data,
             limits,
-            backed_up: Mutex::new(HashMap::new()),
-            writing: Mutex::new(()),
+            writing: Mutex::default(),
         }
     }
 
@@ -183,7 +183,7 @@ impl Chats {
         now: Timestamp,
         edit: impl FnOnce(&mut Chat) -> Result<T, ChatError>,
     ) -> Result<(T, Revision), ChatError> {
-        let _writing = self.writing();
+        let mut writing = self.writing();
         let folder = folder.into();
         let path = self.path(folder, chat)?;
         let mut held = self.checked(&path, chat, seen)?;
@@ -191,7 +191,7 @@ impl Chats {
         let _has_header = held.set_metadata("integrity", Some(secrets::id().into()));
         let body = held.render();
         self.data.write(&path, &mut body.as_bytes())?;
-        self.back_up(folder.backup_name(chat), &body, now);
+        self.back_up(&mut writing, folder.backup_name(chat), &body, now);
         Ok((answer, Revision::of(body.as_bytes())))
     }
 
@@ -216,7 +216,7 @@ impl Chats {
         overwrite: Overwrite,
         now: Timestamp,
     ) -> Result<(), ChatError> {
-        let _writing = self.writing();
+        let mut writing = self.writing();
         let folder = folder.into();
         let path = self.path(folder, chat)?;
         if overwrite == Overwrite::Checked && self.changed(&path, held)? {
@@ -224,7 +224,7 @@ impl Chats {
         }
         let body = held.render();
         self.data.write(&path, &mut body.as_bytes())?;
-        self.back_up(folder.backup_name(chat), &body, now);
+        self.back_up(&mut writing, folder.backup_name(chat), &body, now);
         Ok(())
     }
 
@@ -393,7 +393,7 @@ impl Chats {
 
     /// Holds off every other write through this store, so that a read, its
     /// change and its write go together.
-    pub(super) fn writing(&self) -> MutexGuard<'_, ()> {
+    pub(super) fn writing(&self) -> MutexGuard<'_, BackedUp> {
         self.writing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -429,26 +429,18 @@ impl Chats {
     /// throttle fires once more at the end of the interval, which takes a
     /// timer; here a save inside the interval writes no backup and the next
     /// save past it does.
-    ///
-    /// The lock stays held across the write, because the folder-wide limit
-    /// reads and removes the backups of every character, so two saves at once
-    /// must not prune together.
-    pub(super) fn back_up(&self, card: &str, body: &str, now: Timestamp) {
+    pub(super) fn back_up(&self, backed_up: &mut BackedUp, card: &str, body: &str, now: Timestamp) {
         if !self.limits.enabled {
             return;
         }
         let throttle = i64::try_from(self.limits.throttle.as_millis()).unwrap_or(i64::MAX);
-        let mut written = self
-            .backed_up
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let soon = written
+        let soon = backed_up
             .get(card)
             .is_some_and(|last| now.unix_millis().saturating_sub(last.unix_millis()) < throttle);
         if soon {
             return;
         }
-        written.insert(card.to_owned(), now);
+        backed_up.insert(card.to_owned(), now);
         drop(backup::write(self.limits, &self.data, card, body, now));
     }
 

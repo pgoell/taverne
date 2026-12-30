@@ -1,4 +1,5 @@
 import { Query } from "@effect/ui";
+import { AsyncResult } from "effect/reactivity";
 import type { Change } from "../api/generated.ts";
 
 /** Every query that reads chats: a change to any chat refetches them. */
@@ -57,3 +58,7 @@ export const tagsOf = (change: Change): ReadonlyArray<Query.Tag> => {
       return [];
   }
 };
+
+/** The last answer a query gave, or `undefined` while it has none. */
+export const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
+  AsyncResult.getOrElse(result, () => undefined);

@@ -6,7 +6,6 @@
       "name": "taverne-frontend",
       "dependencies": {
         "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@94271bb",
-        "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@94271bb",
         "@fontsource-variable/noto-sans": "^5.3.0",
         "@fontsource/noto-serif": "^5.3.0",
         "dompurify": "^3.5.0",
@@ -63,8 +62,6 @@
     "@effect/platform-node-shared": ["@effect/platform-node-shared@4.1.7", "", { "dependencies": { "@types/ws": "^8.18.2", "ws": "^8.23.0" }, "peerDependencies": { "effect": "^4.1.7" } }, "sha512-EDnlB5zL6EW0ahVAeQAUtpuMHc/0yruMLKBsX3nC4Zn3PuG4McWv2A6Rvdk2OUSFM/OFTCclt3sKWNCvk3pEUw=="],
 
     "@effect/ui": ["@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@94271bb", { "peerDependencies": { "effect": "^4.1.4" } }, "sha512-BQEdCfMeRnH9tMag+berf0NFFL8cM3eoJ4vUgt8bS3v8/xt+A1IQg6zl95BOyiebhDG0xWvSndIcfWckMfJNlA=="],
-
-    "@effect/ui-kit": ["@effect/ui-kit@https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@94271bb", { "peerDependencies": { "@effect/ui": "^0.0.0", "effect": "^4.1.6" } }, "sha512-BItwblu5OMFtAs4Ksa77w0k9l/8JS4fIVPO5uDYMnx53ztUbhFBLsr26Ickw173XZiMAqZmKMGSM9PUomjMlxA=="],
 
     "@effect/vitest": ["@effect/vitest@4.1.7", "", { "peerDependencies": { "effect": "^4.1.7", "vitest": ">=5.0.0 <6.0.0" } }, "sha512-4Rj7db3Zol7HtCkuQ2KZ26KrbIWIKAS2rpvH5s3drB1sMZh93nSaK6zXZ6EOtMtWl2CM/flz7tJ8ADaMCRHUWw=="],
 
