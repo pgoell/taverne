@@ -15,7 +15,7 @@ import {
   transformFromPinch,
   wheelFactor,
 } from "./gestures.ts";
-import { Lightbox, lightboxKey } from "./Lightbox.ts";
+import { Lightbox } from "./Lightbox.ts";
 
 type RenderedElement = View.Element<unknown, unknown>;
 
@@ -97,17 +97,11 @@ describe("lightbox gestures math", () => {
 });
 
 describe("Lightbox", () => {
-  it("builds a distinct key when another picture is selected", () => {
-    const a = lightboxKey({ items: [{ src: "/img/a.png", title: "A" }], index: 0 });
-    const b = lightboxKey({ items: [{ src: "/img/b.png", title: "B" }], index: 0 });
-    expect(a).not.toBe(b);
-  });
-
   it("renders as a non-modal floating overlay without zoom or 90-degree rotate buttons", () => {
     Effect.gen(function* () {
       const s = yield* Scene.make(Lightbox, {
         items: [{ src: "/img/mira.png", title: "Mira" }],
-        initialIndex: 0,
+        index: 0,
       });
 
       const dialog = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
@@ -120,7 +114,7 @@ describe("Lightbox", () => {
         .expect(Locator.attr("aria-label", "Rotate left"))
         .toBeAbsent()
         .expect(Locator.attr("aria-label", "Drag to rotate"))
-        .toExist()
+        .toHaveAttribute("tabindex", "0")
         .expect(Locator.attr("data-handle", "se"))
         .toExist()
         .click(Locator.attr("aria-label", "Close"))
@@ -128,15 +122,20 @@ describe("Lightbox", () => {
     }).pipe(Effect.scoped, Effect.runSync);
   });
 
-  it("applies direct-manipulation transforms, shows live angle while rotating, and resets on double-click", () => {
+  it("applies direct-manipulation transforms, shows live angle while rotating, and supports keyboard and double-click resets", () => {
     Effect.gen(function* () {
       const s = yield* Scene.make(Lightbox, {
         items: [{ src: "/img/mira.png", title: "Mira" }],
-        initialIndex: 0,
+        index: 0,
       });
 
       s.expectMount(OverlayGestures({ src: "/img/mira.png", x: 0, y: 0, scale: 1, rotation: 0 }))
-        .mounted(OverlayGestures, { _tag: "Measured", width: 260, height: 390 })
+        .mounted(OverlayGestures, {
+          _tag: "Measured",
+          src: "/img/mira.png",
+          width: 260,
+          height: 390,
+        })
         .mounted(OverlayGestures, { _tag: "Started", mode: "rotate" })
         .mounted(OverlayGestures, {
           _tag: "Transformed",
@@ -159,6 +158,14 @@ describe("Lightbox", () => {
         "translate3d(calc(-50% + 40px), calc(-50% + -20px), 0) rotate(0deg)",
       );
 
+      s.fire(Locator.attr("aria-label", "Drag to rotate"), "keydown", { key: "ArrowRight" });
+      const stepped = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      expect(stepped.attrs.style).toContain("rotate(15deg)");
+
+      s.fire(Locator.attr("aria-label", "Drag to rotate"), "keydown", { key: "Home" });
+      const homed = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      expect(homed.attrs.style).toContain("rotate(0deg)");
+
       s.fire(Locator.attr("data-overlay-stage", "true"), "dblclick");
       const reset = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
       expect(reset.attrs.style).toContain(
@@ -167,19 +174,24 @@ describe("Lightbox", () => {
     }).pipe(Effect.scoped, Effect.runSync);
   });
 
-  it("navigates across multiple items with previous/next controls", () => {
+  it("follows controlled index across stepping and re-selecting the first picture from the page", () => {
     Effect.gen(function* () {
-      const s = yield* Scene.make(Lightbox, {
-        items: [
-          { src: "/img/mira.png", title: "Mira" },
-          { src: "/img/kael.png", title: "Kael" },
-        ],
-        initialIndex: 0,
-      });
+      const items = [
+        { src: "/img/mira.png", title: "Mira" },
+        { src: "/img/kael.png", title: "Kael" },
+      ];
+      const s = yield* Scene.make(Lightbox, { items, index: 0 });
 
       s.expectMount(OverlayGestures({ src: "/img/mira.png", x: 0, y: 0, scale: 1, rotation: 0 }))
+        .expect(Locator.attr("aria-label", "Mira"))
+        .toExist()
         .click(Locator.attr("aria-label", "Next image"))
+        .emitted({ _tag: "RequestedIndex", index: 1 })
+        .props({ items, index: 1 })
         .expect(Locator.attr("aria-label", "Kael"))
+        .toExist()
+        .props({ items, index: 0 })
+        .expect(Locator.attr("aria-label", "Mira"))
         .toExist();
     }).pipe(Effect.scoped, Effect.runSync);
   });

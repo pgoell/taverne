@@ -3,10 +3,10 @@ import { Effect, Queue, Schema, Stream } from "effect";
 
 export const MIN_SCALE = 0.35;
 export const MAX_SCALE = 4;
+export const DEFAULT_MAX_WIDTH = 300;
+export const DEFAULT_MAX_HEIGHT = 400;
 
 const WHEEL_STEP = 1.25;
-const DEFAULT_MAX_WIDTH = 300;
-const DEFAULT_MAX_HEIGHT = 400;
 const MIN_INITIAL_BOX = 160;
 const VIEWPORT_MARGIN = 48;
 const SNAP_STEP = 15;
@@ -34,7 +34,12 @@ export interface OverlayTransform {
 
 /** Events produced by direct-manipulation pointer, wheel, and touch gestures on the overlay. */
 export type OverlayGestureEvent =
-  | { readonly _tag: "Measured"; readonly width: number; readonly height: number }
+  | {
+      readonly _tag: "Measured";
+      readonly src: string;
+      readonly width: number;
+      readonly height: number;
+    }
   | { readonly _tag: "Started"; readonly mode: InteractionMode }
   | { readonly _tag: "Transformed"; readonly transform: OverlayTransform }
   | { readonly _tag: "Ended" };
@@ -250,13 +255,17 @@ interface GestureHostState {
   active: ActiveGesture;
 }
 
+const measureImage = (img: HTMLImageElement): BoxSize | undefined => {
+  if (img.naturalWidth <= 0 || img.naturalHeight <= 0) return undefined;
+  const vp = viewportSize();
+  return fitInitialBox(img.naturalWidth, img.naturalHeight, vp.width, vp.height);
+};
+
 const measuredBoxOf = (node: HTMLElement): BoxSize | undefined => {
-  const images = node.querySelectorAll("img");
-  for (const img of images) {
-    if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
-      const vp = viewportSize();
-      return fitInitialBox(img.naturalWidth, img.naturalHeight, vp.width, vp.height);
-    }
+  for (const img of node.querySelectorAll("img")) {
+    if (!img.complete) continue;
+    const box = measureImage(img);
+    if (box !== undefined) return box;
   }
   return undefined;
 };
@@ -381,16 +390,18 @@ const bindOverlayGestures = (
 ) => {
   const reportLoaded = () => {
     const box = measuredBoxOf(node);
-    if (box !== undefined) emit({ _tag: "Measured", width: box.width, height: box.height });
+    if (box !== undefined) {
+      emit({ _tag: "Measured", src: state.src, width: box.width, height: box.height });
+    }
   };
 
   const onImageLoad = (event: Event) => {
     const target = event.target;
     if (!(target instanceof HTMLImageElement)) return;
-    if (target.naturalWidth <= 0 || target.naturalHeight <= 0) return;
-    const vp = viewportSize();
-    const box = fitInitialBox(target.naturalWidth, target.naturalHeight, vp.width, vp.height);
-    emit({ _tag: "Measured", width: box.width, height: box.height });
+    const box = measureImage(target);
+    if (box !== undefined) {
+      emit({ _tag: "Measured", src: state.src, width: box.width, height: box.height });
+    }
   };
 
   const onWheel = (event: WheelEvent) => {
@@ -464,14 +475,17 @@ const bindOverlayGestures = (
   window.addEventListener("pointercancel", onPointerUp);
   window.addEventListener("blur", onWindowBlur);
 
-  return () => {
-    node.removeEventListener("load", onImageLoad, true);
-    node.removeEventListener("wheel", onWheel);
-    node.removeEventListener("pointerdown", onPointerDown);
-    window.removeEventListener("pointermove", onPointerMove);
-    window.removeEventListener("pointerup", onPointerUp);
-    window.removeEventListener("pointercancel", onPointerUp);
-    window.removeEventListener("blur", onWindowBlur);
+  return {
+    reportLoaded,
+    cleanup: () => {
+      node.removeEventListener("load", onImageLoad, true);
+      node.removeEventListener("wheel", onWheel);
+      node.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("blur", onWindowBlur);
+    },
   };
 };
 
@@ -499,14 +513,21 @@ export const OverlayGestures = Mount.makeStream(
       pointers: new Map(),
       active: { kind: "idle" },
     };
+    let reportLoaded: (() => void) | undefined;
     return Stream.callback<OverlayGestureEvent>((queue) =>
       Effect.acquireRelease(
-        Effect.sync(() =>
-          bindOverlayGestures(node, state, (event) => {
+        Effect.sync(() => {
+          const bound = bindOverlayGestures(node, state, (event) => {
             Queue.offerUnsafe(queue, event);
+          });
+          reportLoaded = bound.reportLoaded;
+          return bound.cleanup;
+        }),
+        (cleanup) =>
+          Effect.sync(() => {
+            reportLoaded = undefined;
+            cleanup();
           }),
-        ),
-        (cleanup) => Effect.sync(cleanup),
       ),
     ).pipe(
       Stream.merge(
@@ -521,7 +542,12 @@ export const OverlayGestures = Mount.makeStream(
                   rotation: next.rotation,
                 };
               }
-              state.src = next.src;
+              if (next.src !== state.src) {
+                state.src = next.src;
+                queueMicrotask(() => {
+                  if (state.src === next.src) reportLoaded?.();
+                });
+              }
             }),
           ),
           Stream.drain,

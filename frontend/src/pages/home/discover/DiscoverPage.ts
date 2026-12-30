@@ -224,9 +224,9 @@ const view = DiscoverDef.fragment((h, model: DiscoverModel) => {
                 title: active.card.name,
               },
             ],
-            initialIndex: 0,
+            index: 0,
           },
-          onEmit: { Closed: () => DiscoverMessage.ClosedLightbox() },
+          onEmit: (e) => (e._tag === "Closed" ? DiscoverMessage.ClosedLightbox() : undefined),
         }),
     );
 });

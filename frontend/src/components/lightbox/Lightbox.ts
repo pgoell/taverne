@@ -6,6 +6,8 @@ import { cn } from "../ui/cn.ts";
 import { Icon } from "../ui/Icon.ts";
 import {
   type Corner,
+  DEFAULT_MAX_HEIGHT,
+  DEFAULT_MAX_WIDTH,
   normalizeDeltaDeg,
   type OverlayGestureEvent,
   OverlayGestures,
@@ -33,19 +35,18 @@ export type LightboxState = typeof LightboxState.Type;
 const clampIndex = (index: number, count: number): number =>
   count <= 0 ? 0 : ((index % count) + count) % count;
 
-/** Stable child key for an open [`Lightbox`], changing when another picture is selected. */
-export const lightboxKey = (state: LightboxState): string => {
-  const index = clampIndex(state.index, state.items.length);
-  const item = state.items[index];
-  return `lightbox:${index}:${item?.src ?? ""}`;
-};
-
 const InteractionMode = Schema.Literals(["move", "resize", "rotate", "pinch"]);
+
+const MeasuredBox = Schema.Struct({
+  src: Schema.String,
+  width: Schema.Number,
+  height: Schema.Number,
+});
 
 const LightboxMessage = UiSchema.TaggedEnum({
   ClickedClose: {},
   ClickedStep: { by: Schema.Number },
-  MeasuredOverlay: { width: Schema.Number, height: Schema.Number },
+  MeasuredOverlay: { src: Schema.String, width: Schema.Number, height: Schema.Number },
   StartedGesture: { mode: InteractionMode },
   TransformedOverlay: {
     x: Schema.Number,
@@ -56,6 +57,7 @@ const LightboxMessage = UiSchema.TaggedEnum({
   EndedGesture: {},
   DoubleClickedImage: {},
   DoubleClickedRotateHandle: {},
+  PressedRotateKey: { degrees: Schema.Number },
   PressedResetKey: {},
   LoadedImage: { src: Schema.String },
   FailedImage: { src: Schema.String },
@@ -66,16 +68,15 @@ type H = Html.H<LightboxMessage>;
 
 const LightboxEvents = UiSchema.TaggedEnum({
   Closed: {},
+  RequestedIndex: { index: Schema.Number },
 });
 
 const LightboxModel = Schema.Struct({
-  index: Schema.Number,
   x: Schema.Number,
   y: Schema.Number,
   scale: Schema.Number,
   rotation: Schema.Number,
-  baseWidth: Schema.Number,
-  baseHeight: Schema.Number,
+  measured: Schema.NullOr(MeasuredBox),
   interacting: Schema.NullOr(InteractionMode),
   loaded: Schema.String,
   failed: Schema.String,
@@ -86,7 +87,7 @@ const LightboxDef = Html.component({
   name: "Lightbox",
   props: Schema.Struct({
     items: Schema.Array(LightboxItem),
-    initialIndex: Schema.Number,
+    index: Schema.Number,
   }),
   model: LightboxModel,
   message: LightboxMessage,
@@ -97,7 +98,11 @@ const LightboxDef = Html.component({
 const mapGesture = (event: OverlayGestureEvent): LightboxMessage => {
   switch (event._tag) {
     case "Measured":
-      return LightboxMessage.MeasuredOverlay({ width: event.width, height: event.height });
+      return LightboxMessage.MeasuredOverlay({
+        src: event.src,
+        width: event.width,
+        height: event.height,
+      });
     case "Started":
       return LightboxMessage.StartedGesture({ mode: event.mode });
     case "Transformed":
@@ -114,19 +119,21 @@ const CORNERS: ReadonlyArray<{ readonly id: Corner; readonly position: string }>
   { id: "se", position: "-bottom-2.5 -right-2.5" },
 ];
 
+const KEYBOARD_ROTATE_STEP = 15;
+
 const frameStyle = (model: LightboxModel) => ({
   transform: `translate3d(calc(-50% + ${model.x}px), calc(-50% + ${model.y}px), 0) rotate(${model.rotation}deg)`,
 });
 
-const mediaStyle = (model: LightboxModel) =>
-  model.baseWidth > 0 && model.baseHeight > 0
+const mediaStyle = (model: LightboxModel, src: string) =>
+  model.measured !== null && model.measured.src === src
     ? {
-        width: `${Math.max(48, Math.round(model.baseWidth * model.scale))}px`,
-        height: `${Math.max(48, Math.round(model.baseHeight * model.scale))}px`,
+        width: `${Math.max(48, Math.round(model.measured.width * model.scale))}px`,
+        height: `${Math.max(48, Math.round(model.measured.height * model.scale))}px`,
       }
     : {
-        maxWidth: `${Math.round(300 * model.scale)}px`,
-        maxHeight: `${Math.round(400 * model.scale)}px`,
+        maxWidth: `${Math.round(DEFAULT_MAX_WIDTH * model.scale)}px`,
+        maxHeight: `${Math.round(DEFAULT_MAX_HEIGHT * model.scale)}px`,
       };
 
 const angleLabel = (rotation: number): string => {
@@ -164,6 +171,19 @@ const CornerHandles = (h: H, model: LightboxModel) =>
       ),
   );
 
+const rotateKeyAction = (key: string): LightboxMessage | undefined => {
+  if (key === "ArrowLeft" || key === "ArrowDown") {
+    return LightboxMessage.PressedRotateKey({ degrees: -KEYBOARD_ROTATE_STEP });
+  }
+  if (key === "ArrowRight" || key === "ArrowUp") {
+    return LightboxMessage.PressedRotateKey({ degrees: KEYBOARD_ROTATE_STEP });
+  }
+  if (key === "Home" || key === "0") {
+    return LightboxMessage.DoubleClickedRotateHandle();
+  }
+  return undefined;
+};
+
 const RotateHandle = (h: H, rotation: number, interacting: LightboxModel["interacting"]) =>
   h.div
     .class(cn("absolute -bottom-10 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center"))
@@ -172,7 +192,7 @@ const RotateHandle = (h: H, rotation: number, interacting: LightboxModel["intera
       h.div
         .class(
           cn(
-            "flex size-7 items-center justify-center rounded-full border border-white/20 bg-popover/90 text-foreground/85 shadow-lg backdrop-blur-md transition-colors hover:border-primary hover:text-foreground",
+            "flex size-7 items-center justify-center rounded-full border border-white/20 bg-popover/90 text-foreground/85 shadow-lg backdrop-blur-md transition-colors hover:border-primary hover:text-foreground focus-visible:border-primary focus-visible:outline-none",
             interacting === "rotate"
               ? "cursor-grabbing border-primary text-foreground"
               : "cursor-grab",
@@ -180,6 +200,7 @@ const RotateHandle = (h: H, rotation: number, interacting: LightboxModel["intera
         )
         .attrs({
           role: "slider",
+          tabindex: "0",
           "aria-label": "Drag to rotate",
           "aria-valuemin": "-180",
           "aria-valuemax": "180",
@@ -188,6 +209,7 @@ const RotateHandle = (h: H, rotation: number, interacting: LightboxModel["intera
           title: "Drag to rotate freely (double-click to straighten)",
         })
         .on("dblclick", LightboxMessage.DoubleClickedRotateHandle())
+        .on("keydown", ({ key }) => rotateKeyAction(key), { preventDefault: true })
         .children(Icon(h, RotateCw, "size-3.5")),
     );
 
@@ -204,12 +226,12 @@ const imageClass = (pendingPreview: boolean, moving: boolean) =>
 const view = LightboxDef.fragment((h, model: LightboxModel) => {
   const items = h.props.items;
   const count = items.length;
-  const at = clampIndex(model.index, count);
+  const at = clampIndex(h.props.index, count);
   const current = items[at];
   if (current === undefined) return h.div;
   const many = count > 1;
   const waitingForFull = current.preview !== undefined && model.loaded !== current.src;
-  const sizeStyle = mediaStyle(model);
+  const sizeStyle = mediaStyle(model, current.src);
   const showAngle = model.interacting === "rotate" || model.interacting === "pinch";
   return h.div
     .class(
@@ -332,30 +354,23 @@ const isDefaultTransform = (model: LightboxModel): boolean =>
  * corner/wheel/pinch resizing, and freehand rotation by drag or two-finger twist.
  */
 export const Lightbox = LightboxDef.make({
-  init: ($) => ({
-    index: clampIndex($.props.initialIndex, $.props.items.length),
+  init: () => ({
     x: 0,
     y: 0,
     scale: 1,
     rotation: 0,
-    baseWidth: 0,
-    baseHeight: 0,
+    measured: null,
     interacting: null,
     loaded: "",
     failed: "",
   }),
   update: {
     ClickedClose: ($) => $.emit(LightboxEvents.Closed()),
-    ClickedStep: ($, { by }) =>
-      $.evolve({
-        index: (index) => clampIndex(index + by, $.props.items.length),
-        rotation: 0,
-        baseWidth: 0,
-        baseHeight: 0,
-        loaded: "",
-        failed: "",
-      }),
-    MeasuredOverlay: ($, { width, height }) => $.evolve({ baseWidth: width, baseHeight: height }),
+    ClickedStep: ($, { by }) => {
+      const next = clampIndex($.props.index + by, $.props.items.length);
+      return $.evolve({ rotation: 0 }).emit(LightboxEvents.RequestedIndex({ index: next }));
+    },
+    MeasuredOverlay: ($, { src, width, height }) => $.evolve({ measured: { src, width, height } }),
     StartedGesture: ($, { mode }) => $.evolve({ interacting: mode }),
     TransformedOverlay: ($, { x, y, scale, rotation }) => $.evolve({ x, y, scale, rotation }),
     EndedGesture: ($) => $.evolve({ interacting: null }),
@@ -364,6 +379,7 @@ export const Lightbox = LightboxDef.make({
         ? $.evolve({ scale: 1.75 })
         : $.evolve({ x: 0, y: 0, scale: 1, rotation: 0 }),
     DoubleClickedRotateHandle: ($) => $.evolve({ rotation: 0 }),
+    PressedRotateKey: ($, { degrees }) => $.evolve({ rotation: (angle) => angle + degrees }),
     PressedResetKey: ($) => $.evolve({ x: 0, y: 0, scale: 1, rotation: 0 }),
     LoadedImage: ($, { src }) => $.evolve({ loaded: src }),
     FailedImage: ($, { src }) => $.evolve({ failed: src }),
