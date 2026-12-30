@@ -105,28 +105,27 @@ pub(super) struct Shown {
     pub original_avatar: Option<String>,
 }
 
-/// The card a name picks out, as SillyTavern's `findChar` picks it: the card
-/// file of that name first, then the first card whose name matches, ignoring
-/// case. A nickname, which SillyTavern does not know, counts last, and the
-/// chat's own character comes first among the cards that share it
+/// The card a name picks out, as SillyTavern's `findChar` picks it: the chat's
+/// own character when it goes by that name, so that `{{char}}` always finds it,
+/// then the card file of that name, then the first card whose name matches,
+/// ignoring case. Another card's nickname, which SillyTavern does not know,
+/// counts last
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/utils.js#L2707>).
 pub(super) fn card_named(run: &Runtime<'_>, name: &str) -> Option<CardEntry> {
     let cards = run.state().index().ok()?.characters().ok()?;
     let file = name.strip_suffix(".png").unwrap_or(name);
+    let goes_by = |card: &&CardEntry| card.chat_name.eq_ignore_ascii_case(name);
     cards
         .iter()
-        .find(|card| card.stem == file)
+        .filter(|card| run.site().card.as_ref() == Some(&card.stem))
+        .find(goes_by)
+        .or_else(|| cards.iter().find(|card| card.stem == file))
         .or_else(|| {
             cards
                 .iter()
                 .find(|card| card.name.eq_ignore_ascii_case(name))
         })
-        .or_else(|| {
-            cards
-                .iter()
-                .filter(|card| card.chat_name.eq_ignore_ascii_case(name))
-                .min_by_key(|card| run.site().card.as_ref() != Some(&card.stem))
-        })
+        .or_else(|| cards.iter().find(goes_by))
         .cloned()
 }
 

@@ -596,6 +596,22 @@ fn sendas_by_a_shared_nickname_speaks_as_the_chats_own_character() {
 }
 
 #[test]
+fn sendas_as_char_is_the_chats_own_character_beside_a_card_of_that_name() {
+    let mut scene = Scene::new("sendas-own-first");
+    scene.nickname(CARD, OTHER);
+
+    scene.pipe("/sendas name={{char}} Hehehe.");
+
+    let held = scene.file();
+    let message = held.message(2).expect("a message");
+    assert_eq!(message.speaker().name(), &OTHER);
+    assert!(
+        !message.forces_avatar(),
+        "the other card's picture was forced"
+    );
+}
+
+#[test]
 fn sendas_takes_a_card_name_before_a_nickname() {
     let mut scene = Scene::new("sendas-name-first");
     scene.nickname("Aaron", OTHER);

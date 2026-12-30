@@ -253,6 +253,9 @@ fn char_find_takes_a_nickname_after_a_name_and_the_chats_own_first() {
     let folder = Folder::new("char-find-nickname");
     folder.card("Aaron");
     folder.card("Bob");
+    folder.nickname("Aaron", "Bob");
+    assert_eq!(pipe(&folder, "/char-find Bob"), "Bob.png");
+
     folder.nickname("Aaron", "Mara");
     assert_eq!(pipe(&folder, "/char-find mara"), "Aaron.png");
 
@@ -260,7 +263,7 @@ fn char_find_takes_a_nickname_after_a_name_and_the_chats_own_first() {
     assert_eq!(pipe(&folder, "/char-find Mara"), "Ada.png");
 
     folder.nickname(CARD, "Bob");
-    assert_eq!(pipe(&folder, "/char-find Bob"), "Bob.png");
+    assert_eq!(pipe(&folder, "/char-find Bob"), "Ada.png");
 }
 
 #[test]

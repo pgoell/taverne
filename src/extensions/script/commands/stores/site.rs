@@ -83,11 +83,12 @@ pub(super) fn avatar(stem: &str) -> String {
 
 /// The card a character argument names, `findChar`.
 ///
-/// `name` is an avatar key (`Ada.png`, or `Ada` where that file is there) or a
-/// character's name without regard to case, or else its nickname; the chat's
-/// own character comes first when its file or its nickname matches, as
-/// `preferCurrentChar` puts it, and with no `name` it is the only candidate.
-/// Every name of `tags` has to be on the character, `filteredByTags`. `None` is SillyTavern's "no character found", which each
+/// `name` is an avatar key (`Ada.png`, or `Ada` where that file is there), a
+/// character's name without regard to case, or else its nickname. The chat's
+/// own character comes first when its file or the name it goes by in the chat
+/// matches, as `preferCurrentChar` puts it, and with no `name` it is the only
+/// candidate. Every name of `tags` has to be on the character,
+/// `filteredByTags`. `None` is SillyTavern's "no character found", which each
 /// command answers in its own way.
 pub(super) fn character(
     call: &Call<'_, '_>,
@@ -115,21 +116,22 @@ pub(super) fn character(
     }
     let mut listed = store.list().map_err(refused)?;
     listed.retain(|found| matches!(tagged(call, found, tags), Ok(true)));
-    let keyed = listed
+    let own = call.run.site().card.as_ref();
+    let goes_by = |found: &Character| same_name(found.card.chat_name(), wanted);
+    let found = listed
         .iter()
-        .position(|found| avatar(&found.stem) == wanted || found.stem == wanted);
-    let found = keyed
+        .position(|found| own == Some(&found.stem) && goes_by(found))
+        .or_else(|| {
+            listed
+                .iter()
+                .position(|found| avatar(&found.stem) == wanted || found.stem == wanted)
+        })
         .or_else(|| {
             listed
                 .iter()
                 .position(|found| same_name(&found.card.name, wanted))
         })
-        .or_else(|| {
-            let own = call.run.site().card.as_ref();
-            (0..listed.len())
-                .filter(|&at| same_name(listed[at].card.chat_name(), wanted))
-                .min_by_key(|&at| own != Some(&listed[at].stem))
-        });
+        .or_else(|| listed.iter().position(goes_by));
     Ok(found.map(|at| listed.swap_remove(at)))
 }
 
