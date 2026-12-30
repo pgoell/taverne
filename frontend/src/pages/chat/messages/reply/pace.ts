@@ -13,9 +13,11 @@ const TAIL_LOOKBACK = 96;
 const tagOpener = /^<(?:\/?[A-Za-z][\w:-]*|!--)/;
 const opaqueBlockOpener = /^<(style|svg)\b/i;
 const instantBlockOpen = /<internal_states(?=[ \t/>])|<!--\s*GFX_START\s*-->/i;
+const instantBlockOpenAll = /<internal_states(?=[ \t/>])|<!--\s*GFX_START\s*-->/gi;
 const instantBlockClose = /<\/internal_states\s*>|<!--\s*GFX_END\s*-->/i;
 const markdownTrackerStart =
   /(?:^|\n)[ \t]*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})[ \t]*\n[ \t]*\n?[ \t]*(?:#{1,6}[ \t]+[^\n]{1,60}|\*\*[^*\n]{1,60}\*\*:?[ \t]*)\n[ \t]*(?:[-*+•]|\d{1,3}[.)]|[A-Za-z][^:\n]{0,28}:)[ \t]+\S/;
+const markdownTrackerStartAll = new RegExp(markdownTrackerStart.source, "g");
 
 /** A single paced slice taken from a buffered text string. */
 export interface PacedChunk {
@@ -51,11 +53,24 @@ const codePointWidth = (buffer: string, index: number): number => {
   return code >= 0xd800 && code <= 0xdbff && index + 1 < buffer.length ? 2 : 1;
 };
 
+const straddlesSeam = (joined: string, seam: number, pattern: RegExp): boolean => {
+  for (const match of joined.matchAll(pattern)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (start < seam && end > seam) return true;
+  }
+  return false;
+};
+
 const instantBoundaryIn = (buffer: string, emittedTail: string): number | undefined => {
   if (emittedTail !== "") {
     const joined = emittedTail + buffer;
-    const tagHit = instantBlockOpen.exec(joined);
-    if (tagHit !== null && tagHit.index < emittedTail.length) return 0;
+    if (
+      straddlesSeam(joined, emittedTail.length, instantBlockOpenAll) ||
+      straddlesSeam(joined, emittedTail.length, markdownTrackerStartAll)
+    ) {
+      return 0;
+    }
   }
   const tagHit = instantBlockOpen.exec(buffer);
   const mdHit = markdownTrackerStart.exec(buffer);

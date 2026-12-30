@@ -58,6 +58,27 @@ describe("takePacedChunk", () => {
     const taken = takePacedChunk(text, 5);
     expect(taken).toEqual({ chunk: text, rest: "", spent: 5, instant: true });
   });
+
+  it("resumes normal pacing when an already-closed instant block sits in emittedTail", () => {
+    const afterClosed = takePacedChunk(
+      "More prose goes on here.",
+      3,
+      false,
+      "Hi.<internal_states>x</internal_states>",
+    );
+    expect(afterClosed).toEqual({ chunk: "Mor", rest: "e prose goes on here.", spent: 3 });
+
+    const afterGfx = takePacedChunk(
+      "Still paced.",
+      4,
+      false,
+      "Hi.<!-- GFX_START -->x<!-- GFX_END -->",
+    );
+    expect(afterGfx).toEqual({ chunk: "Stil", rest: "l paced.", spent: 4 });
+
+    const splitOpener = takePacedChunk("ates>x</internal_states>", 2, false, "Hi.<internal_st");
+    expect(splitOpener).toEqual({ chunk: "ates>x</internal_states>", rest: "", spent: 0 });
+  });
 });
 
 describe("paceStream", () => {
