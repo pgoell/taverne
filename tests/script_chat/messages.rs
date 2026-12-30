@@ -564,3 +564,45 @@ fn message_name_on_a_user_message_looks_the_name_up_among_the_personas() {
         "a name no persona answers to takes SillyTavern's default picture"
     );
 }
+
+#[test]
+fn sendas_by_a_nickname_keeps_the_picture_of_the_card_that_has_it() {
+    let mut scene = Scene::new("sendas-nickname");
+    scene.nickname(OTHER, "Mara");
+
+    scene.pipe("/sendas name=mara By nickname.");
+    scene.pipe(&format!("/sendas name={OTHER} By card name."));
+
+    let held = scene.file();
+    for index in [2, 3] {
+        let message = held.message(index).expect("a message");
+        assert_eq!(message.speaker().name(), &"Mara");
+        assert_eq!(message.avatar(), Some("Chloe.png"));
+    }
+}
+
+#[test]
+fn sendas_by_a_shared_nickname_speaks_as_the_chats_own_character() {
+    let mut scene = Scene::new("sendas-shared-nickname");
+    scene.nickname("Aaron", "Mara");
+    scene.nickname(CARD, "Mara");
+
+    scene.pipe("/sendas name=Mara Hehehe.");
+
+    let held = scene.file();
+    let message = held.message(2).expect("a message");
+    assert_eq!(message.speaker().name(), &"Mara");
+    assert!(!message.forces_avatar(), "Aaron's picture was forced");
+}
+
+#[test]
+fn sendas_takes_a_card_name_before_a_nickname() {
+    let mut scene = Scene::new("sendas-name-first");
+    scene.nickname("Aaron", OTHER);
+
+    scene.pipe(&format!("/sendas name={OTHER} Hehehe."));
+
+    let held = scene.file();
+    let message = held.message(2).expect("a message");
+    assert_eq!(message.avatar(), Some("Chloe.png"));
+}

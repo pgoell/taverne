@@ -111,9 +111,9 @@ pub(super) fn cards(
         tx.prepare_cached(
             "INSERT OR REPLACE INTO card (
                 file, modified, size, name, tags, fav, create_date,
-                creator, profile, profile_hash, has_lorebook, alt_greetings
+                creator, profile, profile_hash, has_lorebook, alt_greetings, chat_name
              )
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         )?
         .execute(params![
             file.file,
@@ -134,6 +134,7 @@ pub(super) fn cards(
             read.as_ref()
                 .map(|card| i64::try_from(card.alternate_greetings.len()).unwrap_or(i64::MAX))
                 .unwrap_or_default(),
+            read.as_ref().map(card::Card::chat_name),
         ])?;
         updated.insert(file.file, file.seen);
     }

@@ -94,8 +94,8 @@ const DEFAULT_AVATAR: &str = "img/ai4.png";
 /// `getNameAndAvatarForMessage` writes beside it
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/slash-commands.js#L5792>).
 pub(super) struct Shown {
-    /// The name the message carries, which is the card's own where a card
-    /// answers to it.
+    /// The name the message carries, which is the card's chat name where a
+    /// card answers to it.
     pub name: String,
     /// `force_avatar`, the picture the client shows, or none where the chat's
     /// own character is speaking and needs none forced.
@@ -107,9 +107,10 @@ pub(super) struct Shown {
 
 /// The card a name picks out, as SillyTavern's `findChar` picks it: the card
 /// file of that name first, then the first card whose name matches, ignoring
-/// case
+/// case. A nickname, which SillyTavern does not know, counts last, and the
+/// chat's own character comes first among the cards that share it
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/utils.js#L2707>).
-fn card_named(run: &Runtime<'_>, name: &str) -> Option<CardEntry> {
+pub(super) fn card_named(run: &Runtime<'_>, name: &str) -> Option<CardEntry> {
     let cards = run.state().index().ok()?.characters().ok()?;
     let file = name.strip_suffix(".png").unwrap_or(name);
     cards
@@ -119,6 +120,12 @@ fn card_named(run: &Runtime<'_>, name: &str) -> Option<CardEntry> {
             cards
                 .iter()
                 .find(|card| card.name.eq_ignore_ascii_case(name))
+        })
+        .or_else(|| {
+            cards
+                .iter()
+                .filter(|card| card.chat_name.eq_ignore_ascii_case(name))
+                .min_by_key(|card| run.site().card.as_ref() != Some(&card.stem))
         })
         .cloned()
 }
@@ -135,7 +142,7 @@ fn as_character(run: &Runtime<'_>, name: &str, avatar: Option<&str>) -> Shown {
     };
     let named = found
         .as_ref()
-        .map_or_else(|| name.to_owned(), |card| card.name.clone());
+        .map_or_else(|| name.to_owned(), |card| card.chat_name.clone());
     match picture {
         Some(card) if Some(card.stem.as_str()) == run.site().card.as_deref() => Shown {
             name: named,

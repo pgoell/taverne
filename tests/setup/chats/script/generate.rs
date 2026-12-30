@@ -220,6 +220,21 @@ async fn ask_has_the_named_character_answer_in_this_chat() {
 }
 
 #[tokio::test]
+async fn ask_finds_the_character_by_the_nickname_char_becomes() {
+    let scene = Scene::asking("script-ask-nickname", vec![quick(&["Mara here."])]).await;
+    let characters = taverne::store::characters::Characters::new(scene.fixture.data());
+    let mut card = characters.read("Bea").expect("the card").card;
+    card.nickname = Some("Mara".to_owned());
+    characters.edit("Bea", &card).expect("the card is written");
+
+    let events = scene.run("/ask name={{char}} Who are you?").await;
+
+    assert_eq!(ended(&events)["pipe"], "Mara here.", "{events:?}");
+    let answer = scene.file().lines()[2].clone();
+    assert_eq!(answer["name"], "Mara");
+}
+
+#[tokio::test]
 async fn ask_refuses_a_name_the_characters_folder_does_not_hold() {
     let scene = Scene::new("script-ask-unknown").await;
 

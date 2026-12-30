@@ -169,8 +169,8 @@ fn delete(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
 }
 
 /// `/rename-char Ada II` and `/rename-char chats=true Ada II`: renames the
-/// chat's own character, and with `chats=` writes the new name into its past
-/// chats as well. Answers `true` when the rename happened.
+/// chat's own character, and with `chats=` writes the chat name it now has into
+/// its past chats as well. Answers `true` when the rename happened.
 fn rename(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
     let name = call.text();
     if name.trim().is_empty() {
@@ -201,7 +201,7 @@ fn rename(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
     Ok(Piped::Text("true".to_owned()))
 }
 
-/// `renamePastChats`: every chat of the renamed character gets the new name,
+/// `renamePastChats`: every chat of the renamed character gets its chat name,
 /// in its header and on each message the character spoke.
 fn rewrite_chats(call: &mut Call<'_, '_>, renamed: &Character) -> Result<(), Error> {
     let store = call.run.state().chats();
@@ -209,7 +209,7 @@ fn rewrite_chats(call: &mut Call<'_, '_>, renamed: &Character) -> Result<(), Err
     let now = Timestamp::from_unix_millis(jiff::Timestamp::now().as_millisecond());
     for chat in store.list(folder).map_err(site::refused)? {
         let opened = store.open(folder, &chat.file_id).map_err(site::refused)?;
-        let name = renamed.card.name.clone();
+        let name = renamed.card.chat_name().to_owned();
         store
             .change(folder, &chat.file_id, &opened.revision, now, |held| {
                 let _has_header = held.rename_character(&name);
