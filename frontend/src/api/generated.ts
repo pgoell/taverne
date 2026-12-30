@@ -293,13 +293,17 @@ export type Reply_Streamed = { readonly "index": number, readonly "revision": st
 
 export const Reply_Streamed = Schema.Union([Schema.StructWithRest(Schema.Struct({ "index": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "revision": Schema.String, "type": Schema.Literal("saved") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The `saved` event: the user's message is in the chat." }), Schema.StructWithRest(Schema.Struct({ "text": Schema.String, "type": Schema.Literal("text") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A `text` or `reasoning` event: the next piece of the reply." }), Schema.StructWithRest(Schema.Struct({ "text": Schema.String, "type": Schema.Literal("reasoning") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A `text` or `reasoning` event: the next piece of the reply." }), Schema.StructWithRest(Schema.Struct({ "failed": Schema.Array(Reply_Failed).annotate({ "description": "The calls that failed. The model was sent each failure as the call's\nresult." }), "index": Schema.Number.annotate({ "description": "The index of the message that keeps the calls." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "message": Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })).annotate({ "description": "That message as the chat file holds it." }), "revision": Schema.String.annotate({ "description": "The chat's revision now." }), "type": Schema.Literal("tools") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The `tools` event: the calls of one round ran and went into the chat." }), Schema.StructWithRest(Schema.Struct({ "cache_break": Schema.optionalKey(Schema.Union([Reply_CacheBreak, Schema.Null], { mode: "oneOf" })), "error": Schema.optionalKey(Schema.Union([Schema.suspend((): Schema.Codec<Error> => Error).annotate({ "description": "What went wrong, with the provider or with saving. What arrived before\nit is saved all the same." }), Schema.Null], { mode: "oneOf" })), "finish": Reply_Ended, "index": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The index of the message the reply went into, nothing when no text\narrived and the chat is as it was." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt went without, and why." }), "message": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })), Schema.Null]).annotate({ "description": "The message as the chat file now holds it." })), "revision": Schema.String.annotate({ "description": "The chat's revision now, which the next change sends." }), "swipe": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "The swipe the reply became, for `swipe`." })), "text": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The finished text of an `impersonate` or `quiet` reply, which the chat\ndoes not keep." })), "usage": Schema.optionalKey(Schema.Union([Schema.suspend((): Schema.Codec<Reply_Used> => Reply_Used).annotate({ "description": "The tokens of every request the reply made, its tool rounds summed." }), Schema.Null], { mode: "oneOf" })), "type": Schema.Literal("done") }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The `done` event, which ends the stream: the chat as the reply left it." })], { mode: "oneOf" }).annotate({ "description": "One event of a character's reply stream, as the event's data. Its `type` is\nthe event's name, so a client that reads only the data can tell `saved`\nfrom `done` and `text` from `reasoning`.", "identifier": "reply.Streamed" })
 
+export type Reply_ShownLore = { readonly "book": string, readonly "place": string, readonly "title": string, readonly "tokens": number, readonly "uid": number } & { readonly [x: string]: Schema.Json }
+
+export const Reply_ShownLore = Schema.StructWithRest(Schema.Struct({ "book": Schema.String, "place": Schema.String, "title": Schema.String, "tokens": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "uid": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One lorebook entry that activated for the prompt.", "identifier": "reply.ShownLore" })
+
 export type Reply_Shown = { readonly "content": string, readonly "name"?: string | null, readonly "role": string, readonly "source": Reply_Origin, readonly "tokens": number } & { readonly [x: string]: Schema.Json }
 
 export const Reply_Shown = Schema.StructWithRest(Schema.Struct({ "content": Schema.String, "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The name a dialogue example carries, which the provider is not sent." })), "role": Schema.String.annotate({ "description": "`system`, `user` or `assistant`." }), "source": Reply_Origin, "tokens": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "One message of the prompt and what put it there.", "identifier": "reply.Shown" })
 
-export type Reply_Prompt = { readonly "cached_until"?: number | null, readonly "exceeded"?: string | null, readonly "left_out": globalThis.ReadonlyArray<Reply_LeftOut>, readonly "max_context": number, readonly "messages": globalThis.ReadonlyArray<Reply_Shown>, readonly "model": string, readonly "stops": globalThis.ReadonlyArray<string>, readonly "text"?: string | null, readonly "tokens": number } & { readonly [x: string]: Schema.Json }
+export type Reply_Prompt = { readonly "cached_until"?: number | null, readonly "exceeded"?: string | null, readonly "left_out": globalThis.ReadonlyArray<Reply_LeftOut>, readonly "lore": globalThis.ReadonlyArray<Reply_ShownLore>, readonly "lore_over_budget": boolean, readonly "max_context": number, readonly "messages": globalThis.ReadonlyArray<Reply_Shown>, readonly "model": string, readonly "stops": globalThis.ReadonlyArray<string>, readonly "text"?: string | null, readonly "tokens": number } & { readonly [x: string]: Schema.Json }
 
-export const Reply_Prompt = Schema.StructWithRest(Schema.Struct({ "cached_until": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "Index into `messages` of the deepest cache breakpoint, when caching marks\nthe prompt." })), "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "max_context": Schema.Number.annotate({ "description": "The prompt budget in tokens for this turn (context window minus reply length)." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "stops": Schema.Array(Schema.String).annotate({ "description": "The strings a text completion stops at." }), "text": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The prompt of a text completion turn, as one string. `messages` is\nempty then." })), "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt a reply would be asked with, as the provider would get it.", "identifier": "reply.Prompt" })
+export const Reply_Prompt = Schema.StructWithRest(Schema.Struct({ "cached_until": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "Index into `messages` of the deepest cache breakpoint, when caching marks\nthe prompt." })), "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "lore": Schema.Array(Reply_ShownLore).annotate({ "description": "The lorebook entries activated for this prompt." }), "lore_over_budget": Schema.Boolean.annotate({ "description": "Whether the world info token budget cut activation short." }), "max_context": Schema.Number.annotate({ "description": "The prompt budget in tokens for this turn (context window minus reply length)." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "stops": Schema.Array(Schema.String).annotate({ "description": "The strings a text completion stops at." }), "text": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The prompt of a text completion turn, as one string. `messages` is\nempty then." })), "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt a reply would be asked with, as the provider would get it.", "identifier": "reply.Prompt" })
 
 export type Script_Asked = { readonly "script": string } & { readonly [x: string]: Schema.Json }
 
@@ -340,6 +344,10 @@ export const Expressions_Sprite = Schema.StructWithRest(Schema.Struct({ "label":
 export type Worlds_Linked = { readonly "name"?: string | null } & { readonly [x: string]: Schema.Json }
 
 export const Worlds_Linked = Schema.StructWithRest(Schema.Struct({ "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The name of a lorebook, or nothing to leave it linked to none." })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Which lorebook something is linked to.", "identifier": "worlds.Linked" })
+
+export type Worlds_CharacterBooks = { readonly "names": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
+
+export const Worlds_CharacterBooks = Schema.StructWithRest(Schema.Struct({ "names": Schema.Array(Schema.String) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Extra lorebooks linked to one character (`charLore`).", "identifier": "worlds.CharacterBooks" })
 
 export type Chats_RecentChat = { readonly "last_date": Schema.Json, readonly "last_message": string, readonly "messages": number, readonly "name": string, readonly "size": string, readonly "card": string } & { readonly [x: string]: Schema.Json }
 
@@ -489,9 +497,9 @@ export type Reply_GroupStreamed = Reply_Streamed | Reply_GroupEvent
 
 export const Reply_GroupStreamed = Schema.Union([Reply_Streamed, Reply_GroupEvent], { mode: "oneOf" }).annotate({ "description": "One event of a group's reply stream, as the event's data. Its `type` is the event's name.", "identifier": "reply.GroupStreamed" })
 
-export type Reply_GroupPrompt = { readonly "cached_until"?: number | null, readonly "exceeded"?: string | null, readonly "left_out": globalThis.ReadonlyArray<Reply_LeftOut>, readonly "max_context": number, readonly "messages": globalThis.ReadonlyArray<Reply_Shown>, readonly "model": string, readonly "stops": globalThis.ReadonlyArray<string>, readonly "text"?: string | null, readonly "tokens": number, readonly "member": string } & { readonly [x: string]: Schema.Json }
+export type Reply_GroupPrompt = { readonly "cached_until"?: number | null, readonly "exceeded"?: string | null, readonly "left_out": globalThis.ReadonlyArray<Reply_LeftOut>, readonly "lore": globalThis.ReadonlyArray<Reply_ShownLore>, readonly "lore_over_budget": boolean, readonly "max_context": number, readonly "messages": globalThis.ReadonlyArray<Reply_Shown>, readonly "model": string, readonly "stops": globalThis.ReadonlyArray<string>, readonly "text"?: string | null, readonly "tokens": number, readonly "member": string } & { readonly [x: string]: Schema.Json }
 
-export const Reply_GroupPrompt = Schema.StructWithRest(Schema.Struct({ "cached_until": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "Index into `messages` of the deepest cache breakpoint, when caching marks\nthe prompt." })), "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "max_context": Schema.Number.annotate({ "description": "The prompt budget in tokens for this turn (context window minus reply length)." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "stops": Schema.Array(Schema.String).annotate({ "description": "The strings a text completion stops at." }), "text": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The prompt of a text completion turn, as one string. `messages` is\nempty then." })), "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "member": Schema.String.annotate({ "description": "The member, by card file." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt one member of a group would be asked with.", "identifier": "reply.GroupPrompt" })
+export const Reply_GroupPrompt = Schema.StructWithRest(Schema.Struct({ "cached_until": Schema.optionalKey(Schema.Union([Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), Schema.Null]).annotate({ "description": "Index into `messages` of the deepest cache breakpoint, when caching marks\nthe prompt." })), "exceeded": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The preset prompt the budget ran out on, when it did. The prompt holds\nwhat fitted before it." })), "left_out": Schema.Array(Reply_LeftOut).annotate({ "description": "The attachments the prompt goes without, and why." }), "lore": Schema.Array(Reply_ShownLore).annotate({ "description": "The lorebook entries activated for this prompt." }), "lore_over_budget": Schema.Boolean.annotate({ "description": "Whether the world info token budget cut activation short." }), "max_context": Schema.Number.annotate({ "description": "The prompt budget in tokens for this turn (context window minus reply length)." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "messages": Schema.Array(Reply_Shown), "model": Schema.String, "stops": Schema.Array(Schema.String).annotate({ "description": "The strings a text completion stops at." }), "text": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The prompt of a text completion turn, as one string. `messages` is\nempty then." })), "tokens": Schema.Number.annotate({ "description": "What the prompt costs against the preset's budget." }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "member": Schema.String.annotate({ "description": "The member, by card file." }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The prompt one member of a group would be asked with.", "identifier": "reply.GroupPrompt" })
 
 export type Status = "ok"
 
@@ -788,6 +796,18 @@ export const Worlds_Listed = Schema.StructWithRest(Schema.Struct({ "global": Sch
 export type Worlds_Global = { readonly "names": globalThis.ReadonlyArray<string> } & { readonly [x: string]: Schema.Json }
 
 export const Worlds_Global = Schema.StructWithRest(Schema.Struct({ "names": Schema.Array(Schema.String) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Which lorebooks every chat draws on.", "identifier": "worlds.Global" })
+
+export type Worlds_Settings = { readonly "budget_cap": number, readonly "budget_percent": number, readonly "case_sensitive": boolean, readonly "character_strategy": number, readonly "include_names": boolean, readonly "match_whole_words": boolean, readonly "max_recursion_steps": number, readonly "min_activations": number, readonly "min_activations_depth_max": number, readonly "recursive": boolean, readonly "scan_depth": number, readonly "use_group_scoring": boolean } & { readonly [x: string]: Schema.Json }
+
+export const Worlds_Settings = Schema.StructWithRest(Schema.Struct({ "budget_cap": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "budget_percent": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "case_sensitive": Schema.Boolean, "character_strategy": Schema.Number.annotate({ "description": "`0` evenly, `1` character first, `2` global first.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "include_names": Schema.Boolean, "match_whole_words": Schema.Boolean, "max_recursion_steps": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "min_activations": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "min_activations_depth_max": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "recursive": Schema.Boolean, "scan_depth": Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "use_group_scoring": Schema.Boolean }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "Global World Info scan, budget, and ordering settings.", "identifier": "worlds.Settings" })
+
+export type Worlds_Renamed = { readonly "name": string } & { readonly [x: string]: Schema.Json }
+
+export const Worlds_Renamed = Schema.StructWithRest(Schema.Struct({ "name": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "A new name for a lorebook.", "identifier": "worlds.Renamed" })
+
+export type Worlds_Named = { readonly "name": string } & { readonly [x: string]: Schema.Json }
+
+export const Worlds_Named = Schema.StructWithRest(Schema.Struct({ "name": Schema.String }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]).annotate({ "description": "The sanitized name a renamed lorebook landed under.", "identifier": "worlds.Named" })
 
 export type AskAssistantRequestJson = Assistant_Asked
 
@@ -2033,6 +2053,30 @@ export type SaveCharacterWorld404 = Failure
 
 export const SaveCharacterWorld404 = Failure
 
+export type ListCharacterWorldsPathParams = { readonly "card": string }
+
+export const ListCharacterWorldsPathParams = Schema.Struct({ "card": Schema.String })
+
+export type ListCharacterWorlds200 = Worlds_CharacterBooks
+
+export const ListCharacterWorlds200 = Worlds_CharacterBooks
+
+export type ListCharacterWorlds404 = Failure
+
+export const ListCharacterWorlds404 = Failure
+
+export type SetCharacterWorldsPathParams = { readonly "card": string }
+
+export const SetCharacterWorldsPathParams = Schema.Struct({ "card": Schema.String })
+
+export type SetCharacterWorldsRequestJson = Worlds_CharacterBooks
+
+export const SetCharacterWorldsRequestJson = Worlds_CharacterBooks
+
+export type SetCharacterWorlds404 = Failure
+
+export const SetCharacterWorlds404 = Failure
+
 export type RecentChatsParams = { readonly "limit"?: number }
 
 export const RecentChatsParams = Schema.Struct({ "limit": Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" }))) })
@@ -2652,6 +2696,18 @@ export const RestoreGroupSummary404 = Failure
 export type RestoreGroupSummary409 = Failure
 
 export const RestoreGroupSummary409 = Failure
+
+export type LinkGroupChatWorldPathParams = { readonly "group": string, readonly "chat": string }
+
+export const LinkGroupChatWorldPathParams = Schema.Struct({ "group": Schema.String, "chat": Schema.String })
+
+export type LinkGroupChatWorldRequestJson = Chats_Linked
+
+export const LinkGroupChatWorldRequestJson = Chats_Linked
+
+export type LinkGroupChatWorld404 = Failure
+
+export const LinkGroupChatWorld404 = Failure
 
 export type Health200 = Health
 
@@ -3557,6 +3613,14 @@ export type PickGlobalWorldsRequestJson = Worlds_Global
 
 export const PickGlobalWorldsRequestJson = Worlds_Global
 
+export type ReadWorldSettings200 = Worlds_Settings
+
+export const ReadWorldSettings200 = Worlds_Settings
+
+export type SaveWorldSettingsRequestJson = Worlds_Settings
+
+export const SaveWorldSettingsRequestJson = Worlds_Settings
+
 export type ReadWorldPathParams = { readonly "name": string }
 
 export const ReadWorldPathParams = Schema.Struct({ "name": Schema.String })
@@ -3580,6 +3644,38 @@ export const SaveWorldRequestJson = Schema.Record(Schema.String, Schema.Json.ann
 export type SaveWorld400 = Failure
 
 export const SaveWorld400 = Failure
+
+export type DeleteWorldPathParams = { readonly "name": string }
+
+export const DeleteWorldPathParams = Schema.Struct({ "name": Schema.String })
+
+export type DeleteWorld404 = Failure
+
+export const DeleteWorld404 = Failure
+
+export type RenameWorldPathParams = { readonly "name": string }
+
+export const RenameWorldPathParams = Schema.Struct({ "name": Schema.String })
+
+export type RenameWorldRequestJson = Worlds_Renamed
+
+export const RenameWorldRequestJson = Worlds_Renamed
+
+export type RenameWorld200 = Worlds_Named
+
+export const RenameWorld200 = Worlds_Named
+
+export type RenameWorld400 = Failure
+
+export const RenameWorld400 = Failure
+
+export type RenameWorld404 = Failure
+
+export const RenameWorld404 = Failure
+
+export type RenameWorld409 = Failure
+
+export const RenameWorld409 = Failure
 
 export interface OperationConfig {
   /**
@@ -4625,6 +4721,25 @@ export const make = <E, R>(
     }))
     ))
   ),
+    "listCharacterWorlds": (card, options: Parameters<TaverneApi["listCharacterWorlds"]>[1]) => __makePathRequest(HttpClientRequest.get, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/worlds").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ListCharacterWorlds200),
+      "404": decodeError("ListCharacterWorlds404", ListCharacterWorlds404),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "setCharacterWorlds": (card, options: Parameters<TaverneApi["setCharacterWorlds"]>[1]) => __makePathRequest(HttpClientRequest.put, [card], () => "/api/characters/" + __encodePathParam("card", card, "simple", false) + "/worlds").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "404": decodeError("SetCharacterWorlds404", SetCharacterWorlds404),
+      "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
     "recentChats": (options: Parameters<TaverneApi["recentChats"]>[0]) => HttpClientRequest.get("/api/chats/recent").pipe(
       HttpClientRequest.setUrlParams({ "limit": options?.params?.["limit"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -5050,6 +5165,16 @@ export const make = <E, R>(
       "2xx": decodeSuccess(RestoreGroupSummary200),
       "404": decodeError("RestoreGroupSummary404", RestoreGroupSummary404),
       "409": decodeError("RestoreGroupSummary409", RestoreGroupSummary409),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "linkGroupChatWorld": (group, chat, options: Parameters<TaverneApi["linkGroupChatWorld"]>[2]) => __makePathRequest(HttpClientRequest.put, [group, chat], () => "/api/groups/" + __encodePathParam("group", group, "simple", false) + "/chats/" + __encodePathParam("chat", chat, "simple", false) + "/world").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "404": decodeError("LinkGroupChatWorld404", LinkGroupChatWorld404),
+      "204": () => Effect.void,
       orElse: unexpectedStatus
     }))
     ))
@@ -5822,6 +5947,19 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
+    "readWorldSettings": (options: Parameters<TaverneApi["readWorldSettings"]>[0]) => HttpClientRequest.get("/api/worlds/settings").pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(ReadWorldSettings200),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "saveWorldSettings": (options: Parameters<TaverneApi["saveWorldSettings"]>[0]) => HttpClientRequest.put("/api/worlds/settings").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ),
     "readWorld": (name, options: Parameters<TaverneApi["readWorld"]>[1]) => __makePathRequest(HttpClientRequest.get, [name], () => "/api/worlds/" + __encodePathParam("name", name, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -5837,6 +5975,27 @@ export const make = <E, R>(
       withResponse(options.config)(HttpClientResponse.matchStatus({
       "400": decodeError("SaveWorld400", SaveWorld400),
       "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "deleteWorld": (name, options: Parameters<TaverneApi["deleteWorld"]>[1]) => __makePathRequest(HttpClientRequest.delete, [name], () => "/api/worlds/" + __encodePathParam("name", name, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "404": decodeError("DeleteWorld404", DeleteWorld404),
+      "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "renameWorld": (name, options: Parameters<TaverneApi["renameWorld"]>[1]) => __makePathRequest(HttpClientRequest.post, [name], () => "/api/worlds/" + __encodePathParam("name", name, "simple", false) + "/rename").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(RenameWorld200),
+      "400": decodeError("RenameWorld400", RenameWorld400),
+      "404": decodeError("RenameWorld404", RenameWorld404),
+      "409": decodeError("RenameWorld409", RenameWorld409),
       orElse: unexpectedStatus
     }))
     ))
@@ -6768,6 +6927,20 @@ readonly "saveCharacterWorld": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof SaveCharacterWorldPathParams.Encoded)["card"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<SaveCharacterWorld200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SaveCharacterWorld400", SaveCharacterWorld400> | TaverneApiError<"SaveCharacterWorld404", SaveCharacterWorld404>, R>;
   }
   /**
+* Reads the additional lorebooks (`charLore`) linked to a character.
+*/
+readonly "listCharacterWorlds": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ListCharacterWorldsPathParams.Encoded)["card"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListCharacterWorlds200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ListCharacterWorlds404", ListCharacterWorlds404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof ListCharacterWorldsPathParams.Encoded)["card"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListCharacterWorlds200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ListCharacterWorlds404", ListCharacterWorlds404>, R>;
+  }
+  /**
+* Sets the additional lorebooks (`charLore`) linked to a character.
+*/
+readonly "setCharacterWorlds": {
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof SetCharacterWorldsPathParams.Encoded)["card"], options: { readonly payload: typeof SetCharacterWorldsRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetCharacterWorlds404", SetCharacterWorlds404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(card: (typeof SetCharacterWorldsPathParams.Encoded)["card"], options: { readonly payload: typeof SetCharacterWorldsRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SetCharacterWorlds404", SetCharacterWorlds404>, R>;
+  }
+  /**
 * The chats of every card, the one changed last first.
 */
 readonly "recentChats": {
@@ -7190,6 +7363,13 @@ readonly "summarizeGroup": {
 readonly "restoreGroupSummary": {
     <Config extends OperationConfig | undefined = undefined>(group: (typeof RestoreGroupSummaryPathParams.Encoded)["group"], chat: (typeof RestoreGroupSummaryPathParams.Encoded)["chat"], options: { readonly params: typeof RestoreGroupSummaryParams.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<RestoreGroupSummary200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RestoreGroupSummary404", RestoreGroupSummary404> | TaverneApiError<"RestoreGroupSummary409", RestoreGroupSummary409>, R>;
     <Config extends OperationConfig | undefined = undefined>(group: (typeof RestoreGroupSummaryPathParams.Encoded)["group"], chat: (typeof RestoreGroupSummaryPathParams.Encoded)["chat"], options: { readonly params: typeof RestoreGroupSummaryParams.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<RestoreGroupSummary200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RestoreGroupSummary404", RestoreGroupSummary404> | TaverneApiError<"RestoreGroupSummary409", RestoreGroupSummary409>, R>;
+  }
+  /**
+* Links a lorebook to one group chat.
+*/
+readonly "linkGroupChatWorld": {
+    <Config extends OperationConfig | undefined = undefined>(group: (typeof LinkGroupChatWorldPathParams.Encoded)["group"], chat: (typeof LinkGroupChatWorldPathParams.Encoded)["chat"], options: { readonly payload: typeof LinkGroupChatWorldRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"LinkGroupChatWorld404", LinkGroupChatWorld404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(group: (typeof LinkGroupChatWorldPathParams.Encoded)["group"], chat: (typeof LinkGroupChatWorldPathParams.Encoded)["chat"], options: { readonly payload: typeof LinkGroupChatWorldRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"LinkGroupChatWorld404", LinkGroupChatWorld404>, R>;
   }
   /**
 * Answers while the server is up.
@@ -8011,6 +8191,20 @@ readonly "pickGlobalWorlds": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof PickGlobalWorldsRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Reads the global World Info scan, budget, and ordering settings.
+*/
+readonly "readWorldSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ReadWorldSettings200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ReadWorldSettings200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
+* Updates the global World Info scan, budget, and ordering settings.
+*/
+readonly "saveWorldSettings": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SaveWorldSettingsRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof SaveWorldSettingsRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+  }
+  /**
 * One lorebook, as its file holds it.
 * 
 * Every key of the file comes back, so that a client can send it back
@@ -8031,6 +8225,22 @@ readonly "readWorld": {
 readonly "saveWorld": {
     <Config extends OperationConfig | undefined = undefined>(name: (typeof SaveWorldPathParams.Encoded)["name"], options: { readonly payload: typeof SaveWorldRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SaveWorld400", SaveWorld400>, R>;
     <Config extends OperationConfig | undefined = undefined>(name: (typeof SaveWorldPathParams.Encoded)["name"], options: { readonly payload: typeof SaveWorldRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SaveWorld400", SaveWorld400>, R>;
+  }
+  /**
+* Deletes a lorebook and cleans up references in global selection, `charLore`,
+* and persona lorebooks.
+*/
+readonly "deleteWorld": {
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof DeleteWorldPathParams.Encoded)["name"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DeleteWorld404", DeleteWorld404>, R>;
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof DeleteWorldPathParams.Encoded)["name"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"DeleteWorld404", DeleteWorld404>, R>;
+  }
+  /**
+* Renames a lorebook and updates references in global selection, `charLore`,
+* and persona lorebooks.
+*/
+readonly "renameWorld": {
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof RenameWorldPathParams.Encoded)["name"], options: { readonly payload: typeof RenameWorldRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<RenameWorld200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RenameWorld400", RenameWorld400> | TaverneApiError<"RenameWorld404", RenameWorld404> | TaverneApiError<"RenameWorld409", RenameWorld409>, R>;
+    <Config extends OperationConfig | undefined = undefined>(name: (typeof RenameWorldPathParams.Encoded)["name"], options: { readonly payload: typeof RenameWorldRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<RenameWorld200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"RenameWorld400", RenameWorld400> | TaverneApiError<"RenameWorld404", RenameWorld404> | TaverneApiError<"RenameWorld409", RenameWorld409>, R>;
   }
 }
 

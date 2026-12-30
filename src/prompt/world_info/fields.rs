@@ -112,22 +112,25 @@ pub(super) fn from_spec(item: &Map<String, Value>, index: usize) -> Map<String, 
         }
     }
     let before = text(item.get("position")).as_deref() == Some("before_char");
-    out.insert(
-        "comment".to_owned(),
-        text(item.get("name")).unwrap_or_default().into(),
-    );
+    let title = text(item.get("name"))
+        .filter(|name| !name.is_empty())
+        .or_else(|| text(item.get("comment")))
+        .unwrap_or_default();
+    out.insert("comment".to_owned(), title.into());
     out.insert(
         "uid".to_owned(),
         whole(item.get("id")).unwrap_or_else(|| at(index)).into(),
     );
-    out.insert(
-        "disable".to_owned(),
-        (!flag(item.get("enabled")).unwrap_or(false)).into(),
-    );
+    let enabled = flag(item.get("enabled"))
+        .unwrap_or_else(|| whole(item.get("enabled")).is_some_and(|value| value != 0));
+    out.insert("disable".to_owned(), (!enabled).into());
     out.insert("position".to_owned(), i64::from(!before).into());
+    if let Some(case_sensitive) = item.get("case_sensitive").filter(|value| !value.is_null()) {
+        out.insert("caseSensitive".to_owned(), case_sensitive.clone());
+    }
     if let Some(extensions) = item.get("extensions").and_then(Value::as_object) {
         for (from, to) in FROM_EXTENSIONS {
-            if let Some(value) = extensions.get(from) {
+            if let Some(value) = extensions.get(from).filter(|value| !value.is_null()) {
                 out.insert(to.to_owned(), value.clone());
             }
         }

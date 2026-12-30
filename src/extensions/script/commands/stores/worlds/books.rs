@@ -4,17 +4,14 @@
 use serde_json::Value;
 
 use super::site;
-use crate::extensions::script::commands::{Act, Call, Command, is_off, is_on};
+use crate::extensions::script::commands::{
+    Act, Arg, Call, Command, Kind as ArgKind, is_off, is_on,
+};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value as Piped;
-use crate::store::settings::file::Settings;
 use crate::store::settings::personas;
-use crate::store::worlds;
-
-/// The extra books a character brings, `world_info.charLore` of SillyTavern's
-/// `public/scripts/world-info.js`.
-const CHAR_LORE: [&str; 2] = ["world_info", "charLore"];
+use crate::store::worlds::{self, Worlds};
 
 /// Which of a character's books `/getcharbook` answers.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -52,7 +49,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["world"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("state").among(&["on", "off", "toggle"])],
         act: Act::Now(world),
     },
     Command {
@@ -64,19 +61,23 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["getchatbook", "getchatlore", "getchatwi"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[Arg::text("name"), Arg::text("create").of(ArgKind::Bool)],
         act: Act::Now(chat_book),
     },
     Command {
         names: &["getcharbook", "getcharlore", "getcharwi"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("type").among(&["primary", "additional", "all"]),
+            Arg::text("name"),
+            Arg::text("create").of(ArgKind::Bool),
+        ],
         act: Act::Now(char_book),
     },
     Command {
         names: &["getpersonabook", "getpersonalore", "getpersonawi"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[Arg::text("name"), Arg::text("create").of(ArgKind::Bool)],
         act: Act::Now(persona_book),
     },
 ];
@@ -116,11 +117,12 @@ fn world(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
         for name in &wanted {
             let held = picked.iter().position(|one| one == name);
             match (state, held) {
-                (State::Off | State::Toggle, Some(at)) => {
+                (State::Off, Some(_)) => picked.retain(|one| one != name),
+                (State::Toggle, Some(at)) => {
                     picked.remove(at);
                 }
-                (State::On, _) | (State::Toggle, None) => picked.push(name.clone()),
-                (State::Off, None) => {}
+                (State::On | State::Toggle, None) => picked.push(name.clone()),
+                (State::On, Some(_)) | (State::Off, None) => {}
             }
         }
         worlds::set_global(settings, &picked);
@@ -174,7 +176,7 @@ fn char_book(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
         books.push(primary.clone());
     }
     if kind == Kind::All || kind == Kind::Additional {
-        books.extend(extra_books(&settings, &found.stem));
+        books.extend(worlds::extra_books(&settings, &found.stem));
     }
     books.retain(|name| !name.is_empty());
     if books.is_empty() && is_on(&call.named.text("create").unwrap_or_default()) {
@@ -183,7 +185,9 @@ fn char_book(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
         if kind == Kind::Additional {
             let stem = found.stem.clone();
             let added = name.clone();
-            site::change_settings(call, |settings| add_extra_book(settings, &stem, &added))?;
+            site::change_settings(call, |settings| {
+                worlds::add_extra_book(settings, &stem, &added)
+            })?;
         } else {
             let mut card = found.card.clone();
             card.extensions.world = name.clone();
@@ -196,9 +200,14 @@ fn char_book(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
     if kind == Kind::Primary {
         return Ok(Piped::Text(books.first().cloned().unwrap_or_default()));
     }
-    books.dedup();
+    let mut unique = Vec::with_capacity(books.len());
+    for book in books {
+        if !unique.contains(&book) {
+            unique.push(book);
+        }
+    }
     Ok(Piped::Text(
-        serde_json::to_string(&books).unwrap_or_default(),
+        serde_json::to_string(&unique).unwrap_or_default(),
     ))
 }
 
@@ -226,14 +235,20 @@ fn persona_book(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
 /// The book a `create=` makes: the `name=` it was given when no book has it,
 /// else a name from `about`, as `createWorldWithName` makes one.
 fn fresh_book(call: &mut Call<'_, '_>, about: &str) -> Result<String, Error> {
+    let data = call.run.state().data().clone();
+    let store = Worlds::new(&data);
     let name = match call.named.text("name").filter(|name| !name.is_empty()) {
         Some(wanted) => {
-            if book_names(call)?.iter().any(|held| held == &wanted) {
+            let stored = store.file_name(&wanted).map_err(site::refused)?;
+            if book_names(call)?
+                .iter()
+                .any(|held| site::same_name(held, &stored))
+            {
                 return Err(Error::refused(
                     "this World Info file name is already in use",
                 ));
             }
-            wanted
+            stored
         }
         None => super::free_name(call, &super::fallback_name(about))?,
     };
@@ -244,61 +259,5 @@ fn fresh_book(call: &mut Call<'_, '_>, about: &str) -> Result<String, Error> {
 /// The name of every lorebook the folder holds.
 fn book_names(call: &Call<'_, '_>) -> Result<Vec<String>, Error> {
     let data = call.run.state().data().clone();
-    crate::store::worlds::Worlds::new(&data)
-        .names()
-        .map_err(site::refused)
-}
-
-/// The extra books `world_info.charLore` gives the character `stem`.
-fn extra_books(settings: &Settings, stem: &str) -> Vec<String> {
-    settings
-        .at(&CHAR_LORE)
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .find(|held| held.get("name").and_then(Value::as_str) == Some(stem))
-        .and_then(|held| held.get("extraBooks"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_owned)
-        .collect()
-}
-
-/// Adds one extra book to `world_info.charLore` for the character `stem`,
-/// making its entry when there is none, as `charUpdateAddAuxWorld` does.
-fn add_extra_book(settings: &mut Settings, stem: &str, name: &str) {
-    let mut held: Vec<Value> = settings
-        .at(&CHAR_LORE)
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    let found = held
-        .iter_mut()
-        .find(|one| one.get("name").and_then(Value::as_str) == Some(stem));
-    match found {
-        Some(one) => {
-            let mut books = extra_of(one);
-            if !books.iter().any(|held| held == name) {
-                books.push(name.to_owned());
-            }
-            one["extraBooks"] = Value::Array(books.into_iter().map(Value::from).collect());
-        }
-        None => held.push(serde_json::json!({
-            "name": stem,
-            "extraBooks": [name],
-        })),
-    }
-    settings.set(&CHAR_LORE, Value::Array(held));
-}
-
-fn extra_of(one: &Value) -> Vec<String> {
-    one.get("extraBooks")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_owned)
-        .collect()
+    Worlds::new(&data).names().map_err(site::refused)
 }

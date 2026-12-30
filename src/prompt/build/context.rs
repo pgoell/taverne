@@ -162,6 +162,7 @@ impl Inputs<'_> {
         };
         chat.messages()
             .map(|message| Message {
+                name: (*message.speaker().name()).to_owned(),
                 text: message.text().to_owned(),
                 is_user: message.speaker().is_user(),
                 is_system: message.hidden(),

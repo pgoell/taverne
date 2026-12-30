@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde_json::{Map, Value, json};
 
 use super::chat::is_truthy as truthy;
@@ -14,23 +16,45 @@ const AFTER_CHARACTER: i64 = 1;
 pub fn from_character_book(book: &Value) -> Value {
     let mut original = book.clone();
     let mut entries = Map::new();
-    let listed = original
-        .get_mut("entries")
-        .and_then(Value::as_array_mut)
-        .map(|listed| listed.as_mut_slice())
-        .unwrap_or_default();
-    for (index, entry) in listed.iter_mut().enumerate() {
-        let Some(fields) = entry.as_object_mut() else {
-            continue;
+    let mut taken: HashSet<String> = HashSet::new();
+    let mut items: Vec<&mut Map<String, Value>> = match original.get_mut("entries") {
+        Some(Value::Array(listed)) => listed.iter_mut().filter_map(Value::as_object_mut).collect(),
+        Some(Value::Object(mapped)) => mapped
+            .values_mut()
+            .filter_map(Value::as_object_mut)
+            .collect(),
+        _ => Vec::new(),
+    };
+    for fields in &items {
+        if let Some(id) = fields.get("id").filter(|id| !id.is_null()) {
+            taken.insert(id_key(id));
+        }
+    }
+    let mut next_id = 0usize;
+    for (index, fields) in items.iter_mut().enumerate() {
+        let id = match fields.get("id").filter(|id| !id.is_null()) {
+            Some(existing) => existing.clone(),
+            None => {
+                while taken.contains(&next_id.to_string()) {
+                    next_id += 1;
+                }
+                let assigned = Value::from(next_id);
+                taken.insert(next_id.to_string());
+                fields.insert("id".to_owned(), assigned.clone());
+                next_id += 1;
+                assigned
+            }
         };
-        let id = fields.entry("id").or_insert_with(|| index.into()).clone();
-        let key = match &id {
-            Value::String(text) => text.clone(),
-            other => other.to_string(),
-        };
-        entries.insert(key, converted(fields, id, index));
+        entries.insert(id_key(&id), converted(fields, id, index));
     }
     json!({"entries": entries, "originalData": original})
+}
+
+fn id_key(id: &Value) -> String {
+    match id {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
 }
 
 fn template() -> Map<String, Value> {
@@ -174,7 +198,11 @@ fn converted(entry: &Map<String, Value>, id: Value, index: usize) -> Value {
             .filter(|value| !value.is_null())
             .cloned()
     };
-    let comment = entry.get("comment").filter(|value| truthy(value)).cloned();
+    let comment = entry
+        .get("comment")
+        .filter(|value| truthy(value))
+        .or_else(|| entry.get("name").filter(|value| truthy(value)))
+        .cloned();
     let position = given("position").unwrap_or_else(|| {
         let before = entry.get("position").and_then(Value::as_str) == Some("before_char");
         if before {
@@ -198,17 +226,24 @@ fn converted(entry: &Map<String, Value>, id: Value, index: usize) -> Value {
     );
     put(&mut out, "content", entry.get("content").cloned());
     out.insert("constant".to_owned(), or_false(entry.get("constant")));
-    out.insert("selective".to_owned(), or_false(entry.get("selective")));
+    if let Some(selective) = entry.get("selective").filter(|value| !value.is_null()) {
+        out.insert("selective".to_owned(), or_false(Some(selective)));
+    }
     put(&mut out, "order", entry.get("insertion_order").cloned());
     out.insert("position".to_owned(), position);
     let disabled = !entry.get("enabled").is_some_and(truthy);
     out.insert("disable".to_owned(), disabled.into());
     out.insert("addMemo".to_owned(), comment.is_some().into());
     for (key, from, fallback) in FROM_EXTENSIONS {
-        out.insert(
-            key.to_owned(),
-            given(from).unwrap_or_else(|| fallback.value(index)),
-        );
+        let value = given(from)
+            .or_else(|| {
+                (from == "case_sensitive")
+                    .then(|| entry.get("case_sensitive").filter(|value| !value.is_null()))
+                    .flatten()
+                    .cloned()
+            })
+            .unwrap_or_else(|| fallback.value(index));
+        out.insert(key.to_owned(), value);
     }
     out.insert("extensions".to_owned(), Value::Object(extensions.clone()));
     let triggers = extensions.get("triggers").filter(|value| truthy(value));
@@ -220,10 +255,9 @@ fn converted(entry: &Map<String, Value>, id: Value, index: usize) -> Value {
 }
 
 fn put(out: &mut Map<String, Value>, key: &str, value: Option<Value>) {
-    match value {
-        Some(value) => out.insert(key.to_owned(), value),
-        None => out.remove(key),
-    };
+    if let Some(value) = value.filter(|value| !value.is_null()) {
+        out.insert(key.to_owned(), value);
+    }
 }
 
 fn or_false(value: Option<&Value>) -> Value {

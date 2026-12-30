@@ -295,21 +295,27 @@ impl Book {
     /// field, and `convertCharacterBook` reads a missing one as off.
     pub fn from_character_book(card_name: &str, group: Group, raw: &Value) -> Self {
         let named = fields::text(raw.get("name")).filter(|name| !name.is_empty());
-        let entries = raw
-            .get("entries")
-            .and_then(Value::as_array)
-            .map(|items| {
-                items
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, item)| {
-                        let item = fields::from_spec(item.as_object()?, index);
-                        let uid = fields::whole(item.get("uid")).unwrap_or(0);
-                        Some(fields::entry(uid, &item))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let entries = match raw.get("entries") {
+            Some(Value::Array(items)) => items
+                .iter()
+                .enumerate()
+                .filter_map(|(index, item)| {
+                    let item = fields::from_spec(item.as_object()?, index);
+                    let uid = fields::whole(item.get("uid")).unwrap_or(0);
+                    Some(fields::entry(uid, &item))
+                })
+                .collect(),
+            Some(Value::Object(items)) => items
+                .values()
+                .enumerate()
+                .filter_map(|(index, item)| {
+                    let item = fields::from_spec(item.as_object()?, index);
+                    let uid = fields::whole(item.get("uid")).unwrap_or(0);
+                    Some(fields::entry(uid, &item))
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
         Self {
             name: named.unwrap_or_else(|| card_name.to_owned()),
             group,

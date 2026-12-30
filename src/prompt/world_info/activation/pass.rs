@@ -13,11 +13,11 @@ use super::candidates::Gate;
 use super::groups::{Narrowing, Rolls, narrow};
 use super::scan::Buffer;
 use super::timed::{Timed, Timer, Weighed};
-use super::{Scan, Settings};
+use super::{Scan, Settings, Strategy};
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::tokens::TokenCounter;
-use crate::prompt::world_info::book::{Book, CERTAIN, Entry, Place, Source};
+use crate::prompt::world_info::book::{Book, CERTAIN, Entry, Group, Place, Source};
 
 /// Which pass the loop is on, `scan_state`. The state `NONE` that stops the
 /// loop is `None` here.
@@ -57,7 +57,7 @@ pub(super) fn run(
     scan: &mut Scan<'_>,
 ) -> Outcome {
     let held = RefCell::new(mem::take(variables));
-    let weighed = weighed(books);
+    let weighed = weighed(books, settings.strategy);
     let messages = context
         .messages
         .iter()
@@ -98,7 +98,7 @@ pub(super) fn run(
         budget: budget(settings),
         activated: Vec::new(),
         failed: Vec::new(),
-        recursed: String::new(),
+        spent_text: String::new(),
         over_budget: false,
     };
     pass.run();
@@ -138,21 +138,36 @@ fn taken(
         .collect()
 }
 
-/// Every entry of every book, weighed chat lore first, then character lore,
-/// then global lore, and within each by order, highest first. An entry of one
-/// book and id is weighed once.
-fn weighed(books: &[Book]) -> Vec<Weighed<'_>> {
+/// Every entry of every book, ordered by `strategy` and within each rank by
+/// order, highest first. An entry of one book and id is weighed once.
+fn weighed(books: &[Book], strategy: Strategy) -> Vec<Weighed<'_>> {
     let mut sorted: Vec<(&Book, &Entry)> = books
         .iter()
         .flat_map(|book| book.entries.iter().map(move |entry| (book, entry)))
         .collect();
-    sorted.sort_by_key(|(book, entry)| (book.group, Reverse(entry.order)));
+    sorted.sort_by_key(|(book, entry)| (group_rank(book.group, strategy), Reverse(entry.order)));
     let mut seen = HashSet::new();
     sorted
         .into_iter()
         .filter(|(book, entry)| seen.insert((book.name.as_str(), entry.uid)))
         .map(|(book, entry)| Weighed::new(&book.name, entry))
         .collect()
+}
+
+fn group_rank(group: Group, strategy: Strategy) -> u8 {
+    match strategy {
+        Strategy::Evenly => 0,
+        Strategy::CharacterFirst => match group {
+            Group::Chat => 0,
+            Group::Character => 1,
+            Group::Global => 2,
+        },
+        Strategy::GlobalFirst => match group {
+            Group::Global => 0,
+            Group::Chat => 1,
+            Group::Character => 2,
+        },
+    }
 }
 
 /// The texts outside the chat an entry may scan, `WIGlobalScanData`.
@@ -180,10 +195,12 @@ fn scanned(context: &Context, include_names: bool) -> impl Iterator<Item = Strin
             if !include_names {
                 return message.text.clone();
             }
-            let name = if message.is_user {
-                &context.user
+            let name = if !message.name.is_empty() {
+                message.name.as_str()
+            } else if message.is_user {
+                context.user.as_str()
             } else {
-                &context.char
+                context.char.as_str()
             };
             format!("{name}: {}", message.text)
         })
@@ -224,9 +241,9 @@ struct Pass<'a> {
     activated: Vec<usize>,
     /// `failedProbabilityChecks`: a roll is never taken twice.
     failed: Vec<usize>,
-    /// `allActivatedText`: the content that has fed a recursion pass, whose
-    /// tokens the budget counts.
-    recursed: String,
+    /// `allActivatedText`: the budget-counted content activated in earlier
+    /// passes.
+    spent_text: String,
     /// Each entry's content with its macros resolved, once resolved.
     resolved: Vec<Option<String>>,
     /// `token_budget_overflowed`.
@@ -250,12 +267,17 @@ impl Pass<'_> {
             count += 1;
             let mut candidates = self.candidates(current);
             self.narrow(&mut candidates, current);
-            self.take(&candidates);
-            let feeding: Vec<usize> = candidates
+            let added = self.take(&candidates);
+            for at in &added {
+                if !self.weighed[*at].entry.ignore_budget {
+                    let text = self.resolve_content(*at);
+                    self.spent_text.push_str(&text);
+                    self.spent_text.push('\n');
+                }
+            }
+            let feeding: Vec<usize> = added
                 .into_iter()
-                .filter(|at| {
-                    !self.failed.contains(at) && !self.weighed[*at].entry.prevent_recursion
-                })
+                .filter(|at| !self.weighed[*at].entry.prevent_recursion)
                 .collect();
             state = self.next(current, &feeding);
             if state.is_some() {
@@ -317,9 +339,10 @@ impl Pass<'_> {
     /// prompt until the budget is spent. Once it is, only an entry that
     /// ignores the budget still goes in, and the pass stops as soon as none is
     /// left.
-    fn take(&mut self, candidates: &[usize]) {
-        let spent = self.counter.count(&self.settings.model, &self.recursed);
+    fn take(&mut self, candidates: &[usize]) -> Vec<usize> {
+        let spent = self.counter.count(&self.settings.model, &self.spent_text);
         let mut content = String::new();
+        let mut added = Vec::new();
         let mut ignoring = candidates
             .iter()
             .filter(|at| self.weighed[**at].entry.ignore_budget)
@@ -337,15 +360,21 @@ impl Pass<'_> {
                 self.failed.push(*at);
                 continue;
             }
-            content.push_str(&self.resolve_content(*at));
-            content.push('\n');
-            if !ignores && spent + self.counter.count(&self.settings.model, &content) >= self.budget
-            {
-                self.over_budget = true;
-                continue;
+            let text = self.resolve_content(*at);
+            if !ignores {
+                let mut next = content.clone();
+                next.push_str(&text);
+                next.push('\n');
+                if spent + self.counter.count(&self.settings.model, &next) >= self.budget {
+                    self.over_budget = true;
+                    continue;
+                }
+                content = next;
             }
             self.activated.push(*at);
+            added.push(*at);
         }
+        added
     }
 
     /// `verifyProbability`: an entry that uses probability has to roll at or
@@ -394,14 +423,13 @@ impl Pass<'_> {
     }
 
     /// `addRecurse`: puts what this pass activated where the next pass scans
-    /// it, and counts its tokens against the budget.
+    /// it.
     fn feed(&mut self, feeding: &[usize]) {
         let text: Vec<String> = feeding.iter().map(|at| self.resolve_content(*at)).collect();
         let text = text.join("\n");
         if text.is_empty() {
             return;
         }
-        self.recursed = format!("{text}\n{}", self.recursed);
         self.buffer.recurse(text);
     }
 

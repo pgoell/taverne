@@ -7,6 +7,8 @@ use taverne::store::worlds::Worlds;
 
 use crate::{CARD, Fixture, LOREBOOK, get, named, put};
 
+mod reply;
+
 #[tokio::test]
 async fn lists_the_lorebooks_with_the_ones_picked_for_every_chat() {
     let fixture = Fixture::new("worlds-list");
@@ -128,7 +130,7 @@ async fn picks_the_lorebooks_every_chat_draws_on() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let settings = fixture.settings();
     assert_eq!(
-        settings["world_info"]["globalSelect"],
+        settings["world_info_settings"]["world_info"]["globalSelect"],
         json!(["Lorebook", "Written"])
     );
     assert_eq!(
@@ -139,7 +141,30 @@ async fn picks_the_lorebooks_every_chat_draws_on() {
     let (status, _) = put(fixture.app(), "/api/worlds/global", json!({"names": []})).await;
 
     assert_eq!(status, StatusCode::NO_CONTENT);
-    assert_eq!(fixture.settings()["world_info"]["globalSelect"], json!([]));
+    assert_eq!(
+        fixture.settings()["world_info_settings"]["world_info"]["globalSelect"],
+        json!([])
+    );
+}
+
+#[tokio::test]
+async fn lists_global_lorebooks_from_sillytavern_world_info_settings() {
+    let fixture = Fixture::new("worlds-global-st");
+    let mut settings = fixture.settings();
+    settings.as_object_mut().unwrap().remove("world_info");
+    settings["world_info_settings"] = json!({
+        "world_info": { "globalSelect": ["Lorebook"] }
+    });
+    std::fs::write(
+        fixture.data().settings(),
+        serde_json::to_string_pretty(&settings).unwrap(),
+    )
+    .unwrap();
+
+    let (status, body) = get(fixture.app(), "/api/worlds").await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({"names": ["Lorebook"], "global": ["Lorebook"]}));
 }
 
 #[tokio::test]
@@ -182,4 +207,93 @@ async fn linking_a_card_that_is_not_there_answers_not_found() {
 
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"]["code"], "not_found");
+}
+
+#[tokio::test]
+async fn renames_and_deletes_a_lorebook_updating_settings_references() {
+    let fixture = Fixture::new("worlds-rename-delete");
+    let (_, _) = put(
+        fixture.app(),
+        "/api/worlds/global",
+        json!({"names": ["Lorebook"]}),
+    )
+    .await;
+    let (status, _) = put(
+        fixture.app(),
+        &format!("/api/characters/{CARD}/worlds"),
+        json!({"names": ["Lorebook"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, renamed) = crate::ask(
+        fixture.app(),
+        "POST",
+        "/api/worlds/Lorebook/rename",
+        Some(json!({"name": "Atlas"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{renamed}");
+    assert_eq!(renamed, json!({"name": "Atlas"}));
+
+    let (_, listed) = get(fixture.app(), "/api/worlds").await;
+    assert_eq!(listed, json!({"names": ["Atlas"], "global": ["Atlas"]}));
+    let (_, extra) = get(fixture.app(), &format!("/api/characters/{CARD}/worlds")).await;
+    assert_eq!(extra, json!({"names": ["Atlas"]}));
+
+    let (status, _) = crate::ask(fixture.app(), "DELETE", "/api/worlds/Atlas", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (_, listed) = get(fixture.app(), "/api/worlds").await;
+    assert_eq!(listed, json!({"names": [], "global": []}));
+    let (_, extra) = get(fixture.app(), &format!("/api/characters/{CARD}/worlds")).await;
+    assert_eq!(extra, json!({"names": []}));
+}
+
+#[tokio::test]
+async fn reads_and_writes_global_world_info_settings() {
+    let fixture = Fixture::new("worlds-settings");
+
+    let (status, _) = put(
+        fixture.app(),
+        "/api/worlds/settings",
+        json!({
+            "scan_depth": 6,
+            "budget_percent": 30,
+            "budget_cap": 1500,
+            "include_names": false,
+            "recursive": true,
+            "max_recursion_steps": 4,
+            "min_activations": 2,
+            "min_activations_depth_max": 10,
+            "case_sensitive": true,
+            "match_whole_words": true,
+            "use_group_scoring": true,
+            "character_strategy": 2
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, body) = get(fixture.app(), "/api/worlds/settings").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["scan_depth"], 6);
+    assert_eq!(body["budget_percent"], 30);
+    assert_eq!(body["budget_cap"], 1500);
+    assert_eq!(body["include_names"], false);
+    assert_eq!(body["recursive"], true);
+    assert_eq!(body["max_recursion_steps"], 4);
+    assert_eq!(body["min_activations"], 2);
+    assert_eq!(body["min_activations_depth_max"], 10);
+    assert_eq!(body["case_sensitive"], true);
+    assert_eq!(body["match_whole_words"], true);
+    assert_eq!(body["use_group_scoring"], true);
+    assert_eq!(body["character_strategy"], 2);
+
+    let raw = fixture.settings();
+    assert_eq!(raw["world_info_settings"]["world_info_depth"], 6);
+    assert_eq!(
+        raw["world_info_settings"]["world_info_character_strategy"],
+        2
+    );
 }

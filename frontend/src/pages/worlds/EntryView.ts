@@ -5,18 +5,12 @@ import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { input, quietButton } from "../../components/ui/Panel.ts";
 import { WorldsMessage } from "./actions.ts";
-import { type Entry, keys, logics, number, positions, text } from "./entries.ts";
+import { type Entry, keys, logics, number, positions, roles, text } from "./entries.ts";
 
 type H = Html.H<WorldsMessage>;
 
 const set = (uid: string, key: string) => (value: Schema.Json) =>
   WorldsMessage.UpdatedEntry({ uid, key, value });
-
-const splitKeys = (value: string) =>
-  value
-    .split(",")
-    .map((key) => key.trim())
-    .filter((key) => key !== "");
 
 const Labelled = (h: H, label: string, className?: string) =>
   h.label
@@ -35,20 +29,25 @@ const KeysInput = (
   uid: string,
   key: string,
   value: ReadonlyArray<string>,
+  raw: string | undefined,
   placeholder: string,
 ) =>
   h.input
     .class(input)
     .attr("placeholder", placeholder)
-    .value(value.join(", "))
-    .on("change", ({ value }) => set(uid, key)(splitKeys(value)));
+    .value(raw ?? value.join(", "))
+    .on("input", ({ value }) => WorldsMessage.UpdatedKeys({ uid, key, text: value }));
 
 const NumberInput = (h: H, uid: string, key: string, value: number | null) =>
   h.input
     .class(cn(input, "tabular-nums"))
     .attrs({ type: "number", placeholder: "default" })
     .value(value === null ? "" : String(value))
-    .on("input", ({ value }) => set(uid, key)(value === "" ? null : Number(value)));
+    .on("input", ({ value }) => {
+      if (value === "") return set(uid, key)(null);
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? set(uid, key)(parsed) : undefined;
+    });
 
 const Toggle = (h: H, uid: string, key: string, label: string, on: boolean) =>
   h.label.class(cn("inline-flex cursor-pointer items-center gap-2 text-sm")).children(
@@ -82,7 +81,37 @@ const Select = (
       ),
     );
 
-const Advanced = (h: H, uid: string, entry: Entry) =>
+const TriState = (h: H, uid: string, key: string, value: Schema.Json | undefined) => {
+  const current = value === true ? "true" : value === false ? "false" : "null";
+  return h.select
+    .class(cn(input, "px-2"))
+    .value(current)
+    .on("change", ({ value }) =>
+      set(uid, key)(value === "true" ? true : value === "false" ? false : null),
+    )
+    .children(
+      h.option.attr("value", "null").children("Inherit global"),
+      h.option.attr("value", "true").children("On"),
+      h.option.attr("value", "false").children("Off"),
+    );
+};
+
+const scanSources: ReadonlyArray<readonly [string, string]> = [
+  ["matchPersonaDescription", "Persona description"],
+  ["matchCharacterDescription", "Character description"],
+  ["matchCharacterPersonality", "Character personality"],
+  ["matchCharacterDepthPrompt", "Character depth prompt"],
+  ["matchScenario", "Scenario"],
+  ["matchCreatorNotes", "Creator notes"],
+];
+
+const delayLevel = (entry: Entry): number | null => {
+  if (entry.delayUntilRecursion === true) return 1;
+  if (typeof entry.delayUntilRecursion === "number") return entry.delayUntilRecursion;
+  return null;
+};
+
+const Advanced = (h: H, uid: string, entry: Entry, rawKeys: Readonly<Record<string, string>>) =>
   h.details
     .class(cn("rounded-md border border-border"))
     .children(
@@ -93,7 +122,14 @@ const Advanced = (h: H, uid: string, entry: Entry) =>
         .class(cn("grid gap-3 px-3 pb-3 sm:grid-cols-3"))
         .children(
           Labelled(h, "Secondary keys", "sm:col-span-2").children(
-            KeysInput(h, uid, "keysecondary", keys(entry, "keysecondary"), ""),
+            KeysInput(
+              h,
+              uid,
+              "keysecondary",
+              keys(entry, "keysecondary"),
+              rawKeys.keysecondary,
+              "",
+            ),
           ),
           Labelled(h, "Secondary logic").children(
             Select(h, uid, "selectiveLogic", number(entry, "selectiveLogic", 0), logics),
@@ -104,17 +140,54 @@ const Advanced = (h: H, uid: string, entry: Entry) =>
           Labelled(h, "Probability %").children(
             NumberInput(h, uid, "probability", optional(entry, "probability")),
           ),
+          Labelled(h, "Delay until recursion").children(
+            NumberInput(h, uid, "delayUntilRecursion", delayLevel(entry)),
+          ),
           Labelled(h, "Inclusion group").children(TextInput(h, uid, "group", text(entry, "group"))),
+          Labelled(h, "Group weight").children(
+            NumberInput(h, uid, "groupWeight", optional(entry, "groupWeight")),
+          ),
+          Labelled(h, "Automation ID").children(
+            TextInput(h, uid, "automationId", text(entry, "automationId"), "Quick reply ID"),
+          ),
           Labelled(h, "Sticky").children(NumberInput(h, uid, "sticky", optional(entry, "sticky"))),
           Labelled(h, "Cooldown").children(
             NumberInput(h, uid, "cooldown", optional(entry, "cooldown")),
           ),
           Labelled(h, "Delay").children(NumberInput(h, uid, "delay", optional(entry, "delay"))),
+          Labelled(h, "Case sensitive").children(
+            TriState(h, uid, "caseSensitive", entry.caseSensitive),
+          ),
+          Labelled(h, "Whole words").children(
+            TriState(h, uid, "matchWholeWords", entry.matchWholeWords),
+          ),
+          Labelled(h, "Group scoring").children(
+            TriState(h, uid, "useGroupScoring", entry.useGroupScoring),
+          ),
+          Labelled(h, "Generation triggers", "sm:col-span-3").children(
+            KeysInput(
+              h,
+              uid,
+              "triggers",
+              keys(entry, "triggers"),
+              rawKeys.triggers,
+              "normal, continue, impersonate, swipe, regenerate, quiet",
+            ),
+          ),
           h.div
             .class(cn("flex flex-wrap gap-x-5 gap-y-2 sm:col-span-3"))
             .children(
-              Toggle(h, uid, "caseSensitive", "Case sensitive", entry.caseSensitive === true),
-              Toggle(h, uid, "matchWholeWords", "Whole words", entry.matchWholeWords === true),
+              Toggle(h, uid, "selective", "Use secondary keys", entry.selective !== false),
+              Toggle(h, uid, "useProbability", "Use probability", entry.useProbability !== false),
+              Toggle(
+                h,
+                uid,
+                "vectorized",
+                "Vectorized (semantic recall)",
+                entry.vectorized === true,
+              ),
+              Toggle(h, uid, "ignoreBudget", "Ignore token budget", entry.ignoreBudget === true),
+              Toggle(h, uid, "groupOverride", "Prioritize in group", entry.groupOverride === true),
               Toggle(
                 h,
                 uid,
@@ -130,10 +203,24 @@ const Advanced = (h: H, uid: string, entry: Entry) =>
                 entry.preventRecursion === true,
               ),
             ),
+          h.div
+            .class(cn("flex flex-col gap-1.5 border-t border-border pt-2 sm:col-span-3"))
+            .children(
+              h.span
+                .class(cn("text-xs font-medium text-muted-foreground"))
+                .children("Additional scan sources"),
+              h.div
+                .class(cn("flex flex-wrap gap-x-5 gap-y-2"))
+                .children(
+                  ...scanSources.map(([field, label]) =>
+                    Toggle(h, uid, field, label, entry[field] === true),
+                  ),
+                ),
+            ),
         ),
     );
 
-const Editor = (h: H, uid: string, entry: Entry) => {
+const Editor = (h: H, uid: string, entry: Entry, rawKeys: Readonly<Record<string, string>>) => {
   const position = number(entry, "position", 0);
   return h.div.class(cn("flex flex-col gap-3 border-t border-border p-4")).children(
     h.div
@@ -143,7 +230,7 @@ const Editor = (h: H, uid: string, entry: Entry) => {
           TextInput(h, uid, "comment", text(entry, "comment"), "What this entry is about"),
         ),
         Labelled(h, "Keys").children(
-          KeysInput(h, uid, "key", keys(entry, "key"), "dragon, wyrm, Eldoria"),
+          KeysInput(h, uid, "key", keys(entry, "key"), rawKeys.key, "dragon, wyrm, Eldoria"),
         ),
       ),
     h.label.class(cn("flex flex-col gap-1.5")).children(
@@ -162,6 +249,12 @@ const Editor = (h: H, uid: string, entry: Entry) => {
         ),
         position === 4 &&
           Labelled(h, "Depth").children(NumberInput(h, uid, "depth", optional(entry, "depth"))),
+        position === 4 &&
+          Labelled(h, "Role").children(Select(h, uid, "role", number(entry, "role", 0), roles)),
+        position === 7 &&
+          Labelled(h, "Outlet name").children(
+            TextInput(h, uid, "outletName", text(entry, "outletName"), "outlet_name"),
+          ),
         Labelled(h, "Order").children(NumberInput(h, uid, "order", optional(entry, "order"))),
       ),
     h.div.class(cn("flex flex-wrap items-center gap-x-5 gap-y-2")).children(
@@ -173,12 +266,18 @@ const Editor = (h: H, uid: string, entry: Entry) => {
         .on("click", WorldsMessage.ClickedDeleteEntry({ uid }))
         .children(Icon(h, Trash2, "size-4"), "Delete entry"),
     ),
-    Advanced(h, uid, entry),
+    Advanced(h, uid, entry, rawKeys),
   );
 };
 
 /** One lorebook entry: a row with its title and keys, opening into its fields. */
-export const EntryView = (h: H, uid: string, entry: Entry, open: boolean) => {
+export const EntryView = (
+  h: H,
+  uid: string,
+  entry: Entry,
+  open: boolean,
+  rawKeys: Readonly<Record<string, string>>,
+) => {
   const enabled = entry.disable !== true;
   const words = keys(entry, "key");
   return h.article
@@ -215,6 +314,6 @@ export const EntryView = (h: H, uid: string, entry: Entry, open: boolean) => {
               ),
           ),
       ),
-      open && Editor(h, uid, entry),
+      open && Editor(h, uid, entry, rawKeys),
     );
 };

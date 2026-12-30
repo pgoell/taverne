@@ -501,3 +501,121 @@ fn an_entry_of_a_card_book_activates_like_one_of_a_world_file() {
     assert_eq!(out.after[0].book, "carried");
     assert_eq!(out.after[0].content, "It is sharp.");
 }
+
+#[test]
+fn a_missing_external_book_does_not_shadow_an_embedded_book_of_the_same_name() {
+    let scratch = Scratch::new("missing-shadow");
+    let carried =
+        json!({ "name": "card-lore", "entries": [{ "enabled": true, "keys": ["sword"] }] });
+    let card = card("card-lore", Some(carried));
+
+    let found = selected(&scratch, Some(&card), None, &[]);
+
+    assert_eq!(found, [("card-lore".to_owned(), Group::Character)]);
+}
+
+#[test]
+fn an_imported_nameless_book_is_not_loaded_twice_with_its_embedded_copy() {
+    let scratch = Scratch::new("imported-nameless");
+    scratch.write("Ada's Lorebook", &json!({ "entries": {} }));
+    let mut ada = card(
+        "Ada's Lorebook",
+        Some(json!({ "entries": [{ "enabled": true, "keys": ["sword"] }] })),
+    );
+    ada.name = "Ada".to_owned();
+
+    let found = selected(&scratch, Some(&ada), None, &[]);
+
+    assert_eq!(found, [("Ada's Lorebook".to_owned(), Group::Character)]);
+}
+
+#[test]
+fn selected_for_includes_persona_extra_and_all_group_member_books() {
+    let scratch = Scratch::new("selected-for");
+    for name in [
+        "chat-book",
+        "ada-book",
+        "bob-book",
+        "extra-book",
+        "persona-book",
+        "global-book",
+    ] {
+        scratch.write(name, &json!({ "entries": {} }));
+    }
+    let ada = card("ada-book", None);
+    let bob = card("bob-book", None);
+    let cards = [&ada, &bob];
+    let extra = vec!["extra-book".to_owned()];
+    let global = vec!["global-book".to_owned()];
+
+    let found: Vec<(String, Group)> = scratch
+        .worlds()
+        .selected_for(&taverne::store::worlds::Selection {
+            cards: &cards,
+            extra: &extra,
+            chat_book: Some("chat-book"),
+            persona_book: Some("persona-book"),
+            global: &global,
+        })
+        .expect("selection succeeds")
+        .into_iter()
+        .map(|book| (book.name, book.group))
+        .collect();
+
+    assert_eq!(
+        found,
+        [
+            ("chat-book".to_owned(), Group::Chat),
+            ("ada-book".to_owned(), Group::Character),
+            ("bob-book".to_owned(), Group::Character),
+            ("extra-book".to_owned(), Group::Character),
+            ("persona-book".to_owned(), Group::Character),
+            ("global-book".to_owned(), Group::Global),
+        ]
+    );
+}
+
+#[test]
+fn from_character_book_reads_comment_fallback_null_extensions_and_object_entries() {
+    let raw = json!({
+        "entries": {
+            "0": {
+                "enabled": true,
+                "keys": ["sword"],
+                "comment": "Fallback title",
+                "case_sensitive": true,
+                "position": "after_char",
+                "extensions": { "position": null }
+            }
+        }
+    });
+
+    let found = Book::from_character_book("Ada", Group::Character, &raw);
+
+    assert_eq!(found.entries.len(), 1);
+    assert_eq!(found.entries[0].title, "Fallback title");
+    assert_eq!(found.entries[0].case_sensitive, Some(true));
+    assert_eq!(found.entries[0].place, Place::After);
+}
+
+#[test]
+fn lorebook_conversion_preserves_null_ids_name_fallback_and_selective_default() {
+    let raw = json!({
+        "entries": [
+            { "id": null, "name": "First", "keys": ["a"], "secondary_keys": ["b"], "enabled": true },
+            { "id": null, "comment": "Second", "enabled": true },
+            { "id": 1, "name": "ExplicitOne", "enabled": true }
+        ]
+    });
+
+    let converted = taverne::format::lorebook::from_character_book(&raw);
+    let entries = converted["entries"].as_object().unwrap();
+
+    assert_eq!(entries.len(), 3);
+    assert_eq!(entries["0"]["comment"], "First");
+    assert_eq!(entries["0"]["selective"], true);
+    assert_eq!(entries["1"]["comment"], "ExplicitOne");
+    assert_eq!(entries["2"]["comment"], "Second");
+    assert_eq!(entries["2"]["key"], json!([]));
+    assert_eq!(entries["2"]["order"], 100);
+}

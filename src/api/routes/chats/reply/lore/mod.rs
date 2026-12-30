@@ -4,21 +4,28 @@
 
 pub mod recall;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::api::error::Error;
+use crate::api::routes::chats::messages::filling::header_of;
 use crate::api::routes::chats::reply::Kind;
+use crate::api::routes::chats::reply::turn::cast::{Cast, Home};
+use crate::api::routes::chats::reply::turn::shown::ShownLore;
 use crate::api::routes::chats::reply::turn::{COUNTER, random};
 use crate::api::state::Shared;
 use crate::format::card::Card;
 use crate::format::chat::{Chat, Header};
+use crate::prompt::build::context::Inputs;
+use crate::prompt::injection::vectors::recall::Recalled;
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
-use crate::prompt::world_info::activation::{self, Activated, Scan, activate};
-use crate::prompt::world_info::book::Book;
-use crate::store::presets::chat_completion::Preset;
+use crate::prompt::regex::scripts::Scripts;
+use crate::prompt::world_info::activation::{Activated, Active, Scan, activate};
+use crate::prompt::world_info::book::{Book, Role};
 use crate::store::settings::file::Settings;
-use crate::store::worlds::{self, Worlds};
+use crate::store::settings::personas::Persona;
+use crate::store::settings::tags;
+use crate::store::worlds::{self, Selection, WorldInfoSettings, Worlds};
 
 /// `chat_metadata.world_info`, the lorebook the chat draws on.
 const CHAT_BOOK: &str = "world_info";
@@ -26,24 +33,164 @@ const CHAT_BOOK: &str = "world_info";
 /// `chat_metadata.timedWorldInfo`, where the sticky and cooldown timers live.
 const TIMERS: &str = "timedWorldInfo";
 
-/// The lorebooks the turn over `chat` draws on: the chat's, the character's
-/// and the global ones.
+/// The lorebooks the turn over `chat` draws on: the chat's, every active
+/// character's primary, extra and embedded books, the persona's book and the
+/// global ones.
 pub(in crate::api::routes::chats::reply) fn books(
     shared: &Shared,
     settings: &Settings,
+    cast: &Cast,
     character: &Card,
+    persona: Option<&Persona>,
     chat: &Chat,
 ) -> Result<Vec<Book>, Error> {
+    let characters: Vec<(&str, &Card)> = match &cast.ensemble {
+        Some(ensemble) => ensemble
+            .cards
+            .iter()
+            .map(|(file, card)| (file.strip_suffix(".png").unwrap_or(file.as_str()), card))
+            .collect(),
+        None => vec![(cast.speaker.as_str(), character)],
+    };
     let chat_book = chat
         .header()
         .and_then(Header::metadata)
         .and_then(|metadata| metadata.get(CHAT_BOOK))
         .and_then(Value::as_str);
-    Ok(Worlds::new(shared.data()).selected(
-        Some(character),
+    let cards: Vec<&Card> = characters.iter().map(|(_, card)| *card).collect();
+    let extra: Vec<String> = characters
+        .iter()
+        .flat_map(|(stem, _)| worlds::extra_books(settings, stem))
+        .collect();
+    let persona_book = persona
+        .map(|found| found.lorebook.as_str())
+        .filter(|name| !name.is_empty());
+    let global = worlds::global(settings);
+    Ok(Worlds::new(shared.data()).selected_for(&Selection {
+        cards: &cards,
+        extra: &extra,
         chat_book,
-        &worlds::global(settings),
-    )?)
+        persona_book,
+        global: &global,
+    })?)
+}
+
+/// Fills `context.outlets` from the outlets that activated in `found`.
+pub(in crate::api::routes::chats::reply) fn apply_outlets(
+    found: Option<&Activated>,
+    context: &mut Context,
+) {
+    let Some(found) = found else {
+        return;
+    };
+    for outlet in &found.outlets {
+        let text = outlet
+            .entries
+            .iter()
+            .map(|entry| entry.content.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        context.outlets.insert(outlet.name.clone(), text);
+    }
+}
+
+/// Everything lorebook & vector preparation produces for one turn.
+pub(in crate::api::routes::chats::reply) struct Prepared {
+    pub recalled: Recalled,
+    pub activated: Option<Activated>,
+    pub timers_before: Option<Value>,
+    pub timers: Option<Value>,
+    pub automations: Vec<String>,
+    pub hits: Vec<ShownLore>,
+    pub over_budget: bool,
+}
+
+/// Inputs for preparing lorebooks and vector recall for one turn.
+pub(in crate::api::routes::chats::reply) struct TurnLore<'a> {
+    pub shared: &'a Shared,
+    pub settings: &'a Settings,
+    pub cast: &'a Cast,
+    pub home: &'a Home,
+    pub chat_id: &'a str,
+    pub card: &'a str,
+    pub character: &'a Card,
+    pub persona: Option<&'a Persona>,
+    pub scripts: &'a Scripts,
+    pub kind: Kind,
+    pub skip_wian: bool,
+}
+
+/// Loads active lorebooks, runs vector recall, activates World Info before
+/// hiding recalled chat messages, populates outlets, and collects diagnostics.
+pub(in crate::api::routes::chats::reply) async fn prepare(
+    input: &TurnLore<'_>,
+    prompted: &mut Chat,
+    context: &mut Context,
+    variables: &mut Variables,
+) -> Result<Prepared, Error> {
+    let books = if input.skip_wian {
+        Vec::new()
+    } else {
+        books(
+            input.shared,
+            input.settings,
+            input.cast,
+            input.character,
+            input.persona,
+            prompted,
+        )?
+    };
+    let recalled = recall::recall(
+        input.shared,
+        input.settings,
+        input.home,
+        input.chat_id,
+        prompted,
+        &books,
+    )
+    .await;
+    let mut header = header_of(prompted);
+    let timers_before = timers(&header);
+    let lore = Lore {
+        books: &books,
+        forced: &recalled.entries,
+        settings: input.settings,
+        card: input.card,
+        character: input.character,
+        kind: input.kind,
+    };
+    let scanned = lore.activate(context, variables, &mut header);
+    recalled.hide(prompted);
+    context.messages = Inputs {
+        card: None,
+        persona: None,
+        chat: Some(prompted),
+        chat_id: input.chat_id,
+        clock: context.clock,
+        random_seed: context.random_seed,
+        model: &context.model,
+        input: "",
+    }
+    .context()
+    .messages;
+    let timers = scanned.as_ref().and_then(|_| timers(&header));
+    let activated =
+        scanned.map(|found| input.scripts.prompt_world_info(&found, context, variables));
+    apply_outlets(activated.as_ref(), context);
+    let automations = activated
+        .as_ref()
+        .map(|found| automations(&books, found))
+        .unwrap_or_default();
+    let (hits, over_budget) = shown_hits(&books, activated.as_ref(), &context.model);
+    Ok(Prepared {
+        recalled,
+        activated,
+        timers_before,
+        timers,
+        automations,
+        hits,
+        over_budget,
+    })
 }
 
 /// The lorebooks a turn draws on, and the scan over them.
@@ -55,7 +202,6 @@ pub(in crate::api::routes::chats::reply) struct Lore<'a> {
     pub(in crate::api::routes::chats::reply) card: &'a str,
     pub(in crate::api::routes::chats::reply) character: &'a Card,
     pub(in crate::api::routes::chats::reply) kind: Kind,
-    pub(in crate::api::routes::chats::reply) preset: &'a Preset,
 }
 
 impl Lore<'_> {
@@ -70,14 +216,12 @@ impl Lore<'_> {
         if self.books.is_empty() {
             return None;
         }
-        let settings = activation::Settings {
-            max_context: usize::try_from(self.preset.openai_max_context).unwrap_or_default(),
-            model: context.model.clone(),
-            ..self.world_info_settings()
-        };
+        let settings = WorldInfoSettings::read(self.settings)
+            .into_activation(context.max_context, context.model.clone());
         let mut scan = Scan {
             trigger: self.kind.trigger().to_owned(),
             character: self.card.to_owned(),
+            tags: tags::of(&tags::map(self.settings), &tags::character_key(self.card)),
             creator_notes: self.character.creator_notes.clone(),
             depth_prompt: self.character.extensions.depth_prompt.prompt.clone(),
             seed: random(),
@@ -88,34 +232,101 @@ impl Lore<'_> {
             self.books, context, variables, &settings, &COUNTER, &mut scan,
         ))
     }
+}
 
-    /// The scan settings `settings.json` holds under `world_info`, with
-    /// SillyTavern's defaults for any it leaves out.
-    fn world_info_settings(&self) -> activation::Settings {
-        let defaults = activation::Settings::default();
-        let number = |key: &str, default: usize| {
-            self.settings
-                .at(&["world_info", key])
-                .and_then(Value::as_u64)
-                .and_then(|found| usize::try_from(found).ok())
-                .unwrap_or(default)
-        };
-        let switch = |key: &str, default: bool| {
-            self.settings
-                .at(&["world_info", key])
-                .and_then(Value::as_bool)
-                .unwrap_or(default)
-        };
-        activation::Settings {
-            scan_depth: number("depth", defaults.scan_depth),
-            budget_percent: number("budget", defaults.budget_percent),
-            budget_cap: number("budget_cap", defaults.budget_cap),
-            recursive: switch("recursive", defaults.recursive),
-            case_sensitive: switch("case_sensitive", defaults.case_sensitive),
-            match_whole_words: switch("match_whole_words", defaults.match_whole_words),
-            ..defaults
+/// Three-way merge of `chat_metadata.timedWorldInfo` (`sticky` and `cooldown`),
+/// keeping keys modified concurrently by tools or quick replies while applying
+/// keys this turn started, updated, or expired.
+pub(in crate::api::routes::chats::reply) fn merge_timers(
+    before: Option<&Value>,
+    after: &Value,
+    current: Option<&Value>,
+) -> Value {
+    let mut merged = Map::new();
+    for bucket in ["sticky", "cooldown"] {
+        let mut map = current
+            .and_then(|value| value.get(bucket))
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let before_map = before
+            .and_then(|value| value.get(bucket))
+            .and_then(Value::as_object);
+        let after_map = after.get(bucket).and_then(Value::as_object);
+        if let Some(before_map) = before_map {
+            for (key, old) in before_map {
+                let next = after_map.and_then(|items| items.get(key));
+                if next != Some(old) {
+                    match next {
+                        Some(updated) => {
+                            map.insert(key.clone(), updated.clone());
+                        }
+                        None => {
+                            map.shift_remove(key);
+                        }
+                    }
+                }
+            }
         }
+        if let Some(after_map) = after_map {
+            for (key, next) in after_map {
+                let old = before_map.and_then(|items| items.get(key));
+                if old != Some(next) {
+                    map.insert(key.clone(), next.clone());
+                }
+            }
+        }
+        merged.insert(bucket.to_owned(), Value::Object(map));
     }
+    Value::Object(merged)
+}
+
+/// Structured summary of every activated lorebook entry for the Prompt Inspector.
+pub(in crate::api::routes::chats::reply) fn shown_hits(
+    books: &[Book],
+    found: Option<&Activated>,
+    model: &str,
+) -> (Vec<ShownLore>, bool) {
+    let Some(found) = found else {
+        return (Vec::new(), false);
+    };
+    let mut hits = Vec::new();
+    let mut push = |place: String, entries: &[Active]| {
+        for active in entries {
+            let title = books
+                .iter()
+                .filter(|held| held.name == active.book)
+                .flat_map(|held| &held.entries)
+                .find(|entry| entry.uid == active.uid)
+                .map(|entry| entry.title.clone())
+                .unwrap_or_default();
+            hits.push(ShownLore {
+                book: active.book.clone(),
+                uid: active.uid,
+                title,
+                place: place.clone(),
+                tokens: COUNTER.count(model, &active.content),
+            });
+        }
+    };
+    push("Before character".to_owned(), &found.before);
+    push("After character".to_owned(), &found.after);
+    push("Before author's note".to_owned(), &found.an_top);
+    push("After author's note".to_owned(), &found.an_bottom);
+    push("Before examples".to_owned(), &found.em_top);
+    push("After examples".to_owned(), &found.em_bottom);
+    for group in &found.at_depth {
+        let role = match group.role {
+            Role::System => "system",
+            Role::User => "user",
+            Role::Assistant => "assistant",
+        };
+        push(format!("At depth {} ({role})", group.depth), &group.entries);
+    }
+    for outlet in &found.outlets {
+        push(format!("Outlet: {}", outlet.name), &outlet.entries);
+    }
+    (hits, found.over_budget)
 }
 
 /// The sticky and cooldown timers a scan wrote into `header`, if any.

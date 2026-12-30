@@ -27,15 +27,15 @@ const QUICK: Duration = Duration::from_millis(2);
 
 /// A chat with Bea, on its greeting, and an app that asks `fake` for replies
 /// with a key set.
-struct Scene {
-    fixture: Fixture,
-    fake: Fake,
-    app: Router,
+pub(crate) struct Scene {
+    pub(crate) fixture: Fixture,
+    pub(crate) fake: Fake,
+    pub(crate) app: Router,
     chat: String,
 }
 
 impl Scene {
-    async fn new(label: &str, answers: Vec<Answer>) -> (Self, String) {
+    pub(crate) async fn new(label: &str, answers: Vec<Answer>) -> (Self, String) {
         let fixture = Fixture::new(label);
         bea(&fixture);
         let (chat, revision) = start(&fixture, BEA, json!({})).await;
@@ -60,12 +60,12 @@ impl Scene {
         )
     }
 
-    fn path(&self, rest: &str) -> String {
+    pub(crate) fn path(&self, rest: &str) -> String {
         route(BEA, &self.chat, rest)
     }
 
     /// The chat file as it now stands.
-    fn file(&self) -> Chat {
+    pub(crate) fn file(&self) -> Chat {
         let path = self
             .fixture
             .data()
@@ -97,7 +97,7 @@ impl Scene {
     }
 
     /// Asks for a reply and reads its stream to the end.
-    async fn reply(&self, sent: Value) -> Vec<(String, Value)> {
+    pub(crate) async fn reply(&self, sent: Value) -> Vec<(String, Value)> {
         let answer = self
             .app
             .clone()
@@ -119,7 +119,7 @@ pub(crate) fn posted(path: &str, sent: &Value) -> Request<Body> {
         .unwrap()
 }
 
-fn done(events: &[(String, Value)]) -> &Value {
+pub(crate) fn done(events: &[(String, Value)]) -> &Value {
     let (name, data) = events.last().expect("an event");
     assert_eq!(name, "done", "{events:?}");
     data

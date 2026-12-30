@@ -10,6 +10,7 @@
 use super::message::{Budget, Message, Role, Source};
 use crate::prompt::macros::context::Context;
 use crate::prompt::tokens::TokenCounter;
+use crate::prompt::world_info::activation::Activated;
 
 /// The marker a card puts between two blocks of examples.
 const START: &str = "<START>";
@@ -36,17 +37,26 @@ struct Line {
 /// block after it.
 pub(super) fn fitting(
     fields: &Context,
+    world_info: Option<&Activated>,
     group: Option<&[String]>,
     opening: &Message,
     budget: &mut Budget,
     counter: &TokenCounter,
     model: &str,
 ) -> Vec<Message> {
+    let mut all = blocks(&fields.mes_examples, &fields.user, &fields.char, group);
+    if let Some(found) = world_info {
+        for entry in &found.em_top {
+            let parsed = blocks(&entry.content, &fields.user, &fields.char, group);
+            all.splice(0..0, parsed);
+        }
+        for entry in &found.em_bottom {
+            let parsed = blocks(&entry.content, &fields.user, &fields.char, group);
+            all.extend(parsed);
+        }
+    }
     let mut kept = Vec::new();
-    for (block, lines) in blocks(&fields.mes_examples, &fields.user, &fields.char, group)
-        .iter()
-        .enumerate()
-    {
+    for (block, lines) in all.iter().enumerate() {
         let messages: Vec<Message> = lines
             .iter()
             .enumerate()

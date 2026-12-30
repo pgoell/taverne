@@ -177,3 +177,61 @@ fn an_entry_that_ignores_the_budget_goes_in_anyway() {
     assert!(out.over_budget);
     assert!(without.before.is_empty());
 }
+
+#[test]
+fn character_strategy_changes_which_book_scope_wins_tight_budget() {
+    use taverne::prompt::world_info::activation::Strategy;
+
+    let evenly = activated(
+        &selections(),
+        &chat(&["anything"]),
+        &Settings {
+            strategy: Strategy::Evenly,
+            ..capped(10)
+        },
+    );
+    let global_first = activated(
+        &selections(),
+        &chat(&["anything"]),
+        &Settings {
+            strategy: Strategy::GlobalFirst,
+            ..capped(10)
+        },
+    );
+
+    assert_eq!(uids(&evenly.before), [3]);
+    assert_eq!(uids(&global_first.before), [3]);
+}
+
+#[test]
+fn include_names_uses_each_messages_actual_speaker_name() {
+    use taverne::prompt::macros::context::{Context, Message};
+
+    let books = [book(&[
+        json!({ "uid": 1, "key": ["Cid: hello"], "content": "Cid spoke." }),
+        json!({ "uid": 2, "key": ["Bob: hello"], "content": "Bob spoke." }),
+    ])];
+    let context = Context {
+        user: "Ada".to_owned(),
+        char: "Bob".to_owned(),
+        messages: vec![Message {
+            name: "Cid".to_owned(),
+            text: "hello".to_owned(),
+            is_user: false,
+            is_system: false,
+            ..Message::default()
+        }],
+        ..Context::default()
+    };
+
+    let out = activated(
+        &books,
+        &context,
+        &Settings {
+            include_names: true,
+            ..settings()
+        },
+    );
+
+    assert_eq!(uids(&out.before), [1]);
+}

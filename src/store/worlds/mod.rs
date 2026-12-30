@@ -3,6 +3,13 @@
 //! `getGlobalLore`, `getCharacterLore` and `getChatLore` choose them
 //! (<https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/world-info.js>).
 
+mod settings;
+
+pub use settings::{
+    WorldInfoSettings, add_extra_book, extra_books, global, rename_character, rename_references,
+    set_extra_books, set_global,
+};
+
 use std::collections::HashSet;
 use std::io;
 use std::path::PathBuf;
@@ -13,7 +20,6 @@ use serde_json::Value;
 use serde_json::ser::{PrettyFormatter, Serializer};
 
 use super::data_dir::{DataDir, DataDirError, Kind};
-use super::settings::file::Settings;
 use crate::format::card::Card;
 use crate::prompt::world_info::book::{Book, Group};
 
@@ -23,15 +29,13 @@ use crate::prompt::world_info::book::{Book, Group};
 /// which indents with four spaces and ends in no newline.
 const INDENT: &[u8] = b"    ";
 
-/// The lorebooks picked for every chat, `world_info.globalSelect` of
-/// SillyTavern's `public/scripts/world-info.js`.
-const GLOBAL: [&str; 2] = ["world_info", "globalSelect"];
-
-/// Why a lorebook could not be read.
+/// Why a lorebook could not be read or changed.
 #[derive(Debug, thiserror::Error)]
 pub enum WorldsError {
     #[error(transparent)]
     DataDir(#[from] DataDirError),
+    #[error("a lorebook named {0:?} already exists")]
+    Taken(String),
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
     #[error("{}: {source}", path.display())]
@@ -42,6 +46,15 @@ pub enum WorldsError {
 }
 
 type Result<T> = result::Result<T, WorldsError>;
+
+/// The inputs that decide which lorebooks a turn loads.
+pub struct Selection<'a> {
+    pub cards: &'a [&'a Card],
+    pub extra: &'a [String],
+    pub chat_book: Option<&'a str>,
+    pub persona_book: Option<&'a str>,
+    pub global: &'a [String],
+}
 
 /// The lorebooks of a data folder: one book per `worlds/<name>.json`, and the
 /// book a card carries.
@@ -96,6 +109,42 @@ impl<'a> Worlds<'a> {
         Ok(())
     }
 
+    /// Removes `worlds/<name>.json`. Fails with `NotFound` when no such book
+    /// exists.
+    pub fn delete(&self, name: &str) -> Result<()> {
+        let path = self.path(name)?;
+        fs::remove_file(&path).map_err(|source| WorldsError::Io { path, source })
+    }
+
+    /// Renames `worlds/<from>.json` to `worlds/<to>.json`, returning the
+    /// sanitized new stem. Fails if the source is missing or the destination
+    /// already exists.
+    pub fn rename(&self, from: &str, to: &str) -> Result<String> {
+        let old = self.path(from)?;
+        if !old.is_file() {
+            return Err(WorldsError::Io {
+                path: old,
+                source: io::ErrorKind::NotFound.into(),
+            });
+        }
+        let new = self.path(to)?;
+        let stem = self.file_name(to)?;
+        if new != old && new.exists() {
+            return Err(WorldsError::Taken(stem));
+        }
+        fs::rename(&old, &new).map_err(|source| WorldsError::Io { path: old, source })?;
+        Ok(stem)
+    }
+
+    /// The sanitized file stem `name` is saved under on disk.
+    pub fn file_name(&self, name: &str) -> Result<String> {
+        let path = self.path(name)?;
+        Ok(path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default())
+    }
+
     /// Reads the book `name`, and fails when no file of that name is there.
     pub fn load(&self, name: &str, group: Group) -> Result<Book> {
         match self.read(name, group)? {
@@ -109,44 +158,95 @@ impl<'a> Worlds<'a> {
 
     /// The books a chat's prompt draws on, in the order they are weighed in:
     /// the book the chat names, then the card's, then the global selection.
-    ///
-    /// A card names a book in `extensions.world` and may carry one in
-    /// `character_book`; the carried one comes second. A book the card names
-    /// that the chat or the global selection already brings in is left to
-    /// them, so that no entry is weighed twice, and so is a carried book whose
-    /// name a selected file already has, which is the name SillyTavern imports
-    /// it under. A name with no file is left out, because a card can name a
-    /// book the folder does not hold.
     pub fn selected(
         &self,
         card: Option<&Card>,
         chat_book: Option<&str>,
         global: &[String],
     ) -> Result<Vec<Book>> {
-        let world = card.map_or("", |card| card.extensions.world.as_str());
+        let cards: Vec<&Card> = card.into_iter().collect();
+        self.selected_for(&Selection {
+            cards: &cards,
+            extra: &[],
+            chat_book,
+            persona_book: None,
+            global,
+        })
+    }
+
+    /// The books a turn draws on: chat-bound, every active character's primary
+    /// and extra books, the active persona's book, the global selection, and
+    /// any embedded `character_book` not already loaded as a file.
+    pub fn selected_for(&self, selection: &Selection<'_>) -> Result<Vec<Book>> {
         let mut wanted = Vec::new();
-        if let Some(name) = chat_book.filter(|name| !name.is_empty()) {
+        if let Some(name) = selection.chat_book.filter(|name| !name.is_empty()) {
             wanted.push((name, Group::Chat));
         }
-        if !world.is_empty() && !claimed(world, chat_book, global) {
-            wanted.push((world, Group::Character));
+        for card in selection.cards {
+            let world = card.extensions.world.as_str();
+            if !world.is_empty() && !claimed(world, selection.chat_book, selection.global) {
+                wanted.push((world, Group::Character));
+            }
         }
-        wanted.extend(global.iter().map(|name| (name.as_str(), Group::Global)));
+        for name in selection.extra {
+            if !name.is_empty() && !claimed(name, selection.chat_book, selection.global) {
+                wanted.push((name.as_str(), Group::Character));
+            }
+        }
+        if let Some(name) = selection.persona_book.filter(|name| !name.is_empty())
+            && !claimed(name, selection.chat_book, selection.global)
+        {
+            wanted.push((name, Group::Character));
+        }
+        wanted.extend(
+            selection
+                .global
+                .iter()
+                .map(|name| (name.as_str(), Group::Global)),
+        );
 
         let mut books = Vec::new();
         let mut taken = HashSet::new();
+        let mut taken_files = HashSet::new();
         for (name, group) in wanted {
-            if !name.is_empty() && taken.insert(name) {
-                books.extend(self.read(name, group)?);
+            if name.is_empty() || taken.contains(name) {
+                continue;
+            }
+            let canonical = self.file_name(name).ok();
+            if canonical
+                .as_deref()
+                .is_some_and(|file| taken_files.contains(file))
+            {
+                continue;
+            }
+            if let Some(book) = self.read(name, group)? {
+                taken.insert(book.name.clone());
+                if let Some(file) = canonical {
+                    taken_files.insert(file);
+                }
+                books.push(book);
             }
         }
-        if let Some(book) = card
-            .and_then(embedded)
-            .filter(|book| !taken.contains(book.name.as_str()))
-        {
+        for card in selection.cards {
+            let Some(book) = embedded(card) else {
+                continue;
+            };
+            let unnamed = card
+                .character_book
+                .as_ref()
+                .and_then(|raw| raw.get("name"))
+                .and_then(Value::as_str)
+                .is_none_or(str::is_empty);
+            let imported_default = format!("{}'s Lorebook", card.name);
+            let already_loaded = taken.contains(book.name.as_str())
+                || (unnamed && taken.contains(imported_default.as_str()));
+            if already_loaded {
+                continue;
+            }
+            taken.insert(book.name.clone());
             let at = books
                 .iter()
-                .filter(|book| book.group <= Group::Character)
+                .filter(|held| held.group <= Group::Character)
                 .count();
             books.insert(at, book);
         }
@@ -168,30 +268,6 @@ impl<'a> Worlds<'a> {
     fn path(&self, name: &str) -> Result<PathBuf> {
         Ok(self.dir.file(Kind::Worlds, &[&format!("{name}.json")])?)
     }
-}
-
-/// The lorebooks picked for every chat, in the order the settings list them.
-/// A name that is not text is left out.
-pub fn global(settings: &Settings) -> Vec<String> {
-    settings
-        .at(&GLOBAL)
-        .and_then(Value::as_array)
-        .map(|names| {
-            names
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// Picks the lorebooks every chat draws on, over whatever was picked before.
-/// A name no file has is kept, as SillyTavern keeps one and leaves it out of
-/// the prompt ([`Worlds::selected`]).
-pub fn set_global(settings: &mut Settings, names: &[String]) {
-    let picked = names.iter().map(|name| Value::from(name.as_str()));
-    settings.set(&GLOBAL, picked.collect());
 }
 
 /// The book the card carries, when it holds one with entries.

@@ -41,7 +41,7 @@ const METADATA: &str = "chat_metadata";
 /// A chat file's first line, which holds `chat_metadata` and the keys
 /// SillyTavern keeps only so that older files still load. Follows `ChatHeader`
 /// in `public/global.d.ts`.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Header<'a>(&'a Map<String, Value>);
 
 impl<'a> Header<'a> {

@@ -219,6 +219,10 @@ impl From<IndexError> for Error {
 impl From<WorldsError> for Error {
     fn from(error: WorldsError) -> Self {
         match error {
+            WorldsError::Taken(name) => Self::new(
+                Code::Conflict,
+                format!("a lorebook named {name:?} already exists"),
+            ),
             WorldsError::Io { ref source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
                 Self::new(Code::NotFound, "no lorebook of that name")
             }

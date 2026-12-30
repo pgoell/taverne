@@ -14,7 +14,7 @@ use crate::api::routes::chats::answer::{Asked, Rendered};
 use crate::api::routes::chats::files::{Named, Page, Paging, Summary, paged};
 use crate::api::routes::chats::messages::Changed;
 use crate::api::routes::chats::messages::filling::{Filling, Place};
-use crate::api::routes::chats::metadata::{Noted, note_of, noted};
+use crate::api::routes::chats::metadata::{Linked, Noted, linked_world, note_of, noted};
 use crate::api::routes::chats::now;
 use crate::api::state::Shared;
 use crate::extensions::script::quick_replies::triggers;
@@ -347,6 +347,28 @@ async fn delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Links a lorebook to one group chat.
+#[utoipa::path(
+    put,
+    path = "/groups/{group}/chats/{chat}/world",
+    tag = "worlds",
+    operation_id = "linkGroupChatWorld",
+    params(("group" = String, Path, description = GROUP), ("chat" = String, Path, description = CHAT)),
+    request_body = Linked,
+    responses(
+        (status = NO_CONTENT, description = "The chat is linked."),
+        (status = NOT_FOUND, description = "No such group, or no such chat of it.", body = Failure),
+    ),
+)]
+async fn link_world(
+    State(shared): State<Shared>,
+    Path((group, chat)): Path<(String, String)>,
+    Json(linked): Json<Linked>,
+) -> Result<StatusCode, Error> {
+    let _held = holding(&shared, &group, &chat)?;
+    linked_world(&shared, Folder::Group, &chat, linked.name.as_deref())
+}
+
 /// The routes over a group's chats.
 pub fn routes() -> OpenApiRouter<Shared> {
     OpenApiRouter::new()
@@ -355,4 +377,5 @@ pub fn routes() -> OpenApiRouter<Shared> {
         .routes(routes!(open))
         .routes(routes!(rename))
         .routes(routes!(set_note))
+        .routes(routes!(link_world))
 }

@@ -197,3 +197,35 @@ fn an_inclusion_group_that_already_has_an_entry_in_the_prompt_takes_no_second() 
     assert_eq!(plain(&grouped, &recursive()), [1]);
     assert_eq!(plain(&ungrouped, &recursive()), [2, 1]);
 }
+
+#[test]
+fn an_over_budget_entry_does_not_feed_recursion() {
+    let books = [
+        json!({ "uid": 1, "order": 300, "constant": true, "content": "x".repeat(40) }),
+        json!({ "uid": 2, "order": 200, "constant": true, "content": "secret_trigger_word ".repeat(8) }),
+        json!({ "uid": 3, "order": 100, "key": ["secret_trigger_word"], "ignoreBudget": true, "delayUntilRecursion": 1, "content": "chained" }),
+    ];
+    let tight = Settings {
+        budget_cap: 15,
+        ..recursive()
+    };
+
+    assert_eq!(plain(&books, &tight), [1]);
+}
+
+#[test]
+fn prevent_recursion_entries_still_count_against_later_pass_budget() {
+    let books = [
+        json!({ "uid": 1, "order": 300, "constant": true, "preventRecursion": true, "content": "x".repeat(20) }),
+        json!({ "uid": 2, "order": 200, "constant": true, "content": "trigger" }),
+        json!({ "uid": 3, "order": 100, "key": ["trigger"], "content": "y".repeat(20) }),
+    ];
+    let tight = Settings {
+        budget_cap: 15,
+        ..recursive()
+    };
+
+    let mut taken = plain(&books, &tight);
+    taken.sort_unstable();
+    assert_eq!(taken, [1, 2]);
+}

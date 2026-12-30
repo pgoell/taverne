@@ -109,7 +109,23 @@ async fn link_world(
     Path((card, chat)): Path<(String, String)>,
     Json(linked): Json<Linked>,
 ) -> Result<StatusCode, Error> {
-    written(&shared, &card, &chat, WORLD, linked.name.map(Value::from))
+    linked_world(&shared, card.as_str(), &chat, linked.name.as_deref())
+}
+
+/// Links a lorebook to one chat (character or group), removing the key when
+/// `name` is absent or empty.
+pub(crate) fn linked_world<'a>(
+    shared: &Shared,
+    folder: impl Into<Folder<'a>>,
+    chat: &str,
+    name: Option<&str>,
+) -> Result<StatusCode, Error> {
+    let value = name
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(Value::from);
+    shared.chats().set_metadata(folder, chat, WORLD, value)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Which background a chat is shown on.

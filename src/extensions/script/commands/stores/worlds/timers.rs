@@ -14,7 +14,7 @@
 use serde_json::Value;
 
 use super::site;
-use crate::extensions::script::commands::{Act, Call, Command, is_off, is_on};
+use crate::extensions::script::commands::{Act, Arg, Call, Command, is_off, is_on};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value as Piped;
@@ -27,13 +27,21 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["wi-set-timed-effect"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("file").needed(),
+            Arg::text("uid").needed(),
+            Arg::text("effect").needed().among(&["sticky", "cooldown"]),
+        ],
         act: Act::Now(set),
     },
     Command {
         names: &["wi-get-timed-effect"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("file").needed(),
+            Arg::text("effect").needed().among(&["sticky", "cooldown"]),
+            Arg::text("format").among(&["boolean", "number"]),
+        ],
         act: Act::Now(get),
     },
 ];
@@ -56,7 +64,7 @@ fn set(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
     if runs_for(&entry, &effect) == 0 {
         return Ok(Piped::default());
     }
-    let messages = site::chat(call)?.len();
+    let messages = active_messages(call)?;
     let stored = site::metadata(call, site::TIMED)?.unwrap_or(Value::Null);
     let running = kept_timer(&stored, &book, &entry, &effect).is_some();
     let wanted = match state.trim().to_lowercase().as_str() {
@@ -80,7 +88,7 @@ fn get(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
     let Some(entry) = entry(call, &book, uid.trim())? else {
         return Ok(Piped::default());
     };
-    let messages = site::chat(call)?.len();
+    let messages = active_messages(call)?;
     let stored = site::metadata(call, site::TIMED)?.unwrap_or(Value::Null);
     let ends = kept_timer(&stored, &book, &entry, &effect);
     if call
@@ -92,6 +100,13 @@ fn get(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
         return Ok(Piped::Text(left.to_string()));
     }
     Ok(Piped::Text(ends.is_some().to_string()))
+}
+
+fn active_messages(call: &Call<'_, '_>) -> Result<usize, Error> {
+    Ok(site::chat(call)?
+        .messages()
+        .filter(|message| !message.hidden())
+        .count())
 }
 
 /// How many messages the entry asks this timer to run for.

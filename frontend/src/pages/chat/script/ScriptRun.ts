@@ -5,7 +5,7 @@ import type { Script_Streamed } from "../../../api/generated.ts";
 import { explain, Taverne } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { ToastProvider, ToastProviderMessage } from "../../../components/ui/Toasts.ts";
-import { ChatsTag } from "../../../queries/tags.ts";
+import { CharactersTag, ChatsTag, SettingsTag, WorldsTag } from "../../../queries/tags.ts";
 import { Asked, answerOf, Closed, planOf, reasonOf } from "./effects.ts";
 
 const ScriptRunMessage = UiSchema.TaggedEnum({
@@ -69,7 +69,7 @@ class RunScript extends Command.Service<RunScript>()("script/RunScript", {
   args: { ...Chat, script: Schema.String },
   success: ScriptRunMessage,
   stream: true,
-  invalidates: () => [ChatsTag],
+  invalidates: () => [ChatsTag, WorldsTag, SettingsTag, CharactersTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {

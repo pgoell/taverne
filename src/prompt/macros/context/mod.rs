@@ -9,6 +9,8 @@ use crate::prompt::template::instruct::Instruct;
 /// message objects.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Message {
+    /// Who sent the message (`name`), empty when unknown.
+    pub name: String,
     /// The message text (`mes`).
     pub text: String,
     /// Whether the persona sent it (`is_user`).

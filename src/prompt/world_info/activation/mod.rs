@@ -20,6 +20,41 @@ use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::tokens::TokenCounter;
 
+/// How entries from chat, character and global books are ordered relative to
+/// each other, `world_info_character_strategy`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Strategy {
+    /// `0`: weigh every book's entries together by `order` alone.
+    Evenly,
+    /// `1`: chat lore, then character lore, then global lore.
+    #[default]
+    CharacterFirst,
+    /// `2`: global lore, then chat lore, then character lore.
+    GlobalFirst,
+}
+
+impl Strategy {
+    /// Maps SillyTavern's `world_info_character_strategy` integer.
+    #[must_use]
+    pub fn of(number: u64) -> Self {
+        match number {
+            0 => Self::Evenly,
+            2 => Self::GlobalFirst,
+            _ => Self::CharacterFirst,
+        }
+    }
+
+    /// SillyTavern's `world_info_character_strategy` integer.
+    #[must_use]
+    pub const fn number(self) -> u64 {
+        match self {
+            Self::Evenly => 0,
+            Self::CharacterFirst => 1,
+            Self::GlobalFirst => 2,
+        }
+    }
+}
+
 /// The world info settings, with the defaults SillyTavern ships.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Settings {
@@ -54,6 +89,9 @@ pub struct Settings {
     /// `world_info_budget_cap`: the most tokens the entries may fill whatever
     /// the share comes to, or zero for no cap.
     pub budget_cap: usize,
+    /// `world_info_character_strategy`: how chat, character and global books
+    /// are weighed against one another.
+    pub strategy: Strategy,
     /// The context the prompt is built for, in tokens.
     pub max_context: usize,
     /// The model whose tokenizer counts the budget.
@@ -74,6 +112,7 @@ impl Default for Settings {
             use_group_scoring: false,
             budget_percent: 25,
             budget_cap: 0,
+            strategy: Strategy::CharacterFirst,
             max_context: 4096,
             model: String::new(),
         }

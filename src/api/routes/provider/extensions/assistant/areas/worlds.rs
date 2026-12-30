@@ -55,7 +55,7 @@ pub(in super::super) fn tools() -> Vec<Tool> {
         ),
         tool(
             "read_lorebook",
-            "Reads one lorebook: each entry's uid and the fields the assistant can change. position: 0 before the character, 1 after it, 2 top of the author's note, 3 bottom of it, 4 at `depth` in the chat.",
+            "Reads one lorebook: each entry's uid and the fields the assistant can change. position: 0 before the character, 1 after it, 2 top of the author's note, 3 bottom of it, 4 at `depth` in the chat, 5 before dialogue examples, 6 after dialogue examples, 7 outlet.",
             json!({
                 "type": "object",
                 "properties": {"lorebook": {"type": "string"}},
@@ -93,8 +93,8 @@ pub(in super::super) fn run(
     Some(ran)
 }
 
-fn entries(stored: &Value) -> Vec<(i64, Map<String, Value>)> {
-    let mut found: Vec<(i64, Map<String, Value>)> = stored
+fn entries(stored: &Value) -> Vec<(String, i64, Map<String, Value>)> {
+    let mut found: Vec<(String, i64, Map<String, Value>)> = stored
         .get("entries")
         .and_then(Value::as_object)
         .map(|entries| {
@@ -106,13 +106,23 @@ fn entries(stored: &Value) -> Vec<(i64, Map<String, Value>)> {
                         .get("uid")
                         .and_then(Value::as_i64)
                         .or_else(|| key.parse().ok())?;
-                    Some((uid, entry.clone()))
+                    Some((key.clone(), uid, entry.clone()))
                 })
                 .collect()
         })
         .unwrap_or_default();
-    found.sort_by_key(|(uid, _)| *uid);
+    found.sort_by_key(|(_, uid, _)| *uid);
     found
+}
+
+fn with_defaults(uid: i64, entry: &Map<String, Value>) -> Map<String, Value> {
+    let mut base = template(uid);
+    for (key, value) in entry {
+        if !value.is_null() {
+            base.insert(key.clone(), value.clone());
+        }
+    }
+    base
 }
 
 fn list(shared: &Shared) -> Result<Ran, Refusal> {
@@ -136,8 +146,9 @@ fn read(shared: &Shared, book: &str) -> Result<Ran, Refusal> {
         .map_err(Error::from)?;
     let shown: Vec<Value> = entries(&stored)
         .iter()
-        .map(|(uid, entry)| {
-            let mut fields = fields::view(SPEC, entry);
+        .map(|(_, uid, entry)| {
+            let filled = with_defaults(*uid, entry);
+            let mut fields = fields::view(SPEC, &filled);
             fields.insert("uid".to_owned(), json!(uid));
             Value::Object(fields)
         })
@@ -163,8 +174,8 @@ fn propose(shared: &Shared, arguments: &Value) -> Result<Ran, Refusal> {
                 .map_err(Error::from)?;
             let entry = entries(&stored)
                 .into_iter()
-                .find(|(found, _)| *found == uid)
-                .map(|(_, entry)| entry)
+                .find(|(_, found, _)| *found == uid)
+                .map(|(_, _, entry)| with_defaults(uid, &entry))
                 .ok_or_else(|| Refusal(format!("{book} has no entry {uid}")))?;
             Some(entry)
         }
@@ -175,7 +186,8 @@ fn propose(shared: &Shared, arguments: &Value) -> Result<Ran, Refusal> {
             "a new entry needs a `comment`, the title the user knows it by",
         ));
     }
-    let fields = fields::proposed(SPEC, held.as_ref(), given)?;
+    let baseline = held.clone().unwrap_or_else(|| template(0));
+    let fields = fields::proposed(SPEC, Some(&baseline), given)?;
     let named = held
         .as_ref()
         .and_then(|entry| entry.get("comment"))
@@ -205,38 +217,38 @@ pub(in super::super) fn apply(
     fields: &[Field],
 ) -> Result<Applied, Error> {
     let worlds = Worlds::new(shared.data());
-    let mut stored = match worlds.stored(book) {
+    let saved_name = worlds.file_name(book)?;
+    let mut stored = match worlds.stored(&saved_name) {
         Ok(stored) => stored,
-        Err(_) if uid.is_none() && !worlds.names()?.iter().any(|name| name == book) => {
+        Err(_) if uid.is_none() && !worlds.names()?.iter().any(|name| name == &saved_name) => {
             json!({"entries": {}})
         }
         Err(failed) => return Err(failed.into()),
     };
     let found = entries(&stored);
-    let (uid, held) = match uid {
+    let (map_key, uid, held) = match uid {
         Some(uid) => {
-            let entry = found
+            let (key, entry) = found
                 .into_iter()
-                .find(|(found, _)| *found == uid)
-                .map(|(_, entry)| entry)
+                .find(|(_, found, _)| *found == uid)
+                .map(|(key, _, entry)| (key, entry))
                 .ok_or_else(|| Error::new(Code::NotFound, format!("{book} has no entry {uid}")))?;
-            (uid, Some(entry))
+            (key, uid, Some(entry))
         }
-        None => (
-            found.iter().map(|(uid, _)| uid + 1).max().unwrap_or(0),
-            None,
-        ),
+        None => {
+            let next = found.iter().map(|(_, uid, _)| uid + 1).max().unwrap_or(0);
+            (next.to_string(), next, None)
+        }
     };
-    let afters = fields::chosen(SPEC, held.as_ref(), fields)?;
+    let checked = held.as_ref().map(|entry| with_defaults(uid, entry));
+    let afters = fields::chosen(SPEC, checked.as_ref(), fields)?;
     let mut entry = held.unwrap_or_else(|| template(uid));
     entry.extend(afters);
     let entries = stored
         .get_mut("entries")
         .and_then(Value::as_object_mut)
         .ok_or_else(|| Error::new(Code::Internal, format!("{book} holds no entries object")))?;
-    entries.insert(uid.to_string(), Value::Object(entry));
-    worlds.save(book, &stored)?;
-    Ok(Applied {
-        target: book.to_owned(),
-    })
+    entries.insert(map_key, Value::Object(entry));
+    worlds.save(&saved_name, &stored)?;
+    Ok(Applied { target: saved_name })
 }
