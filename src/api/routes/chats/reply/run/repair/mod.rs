@@ -309,10 +309,8 @@ fn repair_unclosed_summary(text: &str, complete: bool) -> String {
     for found in UNCLOSED_SUMMARY.captures_iter(text).flatten() {
         let Some(whole) = found.get(0) else { continue };
         out.push_str(&text[cursor..whole.start()]);
-        let tail = &text[whole.end()..];
-        let already_closed = tail.len() >= 10 && tail[..10].eq_ignore_ascii_case("</summary>");
         out.push_str(whole.as_str());
-        if !already_closed && (complete || !tail.is_empty()) {
+        if complete || whole.end() < text.len() {
             out.push_str("</summary>");
         }
         cursor = whole.end();

@@ -1,14 +1,13 @@
 import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
 import type { Speech_Settings } from "../../../api/generated.ts";
 import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../../../components/ui/Panel.ts";
 import { ListCharacters } from "../../../queries/characters/ListCharacters.ts";
 import { ReadSpeech } from "../../../queries/settings/ReadSpeech.ts";
-import { SettingsTag } from "../../../queries/tags.ts";
+import { orUndefined, SettingsTag } from "../../../queries/tags.ts";
 import {
   DEFAULT_VOICE,
   DISABLED_VOICE,
@@ -155,9 +154,6 @@ const SpeechDef = Html.component({
 });
 
 type H = Html.H<SpeechMessage>;
-
-const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
-  AsyncResult.getOrElse(result, () => undefined);
 
 const dirty = (model: SpeechModel) =>
   model.provider !== null ||

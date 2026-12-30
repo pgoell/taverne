@@ -91,10 +91,6 @@ fn whole_place(found: f64) -> Option<usize> {
     if found.trunc() != found || found < 1.0 {
         return None;
     }
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the value is whole and the subtraction keeps it inside usize"
-    )]
     let whole = (found - 1.0) as u64;
     usize::try_from(whole).ok()
 }

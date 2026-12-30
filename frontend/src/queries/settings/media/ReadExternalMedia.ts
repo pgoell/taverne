@@ -32,7 +32,7 @@ export class ReadExternalMedia extends Query.Service<ReadExternalMedia>()(
 /**
  * What `card` settles for itself: the allowed list first, as SillyTavern's
  * `isExternalMediaAllowed` of `public/scripts/chats.js` reads the two lists
- * (<https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/chats.js>).
+ * (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/chats.js>).
  */
 export const choiceOf = (external: Media_External, card: string): MediaChoice =>
   external.allowed.includes(card)
@@ -41,12 +41,6 @@ export const choiceOf = (external: Media_External, card: string): MediaChoice =>
       ? "forbidden"
       : "global";
 
-/**
- * Whether a chat of `card` loads media from another origin. A group settles
- * nothing of its own here, so it follows the switch. Until the settings have
- * arrived nothing loads, so a message never reaches out while the answer is
- * still on its way.
- */
 /** What a chat does about media from another origin, and who can change that. */
 export interface ChatMedia {
   readonly policy: MediaPolicy;
@@ -54,6 +48,12 @@ export interface ChatMedia {
   readonly card: string | undefined;
 }
 
+/**
+ * Whether a chat of `card` loads media from another origin. A group settles
+ * nothing of its own here, so it follows the switch. Until the settings have
+ * arrived nothing loads, so a message never reaches out while the answer is
+ * still on its way.
+ */
 export const policyOf = (
   external: Media_External | undefined,
   card: string | undefined,

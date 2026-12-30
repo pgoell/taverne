@@ -21,8 +21,8 @@ use futures_util::StreamExt;
 use tokio::sync::{Notify, mpsc};
 use tracing::warn;
 
-use super::turn::Turn;
 use super::turn::cast::Home;
+use super::turn::{Outgoing, Turn};
 use super::{CacheBreak, Done, Piece, Shared, Streamed, Used};
 use crate::api::error::Error;
 use crate::extensions::script::quick_replies::triggers;
@@ -107,9 +107,8 @@ impl Reply {
             if !arrived.reasoning.is_empty() {
                 arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
             }
-            if !arrived
-                .calls_tools(self.turn.request.may_call && !self.turn.request.tools.is_empty())
-            {
+            let offered = matches!(&self.turn.outgoing, Outgoing::Chat(chat) if chat.may_call());
+            if !arrived.calls_tools(offered) {
                 break self.save(arrived, cache_break.take());
             }
             round += 1;
@@ -129,12 +128,8 @@ impl Reply {
             triggers::ai_message(&self.shared, self.home.card(), &self.chat, &mut revision).await;
             done.revision = revision.to_string();
         }
-        let sent = Streamed::Done(Box::new(done));
-        let _gone = self.out.send(sent.event());
-        let Streamed::Done(done) = sent else {
-            unreachable!("sent is the Done built above")
-        };
-        *done
+        let _gone = self.out.send(Streamed::Done(&done).event());
+        done
     }
 
     /// Where this prompt stops starting with the one the chat sent last,
@@ -147,8 +142,11 @@ impl Reply {
         }
         let key = self.slot.clone();
         let previous = self.shared.replies().last_sent(&key)?;
-        let deepest = self.turn.deepest_breakpoint()?;
-        let found = broken(&previous, &self.turn.prompt).filter(|found| found.at <= deepest)?;
+        let Outgoing::Chat(chat) = &self.turn.outgoing else {
+            return None;
+        };
+        let deepest = chat.deepest_breakpoint()?;
+        let found = broken(&previous, &chat.prompt).filter(|found| found.at <= deepest)?;
         warn!(chat = %key, at = found.at, was = ?found.was, now = ?found.now, "the cached prefix broke");
         Some(CacheBreak::of(found))
     }
@@ -160,7 +158,7 @@ impl Reply {
         if !self.aside {
             self.shared
                 .replies()
-                .keep_sent(&self.slot, self.turn.prompt.clone());
+                .keep_sent(&self.slot, self.turn.prompt().to_vec());
         }
     }
 
@@ -283,7 +281,7 @@ impl Reply {
         });
     }
 
-    async fn pass(&self, piece: Streamed) {
+    async fn pass(&self, piece: Streamed<'_>) {
         let _gone = self.out.send(piece.event());
     }
 }

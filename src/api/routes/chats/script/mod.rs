@@ -18,6 +18,7 @@ use futures_util::{FutureExt, Stream};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 use tracing::error;
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -208,6 +209,14 @@ impl Drop for Slot {
     }
 }
 
+struct AbortOnDrop(JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 /// One run of one script, from the chat it runs in to the events it sends.
 struct Run {
     shared: Shared,
@@ -230,11 +239,11 @@ impl Run {
             .replies()
             .asking(&self.key, Arc::clone(&answers));
         let watched = (abort.clone(), self.out.clone(), answers);
-        let gone = tokio::spawn(async move {
+        let _watcher = AbortOnDrop(tokio::spawn(async move {
             watched.1.closed().await;
             watched.0.stop("the script's reader went away", true);
             watched.2.close();
-        });
+        }));
         let forwarding = {
             let out = self.out.clone();
             tokio::spawn(async move {
@@ -245,9 +254,8 @@ impl Run {
                 }
             })
         };
-        let ended = caught(self.script(sink, abort)).await;
+        let ended = panic_as_error_event(self.script(sink, abort)).await;
         forwarding.await.ok();
-        gone.abort();
         let _last = self.out.send(ended.event()).await;
     }
 
@@ -269,14 +277,7 @@ impl Run {
     }
 }
 
-/// What `running` ended with, a panic in it being the `error` event the run
-/// ends with rather than an unwind out of the run's task.
-///
-/// A panic that got that far would leave the task that watches for the
-/// reader holding a sender to the stream while it waits for the reader to go
-/// away, so the stream would never end and the answer would stay open. The
-/// reason goes to the log, as it does wherever else the server catches one.
-async fn caught(running: impl Future<Output = Streamed>) -> Streamed {
+async fn panic_as_error_event(running: impl Future<Output = Streamed>) -> Streamed {
     match AssertUnwindSafe(running).catch_unwind().await {
         Ok(ended) => ended,
         Err(panic) => {
@@ -327,6 +328,8 @@ fn key_of(card: &str, chat: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     /// Reads the event's name and its `message`, which is all a reader needs
@@ -342,7 +345,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_run_that_panics_ends_with_an_error_event() {
-        let ended = caught(async {
+        let ended = panic_as_error_event(async {
             panic!("a command panicked");
         })
         .await;
@@ -358,8 +361,20 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_dropped_watcher_lets_the_stream_end_while_the_reader_waits() {
+        let (out, mut events) = mpsc::channel::<Event>(1);
+        let watcher = AbortOnDrop(tokio::spawn(async move { out.closed().await }));
+        tokio::task::yield_now().await;
+
+        drop(watcher);
+
+        let ended = tokio::time::timeout(Duration::from_secs(5), events.recv()).await;
+        assert!(matches!(ended, Ok(None)), "the watcher kept its sender");
+    }
+
+    #[tokio::test]
     async fn a_run_that_finishes_ends_with_what_it_answered() {
-        let ended = caught(async {
+        let ended = panic_as_error_event(async {
             Streamed::Done(Done {
                 pipe: "6".to_owned(),
             })

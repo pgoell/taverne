@@ -20,6 +20,10 @@ const STAMP_WIDTH: usize = 15;
 /// How many hex digits of the name's digest a key carries.
 const HASH_DIGITS: usize = 8;
 
+/// The longest key that leaves room for the prefix, the timestamp and the
+/// extension in a file name of 255 bytes.
+const KEY_BYTES: usize = 255 - PREFIX.len() - "_".len() - STAMP_WIDTH - ".jsonl".len();
+
 /// One backup file kept for a character, newest first.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BackupEntry {
@@ -105,9 +109,10 @@ pub(super) fn write(
         &mut body.as_bytes(),
     )?;
     let folder = data.path(Kind::Backups);
-    prune(data, &folder, &prefix, limits.total_per_card)?;
+    let of_card = |name: &str| backup_stamp(name, &prefix).is_some();
+    prune(data, &folder, of_card, limits.total_per_card)?;
     match limits.total {
-        Some(total) => prune(data, &folder, PREFIX, total),
+        Some(total) => prune(data, &folder, |name| name.starts_with(PREFIX), total),
         None => Ok(()),
     }
 }
@@ -220,7 +225,8 @@ fn sanitized(data: &DataDir, name: &str) -> Result<String, DataDirError> {
 /// sanitized name with every UTF-16 unit but an ASCII letter or digit turned
 /// into `_`, lowercased, and the start of the raw name's SHA-256 behind it
 /// when the name holds anything outside printable ASCII, so that two such
-/// names keep their own quotas
+/// names keep their own quotas. A key too long for a file name is cut, with the
+/// same digest behind it
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/chats.js#L41>).
 fn key(name: &str, sanitized: &str) -> String {
     let folded: String = sanitized
@@ -230,10 +236,10 @@ fn key(name: &str, sanitized: &str) -> String {
             _ => '_',
         })
         .collect();
-    if name
+    let printable = name
         .chars()
-        .all(|letter| ('\u{20}'..='\u{7e}').contains(&letter))
-    {
+        .all(|letter| ('\u{20}'..='\u{7e}').contains(&letter));
+    if printable && folded.len() <= KEY_BYTES {
         return folded;
     }
     let digest = Sha256::digest(name.as_bytes());
@@ -242,11 +248,12 @@ fn key(name: &str, sanitized: &str) -> String {
         .take(HASH_DIGITS / 2)
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    format!("{folded}_{hash}")
+    let kept = folded.len().min(KEY_BYTES - HASH_DIGITS - 1);
+    format!("{}_{hash}", &folded[..kept])
 }
 
-/// Drops the oldest of the files in `folder` whose name starts with `prefix`
-/// until `keep` are left, as SillyTavern's `removeOldBackups` does
+/// Drops the oldest of the files in `folder` whose name `counts` accepts until
+/// `keep` are left, as SillyTavern's `removeOldBackups` does
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/util.js#L519>).
 ///
 /// Age comes from the timestamp in the name rather than the file's own last
@@ -254,7 +261,12 @@ fn key(name: &str, sanitized: &str) -> String {
 /// so that the folder-wide limit compares backups of different characters by
 /// the moment each was taken. A name that carries no timestamp counts as the
 /// oldest of all.
-fn prune(data: &DataDir, folder: &Path, prefix: &str, keep: usize) -> Result<(), DataDirError> {
+fn prune(
+    data: &DataDir,
+    folder: &Path,
+    counts: impl Fn(&str) -> bool,
+    keep: usize,
+) -> Result<(), DataDirError> {
     let read = match fs::read_dir(folder) {
         Ok(read) => read,
         Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -267,7 +279,7 @@ fn prune(data: &DataDir, folder: &Path, prefix: &str, keep: usize) -> Result<(),
             .file_name()
             .to_string_lossy()
             .into_owned();
-        if name.starts_with(prefix) {
+        if counts(&name) {
             found.push((stamp_of(&name).map(str::to_owned), name));
         }
     }

@@ -254,7 +254,7 @@ impl Reply {
     ) -> Map<String, Value> {
         let mut extra = Map::new();
         extra.insert("api".to_owned(), self.turn.api().into());
-        extra.insert("model".to_owned(), self.turn.request.model.clone().into());
+        extra.insert("model".to_owned(), self.turn.model().into());
         if let Some(round) = self.turn.gen_id {
             extra.insert("gen_id".to_owned(), round.into());
         }

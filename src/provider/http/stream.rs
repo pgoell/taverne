@@ -304,3 +304,40 @@ impl Lines {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn read(chunk: &Value) -> Vec<Event> {
+        let mut ready = VecDeque::new();
+        Choices::new(|_, _| {})
+            .chunk(chunk, &mut ready)
+            .expect("the chunk is read");
+        ready.into()
+    }
+
+    #[test]
+    fn usage_under_x_groq_counts_when_the_chunk_has_none_of_its_own() {
+        let groq = json!({"usage": {"prompt_tokens": 12, "completion_tokens": 5}});
+        assert_eq!(
+            read(&json!({"choices": [], "x_groq": groq})),
+            [Event::Usage(Usage {
+                prompt: 12,
+                cached: 0,
+                completion: 5,
+            })]
+        );
+        let own = json!({"prompt_tokens": 7, "completion_tokens": 3});
+        assert_eq!(
+            read(&json!({"choices": [], "usage": own, "x_groq": groq})),
+            [Event::Usage(Usage {
+                prompt: 7,
+                cached: 0,
+                completion: 3,
+            })]
+        );
+    }
+}

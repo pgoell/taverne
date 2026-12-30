@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { diffList, diffText, mergeKeepingExisting } from "./diff.ts";
+import { formatForEdit, parseEditedValue } from "./FieldView.ts";
 import { shownField } from "./format.ts";
-import { formatForEdit, parseEditedValue } from "./ProposalCard.ts";
 
 describe("diffText", () => {
   it("computes word-level additions and removals", () => {

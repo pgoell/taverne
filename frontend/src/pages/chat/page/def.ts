@@ -16,6 +16,7 @@ import { ListPersonas } from "../../../queries/settings/ListPersonas.ts";
 import { ListDisplayScripts } from "../../../queries/settings/media/ListDisplayScripts.ts";
 import { ReadExternalMedia } from "../../../queries/settings/media/ReadExternalMedia.ts";
 import { ReadMessageLook } from "../../../queries/settings/media/ReadMessageLook.ts";
+import { orUndefined } from "../../../queries/tags.ts";
 import { AppRoute, chatRoute } from "../../../routes.ts";
 import { ReadCaptionSettings } from "../../settings/extensions/caption/queries.ts";
 import { type AskedKind, ChatPageMessage } from "../actions.ts";
@@ -23,12 +24,9 @@ import { Picture } from "../extensions/caption/PictureRow.ts";
 import type { Message, ChatPage as Page } from "../messages/Message.ts";
 import { Earlier, Reply, replying, started } from "../messages/reply/Pending.ts";
 import { StreamReply } from "../messages/reply/Stream.ts";
-import { lockedPersona, personaFor, personaNameOf } from "../persona/Persona.ts";
+import { lockedPersona, personaFor, userNameOf } from "../persona/Persona.ts";
 import { ScriptCommands } from "../script/Completion.ts";
 import { Composing, forgotten } from "../script/composing.ts";
-
-export const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
-  AsyncResult.getOrElse(result, () => undefined);
 
 /** How far back a chat opened on one message reads, the most a page may hold. */
 const reach = 1000;
@@ -54,17 +52,13 @@ export const ChatPageModel = Schema.Struct({
   /** Whether a reply is streaming into the draft instead of into the chat. `reply` stays null. */
   impersonating: Schema.Boolean,
   about: Schema.Boolean,
-  /** Whether the composer's tray of tools is open on a phone. */
   tray: Schema.Boolean,
   renaming: Schema.NullOr(Schema.String),
   confirmingChatDelete: Schema.Boolean,
   menu: Schema.Boolean,
-  /** The message whose menu of rarer actions is open. */
   more: Schema.NullOr(Schema.Number),
-  /** The message whose raw and post-regex source is shown inline. */
   source: Schema.NullOr(Schema.Number),
   picking: Schema.Boolean,
-  /** The picture the next message carries, once one is attached. */
   picture: Schema.NullOr(Picture),
   /**
    * What the send under way took out of the composer, until the chat holds
@@ -77,12 +71,10 @@ export const ChatPageModel = Schema.Struct({
   loadingEarlier: Schema.Boolean,
   /** Notice from the latest reply when its prefix missed the provider cache. */
   cacheBreak: Schema.NullOr(Schema.String),
-  /** Whether the restore-backup dialog is open. */
   restoring: Schema.Boolean,
 });
 export type ChatPageModel = typeof ChatPageModel.Type;
 
-/** The composer as a send reads and leaves it. */
 type Composed = Pick<ChatPageModel, "draft" | "picture">;
 
 /**
@@ -223,7 +215,6 @@ export type State = {
   };
 };
 
-/** The open chat and the page of it on screen, once both are known. */
 export const target = ($: State) => {
   const open = openArgs($);
   const page = orUndefined($.queries.page);
@@ -264,7 +255,7 @@ export const asked = (
       card: (card) => orUndefined($.queries.character)?.name ?? card,
       group: () => null,
     }),
-    user: personaNameOf(writerOf($)),
+    user: userNameOf(writerOf($)),
     auto: options.auto,
   });
   if (reply === undefined) return undefined;

@@ -9,7 +9,6 @@ interface Segment {
 const outerFenceOpen = /^([`~]{3,})[ \t]*(?:markdown|md)[ \t]*\r?\n([\s\S]*)$/;
 const fenceOpenLine = /^ {0,3}(`{3,}|~{3,})/;
 
-/** Unwraps a reply accidentally wrapped whole in a single markdown fence. */
 const unwrapOuterFence = (text: string, streaming: boolean): string => {
   if (streaming) return text;
   const trimmed = text.trim();
@@ -70,7 +69,6 @@ const splitFences = (text: string, streaming: boolean): ReadonlyArray<Segment> =
 
 const inlineCodePattern = /(`+)([^`\n]+?)\1/g;
 
-/** Runs `transform` only on text outside balanced inline code spans. */
 const outsideInlineCode = (text: string, transform: (chunk: string) => string): string => {
   let out = "";
   let cursor = 0;
@@ -146,7 +144,6 @@ const repairUnclosedStyle = (text: string, streaming: boolean): string => {
 
 const styleBlockPattern = /<style\b[^>]*>[\s\S]*?<\/style\s*>/gi;
 
-/** Runs `transform` only on text outside balanced `<style>…</style>` blocks. */
 const outsideStyleBlocks = (text: string, transform: (chunk: string) => string): string => {
   let out = "";
   let cursor = 0;

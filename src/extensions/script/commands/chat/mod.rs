@@ -275,10 +275,6 @@ fn whole(found: f64) -> Option<i64> {
     if !cut.is_finite() || cut.abs() > 9_007_199_254_740_992.0 {
         return None;
     }
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the value is whole and inside the range a i64 holds exactly"
-    )]
     Some(cut as i64)
 }
 

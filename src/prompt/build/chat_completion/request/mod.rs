@@ -1,4 +1,4 @@
-//! The request OpenRouter receives for a built prompt.
+//! The provider request made from a built prompt, whichever provider takes it.
 //!
 //! Follows `createGenerationParameters` and `getReasoningEffort` of
 //! SillyTavern's `public/scripts/openai.js`

@@ -3,12 +3,14 @@
 //! prompt ends with, and what the chat keeps of the reply.
 
 use axum::http::StatusCode;
+use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use taverne::store::data_dir::Kind;
 use taverne::store::settings::file::Settings;
+use tower::ServiceExt;
 
 use super::super::fake::{Answer, data};
-use super::super::{QUICK, Scene, done, streamed};
+use super::super::{QUICK, Scene, done, events, posted, streamed};
 use crate::{ask, write_json};
 
 /// A completion streamed as `texts`, each its own chunk.
@@ -248,4 +250,73 @@ async fn the_system_prompt_and_preset_picked_are_what_the_server_is_asked_with()
     );
     assert_eq!(body["top_p"], 0.4);
     assert_eq!(body["repeat_penalty"], 1.05);
+}
+
+async fn piped(scene: &Scene, script: &str) -> Value {
+    let answer = scene
+        .app
+        .clone()
+        .oneshot(posted(&scene.path("/script"), &json!({"script": script})))
+        .await
+        .unwrap();
+    assert_eq!(answer.status(), StatusCode::OK);
+    let bytes = answer.into_body().collect().await.unwrap().to_bytes();
+    let events = events(std::str::from_utf8(&bytes).unwrap());
+    events.last().expect("an event").1["pipe"].clone()
+}
+
+#[tokio::test]
+async fn a_scripts_reply_length_and_stop_strings_reach_the_text_completion_server() {
+    for (label, command) in [("gen", "/gen"), ("sysgen", "/sysgen return=pipe")] {
+        let (scene, _revision) = scene(
+            &format!("reply-text-{label}"),
+            vec![completion(&["A lamp. EN", "OUGH and a chair."])],
+        )
+        .await;
+
+        let script = format!(r#"{command} length=64 stop=["ENOUGH"] Describe the room"#);
+        let pipe = piped(&scene, &script).await;
+
+        assert_eq!(pipe, "A lamp.", "{command}");
+        let body = &scene.fake.bodies()[0];
+        assert_eq!(body["max_tokens"], 64, "{command}: {body}");
+        let stops = body["stop"].as_array().unwrap();
+        assert!(stops.contains(&json!("ENOUGH")), "{command}: {stops:?}");
+        assert!(
+            stops.contains(&json!("\nAda Lovelace:")),
+            "the preset's own stop strings stay: {stops:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_summary_keeps_to_its_own_reply_length_on_a_text_completion_server() {
+    let (scene, revision) = scene(
+        "reply-text-summary",
+        vec![completion(&["Fine."]), completion(&["Ada met Bea."])],
+    )
+    .await;
+    let (status, body) = ask(
+        scene.app.clone(),
+        "PUT",
+        "/api/summary/settings",
+        Some(json!({"overrideResponseLength": 77})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    scene
+        .reply(json!({"revision": revision, "text": "How are you?"}))
+        .await;
+
+    let (status, shown) = ask(
+        scene.app.clone(),
+        "POST",
+        &scene.path("/summary"),
+        Some(json!({})),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{shown}");
+    assert_eq!(shown["summary"], "Ada met Bea.");
+    assert_eq!(scene.fake.bodies()[1]["max_tokens"], 77);
 }

@@ -357,3 +357,26 @@ fn a_provider_taverne_cannot_translate_with_says_so() {
         "{failed:?}"
     );
 }
+
+#[tokio::test]
+async fn a_key_cut_by_the_end_of_the_quoted_body_leaves_no_part_of_itself() {
+    let key = "ZQXJ".repeat(10);
+    let fake = Fake::start(403, &format!("{}{key}", ".".repeat(380))).await;
+    let translator = Translator::new(Backend::DeepL {
+        base: fake.base(),
+        key: Key::new(key.as_str()),
+    });
+
+    let failed = translator
+        .translate("Hello", "de", None)
+        .await
+        .expect_err("no translation");
+
+    match failed {
+        TranslateError::Refused { body, .. } => {
+            assert!(!body.contains(['Z', 'Q', 'X', 'J']), "{body}");
+            assert!(body.chars().count() <= 400, "{body}");
+        }
+        other => panic!("{other:?}"),
+    }
+}

@@ -1,11 +1,13 @@
 use std::fs;
 
+use axum::Router;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use taverne::api::app::router;
 use taverne::api::guard::Hosts;
 use taverne::api::state::Shared;
 use taverne::provider::chat::openrouter::client::KEY_VAR;
+use taverne::provider::key::Key;
 use taverne::store::settings::secrets::SecretsCipher;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -17,17 +19,20 @@ mod oauth;
 /// A made-up key, long enough for the hint to show its end.
 const STORED: &str = "sk-or-v1-made-up-for-tests-xyz";
 
+const NOWHERE: &str = "http://127.0.0.1:1/api/v1";
+
 /// Another made-up key, for the environment.
 const FROM_ENV: &str = "sk-or-v1-made-up-environment-env";
 
-fn without_env_key() {
-    // SAFETY: nextest runs each test in a process of its own, so no thread reads it.
-    unsafe { std::env::remove_var(KEY_VAR) };
+fn app_with_env<const N: usize>(fixture: &Fixture, models: &str, vars: [(&str, Key); N]) -> Router {
+    router(
+        Shared::new(fixture.data(), models).with_key_env(vars),
+        Hosts::default(),
+    )
 }
 
-fn with_env_key() {
-    // SAFETY: as in `without_env_key`.
-    unsafe { std::env::set_var(KEY_VAR, FROM_ENV) };
+fn keyless(fixture: &Fixture, models: &str) -> Router {
+    app_with_env(fixture, models, [])
 }
 
 /// A model list of this machine's own that answers only a request signed with
@@ -73,10 +78,9 @@ fn secrets_file(fixture: &Fixture) -> Value {
 
 #[tokio::test]
 async fn a_server_with_no_key_says_so() {
-    without_env_key();
     let fixture = Fixture::new("keys-none");
 
-    let (status, body) = get(fixture.app(), "/api/keys/openrouter").await;
+    let (status, body) = get(keyless(&fixture, NOWHERE), "/api/keys/openrouter").await;
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, json!({"origin": null, "hint": null, "keys": []}));
@@ -84,11 +88,10 @@ async fn a_server_with_no_key_says_so() {
 
 #[tokio::test]
 async fn a_key_set_from_the_frontend_is_kept_in_secrets_json_and_never_shown() {
-    without_env_key();
     let fixture = Fixture::new("keys-set");
 
     let (status, body) = put(
-        fixture.app(),
+        keyless(&fixture, NOWHERE),
         "/api/keys/openrouter",
         json!({"key": format!("  {STORED}\n")}),
     )
@@ -102,24 +105,23 @@ async fn a_key_set_from_the_frontend_is_kept_in_secrets_json_and_never_shown() {
     assert_eq!(entries[0]["value"], STORED);
     assert_eq!(entries[0]["active"], true);
     assert_eq!(entries[0]["label"], "taverne");
-    let (_, shown) = get(fixture.app(), "/api/keys/openrouter").await;
+    let (_, shown) = get(keyless(&fixture, NOWHERE), "/api/keys/openrouter").await;
     assert_eq!(shown, body);
     assert!(!shown.to_string().contains(STORED));
 }
 
 #[tokio::test]
 async fn the_model_list_is_asked_with_the_stored_key() {
-    without_env_key();
     let fixture = Fixture::new("keys-models");
     let base = provider_taking(STORED).await;
     put(
-        fixture.app(),
+        keyless(&fixture, NOWHERE),
         "/api/keys/openrouter",
         json!({"key": STORED}),
     )
     .await;
 
-    let (status, body) = get(fixture.app_asking(&base), "/api/models").await;
+    let (status, body) = get(keyless(&fixture, &base), "/api/models").await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["models"][0]["id"], "a/model");
@@ -127,27 +129,21 @@ async fn the_model_list_is_asked_with_the_stored_key() {
 
 #[tokio::test]
 async fn the_environment_variable_overrides_the_stored_key() {
-    with_env_key();
     let fixture = Fixture::new("keys-env");
     let base = provider_taking(FROM_ENV).await;
+    let app = app_with_env(&fixture, &base, [(KEY_VAR, Key::new(FROM_ENV))]);
 
-    let (_, set) = put(
-        fixture.app(),
-        "/api/keys/openrouter",
-        json!({"key": STORED}),
-    )
-    .await;
-    let (status, _) = get(fixture.app_asking(&base), "/api/models").await;
+    let (_, set) = put(app.clone(), "/api/keys/openrouter", json!({"key": STORED})).await;
+    let (status, body) = get(app, "/api/models").await;
 
     assert_eq!(in_use(&set), json!(["environment", "*******env"]));
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::OK, "{body}");
 }
 
 #[tokio::test]
 async fn clearing_the_key_goes_back_to_the_one_before() {
-    without_env_key();
     let fixture = Fixture::new("keys-clear");
-    let app = || fixture.app();
+    let app = || keyless(&fixture, NOWHERE);
     put(
         app(),
         "/api/keys/openrouter",
@@ -169,10 +165,14 @@ async fn clearing_the_key_goes_back_to_the_one_before() {
 
 #[tokio::test]
 async fn an_empty_key_is_refused() {
-    without_env_key();
     let fixture = Fixture::new("keys-empty");
 
-    let (status, body) = put(fixture.app(), "/api/keys/openrouter", json!({"key": "  "})).await;
+    let (status, body) = put(
+        keyless(&fixture, NOWHERE),
+        "/api/keys/openrouter",
+        json!({"key": "  "}),
+    )
+    .await;
 
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"]["code"], "bad_request");
@@ -181,9 +181,8 @@ async fn an_empty_key_is_refused() {
 
 #[tokio::test]
 async fn each_provider_keeps_several_keys_and_one_is_picked() {
-    without_env_key();
     let fixture = Fixture::new("keys-several");
-    let app = || fixture.app();
+    let app = || keyless(&fixture, NOWHERE);
     put(
         app(),
         "/api/keys/claude",
@@ -233,9 +232,8 @@ async fn each_provider_keeps_several_keys_and_one_is_picked() {
 
 #[tokio::test]
 async fn no_answer_carries_a_key_in_full() {
-    without_env_key();
     let fixture = Fixture::new("keys-never");
-    let app = || fixture.app();
+    let app = || keyless(&fixture, NOWHERE);
     let secrets = [
         ("openrouter", STORED),
         ("claude", "sk-ant-made-up-for-tests-abc"),
@@ -272,7 +270,12 @@ async fn no_answer_carries_a_key_in_full() {
 async fn an_unknown_provider_is_not_found() {
     let fixture = Fixture::new("keys-unknown");
 
-    let (status, _) = put(fixture.app(), "/api/keys/nowhere", json!({"key": "x"})).await;
+    let (status, _) = put(
+        keyless(&fixture, NOWHERE),
+        "/api/keys/nowhere",
+        json!({"key": "x"}),
+    )
+    .await;
 
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(!fixture.data().secrets().exists());
@@ -280,13 +283,12 @@ async fn an_unknown_provider_is_not_found() {
 
 #[tokio::test]
 async fn encrypted_keys_are_stored_as_envelope_and_work_through_the_api() {
-    without_env_key();
     let fixture = Fixture::new("keys-encrypted");
     let base = provider_taking(STORED).await;
     let cipher = SecretsCipher::from_bytes([0x5a; 32]);
     let app = || {
         router(
-            Shared::new(fixture.data().with_secrets_cipher(cipher.clone()), &base),
+            Shared::new(fixture.data().with_secrets_cipher(cipher.clone()), &base).with_key_env([]),
             Hosts::default(),
         )
     };
@@ -316,8 +318,34 @@ async fn encrypted_keys_are_stored_as_envelope_and_work_through_the_api() {
     assert_eq!(status, StatusCode::OK, "{models}");
     assert_eq!(models["models"][0]["id"], "a/model");
 
-    let (status, failed) = get(fixture.app(), "/api/keys").await;
+    let (status, failed) = get(keyless(&fixture, NOWHERE), "/api/keys").await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(failed["error"]["code"], "internal");
     assert!(!failed.to_string().contains(STORED));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn keys_added_at_the_same_moment_are_all_kept() {
+    let fixture = Fixture::new("keys-concurrent");
+    let app = fixture.app();
+
+    let adding: Vec<_> = (0..20)
+        .map(|n| {
+            let sent = json!({"key": format!("sk-or-v1-made-up-{n}")});
+            tokio::spawn(put(app.clone(), "/api/keys/openrouter", sent))
+        })
+        .collect();
+    for added in adding {
+        let (status, body) = added.await.expect("the request ends");
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    let file = secrets_file(&fixture);
+    let entries = file["api_key_openrouter"].as_array().expect("a list");
+    for n in 0..20 {
+        let key = format!("sk-or-v1-made-up-{n}");
+        assert!(entries.iter().any(|entry| entry["value"] == key), "{key}");
+    }
+    let active = entries.iter().filter(|entry| entry["active"] == true);
+    assert_eq!((entries.len(), active.count()), (20, 1));
 }

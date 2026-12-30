@@ -47,7 +47,14 @@ impl Key {
     /// `stored`, the key the data folder keeps, with where it came from. `None`
     /// when neither holds a key.
     pub fn pick(var: &str, stored: Option<&str>) -> Option<(Self, Source)> {
-        if let Ok(key) = Self::from_env(var) {
+        Self::pick_from(Self::from_env(var).ok(), stored)
+    }
+
+    pub(crate) fn pick_from(
+        environment: Option<Self>,
+        stored: Option<&str>,
+    ) -> Option<(Self, Source)> {
+        if let Some(key) = environment {
             return Some((key, Source::Environment));
         }
         let stored = stored?.trim();

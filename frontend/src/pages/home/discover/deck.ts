@@ -4,8 +4,8 @@ import { AsyncResult } from "effect/reactivity";
 import {
   type Characters_Entry,
   type Chats_RecentChat,
-  Discover_DeckFilter as DiscoverDeckFilterSchema,
-  Discover_DeckMode as DiscoverDeckModeSchema,
+  Discover_DeckFilter,
+  Discover_DeckMode,
   Discover_EventAction as DiscoverEventActionSchema,
 } from "../../../api/generated.ts";
 import { Taverne, withReason } from "../../../api/Taverne.ts";
@@ -14,23 +14,11 @@ import { CharactersTag } from "../../../queries/tags.ts";
 
 const BATCH_LIMIT = 24;
 
-/** Filter mode for which characters enter the swipe deck. */
-export type DeckFilter = "all" | "unchatted" | "favourites";
-
-/** Ordering mode for the Discover deck. */
-export type DeckMode = "for_you" | "shuffle";
-
-/** How AI-generated tags are persisted when retagging completes. */
-export type ApplyMode = "recommender_only" | "merge_card_tags" | "replace_card_tags";
-
-/** Gesture decision once a drag crosses a swipe threshold. */
 export type SwipeOutcome = "pass" | "chat" | "fav" | null;
 
-/** Non-null directional swipe action that can animate off the deck. */
 export const SwipeDirectionSchema = Schema.Literals(["pass", "chat", "fav"]);
 export type SwipeDirection = typeof SwipeDirectionSchema.Type;
 
-/** Active pointer drag offset on the top card. */
 export const DragStateSchema = Schema.Struct({
   dx: Schema.Number,
   dy: Schema.Number,
@@ -39,7 +27,6 @@ export const DragStateSchema = Schema.Struct({
 });
 export type DragState = typeof DragStateSchema.Type;
 
-/** Card currently animating off the deck after a swipe or keyboard shortcut. */
 export const SwipeExitSchema = Schema.Struct({
   stem: Schema.String,
   outcome: SwipeDirectionSchema,
@@ -47,10 +34,8 @@ export const SwipeExitSchema = Schema.Struct({
 });
 export type SwipeExit = typeof SwipeExitSchema.Type;
 
-/** Resting pointer drag state. */
 export const zeroDrag: DragState = { dx: 0, dy: 0, allowUp: false, active: false };
 
-/** Ranked card entry held in the buffered Discover queue. */
 export const QueueItemSchema = Schema.Struct({
   stem: Schema.String,
   score: Schema.Number,
@@ -60,7 +45,6 @@ export const QueueItemSchema = Schema.Struct({
 });
 export type QueueItem = typeof QueueItemSchema.Type;
 
-/** One passed card kept on the undo stack together with its server event id. */
 export const PassedEntrySchema = Schema.Struct({
   stem: Schema.String,
   eventId: Schema.NullOr(Schema.Number),
@@ -68,10 +52,9 @@ export const PassedEntrySchema = Schema.Struct({
 });
 export type PassedEntry = typeof PassedEntrySchema.Type;
 
-/** Complete state model for the Discover swipe page. */
 export const DiscoverModelSchema = Schema.Struct({
-  filter: DiscoverDeckFilterSchema,
-  mode: DiscoverDeckModeSchema,
+  filter: Discover_DeckFilter,
+  mode: Discover_DeckMode,
   seed: Schema.Number,
   sessionId: Schema.String,
   generation: Schema.Number,
@@ -96,7 +79,6 @@ export const DiscoverModelSchema = Schema.Struct({
 });
 export type DiscoverModel = typeof DiscoverModelSchema.Type;
 
-/** Starting state for a fresh Discover session before its seed arrives. */
 export const initialDiscoverModel = (): DiscoverModel => ({
   filter: "all",
   mode: "for_you",
@@ -123,7 +105,6 @@ export const initialDiscoverModel = (): DiscoverModel => ({
   error: "",
 });
 
-/** Stems already dismissed or deleted in this Discover session. */
 export const excludedStems = (
   model: Pick<DiscoverModel, "passed" | "deleted">,
 ): ReadonlyArray<string> => [...model.deleted, ...model.passed.map((entry) => entry.stem)];
@@ -132,7 +113,6 @@ export const excludedStems = (
 export const dwellOf = (shownAt: number): number | null =>
   shownAt > 0 ? Math.max(0, Math.min(3_600_000, Date.now() - shownAt)) : null;
 
-/** Resets transient queue, swipe, and notice state for a fresh deck generation. */
 export const resetDeckFields = (model: DiscoverModel): DiscoverModel => ({
   ...model,
   generation: model.generation + 1,
@@ -149,6 +129,28 @@ export const resetDeckFields = (model: DiscoverModel): DiscoverModel => ({
   error: "",
 });
 
+/** The deck once `item` has gone onto the undo stack, with the next card on top. */
+export const cardPassed = (
+  model: DiscoverModel,
+  stem: string,
+  item: QueueItem | null,
+  status: string,
+): DiscoverModel => ({
+  ...model,
+  queue: model.queue.filter((queued) => queued.stem !== stem),
+  passed: [...model.passed, { stem, eventId: null, item }],
+  swipesSinceSync: model.swipesSinceSync + 1,
+  cardShownAt: Date.now(),
+  scrolledCard: false,
+  drag: zeroDrag,
+  exiting: null,
+  undoStem: null,
+  confirmingDelete: false,
+  busy: false,
+  status,
+  error: "",
+});
+
 /** Finds the latest passed entry for `stem` whose server event id has not yet arrived. */
 export const findLastUnassigned = (list: ReadonlyArray<PassedEntry>, stem: string): number => {
   for (let index = list.length - 1; index >= 0; index -= 1) {
@@ -158,13 +160,11 @@ export const findLastUnassigned = (list: ReadonlyArray<PassedEntry>, stem: strin
   return -1;
 };
 
-/** Duration of the card fly-out transition before advancing the deck. */
 export const SWIPE_EXIT_MS = 220;
 
-/** Messages handled by `DiscoverPage`. */
 export const DiscoverMessage = UiSchema.TaggedEnum({
-  PickedFilter: { filter: DiscoverDeckFilterSchema },
-  PickedMode: { mode: DiscoverDeckModeSchema },
+  PickedFilter: { filter: Discover_DeckFilter },
+  PickedMode: { mode: Discover_DeckMode },
   ToggledTuning: {},
   ClosedTuning: {},
   FinishedTuningJob: { notice: Schema.String },
@@ -218,7 +218,6 @@ export class WaitSwipe extends Command.Service<WaitSwipe>()("discover/WaitSwipe"
   );
 }
 
-/** Generates a fresh random deck seed and Discover session identifier. */
 export class NextSeed extends Command.Service<NextSeed>()("discover/NextSeed", {
   args: {},
   success: DiscoverMessage,
@@ -234,12 +233,11 @@ export class NextSeed extends Command.Service<NextSeed>()("discover/NextSeed", {
   );
 }
 
-/** Fetches the next ranked batch of Discover cards from the backend recommender. */
 export class LoadDeck extends Command.Service<LoadDeck>()("discover/LoadDeck", {
   args: {
     generation: Schema.Number,
-    filter: DiscoverDeckFilterSchema,
-    mode: DiscoverDeckModeSchema,
+    filter: Discover_DeckFilter,
+    mode: Discover_DeckMode,
     sessionId: Schema.String,
     seed: Schema.Number,
     exclude: Schema.Array(Schema.String),
@@ -285,7 +283,6 @@ export class LoadDeck extends Command.Service<LoadDeck>()("discover/LoadDeck", {
   );
 }
 
-/** Persists a Discover swipe event with dwell and scroll telemetry. */
 export class RecordEvent extends Command.Service<RecordEvent>()("discover/RecordEvent", {
   args: {
     stem: Schema.String,
@@ -314,7 +311,6 @@ export class RecordEvent extends Command.Service<RecordEvent>()("discover/Record
   );
 }
 
-/** Retracts a previously recorded Discover swipe event on undo. */
 export class UndoEvent extends Command.Service<UndoEvent>()("discover/UndoEvent", {
   args: { id: Schema.Number },
 }) {
@@ -326,7 +322,6 @@ export class UndoEvent extends Command.Service<UndoEvent>()("discover/UndoEvent"
   );
 }
 
-/** Marks the active character as a favourite. */
 export class FavouriteCard extends Command.Service<FavouriteCard>()("discover/FavouriteCard", {
   args: { stem: Schema.String, name: Schema.String },
   success: DiscoverMessage,
@@ -369,7 +364,6 @@ export class DeleteCharacter extends Command.Service<DeleteCharacter>()(
   );
 }
 
-/** Structured text fields extracted from a character card's V2 `data`. */
 export interface CardDetails {
   readonly description: string;
   readonly personality: string;
@@ -401,7 +395,7 @@ const cardRank = (seed: number, stem: string): number => {
 export const buildDeck = (
   characters: ReadonlyArray<Characters_Entry>,
   recent: ReadonlyArray<Chats_RecentChat>,
-  filter: DeckFilter,
+  filter: Discover_DeckFilter,
   seed: number,
   excluded: ReadonlySet<string> = new Set(),
 ): ReadonlyArray<Characters_Entry> => {
@@ -444,7 +438,7 @@ export const resolvedDeck = (
   characters: AsyncResult.AsyncResult<ReadonlyArray<Characters_Entry>, string>,
   recent: AsyncResult.AsyncResult<ReadonlyArray<Chats_RecentChat>, string>,
   state: {
-    readonly filter: DeckFilter;
+    readonly filter: Discover_DeckFilter;
     readonly seed: number;
     readonly queue: ReadonlyArray<QueueItem>;
     readonly deckLoaded: boolean;
@@ -482,7 +476,6 @@ export const resolvedDeck = (
   return { total: full.length, remainingCount: items.length, items };
 };
 
-/** Classifies a pointer drag delta into pass (left), chat (right), favourite (up), or none. */
 export const classifySwipe = (
   dx: number,
   dy: number,
@@ -496,7 +489,6 @@ export const classifySwipe = (
   return null;
 };
 
-/** Computes the active preview badge and normalized intensity (0..1) while dragging. */
 export const dragPreview = (
   dx: number,
   dy: number,
@@ -519,7 +511,6 @@ const stringField = (data: CardData | undefined, key: string): string => {
   return typeof value === "string" ? value.trim() : "";
 };
 
-/** Reads human-readable story and metadata fields out of V2 `CardData`. */
 export const cardFields = (data: CardData | undefined): CardDetails => ({
   description: stringField(data, "description"),
   personality: stringField(data, "personality"),
@@ -530,11 +521,9 @@ export const cardFields = (data: CardData | undefined): CardDetails => ({
   version: stringField(data, "character_version"),
 });
 
-/** Removes a character from a list of passed stems so deleted cards cannot be undone back. */
 export const withoutStem = (stems: ReadonlyArray<string>, stem: string): ReadonlyArray<string> =>
   stems.filter((item) => item !== stem);
 
-/** Computes the active card's CSS transform and opacity during rest, drag, or swipe exit. */
 export const cardMotionStyle = (
   drag: DragState,
   exiting: SwipeExit | null,
@@ -558,11 +547,4 @@ export const cardMotionStyle = (
     transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${angle.toFixed(2)}deg)`,
     opacity: "1",
   };
-};
-
-/** Formats an estimated USD amount into a compact readable string. */
-export const formatUsd = (amount: number): string => {
-  if (amount <= 0) return "$0.00";
-  if (amount < 0.01) return "<$0.01";
-  return `$${amount.toFixed(2)}`;
 };

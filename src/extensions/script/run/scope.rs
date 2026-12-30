@@ -273,10 +273,6 @@ fn place(index: &str) -> Option<usize> {
     if found.trunc() != found || found < 0.0 {
         return None;
     }
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the value is whole and the conversion is checked against the list's limit"
-    )]
     let whole = found as u64;
     usize::try_from(whole).ok()
 }
@@ -284,10 +280,6 @@ fn place(index: &str) -> Option<usize> {
 /// A number as JSON holds it, whole where JavaScript holds it whole, so that
 /// `2` is written `2` rather than `2.0`.
 fn numeric(value: f64) -> Json {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the branch holds only values that fit a i64 exactly"
-    )]
     if value.trunc() == value && value.abs() <= 9_007_199_254_740_992.0 {
         return Json::from(value as i64);
     }

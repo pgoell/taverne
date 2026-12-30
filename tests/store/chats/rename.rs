@@ -141,3 +141,38 @@ fn a_name_that_could_climb_out_stays_in_the_characters_folder() {
         ]
     );
 }
+
+#[test]
+fn saves_lists_and_renames_a_chat_with_a_long_name() {
+    let names = [
+        "a".repeat(240),
+        "a".repeat(249),
+        "a".repeat(300),
+        "\u{e4}".repeat(120),
+        "\u{1f409}".repeat(75),
+    ];
+    for name in names {
+        let fixture = Fixture::new("chats-long");
+        let chats = fixture.chats();
+        let held = header_of(GREETING);
+
+        chats
+            .save("Bo", &name, &held, Overwrite::Forced, NOW)
+            .unwrap_or_else(|error| panic!("{} bytes: {error}", name.len()));
+
+        let listed = kept(&fixture.folder("Bo"));
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        let stem = listed[0].strip_suffix(".jsonl").expect("a chat file");
+        assert!(listed[0].len() <= 255, "{listed:?}");
+        assert_eq!(chats.list("Bo").expect("the list").len(), 1);
+        for known in [name.as_str(), stem] {
+            let read = chats.read("Bo", known).expect("the chat reads");
+            assert_eq!(read.render(), held.render());
+        }
+
+        chats.rename("Bo", &name, "short").expect("a shorter name");
+        let back = chats.rename("Bo", "short", &name).expect("a long name");
+        assert_eq!(back, stem);
+        assert_eq!(kept(&fixture.folder("Bo")), listed);
+    }
+}

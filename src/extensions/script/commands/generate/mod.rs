@@ -1,4 +1,4 @@
-//! The eleven commands that ask the model.
+//! The commands that ask the model.
 //!
 //! Each goes through the turn, the provider and the saving a reply over HTTP
 //! goes through, so `/trigger` writes what the reply route writes and the

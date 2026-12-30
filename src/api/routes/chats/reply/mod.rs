@@ -216,15 +216,15 @@ pub struct Done {
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = reply::Streamed)]
 #[serde(tag = "type", rename_all = "snake_case")]
-pub enum Streamed {
+pub enum Streamed<'a> {
     Saved(Saved),
     Text(Piece),
     Reasoning(Piece),
     Tools(Called),
-    Done(Box<Done>),
+    Done(&'a Done),
 }
 
-impl Streamed {
+impl Streamed<'_> {
     fn event(&self) -> Event {
         let name = match self {
             Self::Saved(_) => "saved",

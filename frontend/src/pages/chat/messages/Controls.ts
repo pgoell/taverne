@@ -20,6 +20,7 @@ import {
 } from "lucide";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
+import { iconButton } from "../../../components/ui/Panel.ts";
 import { ChatPageMessage } from "../actions.ts";
 import { SpeakAction } from "../extensions/speech/Speak.ts";
 import { TranslateAction } from "../extensions/translate/TranslateAction.ts";
@@ -67,12 +68,7 @@ const IconButton = (
   className?: string,
 ) =>
   h.button
-    .class(
-      cn(
-        "flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-        className,
-      ),
-    )
+    .class(cn(iconButton, className))
     .attrs({ type: "button", "aria-label": label, title: label })
     .on("click", message)
     .children(Icon(h, icon, "size-4"));
@@ -108,7 +104,7 @@ const More = (h: H, shown: Shown, controls: Controls, includeMobileEdit = false)
     h.button
       .class(
         cn(
-          "flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+          iconButton,
           "[anchor-name:var(--anchor)]",
           controls.more === index && "bg-accent text-foreground",
         ),
@@ -216,7 +212,7 @@ export const Toolbar = (
         hideCompact,
       ),
       h.div.class(cn("contents", compact && "max-sm:hidden")).children(
-        SpeakAction(h, shown.key, message),
+        SpeakAction(h, shown.key, message, (reason) => ChatPageMessage.FailedChange({ reason })),
         controls.open !== null &&
           TranslateAction(h, {
             key: String(index),

@@ -1,13 +1,14 @@
 import { Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema, Stream } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import type { AsyncResult } from "effect/reactivity";
 import { Square } from "lucide";
 import type { Speech_Settings } from "../../../../api/generated.ts";
 import { Taverne } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import { ReadSpeech } from "../../../../queries/settings/ReadSpeech.ts";
+import { orUndefined } from "../../../../queries/tags.ts";
 import { type Reply, spokenTurns } from "../../messages/reply/Pending.ts";
 import { autoSpoken, narrate, OPENAI, read, voiceFor } from "./narrate.ts";
 import { ListVoices, reading, type Said, Speaker } from "./Speaker.ts";
@@ -16,7 +17,10 @@ const NarratorMessage = UiSchema.TaggedEnum({
   StartedReading: { token: Schema.String },
   ClickedSilence: {},
   FinishedReading: {},
+  FailedReading: { reason: Schema.String },
 });
+
+const NarratorEvents = UiSchema.TaggedEnum({ Failed: { reason: Schema.String } });
 
 /**
  * A reply the chat has just finished: each turn in it, a group's members one
@@ -46,14 +50,12 @@ const NarratorDef = Html.component({
     silenced: Schema.String,
   }),
   message: NarratorMessage,
+  events: NarratorEvents,
   queries: {
     speech: { query: ReadSpeech, args: () => ({}) },
     browser: { query: ListVoices, args: () => ({}) },
   },
 });
-
-const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
-  AsyncResult.getOrElse(result, () => undefined);
 
 interface State {
   readonly props: { readonly arrived: Arrived | null };
@@ -120,6 +122,8 @@ export const NarratorNoDeps = NarratorDef.make({
     ClickedSilence: ($) =>
       $.evolve({ reading: "", silenced: $.props.arrived?.token ?? $.model.silenced }),
     FinishedReading: ($) => $.evolve({ reading: "" }),
+    FailedReading: ($, { reason }) =>
+      $.evolve({ reading: "" }).emit(NarratorEvents.Failed({ reason })),
   },
   subscriptions: ($) => {
     const spoken = voiceOver($);
@@ -128,7 +132,11 @@ export const NarratorNoDeps = NarratorDef.make({
       spoken.length > 0 &&
         Subscription.make("narrate", token, () =>
           Stream.make(NarratorMessage.StartedReading({ token })).pipe(
-            Stream.concat(reading(spoken, NarratorMessage.FinishedReading())),
+            Stream.concat(
+              reading(spoken, NarratorMessage.FinishedReading(), (reason) =>
+                NarratorMessage.FailedReading({ reason }),
+              ),
+            ),
           ),
         ),
     ];
@@ -164,5 +172,8 @@ export const arrived = (reply: Reply | null): Arrived | null =>
       };
 
 /** The auto narrator and its stop button, as the composer places it. */
-export const AutoNarration = <M>(h: Html.H<M>, arrived: Arrived | null) =>
-  Narrator(h, { props: { arrived } });
+export const AutoNarration = <M>(
+  h: Html.H<M>,
+  arrived: Arrived | null,
+  failed: (reason: string) => M,
+) => Narrator(h, { props: { arrived }, onEmit: { Failed: ({ reason }) => failed(reason) } });

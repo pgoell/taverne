@@ -10,6 +10,7 @@ import { input, Note, Panel, quietButton } from "../../../components/ui/Panel.ts
 import { Unsaved } from "../../../components/unsaved/Unsaved.ts";
 import { ListPresets } from "../../../queries/settings/presets/ListPresets.ts";
 import { type Preset, ReadPreset } from "../../../queries/settings/presets/ReadPreset.ts";
+import { orUndefined } from "../../../queries/tags.ts";
 import { assistantUrl } from "../../../routes.ts";
 import {
   ChangePrompt,
@@ -36,9 +37,6 @@ const PromptsModel = Schema.Struct({
   error: Schema.String,
 });
 type PromptsModel = typeof PromptsModel.Type;
-
-const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
-  AsyncResult.getOrElse(result, () => undefined);
 
 const PromptsDef = Html.component({
   name: "Prompts",

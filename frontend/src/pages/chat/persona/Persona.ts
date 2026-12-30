@@ -12,9 +12,6 @@ import { ChatsTag } from "../../../queries/tags.ts";
 import { AppRoute } from "../../../routes.ts";
 import type { Message } from "../messages/Message.ts";
 
-/** The name shown for a user with no persona, as the server's `personas::user_name` ends. */
-const NOBODY = "You";
-
 /**
  * The avatar of the persona locked to a chat, `chat_metadata.persona`. The
  * header comes from a file SillyTavern and hand edits also write, so anything
@@ -48,11 +45,19 @@ export const personaFor = (
   return byAvatar(locked) ?? byAvatar(listed.default) ?? byAvatar(listed.active);
 };
 
-/** What a persona is called: its name, else the picture file it is kept under. */
+/** What the reader sees a persona called: its name, else the picture file it is kept under, else "You". */
 export const personaNameOf = (persona: Personas_Shown | undefined): string => {
-  if (persona === undefined) return NOBODY;
+  if (persona === undefined) return "You";
   return persona.name !== undefined && persona.name !== "" ? persona.name : persona.avatar;
 };
+
+/**
+ * The name the user's messages carry. With no persona it is `User`, where the
+ * server's `personas::user_name` ends too, so a message sent keeps its name
+ * once it is saved.
+ */
+export const userNameOf = (persona: Personas_Shown | undefined): string =>
+  persona === undefined ? "User" : personaNameOf(persona);
 
 /** The one or two letters shown where there is no picture. */
 export const initialsOf = (name: string): string =>

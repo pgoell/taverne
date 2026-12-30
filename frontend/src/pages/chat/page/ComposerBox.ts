@@ -8,6 +8,13 @@ import { Effect, Schema, Stream } from "effect";
  */
 const sizesItself = () => typeof CSS !== "undefined" && CSS.supports("field-sizing", "content");
 
+/**
+ * SillyTavern's "Send on Enter: Auto": a phone or tablet keyboard's Enter
+ * starts a new line and only the Send button sends.
+ */
+export const touchFirst = () =>
+  globalThis.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
+
 const fitToText = (node: HTMLTextAreaElement) =>
   requestAnimationFrame(() => {
     node.style.height = "auto";

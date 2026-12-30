@@ -300,7 +300,7 @@ impl Translator {
             return Err(TranslateError::Refused {
                 service,
                 status: status.as_u16(),
-                body: hide(body.chars().take(400).collect()),
+                body: hide(body).chars().take(400).collect(),
             });
         }
         serde_json::from_str(&body).map_err(|_| TranslateError::Unreadable { service })

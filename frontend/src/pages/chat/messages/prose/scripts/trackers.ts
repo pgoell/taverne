@@ -1,4 +1,4 @@
-import { markdownInline } from "../Prose.ts";
+import { markdownInline, remembering } from "../Prose.ts";
 import { trackerRows } from "./rows.ts";
 import { findTrackerBlock, type TrackerSection, trimTrailingRule } from "./sections.ts";
 
@@ -27,18 +27,10 @@ const drawn = (sections: ReadonlyArray<TrackerSection>, updating: boolean) =>
  * inside the folded indicator instead of flickering raw text below the block.
  */
 export const foldTrackers = (text: string, streaming = false): string => {
-  const key = `${streaming ? "1" : "0"}:${text}`;
-  const known = folded.get(key);
-  if (known !== undefined) return known;
-  const fresh = foldAnew(text, streaming);
-  folded.set(key, fresh);
-  if (folded.size > KEPT) folded.delete(folded.keys().next().value ?? key);
-  return fresh;
+  return folded(`${streaming ? "1" : "0"}:${text}`, () => foldAnew(text, streaming));
 };
 
-/** As many texts as `render` keeps rendered, for the same reason: every view of the chat folds each message again. */
-const KEPT = 1000;
-const folded = new Map<string, string>();
+const folded = remembering<string>();
 
 const foldAnew = (text: string, streaming: boolean): string => {
   const block = findTrackerBlock(text);

@@ -1,4 +1,3 @@
-import type { View } from "@effect/ui";
 import { Locator, Scene } from "@effect/ui/testing";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -17,7 +16,11 @@ import {
 } from "./gestures.ts";
 import { Lightbox } from "./Lightbox.ts";
 
-type RenderedElement = View.Element<unknown, unknown>;
+const dialogOf = (s: { readonly get: (locator: Locator.Locator) => Locator.Node }) => {
+  const { attrs } = s.get(Locator.attr("role", "dialog"));
+  if (attrs === undefined) throw new Error("The dialog has no attributes.");
+  return { attrs };
+};
 
 describe("lightbox gestures math", () => {
   it("clamps scale within the overlay bounds", () => {
@@ -104,9 +107,8 @@ describe("Lightbox", () => {
         index: 0,
       });
 
-      const dialog = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      const dialog = dialogOf(s);
       expect(dialog.attrs["aria-modal"]).toBe("false");
-      expect(dialog.mount?.name).toBe("OverlayGestures");
 
       s.expectMount(OverlayGestures({ src: "/img/mira.png", x: 0, y: 0, scale: 1, rotation: 0 }))
         .expect(Locator.attr("aria-label", "Zoom in"))
@@ -147,27 +149,27 @@ describe("Lightbox", () => {
         .expect(Locator.text("37°"))
         .toBeAbsent();
 
-      const dialog = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      const dialog = dialogOf(s);
       expect(dialog.attrs.style).toContain(
         "translate3d(calc(-50% + 40px), calc(-50% + -20px), 0) rotate(37.4deg)",
       );
 
       s.fire(Locator.attr("aria-label", "Drag to rotate"), "dblclick");
-      const straightened = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      const straightened = dialogOf(s);
       expect(straightened.attrs.style).toContain(
         "translate3d(calc(-50% + 40px), calc(-50% + -20px), 0) rotate(0deg)",
       );
 
       s.fire(Locator.attr("aria-label", "Drag to rotate"), "keydown", { key: "ArrowRight" });
-      const stepped = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      const stepped = dialogOf(s);
       expect(stepped.attrs.style).toContain("rotate(15deg)");
 
       s.fire(Locator.attr("aria-label", "Drag to rotate"), "keydown", { key: "Home" });
-      const homed = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      const homed = dialogOf(s);
       expect(homed.attrs.style).toContain("rotate(0deg)");
 
       s.fire(Locator.attr("data-overlay-stage", "true"), "dblclick");
-      const reset = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      const reset = dialogOf(s);
       expect(reset.attrs.style).toContain(
         "translate3d(calc(-50% + 0px), calc(-50% + 0px), 0) rotate(0deg)",
       );
@@ -190,11 +192,11 @@ describe("Lightbox", () => {
           transform: { x: 60, y: -30, scale: 1.6, rotation: 90 },
         });
 
-      const rotated = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      const rotated = dialogOf(s);
       expect(rotated.attrs.style).toContain("rotate(90deg)");
 
       s.props({ items, index: 1 }).expect(Locator.attr("aria-label", "Kael")).toExist();
-      const pageSwitched = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      const pageSwitched = dialogOf(s);
       expect(pageSwitched.attrs.style).toContain(
         "translate3d(calc(-50% + 0px), calc(-50% + 0px), 0) rotate(0deg)",
       );
@@ -205,7 +207,7 @@ describe("Lightbox", () => {
         .expect(Locator.attr("aria-label", "Mira"))
         .toExist();
 
-      const returned = s.get(Locator.attr("role", "dialog")) as unknown as RenderedElement;
+      const returned = dialogOf(s);
       expect(returned.attrs.style).toContain(
         "translate3d(calc(-50% + 0px), calc(-50% + 0px), 0) rotate(0deg)",
       );

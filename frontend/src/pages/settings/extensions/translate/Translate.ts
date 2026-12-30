@@ -1,14 +1,13 @@
 import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
 import { Languages, Trash2 } from "lucide";
 import { type Translate_Keys, Translate_Settings } from "../../../../api/generated.ts";
 import { Taverne, withReason } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../../../../components/ui/Panel.ts";
-import { SettingsTag } from "../../../../queries/tags.ts";
+import { orUndefined, SettingsTag } from "../../../../queries/tags.ts";
 import { languages } from "./languages.ts";
 import { ReadTranslateKeys, ReadTranslateSettings } from "./queries.ts";
 
@@ -112,9 +111,6 @@ const TranslateModel = Schema.Struct({
   error: Schema.String,
 });
 type TranslateModel = typeof TranslateModel.Type;
-
-const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
-  AsyncResult.getOrElse(result, () => undefined);
 
 const TranslateDef = Html.component({
   name: "Translate",

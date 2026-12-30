@@ -209,3 +209,44 @@ fn keys_a_name_outside_printable_ascii_by_its_digest() {
         ]
     );
 }
+
+#[test]
+fn never_drops_the_backups_of_a_character_whose_name_starts_the_same() {
+    let fixture = Fixture::new("backups-prefix");
+    let limits = Backups {
+        total_per_card: 1,
+        throttle: Duration::ZERO,
+        ..Backups::default()
+    };
+    let chats = fixture.limited(limits);
+
+    saves(&chats, &fixture, "Mira Bell", &[0]);
+    saves(&chats, &fixture, "Mira", &[MINUTE, 2 * MINUTE]);
+
+    assert_eq!(
+        kept(&fixture.backups()),
+        [named(at(2 * MINUTE), "mira"), named(at(0), "mira_bell")]
+    );
+}
+
+#[test]
+fn keeps_the_backups_of_two_long_names_listed_and_apart() {
+    let fixture = Fixture::new("backups-long");
+    let limits = Backups {
+        total_per_card: 1,
+        throttle: Duration::ZERO,
+        ..Backups::default()
+    };
+    let chats = fixture.limited(limits);
+    let first = format!("{}a", "m".repeat(240));
+    let second = format!("{}b", "m".repeat(240));
+
+    saves(&chats, &fixture, &first, &[0, MINUTE]);
+    saves(&chats, &fixture, &second, &[0]);
+
+    for (card, stamp) in [(&first, at(MINUTE)), (&second, at(0))] {
+        let listed = chats.backups(card).expect("the backups");
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].stamp, Some(backup_time(stamp)));
+    }
+}

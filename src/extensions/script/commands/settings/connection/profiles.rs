@@ -1,6 +1,6 @@
 use serde_json::Value as Json;
 
-use super::super::{Command, change, given, refused, settings};
+use super::super::{Command, Refused, change, given, refused, settings};
 use crate::extensions::script::commands::{Act, Call};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
@@ -160,12 +160,14 @@ fn by_name(settings: &Settings, wanted: &str) -> Option<Profile> {
 /// written as well, the way the apply route writes them.
 fn apply(call: &Call<'_, '_>, profile: &Profile) -> Result<(), Error> {
     let data = call.run.state().data();
-    let mut secrets = Secrets::read(data).map_err(refused)?;
-    change(call, |settings| {
-        let _skipped = connection::apply(profile, data, settings, &mut secrets);
-        Ok(())
-    })?;
-    secrets.save(data).map_err(refused)
+    Secrets::change(data, |secrets| {
+        change(call, |settings| {
+            let _skipped = connection::apply(profile, data, settings, secrets);
+            Ok(())
+        })
+        .map_err(Refused)
+    })
+    .map_err(|Refused(error)| error)
 }
 
 /// Hands `change` the settings and the keys as they stand, and writes the

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -72,9 +72,14 @@ pub struct Gone;
 /// nobody reads is over.
 #[derive(Debug)]
 pub struct Answers {
-    waiting: Mutex<HashMap<u64, oneshot::Sender<String>>>,
+    waiting: Mutex<Waiting>,
     next: AtomicU64,
-    closed: AtomicBool,
+}
+
+#[derive(Debug)]
+enum Waiting {
+    Open(HashMap<u64, oneshot::Sender<String>>),
+    Closed,
 }
 
 impl Default for Answers {
@@ -82,9 +87,8 @@ impl Default for Answers {
     /// effect as "there is one": 0 is falsy in JavaScript.
     fn default() -> Self {
         Self {
-            waiting: Mutex::default(),
+            waiting: Mutex::new(Waiting::Open(HashMap::new())),
             next: AtomicU64::new(1),
-            closed: AtomicBool::new(false),
         }
     }
 }
@@ -96,10 +100,8 @@ impl Answers {
     /// An answer to a ticket the run has moved past is dropped, so a late one
     /// is never taken for the value of another step.
     pub fn answer(&self, ticket: u64, value: String) -> bool {
-        let Some(reply) = self.held().remove(&ticket) else {
-            return false;
-        };
-        reply.send(value).is_ok()
+        self.remove(ticket)
+            .is_some_and(|reply| reply.send(value).is_ok())
     }
 
     /// Ends every wait and refuses the next one, because the reader that
@@ -109,9 +111,7 @@ impl Answers {
     /// nobody can send: its event already went out, so nothing else tells the
     /// run that its reader left.
     pub fn close(&self) {
-        let mut held = self.held();
-        self.closed.store(true, Ordering::SeqCst);
-        held.clear();
+        *self.held() = Waiting::Closed;
     }
 
     /// The ticket a reply carries, and the channel its value arrives on, or
@@ -119,19 +119,21 @@ impl Answers {
     fn take(&self) -> Option<(u64, oneshot::Receiver<String>)> {
         let ticket = self.next.fetch_add(1, Ordering::Relaxed);
         let (reply, answer) = oneshot::channel();
-        let mut held = self.held();
-        if self.closed.load(Ordering::SeqCst) {
-            return None;
-        }
-        held.insert(ticket, reply);
+        match &mut *self.held() {
+            Waiting::Open(replies) => replies.insert(ticket, reply),
+            Waiting::Closed => return None,
+        };
         Some((ticket, answer))
     }
 
-    fn drop_ticket(&self, ticket: u64) {
-        self.held().remove(&ticket);
+    fn remove(&self, ticket: u64) -> Option<oneshot::Sender<String>> {
+        match &mut *self.held() {
+            Waiting::Open(replies) => replies.remove(&ticket),
+            Waiting::Closed => None,
+        }
     }
 
-    fn held(&self) -> std::sync::MutexGuard<'_, HashMap<u64, oneshot::Sender<String>>> {
+    fn held(&self) -> MutexGuard<'_, Waiting> {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -234,7 +236,7 @@ impl Sink {
             }))
             .await;
         if sent.is_err() {
-            self.answers.drop_ticket(ticket);
+            self.answers.remove(ticket);
             return Err(Gone);
         }
         self.pause(answer).await.map_err(|_| Gone)

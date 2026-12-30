@@ -1,10 +1,5 @@
 import type { Speech_Settings } from "../../../../api/generated.ts";
 
-/**
- * The speech settings as the chat reads them, every key at SillyTavern's
- * default where the server sent none. The names are taverne's; the server
- * keeps them under SillyTavern's own in `extension_settings.tts`.
- */
 export interface OpenAiSpeech {
   readonly url: string;
   readonly model: string;
@@ -12,6 +7,11 @@ export interface OpenAiSpeech {
   readonly voiceMap: Readonly<Record<string, string>>;
 }
 
+/**
+ * The speech settings as the chat reads them, every key at SillyTavern's
+ * default where the server sent none. The names are taverne's; the server
+ * keeps them under SillyTavern's own in `extension_settings.tts`.
+ */
 export interface Speech {
   readonly enabled: boolean;
   /** Which provider speaks: `System` (browser) or `OpenAI` (server `/audio/speech`). */

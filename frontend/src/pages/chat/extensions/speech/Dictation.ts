@@ -1,10 +1,10 @@
 import { Component, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
 import { Mic, MicOff } from "lucide";
 import { cn } from "../../../../components/ui/cn.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
+import { orUndefined } from "../../../../queries/tags.ts";
 import { grown } from "./narrate.ts";
 import { ListVoices, listening, Speaker } from "./Speaker.ts";
 
@@ -32,9 +32,6 @@ const DictationDef = Html.component({
   events: DictationEvents,
   queries: { browser: { query: ListVoices, args: () => ({}) } },
 });
-
-const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
-  AsyncResult.getOrElse(result, () => undefined);
 
 const view = DictationDef.view((h, model) => {
   const listens = orUndefined(h.queries.browser)?.listens === true;

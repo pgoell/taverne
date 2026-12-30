@@ -276,6 +276,7 @@ async fn reset_events(State(shared): State<Shared>) -> Result<axum::Json<ResetRe
     responses((status = OK, description = "Current Discover recommender status.", body = Status)),
 )]
 async fn status(State(shared): State<Shared>) -> Result<axum::Json<Status>, Error> {
+    let job = shared.discover_jobs().snapshot();
     let cards = shared.index()?.card_profiles()?;
     let store = DiscoverStore::new(shared.data());
     let ai_tags = store.all_ai_tags()?;
@@ -308,7 +309,7 @@ async fn status(State(shared): State<Shared>) -> Result<axum::Json<Status>, Erro
         embed_model: resolved.model,
         retag_model: DEFAULT_RETAG_MODEL.to_owned(),
         estimate,
-        job: shared.discover_jobs().snapshot(),
+        job,
     }))
 }
 

@@ -16759,7 +16759,7 @@
               "string",
               "null"
             ],
-            "description": "Which provider speaks. taverne speaks with the browser's own voices,\n`System`, whatever this names."
+            "description": "Which provider speaks: `System`, the browser's own voices, or\n`OpenAI Compatible`, the server `POST /api/speech` asks."
           },
           "enabled": {
             "type": [

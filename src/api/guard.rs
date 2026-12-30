@@ -23,6 +23,10 @@ const UNASKED: &[&str] = &[
     "multipart/form-data",
 ];
 
+pub(crate) fn body_limit(route_default: usize, cap: Option<usize>) -> DefaultBodyLimit {
+    DefaultBodyLimit::max(cap.map_or(route_default, |cap| cap.min(route_default)))
+}
+
 /// Lets a request through to the routes unless it would change something and
 /// another site's page sent it.
 ///
@@ -37,12 +41,6 @@ const UNASKED: &[&str] = &[
 ///
 /// It follows the check Go's `net/http.CrossOriginProtection` makes:
 /// <https://pkg.go.dev/net/http#CrossOriginProtection>
-/// Caps a route's body size limit to `cap` when configured, never raising it
-/// above `route_default`.
-pub(crate) fn body_limit(route_default: usize, cap: Option<usize>) -> DefaultBodyLimit {
-    DefaultBodyLimit::max(cap.map_or(route_default, |cap| cap.min(route_default)))
-}
-
 pub(crate) async fn same_origin(request: Request, next: Next) -> Response {
     match refusal(&request) {
         Some(refused) => refused.into_response(),

@@ -113,7 +113,7 @@ impl<'a> Worlds<'a> {
     /// exists.
     pub fn delete(&self, name: &str) -> Result<()> {
         let path = self.path(name)?;
-        fs::remove_file(&path).map_err(|source| WorldsError::Io { path, source })
+        self.dir.remove_file(&path).map_err(preserve_not_found)
     }
 
     /// Renames `worlds/<from>.json` to `worlds/<to>.json`, returning the
@@ -132,7 +132,7 @@ impl<'a> Worlds<'a> {
         if new != old && new.exists() && !same_file(&old, &new) {
             return Err(WorldsError::Taken(stem));
         }
-        fs::rename(&old, &new).map_err(|source| WorldsError::Io { path: old, source })?;
+        self.dir.rename(&old, &new).map_err(preserve_not_found)?;
         Ok(stem)
     }
 
@@ -291,6 +291,13 @@ fn embedded(card: &Card) -> Option<Book> {
 
 fn claimed(name: &str, chat_book: Option<&str>, global: &[String]) -> bool {
     chat_book == Some(name) || global.iter().any(|selected| selected == name)
+}
+
+fn preserve_not_found(error: DataDirError) -> WorldsError {
+    match error {
+        DataDirError::Io { path, source } => WorldsError::Io { path, source },
+        other => other.into(),
+    }
 }
 
 #[cfg(unix)]

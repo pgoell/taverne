@@ -18,6 +18,7 @@ import { CardStage } from "./CardView.ts";
 import { ActionBar, DeckHeader, DeleteConfirmBar } from "./DeckControls.ts";
 import {
   cardFields,
+  cardPassed,
   classifySwipe,
   DeleteCharacter,
   DiscoverMessage,
@@ -42,8 +43,6 @@ import {
 } from "./deck.ts";
 import { type CardGestureEvent, type DeckKeyEvent, DeckKeys } from "./gestures.ts";
 import { TuningPanel } from "./TuningPanel.ts";
-
-export { DiscoverMessage };
 
 const gestureToMessage = (event: CardGestureEvent): DiscoverMessage =>
   event._tag === "Move"
@@ -284,20 +283,12 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
           cmds: [FavouriteCard.make({ stem: cardItem.card.stem, name: cardItem.card.name })],
         };
       }
-      const next: DiscoverModel = {
-        ...model,
-        queue: model.queue.filter((item) => item.stem !== cardItem.card.stem),
-        passed: [...model.passed, { stem: cardItem.card.stem, eventId: null, item: cardItem.meta }],
-        swipesSinceSync: model.swipesSinceSync + 1,
-        cardShownAt: Date.now(),
-        scrolledCard: false,
-        drag: zeroDrag,
-        exiting: null,
-        undoStem: null,
-        confirmingDelete: false,
-        status: outcome === "fav" ? `${cardItem.card.name} is already a favourite.` : "",
-        error: "",
-      };
+      const next = cardPassed(
+        model,
+        cardItem.card.stem,
+        cardItem.meta,
+        outcome === "fav" ? `${cardItem.card.name} is already a favourite.` : "",
+      );
       return {
         model: next,
         cmds: [logEvent(model, cardItem.card.stem, outcome), ...maybeRefill(next, remainingAfter)],
@@ -472,19 +463,7 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
       },
       SucceededFavourite: ({ stem, name }) => {
         const item = $.model.queue.find((q) => q.stem === stem) ?? null;
-        const next: DiscoverModel = {
-          ...$.model,
-          busy: false,
-          exiting: null,
-          undoStem: null,
-          queue: $.model.queue.filter((q) => q.stem !== stem),
-          passed: [...$.model.passed, { stem, eventId: null, item }],
-          swipesSinceSync: $.model.swipesSinceSync + 1,
-          cardShownAt: Date.now(),
-          scrolledCard: false,
-          status: `Added ${name} to favourites.`,
-          error: "",
-        };
+        const next = cardPassed($.model, stem, item, `Added ${name} to favourites.`);
         return $.set(next).run(
           logEvent($.model, stem, "fav"),
           ...maybeRefill(next, Math.max(0, current.items.length - 1)),

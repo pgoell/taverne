@@ -25,6 +25,7 @@ use super::run;
 use super::sets::{self, Found, Trigger};
 use crate::api::state::Shared;
 use crate::extensions::script::run::Site;
+use crate::extensions::script::run::error::Error;
 use crate::store::chats::Revision;
 
 /// Runs the quick replies of `executeOnStartup`, once per server.
@@ -200,11 +201,27 @@ async fn ran(state: &Shared, site: &Site, found: Vec<Found>) -> Fired {
         match run::alone(state, site, &one).await {
             Ok(true) => sources.push(source),
             Ok(false) => {}
-            Err(error) => warn!(quick_reply = %source, error = %error, "a quick reply failed"),
+            Err(error) => warn!(
+                quick_reply = %source,
+                kind = kind_without_message(&error),
+                position = ?error.position(),
+                "a quick reply failed"
+            ),
         }
     }
     Fired {
         ran: sources,
         tried,
+    }
+}
+
+fn kind_without_message(error: &Error) -> &'static str {
+    match error {
+        Error::Aborted { .. } => "aborted",
+        Error::Refused { .. } => "refused",
+        Error::TooDeep => "too deep",
+        Error::StepLimitExceeded { .. } => "step limit exceeded",
+        Error::TimedOut { .. } => "timed out",
+        Error::Unreadable(_) => "unreadable",
     }
 }

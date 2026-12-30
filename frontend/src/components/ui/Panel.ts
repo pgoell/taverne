@@ -16,6 +16,11 @@ export const quietButton = cn(
   "inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
 );
 
+/** The look of a small button that shows an icon alone, as in a message's toolbar. */
+export const iconButton = cn(
+  "flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40",
+);
+
 /** One block of a settings tab: a title, a line on what it does, and its controls. */
 export const Panel = <M>(h: Html.H<M>, title: string, description: string) =>
   h.section

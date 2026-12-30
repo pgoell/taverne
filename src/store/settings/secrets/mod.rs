@@ -1,8 +1,11 @@
 /// Envelope encryption at rest for `secrets.json`.
 pub mod cipher;
 
+use std::collections::HashMap;
 use std::fs;
 use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
@@ -104,6 +107,12 @@ impl Service {
     }
 }
 
+fn lock(path: &Path) -> Arc<Mutex<()>> {
+    static LOCKS: LazyLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = LazyLock::new(Mutex::default);
+    let mut locks = LOCKS.lock().unwrap_or_else(PoisonError::into_inner);
+    Arc::clone(locks.entry(path.to_owned()).or_default())
+}
+
 /// One key of a provider, as `secrets.json` lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -174,6 +183,29 @@ impl Secrets {
             }
         }
         Ok(())
+    }
+
+    /// Reads the `secrets.json` of the data folder, hands it to `change`, and
+    /// writes it back when `change` left it different. One change at a time
+    /// runs on each data folder, so two that overlap cannot lose either's
+    /// keys; a write made by SillyTavern in between still can.
+    ///
+    /// A change that touches the settings too calls [`Settings::change`] from
+    /// inside `change`, never the other way round, so that two such changes
+    /// cannot wait for each other.
+    pub fn change<T, E: From<SettingsError>>(
+        data: &DataDir,
+        change: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let lock = lock(&data.secrets());
+        let _held = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut secrets = Self::read(data)?;
+        let before = Zeroizing::new(secrets.file.render());
+        let answer = change(&mut secrets)?;
+        if *Zeroizing::new(secrets.file.render()) != *before {
+            secrets.save(data)?;
+        }
+        Ok(answer)
     }
 
     fn parse_with(text: &str, cipher: Option<&SecretsCipher>) -> Result<Self, SettingsError> {

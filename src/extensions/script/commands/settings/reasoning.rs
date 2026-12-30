@@ -176,11 +176,6 @@ fn place(wanted: Option<&str>, chat: &Chat) -> Option<usize> {
         return last;
     };
     let at = number(wanted).filter(|at| *at >= 0.0)?;
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "the index is checked against the chat's length below"
-    )]
     let at = at as usize;
     (at < chat.len()).then_some(at)
 }

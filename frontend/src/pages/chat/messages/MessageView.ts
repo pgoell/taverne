@@ -41,20 +41,13 @@ import { BlockedMedia, EarlierBar, ForkLinks, SourceView } from "./UndoBar.ts";
 
 type H = Html.H<ChatPageMessage>;
 
-/** What every message of a chat is drawn with, besides the message itself. */
 interface Drawn {
-  /** The card a message falls back on for its portrait, nothing in a group. */
   readonly portrait: string | undefined;
   readonly controls: Controls;
-  /** Who the reader writes as, for the face on their own messages. */
   readonly persona: Personas_Shown | undefined;
-  /** Whether a message loads pictures, sound and video from another origin. */
   readonly media: ChatMedia;
-  /** The regex scripts that change how a message is shown. */
   readonly display: Display;
-  /** Whether model reasoning blocks appear on messages. */
   readonly showThinking: boolean;
-  /** Whether `<internal_states>` tracker blocks appear on messages. */
   readonly showInternalStates: boolean;
   /**
    * How many shown messages are newer than this one, as SillyTavern counts
@@ -64,7 +57,6 @@ interface Drawn {
   readonly depth?: number | undefined;
 }
 
-/** `text` of the message at `index` as the chat's display scripts show it at `placement`. */
 const shownAs = (text: string, options: Drawn, placement: Placement, char = options.display.char) =>
   display(text, { ...options.display, char }, { placement, depth: options.depth });
 
@@ -207,7 +199,6 @@ const Initials = (h: H, name: string, className: string) =>
     .attr("aria-hidden", "true")
     .children(initialsOf(name));
 
-/** Under the latest character card (or one with swipes): actions from the left, swipes on the right. */
 const Footer = (h: H, shown: Shown, controls: Controls, inHeader: boolean) => {
   const actions = !inHeader && actionable(shown, controls);
   const swipes = Swipes(h, shown, controls);
@@ -398,11 +389,6 @@ const SystemMessage = (h: H, shown: Shown, media: MediaPolicy) =>
     .attr(messageAttribute, String(shown.index))
     .children(Prose(h, render(shownText(shown.message), media)));
 
-/**
- * One message of the chat: a character's on an Echo card with its portrait,
- * the user's as a bubble with their persona's face. A group's message shows
- * the member who wrote it, any other `portrait`.
- */
 const MessageView = (h: H, shown: Shown, options: Drawn) =>
   shown.message.extra?.type === "narrator"
     ? SystemMessage(h, shown, options.media.policy)
@@ -410,7 +396,6 @@ const MessageView = (h: H, shown: Shown, options: Drawn) =>
       ? UserMessage(h, shown, options)
       : CharacterMessage(h, shown, options);
 
-/** What a message not being edited sees while another one is: that one is, and nothing of its text. */
 const elsewhere = { index: -1, text: "" };
 
 /**
@@ -459,7 +444,6 @@ const sizeOf = (shown: ReadonlyArray<Shown>) =>
     shown.length,
   );
 
-/** The scroller the list opens with: to the message a search hit names, else to the end. */
 const scrollerFor = (
   at: number | undefined,
   size: number,
@@ -501,14 +485,11 @@ const Rows = (h: H, shown: ReadonlyArray<Shown>, options: Drawn) => {
   );
 };
 
-/** The chat's messages in a column that follows the newest while the reader is near the end. */
 export const MessageList = (
   h: H,
   shown: ReadonlyArray<Shown>,
   options: Drawn & {
-    /** The message a search hit opened the chat on, which the column jumps to. */
     readonly at: number | undefined;
-    /** How many older messages sit before the first shown message. */
     readonly older: number;
     readonly loadingEarlier: boolean;
     /** Stable identity of an active reply started on this page, or null when none is streaming locally. */

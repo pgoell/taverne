@@ -14,7 +14,7 @@ mise owns every command. `mise tasks` lists them.
 
 ```sh
 mise run test           # cargo nextest, doctests, vitest
-mise run lint           # cargo fmt --check, clippy, cargo deny, cargo machete, biome check, tsc --noEmit
+mise run lint           # cargo fmt --check, clippy, cargo deny, cargo machete, biome check, tsc --noEmit, lint:classes (oxlint)
 mise run fmt            # cargo fmt, biome format
 mise run fe:dev         # Vite dev server
 mise run fe:build       # build into frontend/dist

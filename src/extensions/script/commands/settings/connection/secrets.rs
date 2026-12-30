@@ -1,4 +1,4 @@
-use super::super::{Command, given, refused, settings};
+use super::super::{Command, Refused, given, refused, settings};
 use crate::extensions::script::commands::{Act, Call};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
@@ -151,14 +151,13 @@ fn by_id_or_label(secrets: &Secrets, name: &str, wanted: &str, fall_back: bool) 
     found.map(|entry: &Entry| entry.id.clone())
 }
 
-/// Hands `change` the keys of the run's data folder and writes them back.
 fn changed(
     call: &Call<'_, '_>,
     change: impl FnOnce(&mut Secrets) -> Result<String, Error>,
 ) -> Result<Value, Error> {
-    let data = call.run.state().data();
-    let mut secrets = Secrets::read(data).map_err(refused)?;
-    let answered = change(&mut secrets)?;
-    secrets.save(data).map_err(refused)?;
-    Ok(Value::Text(answered))
+    Secrets::change(call.run.state().data(), |secrets| {
+        change(secrets).map_err(Refused)
+    })
+    .map(Value::Text)
+    .map_err(|Refused(error)| error)
 }

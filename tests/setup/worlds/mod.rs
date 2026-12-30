@@ -297,3 +297,53 @@ async fn reads_and_writes_global_world_info_settings() {
         2
     );
 }
+
+#[tokio::test]
+async fn saves_lists_and_renames_a_lorebook_with_a_long_name() {
+    let names = [
+        "a".repeat(240),
+        "a".repeat(249),
+        "a".repeat(300),
+        "\u{1f409}".repeat(75),
+    ];
+    for name in names {
+        let fixture = Fixture::new("worlds-long");
+        let data = fixture.data();
+        let worlds = Worlds::new(&data);
+        worlds
+            .delete("Lorebook")
+            .expect("the fixture's lorebook goes");
+        let stored = json!({"entries": {}});
+
+        worlds
+            .save(&name, &stored)
+            .unwrap_or_else(|error| panic!("{} bytes: {error}", name.len()));
+
+        let listed = worlds.names().expect("the names");
+        assert_eq!(listed, [worlds.file_name(&name).expect("a stem")]);
+        assert_eq!(worlds.stored(&name).expect("the lorebook"), stored);
+        assert_eq!(worlds.stored(&listed[0]).expect("the lorebook"), stored);
+
+        worlds.rename(&name, "Short").expect("a shorter name");
+        let back = worlds.rename("Short", &name).expect("a long name");
+        assert_eq!(back, listed[0]);
+        assert_eq!(worlds.names().expect("the names"), listed);
+    }
+}
+
+#[tokio::test]
+async fn deleting_or_renaming_a_lorebook_that_is_not_there_answers_not_found() {
+    let fixture = Fixture::new("worlds-gone");
+
+    let (deleted, _) = crate::delete(fixture.app(), "/api/worlds/Gone").await;
+    let (renamed, _) = crate::ask(
+        fixture.app(),
+        "POST",
+        "/api/worlds/Gone/rename",
+        Some(json!({"name": "Atlas"})),
+    )
+    .await;
+
+    assert_eq!(deleted, StatusCode::NOT_FOUND);
+    assert_eq!(renamed, StatusCode::NOT_FOUND);
+}

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
+#[cfg(test)]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -130,8 +131,7 @@ fn hash_of(text: &str) -> u64 {
 /// cached.
 pub struct TokenCounter {
     counts: Mutex<HashMap<Counted, usize>>,
-    /// Tokenizer runs so far. Private, so the cache is testable without the
-    /// public API growing a hook for it.
+    #[cfg(test)]
     encodes: AtomicU64,
 }
 
@@ -141,6 +141,7 @@ impl TokenCounter {
     pub fn new() -> Self {
         Self {
             counts: Mutex::new(HashMap::new()),
+            #[cfg(test)]
             encodes: AtomicU64::new(0),
         }
     }
@@ -186,6 +187,7 @@ impl TokenCounter {
     }
 
     fn encode(&self, encoding: Encoding, text: &str) -> usize {
+        #[cfg(test)]
         self.encodes.fetch_add(1, Ordering::Relaxed);
         let bpe = match encoding {
             Encoding::O200kBase => o200k_base_singleton(),

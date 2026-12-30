@@ -9,15 +9,16 @@ use serde_json::{Map, Value};
 
 use crate::api::error::{Code, Error};
 use crate::api::routes::chats::reply::Kind;
-use crate::api::routes::chats::reply::turn::{COUNTER, Turn};
+use crate::api::routes::chats::reply::turn::{COUNTER, Outgoing, Turn};
 use crate::api::state::Shared;
+use crate::prompt::build::chat_completion::message::Message;
 use crate::prompt::build::context::Kind as Generation;
 use crate::prompt::build::text_completion::build::{Inputs, build};
 use crate::prompt::build::text_completion::options::Options;
 use crate::prompt::build::text_completion::reply::clean;
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
-use crate::provider::backend::{Backend, Events, Sampling};
+use crate::provider::backend::{Backend, Events, Request, Sampling};
 use crate::provider::chat::connect::Client;
 use crate::provider::error::ProviderError;
 use crate::provider::http;
@@ -262,29 +263,42 @@ fn samplers(settings: &TextCompletion, reply_length: usize, stop: Vec<String>) -
 /// What a turn is asked through, once the settings name everything it needs.
 enum Through<'a> {
     Text(&'a Text),
-    Connected(Client),
+    Connected(Client, &'a Request),
 }
 
 impl Turn {
+    pub fn model(&self) -> &str {
+        match &self.outgoing {
+            Outgoing::Chat(chat) => &chat.request.model,
+            Outgoing::Text(text) => &text.completion.model,
+        }
+    }
+
+    pub fn prompt(&self) -> &[Message] {
+        match &self.outgoing {
+            Outgoing::Chat(chat) => &chat.prompt,
+            Outgoing::Text(_) => &[],
+        }
+    }
+
     /// Whether anything names the model to ask, which a text completion turn
     /// takes from the server it is sent to instead. A dry run needs this much
     /// and no connection, since it sends nothing.
     pub fn names_a_model(&self) -> bool {
-        self.text.is_some() || !self.request.model.is_empty()
+        matches!(self.outgoing, Outgoing::Text(_)) || !self.model().is_empty()
     }
 
     /// How the turn would be asked: the text completion server it names, or
     /// the provider the connection settings name, with the key in use for it.
     fn through(&self, shared: &Shared) -> Result<Through<'_>, Error> {
-        if let Some(text) = &self.text {
-            return Ok(Through::Text(text));
+        match &self.outgoing {
+            Outgoing::Text(text) => Ok(Through::Text(text)),
+            Outgoing::Chat(_) if !self.names_a_model() => Err(ProviderError::NoModel.into()),
+            Outgoing::Chat(chat) => Ok(Through::Connected(
+                shared.connect(&shared.settings()?)?.client,
+                &chat.request,
+            )),
         }
-        if !self.names_a_model() {
-            return Err(ProviderError::NoModel.into());
-        }
-        Ok(Through::Connected(
-            shared.connect(&shared.settings()?)?.client,
-        ))
     }
 
     /// Why the turn cannot be asked at all, which is what can be known of the
@@ -302,26 +316,26 @@ impl Turn {
     pub async fn ask(&self, shared: &Shared) -> Result<Events, Error> {
         match self.through(shared)? {
             Through::Text(text) => Ok(text.ask().await?),
-            Through::Connected(client) => Ok(client.reply(&self.request).await?),
+            Through::Connected(client, request) => Ok(client.reply(request).await?),
         }
     }
 
     /// A text completion turn's prompt and the strings it stops at.
     pub fn text_prompt(&self) -> (Option<String>, Vec<String>) {
-        self.text.as_ref().map_or((None, Vec::new()), |text| {
-            let completion = &text.completion;
-            (
-                Some(completion.prompt.clone()),
-                completion.samplers.common.stop.clone(),
-            )
-        })
+        match &self.outgoing {
+            Outgoing::Chat(_) => (None, Vec::new()),
+            Outgoing::Text(text) => (
+                Some(text.completion.prompt.clone()),
+                text.completion.samplers.common.stop.clone(),
+            ),
+        }
     }
 
     /// What the prompt costs, in the model's tokens.
     pub fn tokens(&self) -> usize {
-        match &self.text {
-            Some(text) => COUNTER.count(&self.request.model, &text.completion.prompt),
-            None => self.prompt.iter().map(|message| message.tokens).sum(),
+        match &self.outgoing {
+            Outgoing::Text(text) => COUNTER.count(self.model(), &text.completion.prompt),
+            Outgoing::Chat(chat) => chat.prompt.iter().map(|message| message.tokens).sum(),
         }
     }
 
@@ -329,8 +343,9 @@ impl Turn {
     /// `getGeneratingApi` names it: the text completion server's kind, or the
     /// chat completion source replies come from.
     pub fn api(&self) -> &str {
-        self.text
-            .as_ref()
-            .map_or(self.source.as_str(), |text| text.server.api.as_str())
+        match &self.outgoing {
+            Outgoing::Chat(chat) => &chat.source,
+            Outgoing::Text(text) => &text.server.api,
+        }
     }
 }

@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CharactersTag, ChatsTag } from "../../../queries/tags.ts";
-import {
-  headingOf,
-  isNew,
-  neededFieldsOf,
-  neededOf,
-  placeOf,
-  tagsOf,
-  targetOf,
-} from "./targets.ts";
+import { headingOf, isNew, neededFieldsOf, placeOf, tagsOf, targetOf } from "./targets.ts";
 
 describe("targetOf", () => {
   it("drops the ids the server left null", () => {
@@ -45,8 +37,8 @@ describe("a target", () => {
   });
 
   it("locks required fields for every new target area", () => {
-    expect(neededOf({ area: "character" })).toBe("name");
-    expect(neededOf({ area: "character", card: "Bea" })).toBeUndefined();
+    expect(neededFieldsOf({ area: "character" })).toEqual(["name"]);
+    expect(neededFieldsOf({ area: "character", card: "Bea" })).toEqual([]);
     expect(neededFieldsOf({ area: "lorebook_entry", lorebook: "Harbour" })).toEqual(["comment"]);
     expect(neededFieldsOf({ area: "prompt", preset: "Default" })).toEqual(["name"]);
     expect(neededFieldsOf({ area: "regex" })).toEqual(["scriptName", "findRegex"]);

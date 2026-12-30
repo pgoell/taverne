@@ -59,7 +59,6 @@ export const movedSet = (list: Listed, at: number, by: -1 | 1): Listed => moved(
 export const shownSet = (list: Listed, at: number, visible: boolean): Listed =>
   replaced(list, at, (shown) => ({ ...shown, is_visible: visible }));
 
-/** The sets a list does not hold yet, which its add control offers. */
 /** Whether a new set called `name` would land on a set already there, which the server's save would overwrite. Case is ignored, as a file system may ignore it. */
 export const isTaken = (names: ReadonlyArray<string>, name: string): boolean =>
   names.some((held) => held.toLowerCase() === name.toLowerCase());

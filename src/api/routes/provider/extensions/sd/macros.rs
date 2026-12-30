@@ -53,7 +53,7 @@ pub(super) fn resolved(
             persona: persona.as_ref(),
             chat: Some(at.chat),
             chat_id: at.chat_id,
-            clock: now(),
+            clock: Clock::now(),
             random_seed: seed(),
             model: at.model,
             input: "",
@@ -65,15 +65,6 @@ pub(super) fn resolved(
         settings.variables(),
     );
     Ok(texts.map(|text| evaluate(text, &context, &mut variables)))
-}
-
-/// This moment, in the zone the server runs in.
-fn now() -> Clock {
-    let now = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system());
-    Clock {
-        now: now.timestamp().as_millisecond(),
-        offset: now.offset().seconds() / 60,
-    }
 }
 
 /// A fresh seed, so that every `{{random}}` of a prefix draws afresh.

@@ -200,7 +200,7 @@ fn context(state: &Shared, site: &Site, held: &Chat, settings: &Settings) -> Con
         persona: persona.as_ref(),
         chat: Some(held),
         chat_id: &site.chat,
-        clock: clock(),
+        clock: Clock::now(),
         random_seed: seed(),
         model: "",
         input: "",
@@ -232,13 +232,4 @@ fn seed() -> u64 {
     let mut bytes = [0u8; 8];
     getrandom::getrandom(&mut bytes).expect("the system has a random source");
     u64::from_le_bytes(bytes)
-}
-
-/// This moment, in the zone the server runs in, which the time macros read.
-fn clock() -> Clock {
-    let now = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system());
-    Clock {
-        now: now.timestamp().as_millisecond(),
-        offset: now.offset().seconds() / 60,
-    }
 }

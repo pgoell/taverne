@@ -79,9 +79,6 @@ export const neededFieldsOf = (target: Target): ReadonlyArray<string> => {
   }
 };
 
-/** First required field of a new target, kept for convenience. */
-export const neededOf = (target: Target): string | undefined => neededFieldsOf(target)[0];
-
 const nouns: Readonly<Record<Target["area"], string>> = {
   character: "character",
   lorebook_entry: "lorebook entry",

@@ -195,10 +195,7 @@ fn think(request: &Request, family: &Family, samplers: &mut Samplers) -> Thought
         config: None,
         effort: None,
     };
-    let Some(reasoning) = request
-        .reasoning
-        .filter(|_| family.thinking && !request.in_tool_round())
-    else {
+    let Some(reasoning) = request.effective_reasoning().filter(|_| family.thinking) else {
         return none;
     };
     match (reasoning.effort, family.adaptive) {

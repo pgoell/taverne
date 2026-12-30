@@ -318,8 +318,7 @@ export class DeleteChat extends Command.Service<DeleteChat>()("chat/DeleteChat",
   );
 }
 
-/** How long a deleted message waits, still undoable, before the server drops it. */
-export const undoWindow = Duration.seconds(6);
+const deleteDelay = Duration.seconds(6);
 
 export class WaitForUndo extends Command.Service<WaitForUndo>()("chat/WaitForUndo", {
   args: { index: Schema.Number, token: Schema.Number, from: Schema.Boolean },
@@ -327,7 +326,7 @@ export class WaitForUndo extends Command.Service<WaitForUndo>()("chat/WaitForUnd
 }) {
   static readonly layer = this.toLayer(
     Effect.succeed(({ index, token, from }) =>
-      Effect.sleep(undoWindow).pipe(
+      Effect.sleep(deleteDelay).pipe(
         Effect.as(ChatPageMessage.CompletedWaitForUndo({ index, token, from })),
       ),
     ),

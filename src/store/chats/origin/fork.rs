@@ -65,7 +65,7 @@ impl Chats {
             seen,
             message: at,
         } = at;
-        let _writing = self.writing();
+        let mut writing = self.writing();
         let folder = folder.into();
         let path = self.path(folder, chat)?;
         let mut parent = self.checked(&path, chat, seen)?;
@@ -84,7 +84,7 @@ impl Chats {
             .ok_or(ChatError::NoSwipe(at))?;
         let body = copy.render();
         let (name, revision) = self.put_new(folder, &wanted, &body)?;
-        self.back_up(folder.backup_name(&name), &body, now);
+        self.back_up(&mut writing, folder.backup_name(&name), &body, now);
         let link = match fork {
             Fork::Branch { .. } => Link::Branch(&name),
             Fork::Checkpoint { .. } => Link::Checkpoint(&name),
@@ -93,7 +93,7 @@ impl Chats {
         let _has_header = parent.set_metadata("integrity", Some(secrets::id().into()));
         let body = parent.render();
         self.data.write(&path, &mut body.as_bytes())?;
-        self.back_up(folder.backup_name(chat), &body, now);
+        self.back_up(&mut writing, folder.backup_name(chat), &body, now);
         Ok(Forked {
             name,
             revision,

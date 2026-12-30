@@ -52,6 +52,7 @@ pub struct Shared {
     outbound: http::Policy,
     max_upload_bytes: Option<usize>,
     script_budget: ScriptBudget,
+    key_env: Option<Arc<HashMap<String, Key>>>,
 }
 
 /// What the models of the provider whose list was read last take besides
@@ -85,6 +86,7 @@ impl Shared {
             outbound: http::Policy::from_env(),
             max_upload_bytes: None,
             script_budget: ScriptBudget::default(),
+            key_env: None,
         }
     }
 
@@ -137,6 +139,15 @@ impl Shared {
     #[must_use]
     pub fn with_oauth_ttl(mut self, ttl: Duration) -> Self {
         self.openrouter_oauth = Arc::new(OpenRouterOAuth::new(ttl));
+        self
+    }
+
+    /// The same state, reading provider keys from `vars` instead of the
+    /// process environment, so a test can set or hide one without mutating it.
+    #[must_use]
+    pub fn with_key_env<const N: usize>(mut self, vars: [(&str, Key); N]) -> Self {
+        let vars = vars.map(|(var, key)| (var.to_owned(), key));
+        self.key_env = Some(Arc::new(HashMap::from(vars)));
         self
     }
 
@@ -401,7 +412,25 @@ impl Shared {
     /// `secrets.json`.
     pub(crate) fn key(&self, service: Service) -> Result<Option<(Key, KeySource)>, Error> {
         let secrets = self.secrets()?;
-        Ok(picked(service, secrets.active(&service.name())))
+        Ok(self.pick_service(service, secrets.active(&service.name())))
+    }
+
+    pub(crate) fn pick_service(
+        &self,
+        service: Service,
+        stored: Option<&str>,
+    ) -> Option<(Key, KeySource)> {
+        match service.var() {
+            Some(var) => self.pick_key(var, stored),
+            None => Key::pick_from(None, stored),
+        }
+    }
+
+    pub(crate) fn pick_key(&self, var: &str, stored: Option<&str>) -> Option<(Key, KeySource)> {
+        match &self.key_env {
+            Some(vars) => Key::pick_from(vars.get(var).cloned(), stored),
+            None => Key::pick(var, stored),
+        }
     }
 }
 
@@ -420,17 +449,6 @@ fn api_of(service: Service) -> Api {
         Service::SubQ => Api::Compatible(Dialect::SubQ),
         Service::Custom => Api::Compatible(Dialect::Custom),
         Service::OpenRouter | Service::Vllm | Service::NovelAi | Service::Horde => Api::OpenRouter,
-    }
-}
-
-/// The key of `service`'s environment variable, else `stored`.
-pub(crate) fn picked(service: Service, stored: Option<&str>) -> Option<(Key, KeySource)> {
-    match service.var() {
-        Some(var) => Key::pick(var, stored),
-        None => {
-            let stored = stored?.trim();
-            (!stored.is_empty()).then(|| (Key::new(stored), KeySource::Stored))
-        }
     }
 }
 

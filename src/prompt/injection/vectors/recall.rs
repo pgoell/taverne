@@ -19,6 +19,7 @@ use super::bank::BankFile;
 use super::chunks::{self, Cut};
 use super::settings::{Files, Settings};
 use crate::format::chat::{Chat, Message};
+use crate::prompt::build::text_completion::build::collapse;
 use crate::prompt::injection::prompts::{Place, Prompts};
 use crate::prompt::world_info::book::{Book, Entry};
 use crate::provider::chat::openrouter::embeddings::Embeddings;
@@ -79,7 +80,6 @@ pub struct Memory<'a> {
     pub files: &'a Attachments,
 }
 
-/// What one turn recalls for.
 pub struct Asked<'a> {
     /// The chat's collection, from [`chat_collection`].
     pub collection: &'a str,
@@ -88,7 +88,6 @@ pub struct Asked<'a> {
     pub books: &'a [Book],
 }
 
-/// An extension prompt retrieval raises.
 #[derive(Clone, Debug, PartialEq)]
 struct Raised {
     text: String,
@@ -118,7 +117,6 @@ impl Recalled {
         }
     }
 
-    /// Raises the chat memory and the Data Bank's chunks.
     pub fn raise(&self, prompts: &mut Prompts) {
         for (key, raised) in [(CHAT, &self.chat), (DATA_BANK, &self.bank)] {
             if let Some(raised) = raised {
@@ -378,7 +376,6 @@ impl Memory<'_> {
     }
 }
 
-/// What the store knows a text by.
 fn hash(text: &str) -> i64 {
     let digest = Sha256::digest(text.as_bytes());
     let mut eight = [0u8; 8];
@@ -420,19 +417,6 @@ fn query_text(messages: &[(usize, Message<'_>)], count: usize) -> String {
     collapse(&lines.join("\n")).trim().to_owned()
 }
 
-/// `collapseNewlines`: each run of line breaks as one.
-fn collapse(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for character in text.chars() {
-        if character == '\n' && out.ends_with('\n') {
-            continue;
-        }
-        out.push(character);
-    }
-    out
-}
-
-/// The hashes of `found`, each once, closest first.
 fn unique(found: &[Found]) -> Vec<i64> {
     let mut seen = HashSet::new();
     found
@@ -517,8 +501,6 @@ fn searched(book: &Book, every: bool) -> impl Iterator<Item = &Entry> {
         .filter(move |entry| entry.vectorized || every)
 }
 
-/// The searched entries whose content a query found, each looked up in the
-/// book its collection was made of.
 fn activated(books: &[Book], every: bool, found: &[Found]) -> Vec<(String, i64)> {
     let mut out: Vec<(String, i64)> = Vec::new();
     for hit in found {

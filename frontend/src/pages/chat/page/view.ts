@@ -1,6 +1,6 @@
 import { AsyncResult } from "effect/reactivity";
 import { RefreshCw, Sparkles } from "lucide";
-import type { Display_Unallowed } from "../../../api/generated.ts";
+import type { Display_Unallowed, Personas_Shown } from "../../../api/generated.ts";
 import { Lightbox, lightboxKey } from "../../../components/lightbox/Lightbox.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { glass } from "../../../components/ui/glass.ts";
@@ -9,6 +9,7 @@ import type { Group } from "../../../queries/characters/ListGroups.ts";
 import type { Character } from "../../../queries/characters/ReadCharacter.ts";
 import { byOwner, type Owner } from "../../../queries/chats/Owner.ts";
 import { policyOf } from "../../../queries/settings/media/ReadExternalMedia.ts";
+import { orUndefined } from "../../../queries/tags.ts";
 import { AppRoute } from "../../../routes.ts";
 import { ChatSearchBar } from "../../search/ChatSearchBar.ts";
 import { ChatPageMessage } from "../actions.ts";
@@ -20,10 +21,10 @@ import { type ChatPage as Page, parentChatOf } from "../messages/Message.ts";
 import { MessageList } from "../messages/MessageView.ts";
 import { replying, shownMessages, streaming, withRemote } from "../messages/reply/Pending.ts";
 import { CacheBreakBanner, UndoBar } from "../messages/UndoBar.ts";
-import { lockedPersona, personaFor } from "../persona/Persona.ts";
+import { lockedPersona, personaFor, userNameOf } from "../persona/Persona.ts";
 import { offering, Running } from "../script/composing.ts";
 import { Composer, Header, NoChats } from "./ChatFrame.ts";
-import { ChatPageDef, type ChatPageModel, chatName, orUndefined } from "./def.ts";
+import { ChatPageDef, type ChatPageModel, chatName } from "./def.ts";
 import { ChatBackground } from "./menu/BackgroundPicker.ts";
 import { BackupPicker } from "./menu/BackupPicker.ts";
 import { lockedBackground } from "./menu/background.ts";
@@ -200,10 +201,10 @@ const UnallowedScripts = (h: ViewH, items: ReadonlyArray<Display_Unallowed>) =>
     );
 
 /** The chat's display scripts, with the names its macros fill in. */
-const displayOf = (h: ViewH, who: Who, persona: { readonly name?: string } | undefined) => ({
+const displayOf = (h: ViewH, who: Who, persona: Personas_Shown | undefined) => ({
   scripts: orUndefined(h.queries.display)?.scripts ?? [],
   char: who.name,
-  user: persona?.name ?? "User",
+  user: userNameOf(persona),
 });
 
 type Writing = Pick<Parameters<typeof Composer>[1], "persona" | "impersonating">;

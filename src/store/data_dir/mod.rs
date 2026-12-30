@@ -16,7 +16,6 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use sha2::{Digest, Sha256};
 
@@ -25,7 +24,7 @@ use self::changes::watch::{self, Target};
 pub use self::layout::Kind;
 pub(crate) use self::layout::safe_name;
 use crate::store::chats::Revision;
-use crate::store::settings::secrets::SecretsCipher;
+use crate::store::settings::secrets::{self, SecretsCipher};
 use quota::DiskQuota;
 
 const DATA_ENV: &str = "TAVERNE_DATA";
@@ -110,11 +109,6 @@ impl DataDir {
         self
     }
 
-    /// The workspace disk quota in bytes, or `None` when unlimited.
-    pub fn max_disk_bytes(&self) -> Option<u64> {
-        self.disk_quota.as_deref().map(DiskQuota::max_bytes)
-    }
-
     /// Returns the same data folder with vector storage capped at `max` items.
     #[must_use]
     pub fn with_max_vectors(mut self, max: usize) -> Self {
@@ -185,7 +179,8 @@ impl DataDir {
     /// `names` joined under `kind`'s folder, each turned into the file name
     /// SillyTavern's `sanitize-filename` would give it: the characters
     /// `/ ? < > \ : * | "` and the control characters go, as do trailing dots
-    /// and spaces, and the rest is cut to 255 bytes. Fails when a name is left
+    /// and spaces. A name over 255 bytes is cut to that, with its extension
+    /// kept and a short digest of the whole name before it. Fails when a name is left
     /// with nothing, which is what a name of dots only, an empty name and a
     /// Windows device name such as `con` come to.
     pub fn file(&self, kind: Kind, names: &[&str]) -> Result<PathBuf, DataDirError> {
@@ -267,7 +262,7 @@ impl DataDir {
                     .map(|(guard, budget)| (guard, budget, quota.max_bytes()))
             })
             .transpose()?;
-        let temp = folder.join(temp_name(path));
+        let temp = folder.join(temp_name());
         let target = watch::classify(&self.user, path);
         let hash = target.as_ref().is_some_and(Target::is_chat) && self.tracker.observing();
         let budget = reservation
@@ -394,12 +389,8 @@ fn names_only(path: &Path) -> bool {
         .all(|part| matches!(part, Component::Normal(_)))
 }
 
-static WRITES: AtomicU64 = AtomicU64::new(0);
-
-fn temp_name(path: &Path) -> String {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let turn = WRITES.fetch_add(1, Ordering::Relaxed);
-    format!(".{name}.{}.{turn}.tmp", std::process::id())
+fn temp_name() -> String {
+    format!(".{}.tmp", secrets::id())
 }
 
 fn replace(

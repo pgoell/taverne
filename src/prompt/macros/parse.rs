@@ -1,4 +1,9 @@
+use std::collections::HashSet;
 use std::ops::Range;
+
+/// How deeply macros may nest in one another's arguments. SillyTavern has no
+/// limit and overflows its stack; a macro past this one stays literal text.
+const MAX_DEPTH: usize = 128;
 
 /// One stretch of a text: characters that stay as they are, or a macro call.
 pub(super) enum Node {
@@ -39,7 +44,13 @@ pub(super) struct Arg {
 /// (`public/scripts/macros/engine/MacroCstWalker.js`,
 /// `#flattenIncompleteMacro`).
 pub(super) fn parse(text: &str) -> Vec<Node> {
-    Parser { text, pos: 0 }.nodes(Stop::EndOfText)
+    Parser {
+        text,
+        pos: 0,
+        depth: 0,
+        known_unclosed_starts: HashSet::new(),
+    }
+    .nodes(Stop::EndOfText)
 }
 
 /// Where a run of nodes ends.
@@ -62,6 +73,8 @@ struct Flags {
 struct Parser<'a> {
     text: &'a str,
     pos: usize,
+    depth: usize,
+    known_unclosed_starts: HashSet<usize>,
 }
 
 impl<'a> Parser<'a> {
@@ -109,6 +122,7 @@ impl<'a> Parser<'a> {
                     nodes.push(Node::Call(call));
                     text_start = self.pos;
                 }
+                None if self.abort_enclosing_unclosed(start) => {}
                 None => self.pos = start + 2,
             }
         }
@@ -116,11 +130,24 @@ impl<'a> Parser<'a> {
         nodes
     }
 
+    fn abort_enclosing_unclosed(&mut self, start: usize) -> bool {
+        if self.depth > 0 && self.known_unclosed_starts.contains(&start) {
+            self.pos = self.text.len();
+            return true;
+        }
+        false
+    }
+
     fn call(&mut self) -> Option<Call> {
         let start = self.pos;
+        if self.depth >= MAX_DEPTH || self.known_unclosed_starts.contains(&start) {
+            return None;
+        }
+        self.depth += 1;
         let call = self.call_body(start);
-        if call.is_none() {
-            self.pos = start;
+        self.depth -= 1;
+        if call.is_none() && self.rest().is_empty() {
+            self.known_unclosed_starts.insert(start);
         }
         call
     }
@@ -281,5 +308,63 @@ fn node_start(node: &Node) -> usize {
 fn push_text(nodes: &mut Vec<Node>, span: Range<usize>) {
     if !span.is_empty() {
         nodes.push(Node::Text(span));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_DEPTH, Node, parse};
+    use crate::prompt::macros::context::Context;
+    use crate::prompt::macros::context::variables::Variables;
+    use crate::prompt::macros::engine::evaluate;
+
+    fn depth(nodes: &[Node]) -> usize {
+        nodes
+            .iter()
+            .map(|node| match node {
+                Node::Text(_) => 0,
+                Node::Call(call) => {
+                    1 + call
+                        .args
+                        .iter()
+                        .map(|arg| depth(&arg.nodes))
+                        .max()
+                        .unwrap_or(0)
+                }
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    #[test]
+    fn repeated_unclosed_macros_stay_literal_without_exponential_work() {
+        for count in [40, 5_000] {
+            assert_eq!(depth(&parse(&"{{a::".repeat(count))), 0);
+        }
+    }
+
+    #[test]
+    fn a_macro_inside_unclosed_ones_is_still_found() {
+        let text = format!("{}{{{{user}}}} and {{{{char}}}}", "{{a::".repeat(40));
+        let names: Vec<String> = parse(&text)
+            .into_iter()
+            .filter_map(|node| match node {
+                Node::Call(call) => Some(call.name),
+                Node::Text(_) => None,
+            })
+            .collect();
+        assert_eq!(names, ["user", "char"]);
+    }
+
+    #[test]
+    fn macros_nested_past_the_limit_stay_literal() {
+        let nested = |count: usize| format!("{}{}", "{{a::".repeat(count), "}}".repeat(count));
+        assert_eq!(depth(&parse(&nested(MAX_DEPTH))), MAX_DEPTH);
+        let deep = nested(3_000);
+        assert_eq!(depth(&parse(&deep)), MAX_DEPTH);
+        assert_eq!(
+            evaluate(&deep, &Context::default(), &mut Variables::default()),
+            deep
+        );
     }
 }

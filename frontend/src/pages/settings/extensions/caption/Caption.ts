@@ -1,13 +1,12 @@
 import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
 import type { Caption_Settings } from "../../../../api/generated.ts";
 import { Taverne, withReason } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../../../../components/ui/Panel.ts";
 import { ListModels } from "../../../../queries/settings/connection/ListModels.ts";
-import { SettingsTag } from "../../../../queries/tags.ts";
+import { orUndefined, SettingsTag } from "../../../../queries/tags.ts";
 import { ReadCaptionSettings } from "./queries.ts";
 
 const CaptionMessage = UiSchema.TaggedEnum({
@@ -81,9 +80,6 @@ const switches: ReadonlyArray<Switch> = [
     hint: "Kept for SillyTavern, which hides a captioned picture without it.",
   },
 ];
-
-const orUndefined = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
-  AsyncResult.getOrElse(result, () => undefined);
 
 const CaptionDef = Html.component({
   name: "Caption",

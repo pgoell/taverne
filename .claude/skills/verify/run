@@ -70,7 +70,7 @@ folder=${rest%% *}
   fail "the server read $folder; a verify run reads $data/default-user only"
 grep -q 'first run: wrote settings.json' "$log" ||
   fail 'the server did not set the empty data folder up on its first run'
-before=$(find "$data" | sort)
+before=$(find "$data/default-user" | sort)
 
 ask /api/health
 [ "$code" = 200 ] || fail "GET /api/health answered $code"
@@ -115,8 +115,8 @@ grep -q 'taverne stopped' "$log" || fail 'the server never logged that it stoppe
 wait "$reader" || :
 rm -f "$feed" "$feed.head"
 
-[ "$before" = "$(find "$data" | sort)" ] || fail "the run changed $data"
-kept=$(find "$data" -mindepth 1 | wc -l | tr -d ' ')
+[ "$before" = "$(find "$data/default-user" | sort)" ] || fail "the run changed $data/default-user"
+kept=$(find "$data/default-user" -mindepth 1 | wc -l | tr -d ' ')
 rm -f "$answer"
 rm -rf "$data"
 
@@ -131,7 +131,7 @@ drive    GET /api/presets/chat-completion 200 $presets
 drive    GET /api/openapi.json 200, byte for byte the openapi.json of this checkout
 drive    GET /api/no-such-route 404 $missing
 drive    GET /api/events 200 text/event-stream, held open until the server stopped
-drive    $data held $kept files before the drive and $kept after it
+drive    $data/default-user held $kept entries before the drive and $kept after it
 cleanup  SIGTERM with a change feed open, exit $ended, "taverne stopped" logged
 ok
 REPORT

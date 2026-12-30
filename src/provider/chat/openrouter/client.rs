@@ -209,13 +209,10 @@ const MIDDLE_OUT: &str = "middle-out";
 
 /// The `reasoning` object OpenRouter's wire body sends for `request`, if any.
 fn thinking(request: &Request) -> Option<Thinking> {
-    request
-        .reasoning
-        .filter(|_| !request.in_tool_round())
-        .map(|reasoning| Thinking {
-            exclude: !reasoning.include,
-            effort: reasoning.effort,
-        })
+    request.effective_reasoning().map(|reasoning| Thinking {
+        exclude: !reasoning.include,
+        effort: reasoning.effort,
+    })
 }
 
 impl<'a> Wire<'a> {

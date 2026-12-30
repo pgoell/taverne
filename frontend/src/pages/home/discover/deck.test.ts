@@ -6,12 +6,12 @@ import {
   cardMotionStyle,
   classifySwipe,
   dragPreview,
-  formatUsd,
   mergeQueueTail,
   type QueueItem,
   withoutStem,
   zeroDrag,
 } from "./deck.ts";
+import { formatUsd } from "./TuningPanel.ts";
 
 const makeCard = (stem: string, overrides: Partial<Characters_Entry> = {}): Characters_Entry => ({
   stem,

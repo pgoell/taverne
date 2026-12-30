@@ -190,7 +190,6 @@ impl Variables {
         self.store(scope).contains_key(name)
     }
 
-    /// Takes `name` out of the store, leaving a name it does not carry alone.
     pub fn delete(&mut self, scope: Store, name: &str) {
         self.store_mut(scope).shift_remove(name);
     }
@@ -216,10 +215,8 @@ impl Variables {
 /// `public/scripts/variables.js` keeps. Each one has a `global` form that does
 /// the same to the store every chat shares.
 ///
-/// They stand in tables of their own because they are the only macros that
-/// write, and because the registry's own tables keep each family beside what it
-/// reaches. The legacy engine ran one of these tables per pass, in the order
-/// they stand here, so every write happened before any read.
+/// The legacy engine ran one of these tables per pass, in the order they stand
+/// here, so every write happened before any read.
 ///
 /// `{{deletevar}}`, `{{setvarkey}}` and `{{getvarkey}}` are newer than that
 /// engine; they go with the pass that does what they do.
@@ -383,7 +380,6 @@ fn set(call: &mut Lookup, scope: Store) -> Option<String> {
     Some(String::new())
 }
 
-/// `{{setvarkey::name::key::value}}`, which writes nothing where it stands.
 fn set_at(call: &mut Lookup, scope: Store) -> Option<String> {
     let (name, key, value) = (call.arg(0), call.arg(1), call.arg(2));
     let value = Value::String(value.to_owned());
@@ -391,19 +387,16 @@ fn set_at(call: &mut Lookup, scope: Store) -> Option<String> {
     Some(String::new())
 }
 
-/// `{{getvar::name}}`.
 fn get(call: &mut Lookup, scope: Store) -> Option<String> {
     let name = call.arg(0);
     Some(call.engine.variables().read(scope, name))
 }
 
-/// `{{getvarkey::name::key}}`.
 fn get_at(call: &mut Lookup, scope: Store) -> Option<String> {
     let (name, key) = (call.arg(0), call.arg(1));
     Some(call.engine.variables().read_at(scope, name, key))
 }
 
-/// `{{hasvar::name}}`, which answers `true` or `false`.
 fn has(call: &mut Lookup, scope: Store) -> Option<String> {
     let name = call.arg(0);
     Some(call.engine.variables().has(scope, name).to_string())
@@ -417,7 +410,6 @@ fn delete(call: &mut Lookup, scope: Store) -> Option<String> {
     Some(String::new())
 }
 
-/// `{{addvar::name::value}}`, which writes nothing where it stands.
 fn add(call: &mut Lookup, scope: Store) -> Option<String> {
     let (name, value) = (call.arg(0), call.arg(1));
     let value = Value::String(value.to_owned());
@@ -453,7 +445,6 @@ fn as_string(value: &Value) -> String {
     }
 }
 
-/// The list the stored text holds, when it holds one.
 fn list(current: &str) -> Option<Vec<Value>> {
     match serde_json::from_str(current) {
         Ok(Value::Array(items)) => Some(items),
@@ -461,8 +452,6 @@ fn list(current: &str) -> Option<Vec<Value>> {
     }
 }
 
-/// The value at `key`: the place a number names in a list, or the field any
-/// other key names in an object.
 fn at<'a>(holder: &'a Value, key: &str) -> Option<&'a Value> {
     match holder {
         Value::Array(items) => items.get(place(key)?),
@@ -510,7 +499,6 @@ fn filled(mut items: Vec<Value>, place: Option<usize>, value: Value) -> Option<V
     Some(Value::Array(items))
 }
 
-/// The place in a list that `key` names, which is a whole number from zero up.
 fn place(key: &str) -> Option<usize> {
     let found = number(key)?;
     if found.trunc() != found {

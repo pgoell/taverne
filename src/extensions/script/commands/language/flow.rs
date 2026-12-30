@@ -248,10 +248,6 @@ fn whole(repeats: Option<f64>) -> usize {
     if !asked.is_finite() || asked <= 0.0 {
         return 0;
     }
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the value is capped well inside the range of a u32"
-    )]
     let capped = asked.min(1e9) as u64;
     usize::try_from(capped).unwrap_or(0)
 }

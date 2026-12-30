@@ -10,6 +10,7 @@ use crate::api::state::Shared;
 use crate::store::settings::file::Settings;
 use crate::store::settings::profiles::connection;
 use crate::store::settings::profiles::profile::{Mode, Profile, Profiles};
+use crate::store::settings::secrets::Secrets;
 
 /// The connection profiles and which one was applied last.
 #[derive(Debug, Serialize, ToSchema)]
@@ -197,15 +198,13 @@ async fn apply(
     State(shared): State<Shared>,
     Path(id): Path<String>,
 ) -> Result<axum::Json<Applied>, Error> {
-    let mut secrets = shared.secrets()?;
-    let applied = Settings::change::<_, Error>(shared.data(), |settings| {
-        let profile = Profiles::get(settings, &id).ok_or_else(|| no_profile(&id))?;
-        let skipped = connection::apply(&profile, shared.data(), settings, &mut secrets);
-        Ok(Applied { profile, skipped })
+    let applied = Secrets::change::<_, Error>(shared.data(), |secrets| {
+        Settings::change(shared.data(), |settings| {
+            let profile = Profiles::get(settings, &id).ok_or_else(|| no_profile(&id))?;
+            let skipped = connection::apply(&profile, shared.data(), settings, secrets);
+            Ok(Applied { profile, skipped })
+        })
     })?;
-    if applied.profile.secret_id.is_some() {
-        secrets.save(shared.data())?;
-    }
     Ok(axum::Json(applied))
 }
 

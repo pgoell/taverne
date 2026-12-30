@@ -3,21 +3,74 @@ import { judge, type Verdict } from "../media.ts";
 import { customClass, customId } from "../tags/tags.ts";
 import { theme } from "./look.ts";
 
-const urls = /url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^)\s]*))\s*\)/gi;
-const strings = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/g;
+/** An escape in CSS text (https://drafts.csswg.org/css-syntax-3/#consume-escaped-code-point). */
+const escapes = /\\(?:([0-9a-f]{1,6})(?:\r\n|\s)?|([\s\S]))/gi;
+
+/**
+ * `value` with its escapes read, so `\75rl(` is seen as `url(`. An escaped
+ * quote or bracket ends nothing, so it stays inert, and white space goes, as
+ * the URL parser strips it (https://url.spec.whatwg.org/#concept-basic-url-parser).
+ */
+const unescaped = (value: string) =>
+  value.replace(escapes, (_escape, hex: string | undefined, literal: string | undefined) => {
+    const code = hex === undefined ? undefined : Number.parseInt(hex, 16);
+    const char =
+      code === undefined
+        ? (literal ?? "")
+        : code > 0x10ffff
+          ? "\ufffd"
+          : String.fromCodePoint(code);
+    if (char <= " ") return "";
+    return /["'()]/.test(char) ? "_" : char;
+  });
+
+/** Each ends at its closer or where the text does, which closes it (https://drafts.csswg.org/css-syntax-3/#parse-errors). */
+const urls = /url\(\s*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|([^)\s]*))/gi;
+const strings = /"([^"]*)(?:"|$)|'([^']*)(?:'|$)/g;
 
 /** Functions whose bare strings are URLs (https://drafts.csswg.org/css-images-4/#image-set-notation). */
 const urlStrings = /\b(?:image-set|src)\(/i;
 
-const targets = (value: string): Array<string> => [
-  ...[...value.matchAll(urls)].map((match) => match[1] ?? match[2] ?? match[3] ?? ""),
-  ...(urlStrings.test(value)
-    ? [...value.matchAll(strings)].map((match) => match[1] ?? match[2] ?? "")
+const targets = (text: string): Array<string> => [
+  ...[...text.matchAll(urls)].map((match) => match[1] ?? match[2] ?? match[3] ?? ""),
+  ...(urlStrings.test(text)
+    ? [...text.matchAll(strings)].map((match) => match[1] ?? match[2] ?? "")
     : []),
 ];
 
+/**
+ * Whether `text` loads a URL that cannot be read off it: a string that a
+ * `var()` brings in, or one next to a comment, whose quotes pair up with real ones.
+ */
+const unreadable = (text: string) =>
+  (urlStrings.test(text) && /var\(/i.test(text)) ||
+  (/url\(|image-set\(|src\(/i.test(text) && text.includes("/*"));
+
 const worst = (verdicts: ReadonlyArray<Verdict>): Verdict =>
   verdicts.includes("drop") ? "drop" : verdicts.includes("hold") ? "hold" : "load";
+
+const judgeText = (value: string, policy: MediaPolicy): Verdict => {
+  const text = unescaped(value);
+  if (policy === "blocked" && unreadable(text)) return "hold";
+  return worst(targets(text).map((src) => judge(src, policy)));
+};
+
+/**
+ * Drops what could still bring in a refused URL no longhand shows: a shorthand
+ * that holds a `var()` reads as empty from each of its longhands
+ * (https://drafts.csswg.org/css-variables-1/#variables-in-shorthands), and
+ * only the text of the whole block shows its value.
+ */
+const dropHidden = (style: CSSStyleDeclaration, policy: MediaPolicy): boolean => {
+  const verdict = judgeText(style.cssText, policy);
+  if (verdict === "load") return false;
+  const hidden = Array.from(style).filter((name) => {
+    const value = unescaped(style.getPropertyValue(name));
+    return name.startsWith("--") || value === "" || /var\(/i.test(value);
+  });
+  for (const name of hidden) style.removeProperty(name);
+  return verdict === "hold" && hidden.length > 0;
+};
 
 const widths = ["width", "inline-size"];
 const widthLimits = new Set(["min-width", "max-width", "min-inline-size", "max-inline-size"]);
@@ -58,7 +111,7 @@ const tidy = (style: CSSStyleDeclaration, policy: MediaPolicy): boolean => {
   for (const name of Array.from(style)) {
     const value = style.getPropertyValue(name);
     const priority = style.getPropertyPriority(name);
-    const verdict = worst(targets(value).map((src) => judge(src, policy)));
+    const verdict = judgeText(value, policy);
     if (verdict !== "load") {
       style.removeProperty(name);
       held ||= verdict === "hold";
@@ -68,6 +121,7 @@ const tidy = (style: CSSStyleDeclaration, policy: MediaPolicy): boolean => {
       style.setProperty(name, animationNames(value), priority);
     }
   }
+  held = dropHidden(style, policy) || held;
   fit(style);
   theme(style);
   return held;
