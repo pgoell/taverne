@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use serde_json::Value;
 use utoipa::ToSchema;
 
 use crate::provider::backend::{Message, Role};
@@ -187,7 +188,8 @@ fn round_cents(value: f64) -> f64 {
 }
 
 /// Builds the cached system prompt and batched user payload for GLM-5.2 card
-/// retagging.
+/// retagging. Each card is addressed by a 1-based integer `id` so filenames
+/// with trailing spaces, smart quotes, or Unicode cannot break matching.
 pub fn build_retag_messages(batch: &[&CardProfile], max_card_chars: usize) -> Vec<Message> {
     let taxonomy = CANONICAL_TAGS.join(", ");
     let system = format!(
@@ -195,17 +197,17 @@ pub fn build_retag_messages(batch: &[&CardProfile], max_card_chars: usize) -> Ve
          Preferred canonical tags: {taxonomy}\n\
          Rules:\n\
          - Return strict JSON only, no markdown fences or extra prose: \
-         {{\"cards\":[{{\"stem\":\"...\",\"tags\":[\"...\"],\"summary\":\"...\"}}]}}\n\
-         - Pick 4 to 8 lowercase kebab-case tags per card. Prefer tags from the canonical list; \
-         add at most 2 specific domain tags if truly needed.\n\
-         - Keep summary to one crisp spoiler-free hook sentence under 140 characters.\n\
-         - Preserve each card's exact stem."
+         {{\"cards\":[{{\"id\":1,\"tags\":[\"...\"],\"summary\":\"...\"}}]}}\n\
+         - Include one object for every card id in the input.\n\
+         - `tags` MUST be a JSON array of 4 to 8 lowercase kebab-case strings. Prefer tags from \
+         the canonical list; add at most 2 specific domain tags if truly needed.\n\
+         - Keep `summary` to one crisp spoiler-free hook sentence under 140 characters."
     );
     let cap = max_card_chars.max(500);
     let mut user = String::from("Tag these character cards:\n\n");
-    for card in batch {
-        user.push_str("=== CARD stem=");
-        user.push_str(&card.stem);
+    for (index, card) in batch.iter().enumerate() {
+        user.push_str("=== CARD id=");
+        user.push_str(&(index + 1).to_string());
         user.push_str(" ===\n");
         user.push_str(truncate_utf8(&card.profile, cap));
         user.push_str("\n\n");
@@ -216,37 +218,139 @@ pub fn build_retag_messages(batch: &[&CardProfile], max_card_chars: usize) -> Ve
     ]
 }
 
-#[derive(Deserialize)]
-struct Envelope {
-    cards: Vec<RawItem>,
-}
-
-#[derive(Deserialize)]
-struct RawItem {
-    stem: String,
-    #[serde(default)]
-    tags: Vec<String>,
-    #[serde(default)]
-    summary: String,
-}
-
-/// Extracts normalized tag records from a model's JSON answer.
-pub fn parse_retag_response(raw: &str) -> Result<Vec<ParsedTagging>, String> {
+/// Extracts normalized tag records from a model's JSON answer, matching each
+/// item by its 1-based `id` (or normalized `stem` fallback) against `stems`.
+/// Parses items individually and tolerates string-typed `tags` or `null`
+/// fields so one quirky entry does not sink the rest of the batch.
+pub fn parse_retag_response(raw: &str, stems: &[&str]) -> Result<Vec<ParsedTagging>, String> {
     let trimmed = strip_fences(raw.trim());
-    let items: Vec<RawItem> = serde_json::from_str::<Envelope>(trimmed)
-        .map(|env| env.cards)
-        .or_else(|_| serde_json::from_str::<Vec<RawItem>>(trimmed))
-        .or_else(|_| extract_json_object(trimmed))
+    let value = parse_json_value(trimmed)
         .map_err(|err| format!("model returned invalid tag JSON: {err}"))?;
-    Ok(items
-        .into_iter()
-        .filter(|item| !item.stem.trim().is_empty())
-        .map(|item| ParsedTagging {
-            stem: item.stem.trim().to_owned(),
-            tags: clean_tags(item.tags),
-            summary: truncate_utf8(item.summary.trim(), 180).to_owned(),
+    let raw_items = extract_items(&value)
+        .ok_or_else(|| "model returned JSON without a cards array".to_owned())?;
+    let normalized_stems: HashMap<String, &str> = stems
+        .iter()
+        .map(|&stem| (normalize_stem_key(stem), stem))
+        .collect();
+
+    let mut out = Vec::new();
+    let mut seen_stems = HashSet::new();
+    for item in raw_items {
+        let Some(obj) = item.as_object() else {
+            continue;
+        };
+        let Some(stem) = resolve_item_stem(obj, stems, &normalized_stems) else {
+            continue;
+        };
+        let tags = clean_tags(extract_raw_tags(obj.get("tags")));
+        if tags.is_empty() || !seen_stems.insert(stem.to_owned()) {
+            continue;
+        }
+        let summary = obj
+            .get("summary")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        out.push(ParsedTagging {
+            stem: stem.to_owned(),
+            tags,
+            summary: truncate_utf8(summary, 180).to_owned(),
+        });
+    }
+    if out.is_empty() {
+        return Err("model returned no usable card tags".to_owned());
+    }
+    Ok(out)
+}
+
+fn parse_json_value(text: &str) -> Result<Value, serde_json::Error> {
+    if let Ok(value) = serde_json::from_str::<Value>(text) {
+        return Ok(value);
+    }
+    if let (Some(start), Some(end)) = (text.find('{'), text.rfind('}'))
+        && start < end
+        && let Ok(value) = serde_json::from_str::<Value>(&text[start..=end])
+    {
+        return Ok(value);
+    }
+    if let (Some(start), Some(end)) = (text.find('['), text.rfind(']'))
+        && start < end
+        && let Ok(value) = serde_json::from_str::<Value>(&text[start..=end])
+    {
+        return Ok(value);
+    }
+    serde_json::from_str::<Value>(text)
+}
+
+fn extract_items(value: &Value) -> Option<Vec<&Value>> {
+    if let Some(arr) = value.get("cards").and_then(Value::as_array) {
+        return Some(arr.iter().collect());
+    }
+    if let Some(arr) = value.as_array() {
+        return Some(arr.iter().collect());
+    }
+    if value.is_object() && value.get("tags").is_some() {
+        return Some(vec![value]);
+    }
+    None
+}
+
+fn resolve_item_stem<'a>(
+    obj: &serde_json::Map<String, Value>,
+    stems: &[&'a str],
+    normalized: &HashMap<String, &'a str>,
+) -> Option<&'a str> {
+    if let Some(id) = parse_id(obj.get("id"))
+        && id >= 1
+        && id <= stems.len()
+    {
+        return Some(stems[id - 1]);
+    }
+    if let Some(raw_stem) = obj.get("stem").and_then(Value::as_str) {
+        if let Some(&exact) = stems.iter().find(|&&s| s == raw_stem) {
+            return Some(exact);
+        }
+        if let Some(&matched) = normalized.get(&normalize_stem_key(raw_stem)) {
+            return Some(matched);
+        }
+    }
+    if stems.len() == 1 {
+        return Some(stems[0]);
+    }
+    None
+}
+
+fn parse_id(value: Option<&Value>) -> Option<usize> {
+    match value? {
+        Value::Number(num) => num.as_u64().and_then(|n| usize::try_from(n).ok()),
+        Value::String(text) => text.trim().parse::<usize>().ok(),
+        _ => None,
+    }
+}
+
+fn extract_raw_tags(value: Option<&Value>) -> Vec<String> {
+    match value {
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        Some(Value::String(text)) => text.split([',', ';', '\n']).map(str::to_owned).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn normalize_stem_key(text: &str) -> String {
+    text.trim()
+        .chars()
+        .map(|ch| match ch {
+            '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}' => '\'',
+            '\u{201C}' | '\u{201D}' | '\u{201E}' | '\u{201F}' => '"',
+            '\u{2013}' | '\u{2014}' => '-',
+            other => other,
         })
-        .collect())
+        .collect::<String>()
+        .to_lowercase()
 }
 
 fn strip_fences(text: &str) -> &str {
@@ -255,17 +359,6 @@ fn strip_fences(text: &str) -> &str {
         .or_else(|| text.strip_prefix("```"))
         .unwrap_or(text);
     stripped.strip_suffix("```").unwrap_or(stripped).trim()
-}
-
-fn extract_json_object(text: &str) -> Result<Vec<RawItem>, serde_json::Error> {
-    let start = text.find('{');
-    let end = text.rfind('}');
-    if let (Some(start), Some(end)) = (start, end)
-        && start < end
-    {
-        return serde_json::from_str::<Envelope>(&text[start..=end]).map(|env| env.cards);
-    }
-    serde_json::from_str::<Envelope>(text).map(|env| env.cards)
 }
 
 fn clean_tags(raw: Vec<String>) -> Vec<String> {
@@ -300,4 +393,42 @@ fn truncate_utf8(text: &str, max_bytes: usize) -> &str {
         end -= 1;
     }
     &text[..end]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_retag_response;
+
+    #[test]
+    fn parses_id_keyed_cards_preserving_trailing_space_and_unicode_stems() {
+        let stems = ["Angelica Greetings ", "She\u{2019}s Trashing Your Marriage"];
+        let raw = r#"{"cards":[{"id":1,"tags":["fantasy","comedy"],"summary":"A loud greeting."},{"id":"2","tags":"urban-fantasy, drama","summary":null}]}"#;
+        let parsed = parse_retag_response(raw, &stems).expect("valid response");
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].stem, "Angelica Greetings ");
+        assert_eq!(parsed[0].tags, vec!["fantasy", "comedy"]);
+        assert_eq!(parsed[1].stem, "She\u{2019}s Trashing Your Marriage");
+        assert_eq!(parsed[1].tags, vec!["urban-fantasy", "drama"]);
+        assert_eq!(parsed[1].summary, "");
+    }
+
+    #[test]
+    fn keeps_good_cards_when_another_entry_in_the_batch_is_broken() {
+        let stems = ["Card A", "Card B"];
+        let raw = r#"Here is the JSON:
+        {"cards":[{"id":1,"tags":"urban-fantasy","summary":"Hook A"},{"id":2,"tags":123,"summary":"bad"}]}"#;
+        let parsed = parse_retag_response(raw, &stems).expect("keeps valid entry");
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].stem, "Card A");
+        assert_eq!(parsed[0].tags, vec!["urban-fantasy"]);
+    }
+
+    #[test]
+    fn matches_single_card_response_without_id_or_stem() {
+        let stems = ["Solo Card "];
+        let raw = r#"{"tags":["romance","slow-burn"],"summary":"Quiet tension."}"#;
+        let parsed = parse_retag_response(raw, &stems).expect("matches solo card");
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].stem, "Solo Card ");
+    }
 }

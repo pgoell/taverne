@@ -2,6 +2,7 @@
 //! feedback + undo, OpenRouter card embeddings, and GLM-5.2 library retagging.
 
 pub mod jobs;
+pub mod retag;
 pub mod taxonomy;
 
 use std::collections::{HashMap, HashSet};
@@ -13,9 +14,8 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use self::jobs::{
-    ApplyMode, JobStatus, RetagOptions, resolve_embed_source, start_embed_job, start_retag_job,
-};
+use self::jobs::{JobStatus, resolve_embed_source, start_embed_job};
+use self::retag::{ApplyMode, RetagOptions, start_retag_job};
 use self::taxonomy::{
     CostEstimate, DEFAULT_MAX_CARD_CHARS, DEFAULT_RETAG_MODEL, DISCOVER_COLLECTION, estimate_costs,
 };

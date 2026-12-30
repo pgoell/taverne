@@ -248,12 +248,13 @@ async fn start_mock_openrouter() -> String {
                 let prompt = body["messages"][1]["content"].as_str().unwrap_or("");
                 let mut cards = Vec::new();
                 for line in prompt.lines() {
-                    if let Some(rest) = line.strip_prefix("=== CARD stem=") {
-                        let stem = rest.trim_end_matches(" ===").trim();
+                    if let Some(rest) = line.strip_prefix("=== CARD id=")
+                        && let Ok(id) = rest.trim_end_matches(" ===").trim().parse::<usize>()
+                    {
                         cards.push(json!({
-                            "stem": stem,
+                            "id": id,
                             "tags": ["cyberpunk", "noir", "detective"],
-                            "summary": format!("Sharp hook for {stem}.")
+                            "summary": format!("Sharp hook for card {id}.")
                         }));
                     }
                 }
@@ -363,10 +364,7 @@ async fn background_embed_and_glm_retag_jobs_enrich_deck_and_cards() {
     assert_eq!(deck["embeddings_active"], true);
     assert_eq!(deck["ai_tags_active"], true);
     assert_eq!(deck["cards"][0]["stem"], stem);
-    assert_eq!(
-        deck["cards"][0]["summary"],
-        format!("Sharp hook for {stem}.")
-    );
+    assert_eq!(deck["cards"][0]["summary"], "Sharp hook for card 1.");
 }
 
 #[tokio::test]
