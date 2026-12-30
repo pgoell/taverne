@@ -210,7 +210,7 @@ export type State = {
   readonly queries: {
     readonly chats: AsyncResult.AsyncResult<ReadonlyArray<Chats_Summary>, unknown>;
     readonly page: AsyncResult.AsyncResult<Page, unknown>;
-    readonly character: AsyncResult.AsyncResult<{ readonly name: string }, unknown>;
+    readonly character: AsyncResult.AsyncResult<{ readonly chatName: string }, unknown>;
     readonly personas: AsyncResult.AsyncResult<Personas_Listed, unknown>;
   };
 };
@@ -252,7 +252,7 @@ export const asked = (
     text: options.text,
     page: open.page,
     speaker: byOwner<string | null>(open.owner, {
-      card: (card) => orUndefined($.queries.character)?.name ?? card,
+      card: (card) => orUndefined($.queries.character)?.chatName ?? card,
       group: () => null,
     }),
     user: userNameOf(writerOf($)),

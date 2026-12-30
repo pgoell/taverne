@@ -140,9 +140,7 @@ export const started = (ask: Ask): Reply | undefined => {
   switch (kind) {
     case "regenerate":
       if (last.is_user === true) return reply(page.total, fresh);
-      return ask.speaker === null
-        ? reply(lastRound(page), fresh)
-        : reply(at, streamedFrom(last.name));
+      return ask.speaker === null ? reply(lastRound(page), fresh) : reply(at, fresh);
     case "swipe":
       return last.is_user === true ? undefined : reply(at, swipeOf(last));
     case "continue":

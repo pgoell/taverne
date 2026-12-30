@@ -6,6 +6,8 @@ import { CharactersTag } from "../tags.ts";
 /** What the chat shows of a character's card. */
 export const Character = Schema.Struct({
   name: Schema.String,
+  /** The name the character goes by in the chat, which `{{char}}` becomes. */
+  chatName: Schema.String,
   description: Schema.String,
   creator_notes: Schema.String,
   tags: Schema.Array(Schema.String),
@@ -42,8 +44,10 @@ export class ReadCharacter extends Query.Service<ReadCharacter>()("queries/ReadC
           Effect.map(({ card: shown, stem }) => {
             const data = (shown.data ?? {}) as Record<string, unknown>;
             const extensions = (data.extensions ?? {}) as Record<string, unknown>;
+            const name = text(data.name) || stem;
             return {
-              name: text(data.name) || stem,
+              name,
+              chatName: text(data.nickname).trim() || name,
               description: text(data.description),
               creator_notes: text(data.creator_notes),
               tags: Array.isArray(data.tags)

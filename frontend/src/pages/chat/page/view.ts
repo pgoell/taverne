@@ -52,9 +52,10 @@ const controlsOf = (
 
 type ViewH = Parameters<Parameters<typeof ChatPageDef.fragment>[0]>[0];
 
-/** Who the chat is with: its name, the portrait its messages fall back on, and a group's cast. */
+/** Who the chat is with: its name, the name it speaks under, the portrait its messages fall back on, and a group's cast. */
 interface Who {
   readonly name: string;
+  readonly chatName: string;
   readonly portrait: string | undefined;
   readonly pictures: ReadonlyArray<string>;
   readonly character: Character | undefined;
@@ -73,6 +74,7 @@ const whoOf = (h: ViewH): Who => {
   return byOwner<Who>(owner, {
     card: (card) => ({
       name: character?.name ?? card,
+      chatName: character?.chatName ?? card,
       portrait: card,
       pictures: [card],
       character,
@@ -81,6 +83,7 @@ const whoOf = (h: ViewH): Who => {
     }),
     group: (id) => ({
       name: group?.name ?? id,
+      chatName: group?.name ?? id,
       portrait: undefined,
       pictures: cast.map((member) => member.card),
       character: undefined,
@@ -203,7 +206,7 @@ const UnallowedScripts = (h: ViewH, items: ReadonlyArray<Display_Unallowed>) =>
 /** The chat's display scripts, with the names its macros fill in. */
 const displayOf = (h: ViewH, who: Who, persona: Personas_Shown | undefined) => ({
   scripts: orUndefined(h.queries.display)?.scripts ?? [],
-  char: who.name,
+  char: who.chatName,
   user: userNameOf(persona),
 });
 
@@ -375,7 +378,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
         PictureRow(h, model.picture, busy),
         Composer(h, {
           ...writtenIn(h.props.owner, chat, locked, model.impersonating),
-          name: who.name,
+          name: who.chatName,
           draft: model.draft,
           reply: model.reply,
           elsewhere: remote !== null,
