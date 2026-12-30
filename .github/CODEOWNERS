@@ -4,8 +4,10 @@
 /REVIEW.md @pgoell
 
 /.claude/ @pgoell
+/.agents/ @pgoell
 /.config/ @pgoell
 CLAUDE.md @pgoell
+AGENTS.md @pgoell
 
 /deploy/ @pgoell
 Dockerfile* @pgoell

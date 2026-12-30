@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Antigravity PostToolUse adapter for scripts/structure-hook.
+# Translates toolCall.args.Path / TargetFile into Claude Code's tool_input JSON
+# and returns strict protojson ({} or {"overwriteResult": ...}) on stdout.
+set -uo pipefail
+
+dir=$(cd -- "$(dirname -- "$0")" && pwd)
+input=$(head -c 16777216)
+
+if ! command -v jq >/dev/null 2>&1; then
+  printf '{}\n'
+  exit 0
+fi
+
+tool_error=$(jq -r '.error // empty' <<<"$input" 2>/dev/null) || {
+  printf '{}\n'
+  exit 0
+}
+if [ -n "$tool_error" ]; then
+  printf '{}\n'
+  exit 0
+fi
+
+file=$(jq -r '.toolCall.args.Path // .toolCall.args.TargetFile // empty' <<<"$input" 2>/dev/null) || {
+  printf '{}\n'
+  exit 0
+}
+if [ -z "$file" ]; then
+  printf '{}\n'
+  exit 0
+fi
+
+case $file in
+  /*) ;;
+  *)
+    cwd=$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null) || cwd=
+    if [ -n "$cwd" ]; then
+      file="$cwd/$file"
+    fi
+    ;;
+esac
+
+payload=$(jq -cn --arg f "$file" '{tool_input: {file_path: $f}}')
+out=$("$dir/../scripts/structure-hook" <<<"$payload" 2>&1)
+rc=$?
+
+if [ "$rc" -eq 0 ] || [ -z "$out" ]; then
+  printf '{}\n'
+  exit 0
+fi
+
+jq -cn --arg msg "Edit applied, but structure check failed for $file:
+$out" '{overwriteResult: $msg}'
+exit 0
