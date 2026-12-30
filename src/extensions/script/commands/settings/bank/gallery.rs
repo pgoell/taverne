@@ -1,6 +1,7 @@
 use serde_json::Value as Json;
 
 use super::super::{Command, refused};
+use crate::extensions::script::commands::chat::card_named;
 use crate::extensions::script::commands::{Act, Call};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
@@ -41,12 +42,14 @@ fn list(call: &mut Call<'_, '_>) -> Result<Value, Error> {
     ))
 }
 
-/// The card whose gallery is wanted: the one `char=` names, else the run's.
+/// The card whose gallery is wanted: the one `char=` names, else the run's. A
+/// name no card answers to is handed on, for the refusal to name it.
 fn wanted(call: &Call<'_, '_>) -> Option<String> {
     call.named
         .text("char")
         .map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty())
+        .map(|name| card_named(call.run, &name).map_or(name, |card| card.stem))
         .or_else(|| call.run.site().card.clone())
 }
 

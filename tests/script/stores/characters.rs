@@ -247,3 +247,38 @@ fn rename_char_refuses_an_empty_name() {
 
     assert!(error.to_string().contains("new name"), "{error}");
 }
+
+#[test]
+fn char_find_takes_a_nickname_after_a_name_and_the_chats_own_first() {
+    let folder = Folder::new("char-find-nickname");
+    folder.card("Aaron");
+    folder.card("Bob");
+    folder.nickname("Aaron", "Bob");
+    assert_eq!(pipe(&folder, "/char-find Bob"), "Bob.png");
+
+    folder.nickname("Aaron", "Mara");
+    assert_eq!(pipe(&folder, "/char-find mara"), "Aaron.png");
+
+    folder.nickname(CARD, "Mara");
+    assert_eq!(pipe(&folder, "/char-find Mara"), "Ada.png");
+
+    folder.nickname(CARD, "Bob");
+    assert_eq!(pipe(&folder, "/char-find Bob"), "Ada.png");
+}
+
+#[test]
+fn rename_char_writes_the_nickname_into_past_chats() {
+    let folder = Folder::new("rename-nickname");
+    folder.nickname(CARD, "Mara");
+
+    assert_eq!(
+        pipe(&folder, "/rename-char chats=true The Haunted Inn"),
+        "true"
+    );
+
+    assert_eq!(folder.read_card("The Haunted Inn").name, "The Haunted Inn");
+    let lines = folder.read_lines("The Haunted Inn", CHAT);
+    assert_eq!(lines[0]["character_name"], "Mara");
+    assert_eq!(lines[1]["name"], "Mara");
+    assert_eq!(lines[2]["name"], "User");
+}

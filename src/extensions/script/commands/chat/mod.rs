@@ -94,8 +94,8 @@ const DEFAULT_AVATAR: &str = "img/ai4.png";
 /// `getNameAndAvatarForMessage` writes beside it
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/slash-commands.js#L5792>).
 pub(super) struct Shown {
-    /// The name the message carries, which is the card's own where a card
-    /// answers to it.
+    /// The name the message carries: the card's nickname, else its name, where
+    /// a card answers to it.
     pub name: String,
     /// `force_avatar`, the picture the client shows, or none where the chat's
     /// own character is speaking and needs none forced.
@@ -105,21 +105,26 @@ pub(super) struct Shown {
     pub original_avatar: Option<String>,
 }
 
-/// The card a name picks out, as SillyTavern's `findChar` picks it: the card
-/// file of that name first, then the first card whose name matches, ignoring
-/// case
+/// The card a name picks out. SillyTavern's `findChar` takes the card file of
+/// that name, then the first card whose name matches, ignoring case
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/utils.js#L2707>).
-fn card_named(run: &Runtime<'_>, name: &str) -> Option<CardEntry> {
+/// Nicknames go around it: the chat's own character comes first, so that
+/// `{{char}}` always finds it, and any other card's nickname comes last.
+pub(super) fn card_named(run: &Runtime<'_>, name: &str) -> Option<CardEntry> {
     let cards = run.state().index().ok()?.characters().ok()?;
     let file = name.strip_suffix(".png").unwrap_or(name);
+    let goes_by = |card: &&CardEntry| card.chat_name.eq_ignore_ascii_case(name);
     cards
         .iter()
-        .find(|card| card.stem == file)
+        .filter(|card| run.site().card.as_ref() == Some(&card.stem))
+        .find(goes_by)
+        .or_else(|| cards.iter().find(|card| card.stem == file))
         .or_else(|| {
             cards
                 .iter()
                 .find(|card| card.name.eq_ignore_ascii_case(name))
         })
+        .or_else(|| cards.iter().find(goes_by))
         .cloned()
 }
 
@@ -135,7 +140,7 @@ fn as_character(run: &Runtime<'_>, name: &str, avatar: Option<&str>) -> Shown {
     };
     let named = found
         .as_ref()
-        .map_or_else(|| name.to_owned(), |card| card.name.clone());
+        .map_or_else(|| name.to_owned(), |card| card.chat_name.clone());
     match picture {
         Some(card) if Some(card.stem.as_str()) == run.site().card.as_deref() => Shown {
             name: named,

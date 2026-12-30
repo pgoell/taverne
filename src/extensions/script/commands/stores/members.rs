@@ -14,6 +14,7 @@ use crate::extensions::script::commands::{Act, Call, Command};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value as Piped;
+use crate::format::card::Card;
 use crate::store::chats::Group;
 
 /// The group's own list of members, `members`.
@@ -252,7 +253,8 @@ fn group(call: &Call<'_, '_>) -> Result<Option<Group>, Error> {
 ///
 /// SillyTavern searches the names with Fuse, whose ranking a server cannot
 /// reproduce; this takes an avatar key, then a whole name without regard to
-/// case, then the first name that holds the text.
+/// case, then a whole nickname, the chat's own character first, then the first
+/// name that holds the text.
 fn member(call: &Call<'_, '_>) -> Result<Option<(Group, Member)>, Error> {
     let Some(group) = group(call)? else {
         return Ok(None);
@@ -270,38 +272,38 @@ fn member(call: &Call<'_, '_>) -> Result<Option<(Group, Member)>, Error> {
         return Ok(Some((group, Member { index, avatar })));
     }
     let store = site::characters(call);
-    let named: Vec<(usize, String, String)> = members
-        .iter()
+    let named: Vec<(Member, Card)> = members
+        .into_iter()
         .enumerate()
         .map(|(index, avatar)| {
-            let name = site::member_card(&store, avatar)
-                .map(|card| card.name)
-                .unwrap_or_default();
-            (index, avatar.clone(), name)
+            let card = site::member_card(&store, &avatar).unwrap_or_default();
+            (Member { index, avatar }, card)
         })
         .collect();
+    let own = call.run.site().card.as_deref().map(site::avatar);
     let found = named
         .iter()
-        .find(|(_, avatar, _)| avatar == wanted || avatar.strip_suffix(".png") == Some(wanted))
+        .position(|(member, _)| {
+            member.avatar == wanted || member.avatar.strip_suffix(".png") == Some(wanted)
+        })
         .or_else(|| {
             named
                 .iter()
-                .find(|(_, _, name)| site::same_name(name, wanted))
+                .position(|(_, card)| site::same_name(&card.name, wanted))
         })
         .or_else(|| {
-            named.iter().find(|(_, _, name)| {
-                name.to_lowercase().contains(&wanted.to_lowercase()) && !name.is_empty()
+            (0..named.len())
+                .filter(|&at| site::same_name(named[at].1.chat_name(), wanted))
+                .min_by_key(|&at| own.as_ref() != Some(&named[at].0.avatar))
+        })
+        .or_else(|| {
+            named.iter().position(|(_, card)| {
+                card.name.to_lowercase().contains(&wanted.to_lowercase()) && !card.name.is_empty()
             })
         });
-    Ok(found.map(|(index, avatar, _)| {
-        (
-            group.clone(),
-            Member {
-                index: *index,
-                avatar: avatar.clone(),
-            },
-        )
-    }))
+    Ok(found
+        .and_then(|at| named.into_iter().nth(at))
+        .map(|(member, _)| (group, member)))
 }
 
 /// Writes one list of the group back through the groups store, which is what

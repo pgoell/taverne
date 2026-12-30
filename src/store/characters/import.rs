@@ -154,7 +154,13 @@ impl Characters {
             .unwrap_or(&made.card.name);
         let named = format!("{title} - {} imported.jsonl", humanized_time(now));
         let path = self.data.file(Kind::Chats, &[&made.stem, &named])?;
-        let text = byaf::chat(scenario, user, &made.card.name, background, &iso_time(now));
+        let text = byaf::chat(
+            scenario,
+            user,
+            made.card.chat_name(),
+            background,
+            &iso_time(now),
+        );
         self.store(&path, text.as_bytes())?;
         let file = path
             .file_name()

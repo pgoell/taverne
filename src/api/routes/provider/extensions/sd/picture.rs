@@ -208,7 +208,7 @@ pub(crate) async fn drawn(
     if matches!(mode, Mode::Background) {
         return behind(shared, card, chat, &drew);
     }
-    kept(shared, card, chat, &character.card.name, &drew)
+    kept(shared, card, chat, character.card.chat_name(), &drew)
 }
 
 /// One finished picture and what it was drawn from.

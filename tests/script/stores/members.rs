@@ -213,3 +213,19 @@ fn a_member_is_named_by_its_avatar_key_as_well() {
         "Bob"
     );
 }
+
+#[test]
+fn a_member_is_named_by_its_nickname_after_every_name() {
+    let (folder, group) = crew("member-nickname");
+    folder.nickname("Bob", "Mara");
+    let get = |named: &str| {
+        pipe(
+            &folder,
+            &format!("/member-get group={group} field=avatar {named}"),
+        )
+    };
+    assert_eq!(get("mara"), "Bob.png");
+
+    folder.nickname("Ada", "Bob");
+    assert_eq!(get("Bob"), "Bob.png");
+}

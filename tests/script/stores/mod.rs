@@ -72,6 +72,16 @@ impl Folder {
             .stem
     }
 
+    pub fn nickname(&self, stem: &str, nickname: &str) {
+        let card = Card {
+            nickname: Some(nickname.to_owned()),
+            ..self.read_card(stem)
+        };
+        Characters::new(self.data())
+            .edit(stem, &card)
+            .expect("the card is written");
+    }
+
     /// Writes a group called `name` with `members` in it and answers its id.
     pub fn group(&self, name: &str, members: &[&str]) -> String {
         let new = NewGroup {

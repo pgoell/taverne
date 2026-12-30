@@ -173,6 +173,30 @@ fn a_deleted_index_comes_back_with_the_same_answers() {
 }
 
 #[test]
+fn an_index_from_before_nicknames_is_built_again_with_them() {
+    let folder = Folder::new("index-upgrade");
+    let characters = Characters::new(folder.data.clone());
+    let mut inn = characters.read("Bob").expect("the card").card;
+    inn.nickname = Some("Mara".to_owned());
+    characters.edit("Bob", &inn).expect("the card is written");
+    let built = answers(&folder.index());
+    let old = rusqlite::Connection::open(folder.data.index()).expect("the index file");
+    old.execute_batch("ALTER TABLE card DROP COLUMN chat_name; PRAGMA user_version = 5;")
+        .expect("the layout before nicknames");
+    drop(old);
+
+    let upgraded = answers(&folder.index());
+
+    let names: Vec<_> = upgraded
+        .0
+        .iter()
+        .map(|entry| (entry.name.as_str(), entry.chat_name.as_str()))
+        .collect();
+    assert_eq!(names, [("Ada", "Ada"), ("Bob", "Mara")]);
+    assert_eq!(upgraded, built);
+}
+
+#[test]
 fn an_unreadable_index_is_built_again() {
     let folder = Folder::new("index-garbage");
     let before = answers(&folder.index());

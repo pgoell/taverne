@@ -1,15 +1,19 @@
 /** @vitest-environment jsdom */
 import { type Mount, Router, type View } from "@effect/ui";
 import { HtmlScene } from "@effect/ui/html/testing";
-import { Locator } from "@effect/ui/testing";
-import { Effect } from "effect";
+import { Locator, TestQuery } from "@effect/ui/testing";
+import { Effect, Layer } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import { describe, expect, it } from "vitest";
+import { Taverne } from "../../../api/Taverne.ts";
+import { type Character, ReadCharacter } from "../../../queries/characters/ReadCharacter.ts";
 import { AppRoute } from "../../../routes.ts";
 import { ChatPageMessage, PickSwipe } from "../actions.ts";
 import { ChatPageNoDeps } from "../ChatPage.ts";
 import type { Picture } from "../extensions/caption/PictureRow.ts";
 import { type ChatPage, type Message, parentChatOf, usageBadge } from "../messages/Message.ts";
 import { prependEarlier, shownMessages } from "../messages/reply/Pending.ts";
+import { StreamReply } from "../messages/reply/Stream.ts";
 import { restored, sending } from "./def.ts";
 import { ChatsPanelEvents } from "./panels/history/actions.ts";
 import { ChatsPanel } from "./panels/history/ChatsPanel.ts";
@@ -187,60 +191,60 @@ const collectMounts = (node: View.Node<unknown, unknown>, found: Array<Mount.Any
   return found;
 };
 
+const opened = (named: Pick<Character, "name" | "chatName">, message: Message) =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(ChatPageNoDeps, {
+      owner: { card: named.name },
+      chat: "Morning",
+    });
+    s.loaded("chats", [
+      {
+        name: "Morning",
+        messages: 1,
+        last_date: "2026-12-29T15:00:00Z",
+        last_message: message.mes,
+        size: "1 KB",
+      },
+    ])
+      .loaded("page", {
+        revision: "rev-1",
+        total: 1,
+        start: 0,
+        messages: [message],
+        note: { prompt: "", interval: 0, position: 1, depth: 4, role: 0 },
+      })
+      .loaded("character", {
+        ...named,
+        description: "",
+        creator_notes: "",
+        tags: [],
+        fav: false,
+        world: "",
+      })
+      .loaded("personas", { personas: [], active: null })
+      .loaded("media", { forbid: false, allowed: [], forbidden: [] })
+      .loaded("look", { look: "theme", show_thinking: true, show_internal_states: true })
+      .loaded("display", { scripts: [], unallowed: [] })
+      .loaded("captioning", { auto_mode: false, source: "multimodal", prompt: "", template: "" })
+      .loaded("commands", [])
+      .loaded("remote", null);
+    for (const mount of collectMounts(s.view)) s.expectMount(mount);
+    return s;
+  });
+
 describe("ChatPage keyboard subscriptions", () => {
   it("handles both search and swipe shortcuts through one document keydown subscription", () => {
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(ChatPageNoDeps, {
-        owner: { card: "Alice" },
-        chat: "Morning",
-      });
-
-      s.loaded("chats", [
+      const s = yield* opened(
+        { name: "Alice", chatName: "Alice" },
         {
-          name: "Morning",
-          messages: 1,
-          last_date: "2026-12-29T15:00:00Z",
-          last_message: "Second greeting",
-          size: "1 KB",
-        },
-      ])
-        .loaded("page", {
-          revision: "rev-1",
-          total: 1,
-          start: 0,
-          messages: [
-            {
-              name: "Alice",
-              is_user: false,
-              mes: "Second greeting",
-              swipes: ["First greeting", "Second greeting"],
-              swipe_id: 1,
-            },
-          ],
-          note: { prompt: "", interval: 0, position: 1, depth: 4, role: 0 },
-        })
-        .loaded("character", {
           name: "Alice",
-          description: "",
-          creator_notes: "",
-          tags: [],
-          fav: false,
-          world: "",
-        })
-        .loaded("personas", { personas: [], active: null })
-        .loaded("media", { forbid: false, allowed: [], forbidden: [] })
-        .loaded("look", { look: "theme", show_thinking: true, show_internal_states: true })
-        .loaded("display", { scripts: [], unallowed: [] })
-        .loaded("captioning", {
-          auto_mode: false,
-          source: "multimodal",
-          prompt: "",
-          template: "",
-        })
-        .loaded("commands", [])
-        .loaded("remote", null);
-
-      for (const mount of collectMounts(s.view)) s.expectMount(mount);
+          is_user: false,
+          mes: "Second greeting",
+          swipes: ["First greeting", "Second greeting"],
+          swipe_id: 1,
+        },
+      );
 
       expect(s.subscriptions).toEqual(['@effect/ui/html/document:"keydown"']);
 
@@ -267,6 +271,51 @@ describe("ChatPage keyboard subscriptions", () => {
         .expectHas(push)
         .resolve(push, "navigated");
       expect(s.get(Locator.attr("aria-label", "Chats")).attrs?.["aria-expanded"]).toBe("false");
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+});
+
+describe("the name a character goes by in a chat", () => {
+  const read = (data: Record<string, unknown>) => {
+    const server = Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((request) =>
+        Effect.succeed(
+          HttpClientResponse.fromWeb(request, Response.json({ stem: "Inn", card: { data } })),
+        ),
+      ),
+    );
+    const taverne = Taverne.layer("http://taverne.test").pipe(Layer.provide(server));
+    return ReadCharacter.get({ card: "Inn" }).pipe(
+      Effect.provide(
+        Layer.merge(ReadCharacter.layer.pipe(Layer.provide(taverne)), TestQuery.layer()),
+      ),
+      Effect.runPromise,
+    );
+  };
+
+  it("is the nickname, or the card's name when that is missing or blank", async () => {
+    const name = "The Haunted Inn";
+    expect(await read({ name, nickname: " Mara " })).toMatchObject({ name, chatName: "Mara" });
+    expect(await read({ name, nickname: "  " })).toMatchObject({ name, chatName: name });
+    expect(await read({ name })).toMatchObject({ name, chatName: name });
+  });
+
+  it("is who the composer writes to and who replies, under the card's name in the header", () => {
+    Effect.gen(function* () {
+      const s = yield* opened(
+        { name: "The Haunted Inn", chatName: "Mara" },
+        { name: "The Haunted Inn", mes: "An old greeting." },
+      );
+
+      s.expect(Locator.attr("placeholder", "Message Mara…")).toHaveCount(1);
+      s.expect(Locator.attr("title", "Edit The Haunted Inn")).toHaveCount(1);
+
+      s.expect(Locator.text("Mara", { exact: true })).toHaveCount(0);
+      s.click(Locator.attr("aria-label", "Regenerate"));
+      s.expect(Locator.text("Mara", { exact: true })).toHaveCount(1);
+      s.expectHas(StreamReply).resolve(StreamReply, ChatPageMessage.LostReply());
+      for (const mount of collectMounts(s.view)) s.expectMount(mount);
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });

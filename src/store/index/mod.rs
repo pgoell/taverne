@@ -20,7 +20,7 @@ use super::data_dir::{DataDir, DataDirError, Kind};
 
 /// Bumped whenever [`SCHEMA`] changes; an index of another version is thrown
 /// away and built again from the files.
-const VERSION: i64 = 5;
+const VERSION: i64 = 6;
 
 const SCHEMA: &str = "
     CREATE TABLE card (
@@ -28,6 +28,7 @@ const SCHEMA: &str = "
         modified INTEGER NOT NULL,
         size INTEGER NOT NULL,
         name TEXT,
+        chat_name TEXT,
         tags TEXT,
         fav INTEGER NOT NULL DEFAULT 0,
         create_date TEXT,
@@ -79,6 +80,9 @@ pub struct CardEntry {
     /// else in [`super`].
     pub stem: String,
     pub name: String,
+    /// The name the character goes by in a chat,
+    /// [`Card::chat_name`](crate::format::card::Card::chat_name).
+    pub chat_name: String,
     pub tags: Vec<String>,
     /// Whether the card is a favourite.
     pub fav: bool,
@@ -204,7 +208,7 @@ impl Index {
         self.with(|state, data| {
             refresh::cards(&mut state.db, data, &mut state.known)?;
             let mut query = state.db.prepare_cached(
-                "SELECT file, name, tags, fav, create_date, modified, size FROM card
+                "SELECT file, name, tags, fav, create_date, modified, size, chat_name FROM card
                  WHERE name IS NOT NULL ORDER BY file",
             )?;
             let rows = query.query_map([], |row| {
@@ -217,6 +221,7 @@ impl Index {
                     modified: Timestamp::from_nanosecond(row.get::<_, i64>(5)?.into())
                         .unwrap_or_default(),
                     size: u64::try_from(row.get::<_, i64>(6)?).unwrap_or_default(),
+                    chat_name: row.get(7)?,
                 })
             })?;
             Ok(rows.collect::<Result<_, _>>()?)

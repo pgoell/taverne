@@ -11,6 +11,7 @@ use crate::{CARD, Fixture, ask, delete, fetch, get, named, picture, send, size};
 
 mod groups;
 mod imports;
+mod nickname;
 mod portraits;
 mod sites;
 

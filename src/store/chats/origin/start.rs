@@ -65,7 +65,7 @@ impl Start<'_> {
 fn lines(start: Start<'_>) -> Result<Vec<Value>, ChatError> {
     let header = json!({
         "user_name": start.user,
-        "character_name": start.card.name,
+        "character_name": start.card.chat_name(),
         "create_date": humanized(start.now),
         "chat_metadata": {"integrity": secrets::id()},
     });
@@ -77,7 +77,7 @@ fn lines(start: Start<'_>) -> Result<Vec<Value>, ChatError> {
         return Ok(vec![header]);
     }
     let mut message = Map::new();
-    message.insert("name".to_owned(), start.card.name.clone().into());
+    message.insert("name".to_owned(), start.card.chat_name().into());
     message.insert("is_user".to_owned(), false.into());
     message.insert("is_system".to_owned(), false.into());
     message.insert("send_date".to_owned(), start.now.to_iso().into());

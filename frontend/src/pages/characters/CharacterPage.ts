@@ -248,9 +248,19 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
               Panel(
                 h,
                 "Character",
-                "The name in chats and the tags the gallery filters by.",
+                "The card's name, the name in chats and the tags the gallery filters by.",
               ).children(
                 Field(h, { key: "name", label: "Name", hint: "", rows: 1 }, name),
+                Field(
+                  h,
+                  {
+                    key: "nickname",
+                    label: "Name in chat",
+                    hint: "What {{char}} becomes. Empty uses the name.",
+                    rows: 1,
+                  },
+                  value("nickname"),
+                ),
                 h.label.class(cn("flex flex-col gap-1.5")).children(
                   h.span.class(cn("text-sm font-medium")).children("Tags"),
                   h.input

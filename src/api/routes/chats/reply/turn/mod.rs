@@ -482,7 +482,7 @@ pub(super) async fn prepare(
         plan,
         avatar: cast.ensemble.as_ref().map(|_| avatar.clone()),
         gen_id: None,
-        character: character.name,
+        character: character.chat_name().to_owned(),
         output: if kind == Kind::Impersonate {
             Placement::UserInput
         } else {

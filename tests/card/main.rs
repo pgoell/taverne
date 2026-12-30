@@ -55,11 +55,41 @@ fn a_v3_card_reads_as_the_same_card_with_its_own_keys_kept() {
     );
     assert_eq!(
         Card {
+            nickname: None,
             unknown_data: v2.unknown_data.clone(),
             ..v3
         },
         v2
     );
+}
+
+#[test]
+fn a_nickname_is_written_as_it_was_read_and_only_where_there_was_one() {
+    for (held, chat_name) in [
+        (None, "Ada"),
+        (Some(""), "Ada"),
+        (Some("  "), "Ada"),
+        (Some(" Addie "), "Addie"),
+    ] {
+        let mut raw = v2_card();
+        if let Some(nickname) = held {
+            raw["data"]["nickname"] = nickname.into();
+        }
+
+        let read = card::read(&png_with("chara", &raw)).unwrap();
+        let written = card::write(PIXEL, &read).unwrap();
+
+        assert_eq!(read.name, "Ada");
+        assert_eq!(read.chat_name(), chat_name, "{held:?}");
+        for chunk in ["chara", "ccv3"] {
+            let data = &chunk_card(&written, chunk)["data"];
+            assert_eq!(
+                data.get("nickname").and_then(Value::as_str),
+                held,
+                "{chunk}"
+            );
+        }
+    }
 }
 
 fn assert_shared_fields(card: &Card) {
@@ -103,7 +133,7 @@ fn a_change_keeps_every_unknown_key_at_every_level() {
         back.unknown_data["group_only_greetings"],
         json!(["Hello all"])
     );
-    assert_eq!(back.unknown_data["nickname"], "Addie");
+    assert_eq!(back.nickname.as_deref(), Some("Addie"));
     assert_eq!(back.extensions.unknown["x-own"], json!({"depth": [1]}));
     assert_eq!(back, card);
 }

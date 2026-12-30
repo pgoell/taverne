@@ -1,4 +1,5 @@
 use serde_json::Value as Json;
+use taverne::store::characters::Characters;
 
 use super::Fixture;
 
@@ -209,6 +210,20 @@ fn list_gallery_answers_the_pictures_beside_the_card() {
         urls(&fixture.run(&format!("/list-gallery char={}", super::CARD))).len(),
         2
     );
+}
+
+#[test]
+fn list_gallery_finds_the_card_by_its_nickname() {
+    let fixture = Fixture::new("gallery-nickname");
+    let characters = Characters::new(fixture.data());
+    let mut card = characters.read(super::CARD).expect("the card").card;
+    card.nickname = Some("Mara".to_owned());
+    characters
+        .edit(super::CARD, &card)
+        .expect("the card is written");
+    let one = fixture.picture(super::CARD, "one.png");
+
+    assert_eq!(urls(&fixture.run("/list-gallery char=Mara")), [one]);
 }
 
 #[test]

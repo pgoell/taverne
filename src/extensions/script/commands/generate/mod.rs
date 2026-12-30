@@ -21,6 +21,7 @@ mod picture;
 mod quiet;
 mod raw;
 
+use super::chat::card_named;
 use super::{Call, Command};
 use crate::api::error::Error as ApiError;
 use crate::api::routes::chats::reply::{Answered, Asking, Kind};
@@ -92,12 +93,10 @@ fn stops(call: &Call<'_, '_>) -> Vec<String> {
     serde_json::from_str(&given).unwrap_or_default()
 }
 
-/// The card `name=` names, when it names one. SillyTavern looks the name up
+/// The card file `name=` names, when it names one. SillyTavern looks the name up
 /// among the characters and falls back to using it as a name in the prompt,
 /// which a chat completion prompt has no place for.
 fn speaker(call: &Call<'_, '_>) -> Option<String> {
     let name = call.named.text("name")?;
-    let name = name.trim();
-    let characters = crate::store::characters::Characters::new(call.run.state().data().clone());
-    characters.read(name).ok().map(|_| name.to_owned())
+    card_named(call.run, name.trim()).map(|card| card.stem)
 }
