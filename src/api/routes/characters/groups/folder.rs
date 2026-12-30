@@ -149,7 +149,8 @@ fn groups(shared: &Shared) -> Groups {
     responses((status = OK, description = "The groups.", body = [Shown])),
 )]
 async fn list(State(shared): State<Shared>) -> Result<Rendered<Vec<Shown>>, Error> {
-    let found = groups(&shared).list()?;
+    let store = groups(&shared);
+    let found = tokio::task::spawn_blocking(move || store.list()).await??;
     Ok(Rendered(
         StatusCode::OK,
         found.into_iter().map(Shown::of).collect(),

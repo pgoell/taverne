@@ -14,7 +14,6 @@ use crate::prompt::injection::vectors::bank::{
 use crate::prompt::injection::vectors::recall::file_collection;
 use crate::store::characters::Characters;
 use crate::store::data_dir::attachments::Attachments;
-use crate::store::index::vectors::Vectors;
 use crate::store::settings::file::Settings;
 
 const CARD: &str = "The card's file name without `.png`.";
@@ -103,7 +102,8 @@ async fn forget(shared: &Shared, url: &str) {
 /// is rebuilt from the files, so a failure is logged rather than answered.
 pub(crate) async fn forget_chunks(shared: &Shared, url: &str) {
     let collection = file_collection(url);
-    if let Err(error) = Vectors::new(shared.data())
+    if let Err(error) = shared
+        .vectors()
         .run(move |store| store.purge(&collection))
         .await
     {

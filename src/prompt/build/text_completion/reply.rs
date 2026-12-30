@@ -332,6 +332,9 @@ fn cut_at(text: &mut String, mark: &str) {
 
 /// `replace(new RegExp('(^|\n)' + name + ':\\s*', 'g'), '$1')`.
 fn drop_line_names(text: &str, name: &str) -> String {
+    if !text.contains(&format!("{name}:")) {
+        return text.to_owned();
+    }
     let pattern = format!(r"(^|\n){}:\s*", regex::escape(name));
     match Regex::new(&pattern) {
         Ok(found) => found.replace_all(text, "$1").into_owned(),

@@ -233,7 +233,7 @@ fn flatten_chub(text: &str) -> Result<String, ImportError> {
         .map(|line| match serde_json::from_str::<Value>(&mark(line)) {
             Ok(mut value) if truthy(&value) => {
                 unwrap_texts(&mut value);
-                unmark(&value.to_string())
+                unmark(&value.to_string()).into_owned()
             }
             _ => line.to_owned(),
         })

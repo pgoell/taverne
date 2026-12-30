@@ -165,7 +165,16 @@ export const ChatPageDef = Html.component({
           : { ...open, ...(props.at === undefined ? {} : { limit: reach }) };
       },
     },
-    remote: { query: RemoteReply, args: openArgs },
+    remote: {
+      query: RemoteReply,
+      args: ({ props, queries, model }) =>
+        replying(
+          model.reply,
+          AsyncResult.getOrElse(queries.page, () => undefined),
+        )
+          ? undefined
+          : openArgs({ props, queries }),
+    },
     prompt: {
       query: ReadPrompt,
       debounce: "400 millis",

@@ -5,6 +5,7 @@
 //! (<https://github.com/SillyTavern/SillyTavern/blob/release/public/scripts/world-info.js>).
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use super::pass::State;
 use super::scan::{Buffer, Haystack, Matching};
@@ -12,7 +13,7 @@ use super::timed::{Timed, Timer, Weighed};
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine::evaluate;
-use crate::prompt::world_info::book::{Entry, Logic};
+use crate::prompt::world_info::book::{Entry, Logic, Source};
 
 /// Everything the question needs, and nothing a pass changes while it runs, so
 /// that the loop can hold its own state mutably alongside.
@@ -34,9 +35,17 @@ pub(super) struct Gate<'a> {
     /// `currentRecursionDelayLevel`: the highest delay level a recursion pass
     /// has opened.
     pub(super) level: usize,
+    pub(super) haystacks: RefCell<Vec<Reach<'a>>>,
 }
 
-impl Gate<'_> {
+pub(super) struct Reach<'a> {
+    depth: Option<usize>,
+    sources: &'a [Source],
+    min_activations: bool,
+    haystack: Rc<Haystack<'a>>,
+}
+
+impl<'a> Gate<'a> {
     /// Whether this pass activates the entry: whether its filters, timers and
     /// recursion flags leave it in play, and whether the text it scans matches
     /// its keys.
@@ -95,7 +104,7 @@ impl Gate<'_> {
 
     /// Whether `timer` is running for the entry, `isEffectActive`.
     pub(super) fn running(&self, at: usize, timer: Timer) -> bool {
-        self.timed.running(timer, self.weighed[at].hash)
+        self.timed.running(timer, &self.weighed[at])
     }
 
     /// The entry's content with its macros resolved, as it goes into the
@@ -189,12 +198,30 @@ impl Gate<'_> {
         )
     }
 
-    fn haystack(&self, at: usize, state: State) -> Haystack {
-        self.buffer.haystack(
-            self.weighed[at].entry,
+    fn haystack(&self, at: usize, state: State) -> Rc<Haystack<'a>> {
+        let entry = self.weighed[at].entry;
+        let min_activations = state == State::MinActivations;
+        let mut haystacks = self.haystacks.borrow_mut();
+        let found = haystacks.iter().find(|reach| {
+            reach.depth == entry.scan_depth
+                && reach.sources == entry.sources
+                && reach.min_activations == min_activations
+        });
+        if let Some(reach) = found {
+            return Rc::clone(&reach.haystack);
+        }
+        let haystack = Rc::new(self.buffer.haystack(
+            entry,
             self.settings.scan_depth,
-            state == State::MinActivations,
-        )
+            min_activations,
+        ));
+        haystacks.push(Reach {
+            depth: entry.scan_depth,
+            sources: &entry.sources,
+            min_activations,
+            haystack: Rc::clone(&haystack),
+        });
+        haystack
     }
 
     fn matching(&self, entry: &Entry) -> Matching {

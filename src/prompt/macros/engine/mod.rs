@@ -103,8 +103,8 @@ pub fn evaluate_dynamic(
     each: &dyn Fn(String) -> String,
     dynamic: Option<&dyn Dynamic>,
 ) -> String {
-    if text.is_empty() {
-        return String::new();
+    if inert(text) {
+        return text.to_owned();
     }
     let prepared = markers::prepare(text);
     let run = Run {
@@ -117,6 +117,15 @@ pub fn evaluate_dynamic(
     };
     let resolved = resolve(&prepared, 0, context.rules, &run, variables);
     markers::finish(&resolved)
+}
+
+const ELSE_MARKER_START: u8 = super::registry::ELSE_MARKER.as_bytes()[0];
+
+fn inert(text: &str) -> bool {
+    text.len() <= MAX_OUTPUT_BYTES
+        && !text
+            .bytes()
+            .any(|byte| matches!(byte, b'{' | b'<' | b'\\' | ELSE_MARKER_START))
 }
 
 /// The most text, in bytes, one pass of the engine writes. SillyTavern has no

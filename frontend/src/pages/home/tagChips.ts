@@ -67,23 +67,43 @@ export const chipsOf = (
   return [...chips.values()].filter((found) => [...found.cards].some((card) => known.has(card)));
 };
 
+const hiddenOnCards = (tags: ReadonlyArray<Tags_Shown>) =>
+  new Set(tags.filter((tag) => tag.hidden_on_card).map((tag) => tag.name.toLowerCase()));
+
 /** The tags a card shows on itself, leaving out those marked to stay off it. */
 export const tagsOn = (
   stem: string,
   chips: ReadonlyArray<Chip>,
   tags: ReadonlyArray<Tags_Shown>,
 ) => {
-  const hidden = new Set(
-    tags.filter((tag) => tag.hidden_on_card).map((tag) => tag.name.toLowerCase()),
-  );
+  const hidden = hiddenOnCards(tags);
   return chips.filter((chip) => chip.cards.has(stem) && !hidden.has(chip.name.toLowerCase()));
 };
 
-/** The colour dot of a tag's filter button. */
-export const dotStyle = (chips: ReadonlyArray<Chip>, name: string) => {
-  const color = chips.find((chip) => chip.name === name)?.color ?? "";
-  return color === "" ? {} : { "background-color": color };
+/**
+ * The tags each card shows on itself, by card stem, leaving out those marked
+ * to stay off it; a card with none is missing.
+ */
+export const tagsByCard = (
+  chips: ReadonlyArray<Chip>,
+  tags: ReadonlyArray<Tags_Shown>,
+): ReadonlyMap<string, ReadonlyArray<Chip>> => {
+  const hidden = hiddenOnCards(tags);
+  const byCard = new Map<string, Array<Chip>>();
+  for (const chip of chips) {
+    if (hidden.has(chip.name.toLowerCase())) continue;
+    for (const card of chip.cards) {
+      const shown = byCard.get(card) ?? [];
+      shown.push(chip);
+      byCard.set(card, shown);
+    }
+  }
+  return byCard;
 };
+
+/** The colour dot of a tag's filter button. */
+export const dotStyle = (chip: Chip) =>
+  chip.color === "" ? {} : { "background-color": chip.color };
 
 /** The colours of a tag chip, or none for the default look. */
 export const chipStyle = (chip: Chip) => ({
@@ -164,16 +184,14 @@ export const toggleTag = (selected: ReadonlyArray<string>, name: string): Readon
 
 const matchesQuery = (
   character: Characters_Entry,
-  chips: ReadonlyArray<Chip>,
+  taggedMatches: ReadonlySet<string>,
   needle: string,
 ): boolean => {
   if (needle === "") return true;
   if (character.name.toLowerCase().includes(needle)) return true;
   if (character.stem.toLowerCase().includes(needle)) return true;
   if (character.tags.some((tag) => tag.toLowerCase().includes(needle))) return true;
-  return chips.some(
-    (chip) => chip.cards.has(character.stem) && chip.name.toLowerCase().includes(needle),
-  );
+  return taggedMatches.has(character.stem);
 };
 
 const compareBy = (
@@ -211,13 +229,21 @@ export const filterAndSort = (
   query: LibraryQuery,
 ): ReadonlyArray<Characters_Entry> => {
   const needle = query.query.trim().toLowerCase();
+  const byName = new Map(chips.map((chip) => [chip.name.toLowerCase(), chip]));
   const required = query.tags
-    .map((tag) => chips.find((chip) => chip.name.toLowerCase() === tag.toLowerCase()))
+    .map((tag) => byName.get(tag.toLowerCase()))
     .filter((chip): chip is Chip => chip !== undefined);
+  const taggedMatches = new Set(
+    needle === ""
+      ? []
+      : chips
+          .filter((chip) => chip.name.toLowerCase().includes(needle))
+          .flatMap((chip) => [...chip.cards]),
+  );
   const kept = characters.filter((character) => {
     if (query.favourites && !character.fav) return false;
     if (required.some((chip) => !chip.cards.has(character.stem))) return false;
-    return matchesQuery(character, chips, needle);
+    return matchesQuery(character, taggedMatches, needle);
   });
   return [...kept].sort(compareBy(query.sort, stats));
 };

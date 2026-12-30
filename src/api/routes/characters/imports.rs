@@ -51,9 +51,14 @@ async fn import(
     State(shared): State<Shared>,
     body: Bytes,
 ) -> Result<(StatusCode, axum::Json<Shown>), Error> {
-    let made = cards(&shared).import_file(&body, &user(&shared))?;
-    add_tags(&shared, &made);
-    Ok((StatusCode::CREATED, axum::Json(Shown::of(&made))))
+    let shown = tokio::task::spawn_blocking(move || imported(&shared, &body)).await??;
+    Ok((StatusCode::CREATED, axum::Json(shown)))
+}
+
+fn imported(shared: &Shared, file: &[u8]) -> Result<Shown, Error> {
+    let made = cards(shared).import_file(file, &user(shared))?;
+    add_tags(shared, &made);
+    Ok(Shown::of(&made))
 }
 
 /// Imports a character from its page on a card site.
@@ -77,9 +82,8 @@ async fn import_url(
     Json(linked): Json<Linked>,
 ) -> Result<(StatusCode, axum::Json<Shown>), Error> {
     let file = shared.sites().card(&linked.url).await?;
-    let made = cards(&shared).import_file(&file, &user(&shared))?;
-    add_tags(&shared, &made);
-    Ok((StatusCode::CREATED, axum::Json(Shown::of(&made))))
+    let shown = tokio::task::spawn_blocking(move || imported(&shared, &file)).await??;
+    Ok((StatusCode::CREATED, axum::Json(shown)))
 }
 
 /// Copies a character's PNG under a new file name, as SillyTavern does.

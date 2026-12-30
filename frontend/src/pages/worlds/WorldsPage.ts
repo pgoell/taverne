@@ -46,6 +46,8 @@ import {
   withoutEntry,
 } from "./entries.ts";
 
+const noRawKeys: Readonly<Record<string, string>> = {};
+
 const splitKeys = (value: string) =>
   value
     .split(",")
@@ -299,7 +301,13 @@ const Editor = (h: H, name: string, world: World, model: WorldsModel) => {
             .value(model.filter)
             .on("input", ({ value }) => WorldsMessage.UpdatedFilter({ text: value })),
         ...entries.map(([uid, entry]) =>
-          EntryView(h, uid, entry, uid === model.open, uid === model.open ? model.rawKeys : {}),
+          h.lazy(
+            EntryView,
+            uid,
+            entry,
+            uid === model.open,
+            uid === model.open ? model.rawKeys : noRawKeys,
+          ),
         ),
         entries.length === 0 &&
           needle !== "" &&

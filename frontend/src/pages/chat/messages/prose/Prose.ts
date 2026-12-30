@@ -298,7 +298,20 @@ export const remembering = <A>() => {
   };
 };
 
+/**
+ * Keeps only the last result made: a streaming reply's text changes on every
+ * tick, so its throwaway prefixes stay out of the long-lived cache.
+ */
+export const rememberingLast = <A>() => {
+  let last: { readonly key: string; readonly value: A } | undefined;
+  return (key: string, make: () => A): A => {
+    if (last?.key !== key) last = { key, value: make() };
+    return last.value;
+  };
+};
+
 const rendered = remembering<Rendered>();
+const renderedStreaming = rememberingLast<Rendered>();
 
 /** A message's Markdown, ready to put in the document. */
 export interface Rendered {
@@ -325,7 +338,9 @@ export const render = (
   streaming = false,
 ): Rendered => {
   const key = `${policy}:${scope}:${streaming ? "1" : "0"}:${text}`;
-  return rendered(key, () => renderAnew(text, policy, scope, streaming));
+  return (streaming ? renderedStreaming : rendered)(key, () =>
+    renderAnew(text, policy, scope, streaming),
+  );
 };
 
 const sceneBarPattern = /^\[\s*([^\n[\]]+)\s*\]$/;

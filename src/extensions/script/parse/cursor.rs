@@ -21,7 +21,10 @@ impl Symbol {
     fn matches(self, chars: &[char], at: usize) -> bool {
         let rest = chars.get(at..).unwrap_or_default();
         match self {
-            Self::Text(text) => rest.starts_with(&text.chars().collect::<Vec<_>>()),
+            Self::Text(text) => {
+                let mut ahead = rest.iter();
+                text.chars().all(|char| ahead.next() == Some(&char))
+            }
             Self::Space => rest.first().is_some_and(|char| char.is_whitespace()),
             Self::Comment => rest.first() == Some(&'/') && matches!(rest.get(1), Some('/' | '#')),
             Self::BreakPoint => {

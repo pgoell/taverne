@@ -200,15 +200,20 @@ const Initials = (h: H, name: string, className: string) =>
     .children(initialsOf(name));
 
 const Footer = (h: H, shown: Shown, controls: Controls, inHeader: boolean) => {
-  const actions = !inHeader && actionable(shown, controls);
+  const toolbar = !inHeader && shown.stored;
   const swipes = Swipes(h, shown, controls);
-  if (!actions && swipes === undefined) return undefined;
+  if (!toolbar && swipes === undefined) return undefined;
   return h.footer
-    .class(cn("mt-1.5 flex items-center gap-2"))
+    .class(
+      cn(
+        "mt-1.5 flex items-center gap-2",
+        swipes === undefined && !actionable(shown, controls) && "hidden",
+      ),
+    )
     .children(
       h.div
         .class(cn("min-w-0 flex-1"))
-        .children(actions && Toolbar(h, shown, controls, "justify-start")),
+        .children(toolbar && Toolbar(h, shown, controls, "justify-start")),
       swipes,
     );
 };
@@ -222,7 +227,7 @@ const swipeMount = (shown: Shown, controls: Controls) =>
   });
 
 const characterRowClass = (streaming: boolean) =>
-  cn("group flex flex-col", streaming && "[overflow-anchor:none]");
+  cn("group flex flex-col", streaming ? "[overflow-anchor:none]" : "message-cv");
 
 const CharacterHeader = (
   h: H,
@@ -274,7 +279,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const edited = editingText(shown, controls);
   const hidden = message.is_system === true;
   const rich = prose.rich;
-  const actionsInHeader = shown.index < controls.last && actionable(shown, controls);
+  const actionsInHeader = shown.index < controls.last && shown.stored;
   return h.article
     .class(characterRowClass(streaming))
     .attr(messageAttribute, String(shown.index))
@@ -342,7 +347,7 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
   return h.article
     .class(
       cn(
-        "group flex flex-row-reverse flex-wrap items-start gap-x-3 gap-y-1 self-end",
+        "message-cv group flex flex-row-reverse flex-wrap items-start gap-x-3 gap-y-1 self-end",
         edited === undefined ? "max-w-[88%] sm:max-w-[75%]" : "w-[94%] sm:w-[75%]",
       ),
     )
@@ -381,9 +386,14 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
           Pictures(h, shown.message),
           ForkLinks(h, media.card, shown.message),
         ),
-      actionable(shown, controls) &&
+      shown.stored &&
         h.div
-          .class(cn("flex w-full justify-end sm:w-auto sm:self-center"))
+          .class(
+            cn(
+              "flex w-full justify-end sm:w-auto sm:self-center",
+              !actionable(shown, controls) && "hidden",
+            ),
+          )
           .children(Toolbar(h, shown, controls, "justify-end", true)),
     );
 };
@@ -435,12 +445,23 @@ const MessageRow = (
   stored: boolean,
   depth: number | undefined,
   editing: Controls["editing"],
+  more: boolean,
+  source: boolean,
   drawn: Drawn,
 ) =>
   MessageView(
     h,
     { key, index, message, streaming, stored },
-    { ...drawn, depth, controls: { ...drawn.controls, editing } },
+    {
+      ...drawn,
+      depth,
+      controls: {
+        ...drawn.controls,
+        editing,
+        more: more ? index : null,
+        source: source ? index : null,
+      },
+    },
   );
 
 const sizeOf = (shown: ReadonlyArray<Shown>) =>
@@ -461,10 +482,10 @@ const scrollerFor = (
     : ScrollToMessage({ at, size });
 
 const Rows = (h: H, shown: ReadonlyArray<Shown>, options: Drawn) => {
-  const { editing } = options.controls;
+  const { editing, more, source } = options.controls;
   const drawn = steadyDrawn({
     portrait: options.portrait,
-    controls: { ...options.controls, editing: null },
+    controls: { ...options.controls, editing: null, more: null, source: null },
     persona: options.persona,
     media: options.media,
     display: options.display,
@@ -485,6 +506,8 @@ const Rows = (h: H, shown: ReadonlyArray<Shown>, options: Drawn) => {
       row.stored,
       depths[at],
       editingOf(editing, row.index),
+      more === row.index,
+      source === row.index,
       drawn,
     ),
   );

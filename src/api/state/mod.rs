@@ -24,6 +24,8 @@ use crate::store::chats::Chats;
 use crate::store::data_dir::DataDir;
 use crate::store::data_dir::changes::Changes;
 use crate::store::index::Index;
+use crate::store::index::discover::DiscoverStore;
+use crate::store::index::vectors::Vectors;
 use crate::store::settings::file::Settings;
 use crate::store::settings::profiles::source::Source as Connection;
 use crate::store::settings::secrets::{Secrets, Service};
@@ -40,6 +42,8 @@ pub struct Shared {
     automatic: Arc<Automatic>,
     chats: Arc<Chats>,
     index: Arc<Mutex<Option<Arc<Index>>>>,
+    vectors: Vectors,
+    discover: DiscoverStore,
     models: String,
     replies: Arc<Replies>,
     tools: Arc<Registered>,
@@ -74,6 +78,8 @@ impl Shared {
             chats: Arc::new(Chats::new(data.clone())),
             changes: Changes::new(data.clone()),
             index: Arc::default(),
+            vectors: Vectors::new(&data),
+            discover: DiscoverStore::new(&data),
             replies: Arc::default(),
             data,
             models: models.into(),
@@ -235,6 +241,14 @@ impl Shared {
         let index = Arc::new(Index::open(self.data.clone())?);
         *held = Some(Arc::clone(&index));
         Ok(index)
+    }
+
+    pub(crate) fn vectors(&self) -> &Vectors {
+        &self.vectors
+    }
+
+    pub(crate) fn discover_store(&self) -> &DiscoverStore {
+        &self.discover
     }
 
     pub fn models(&self) -> &str {

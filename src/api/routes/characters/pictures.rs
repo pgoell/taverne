@@ -123,8 +123,12 @@ async fn replace(
     cropping: Result<Query<Cropping>, QueryRejection>,
     body: Bytes,
 ) -> Result<StatusCode, Error> {
-    let png = as_png(&body, Cropping::read(cropping)?)?;
-    cards(&shared).set_picture(&card, &png)?;
+    let crop = Cropping::read(cropping)?;
+    tokio::task::spawn_blocking(move || -> Result<(), Error> {
+        let png = as_png(&body, crop)?;
+        Ok(cards(&shared).set_picture(&card, &png)?)
+    })
+    .await??;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -250,10 +254,14 @@ async fn export(
     let Query(asked) =
         asked.map_err(|refused| Error::new(Code::BadRequest, refused.body_text()))?;
     let characters = cards(&shared);
-    let (kind, extension, body) = match asked.format {
-        Format::Png => (PNG, "png", characters.export(&card)?),
-        Format::Json => (JSON, "json", characters.export_json(&card)?.into_bytes()),
-    };
+    let named = card.clone();
+    let (kind, extension, body) = tokio::task::spawn_blocking(move || -> Result<_, Error> {
+        Ok(match asked.format {
+            Format::Png => (PNG, "png", characters.export(&named)?),
+            Format::Json => (JSON, "json", characters.export_json(&named)?.into_bytes()),
+        })
+    })
+    .await??;
     let disposition = format!("attachment; filename=\"{}.{extension}\"", encode_uri(&card));
     Ok((
         [

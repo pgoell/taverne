@@ -355,9 +355,7 @@ export const LibraryControls = <M>(
             .attrs({ type: "button", "aria-pressed": String(active) })
             .on("click", options.onToggleTag(chip.name))
             .children(
-              h.span
-                .class(cn("size-2 rounded-full bg-muted-foreground/50"))
-                .style(dotStyle(options.chips, chip.name)),
+              h.span.class(cn("size-2 rounded-full bg-muted-foreground/50")).style(dotStyle(chip)),
               chip.name,
             );
         }),

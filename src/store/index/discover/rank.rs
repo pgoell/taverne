@@ -197,38 +197,47 @@ fn multi_interest_score<'a>(
     negatives: &[Anchor<'a>],
     features: &Features<'_>,
 ) -> (f32, Option<(&'a str, f32)>) {
-    let mut pos_hits: Vec<(&'a str, f32)> = positives
-        .iter()
-        .filter(|(anchor, _)| anchor.stem != card.stem)
-        .map(|(anchor, weight)| {
-            let sim = features.similarity(&card.stem, &anchor.stem);
-            (anchor.name.as_str(), sim * weight.min(3.5).sqrt())
-        })
-        .collect();
-    pos_hits.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let top_pos = &pos_hits[..pos_hits.len().min(3)];
-    let pos_score = if top_pos.is_empty() {
-        0.0
-    } else {
-        top_pos.iter().map(|(_, s)| *s).sum::<f32>() / top_pos.len() as f32
-    };
+    let top_pos = top::<_, 3>(
+        positives
+            .iter()
+            .filter(|(anchor, _)| anchor.stem != card.stem)
+            .map(|(anchor, weight)| {
+                let sim = features.similarity(&card.stem, &anchor.stem);
+                (anchor.name.as_str(), sim * weight.min(3.5).sqrt())
+            }),
+    );
     let best_anchor = top_pos.first().copied().filter(|(_, s)| *s > 0.22);
+    let top_neg = top::<_, 2>(
+        negatives
+            .iter()
+            .filter(|(anchor, _)| anchor.stem != card.stem)
+            .map(|(anchor, weight)| {
+                (
+                    (),
+                    features.similarity(&card.stem, &anchor.stem) * weight.min(3.0).sqrt(),
+                )
+            }),
+    );
+    (mean(&top_pos) - 0.55 * mean(&top_neg), best_anchor)
+}
 
-    let mut neg_hits: Vec<f32> = negatives
-        .iter()
-        .filter(|(anchor, _)| anchor.stem != card.stem)
-        .map(|(anchor, weight)| {
-            features.similarity(&card.stem, &anchor.stem) * weight.min(3.0).sqrt()
-        })
-        .collect();
-    neg_hits.sort_by(|a, b| b.total_cmp(a));
-    let top_neg = &neg_hits[..neg_hits.len().min(2)];
-    let neg_score = if top_neg.is_empty() {
-        0.0
-    } else {
-        top_neg.iter().sum::<f32>() / top_neg.len() as f32
-    };
-    (pos_score - 0.55 * neg_score, best_anchor)
+fn top<T, const K: usize>(hits: impl Iterator<Item = (T, f32)>) -> Vec<(T, f32)> {
+    let mut best = Vec::with_capacity(K + 1);
+    for hit in hits {
+        let at = best.partition_point(|kept: &(T, f32)| kept.1.total_cmp(&hit.1).is_ge());
+        if at < K {
+            best.insert(at, hit);
+            best.truncate(K);
+        }
+    }
+    best
+}
+
+fn mean<T>(hits: &[(T, f32)]) -> f32 {
+    if hits.is_empty() {
+        return 0.0;
+    }
+    hits.iter().map(|(_, score)| *score).sum::<f32>() / hits.len() as f32
 }
 
 fn session_score(card: &CardProfile, session: &[(&str, f32)], features: &Features<'_>) -> f32 {

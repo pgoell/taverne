@@ -64,7 +64,7 @@ fn reasoned(chat: &Chat, settings: &Thinking, continuing: bool) -> Chat {
         context: &context,
         continuing,
     };
-    add(chat, &turn, &mut Variables::default())
+    add(chat, &turn, &mut Variables::default()).into_owned()
 }
 
 fn preset() -> Preset {

@@ -308,7 +308,8 @@ fn answered(millis: i64) -> Context {
                 send_date: Some(NOW),
                 ..Message::default()
             },
-        ],
+        ]
+        .into(),
         ..fixture()
     }
 }
@@ -364,7 +365,8 @@ fn idle_duration_passes_over_the_newest_message() {
                 send_date: Some(NOW - 1000),
                 ..Message::default()
             },
-        ],
+        ]
+        .into(),
         ..fixture()
     };
     check_calls(&context, &[("{{idleDuration}}", "an hour")]);
@@ -393,7 +395,8 @@ fn idle_duration_passes_over_system_notes() {
                 send_date: Some(NOW - 1000),
                 ..Message::default()
             },
-        ],
+        ]
+        .into(),
         ..fixture()
     };
     check_calls(&context, &[("{{idle_duration}}", "an hour")]);
@@ -404,7 +407,7 @@ fn idle_duration_passes_over_system_notes() {
 #[test]
 fn an_idle_duration_with_nothing_to_measure_is_just_now() {
     let empty = Context {
-        messages: Vec::new(),
+        messages: Vec::new().into(),
         ..fixture()
     };
     let undated = Context {
@@ -418,7 +421,8 @@ fn an_idle_duration_with_nothing_to_measure_is_just_now() {
                 text: "Hello".to_owned(),
                 ..Message::default()
             },
-        ],
+        ]
+        .into(),
         ..fixture()
     };
     check_calls(&empty, &[("{{idle_duration}}", "just now")]);

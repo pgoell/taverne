@@ -10,7 +10,7 @@ use crate::api::error::Error;
 use crate::api::routes::chats::messages::filling::header_of;
 use crate::api::routes::chats::reply::Kind;
 use crate::api::routes::chats::reply::turn::cast::{Cast, Home};
-use crate::api::routes::chats::reply::turn::shown::ShownLore;
+use crate::api::routes::chats::reply::turn::shown::LoreHit;
 use crate::api::routes::chats::reply::turn::{COUNTER, random};
 use crate::api::state::Shared;
 use crate::format::card::Card;
@@ -101,7 +101,7 @@ pub(in crate::api::routes::chats::reply) struct Prepared {
     pub timers_before: Option<Value>,
     pub timers: Option<Value>,
     pub automations: Vec<String>,
-    pub hits: Vec<ShownLore>,
+    pub hits: Vec<LoreHit>,
     pub over_budget: bool,
 }
 
@@ -181,7 +181,7 @@ pub(in crate::api::routes::chats::reply) async fn prepare(
         .as_ref()
         .map(|found| automations(&books, found))
         .unwrap_or_default();
-    let (hits, over_budget) = shown_hits(&books, activated.as_ref(), &context.model);
+    let (hits, over_budget) = shown_hits(&books, activated.as_ref());
     Ok(Prepared {
         recalled,
         activated,
@@ -285,8 +285,7 @@ pub(in crate::api::routes::chats::reply) fn merge_timers(
 pub(in crate::api::routes::chats::reply) fn shown_hits(
     books: &[Book],
     found: Option<&Activated>,
-    model: &str,
-) -> (Vec<ShownLore>, bool) {
+) -> (Vec<LoreHit>, bool) {
     let Some(found) = found else {
         return (Vec::new(), false);
     };
@@ -300,12 +299,12 @@ pub(in crate::api::routes::chats::reply) fn shown_hits(
                 .find(|entry| entry.uid == active.uid)
                 .map(|entry| entry.title.clone())
                 .unwrap_or_default();
-            hits.push(ShownLore {
+            hits.push(LoreHit {
                 book: active.book.clone(),
                 uid: active.uid,
                 title,
                 place: place.clone(),
-                tokens: COUNTER.count(model, &active.content),
+                content: active.content.clone(),
             });
         }
     };

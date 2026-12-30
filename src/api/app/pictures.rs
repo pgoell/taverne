@@ -1,6 +1,8 @@
 //! Pictures as answers: one copy of an album's picture, with an `ETag` and
 //! the `Cache-Control` that lets a browser keep it.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
@@ -13,8 +15,8 @@ use crate::store::pictures::{Album, Pictures, Size};
 /// How long a browser may keep a picture: asking again each time, so that a
 /// change shows at once and an unchanged picture costs one empty answer, or
 /// for a year when the URL names the version it wants.
-const ASK_AGAIN: &str = "private, no-cache";
-const KEEP: &str = "private, max-age=31536000, immutable";
+pub(crate) const ASK_AGAIN: &str = "private, no-cache";
+pub(crate) const KEEP: &str = "private, max-age=31536000, immutable";
 
 /// Which version of a picture the URL asks for.
 #[derive(Debug, Default, Deserialize, IntoParams)]
@@ -77,5 +79,43 @@ fn matches(held: &HeaderValue, tag: &str) -> bool {
         held.split(',')
             .map(|one| one.trim().trim_start_matches("W/"))
             .any(|one| one == "*" || one == tag)
+    })
+}
+
+pub(crate) fn tagged(
+    if_none_match: Option<&HeaderValue>,
+    cache_control: &'static str,
+    content_type: &'static str,
+    bytes: Vec<u8>,
+) -> Response {
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    let tag = format!("\"{:x}-{:016x}\"", bytes.len(), hasher.finish());
+    if if_none_match.is_some_and(|held| matches(held, &tag)) {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [
+                (header::ETAG, tag),
+                (header::CACHE_CONTROL, cache_control.to_owned()),
+            ],
+        )
+            .into_response();
+    }
+    (
+        [
+            (header::CONTENT_TYPE, content_type.to_owned()),
+            (header::ETAG, tag),
+            (header::CACHE_CONTROL, cache_control.to_owned()),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
+pub(crate) fn pinned(query: Option<&str>) -> bool {
+    query.is_some_and(|query| {
+        query
+            .split('&')
+            .any(|pair| pair == "v" || pair.starts_with("v="))
     })
 }

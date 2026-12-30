@@ -3,15 +3,16 @@
 //! what a chat's last message classifies as.
 
 use axum::body::Bytes;
-use axum::extract::{Path, State};
-use axum::http::{StatusCode, header};
-use axum::response::IntoResponse;
+use axum::extract::{Path, RawQuery, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::api::app::pictures::{ASK_AGAIN, KEEP, pinned, tagged};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::routes::chats::reply::{Asking, Kind, generate};
 use crate::api::state::Shared;
@@ -122,7 +123,8 @@ async fn unpack(
     Path(card): Path<String>,
     body: Bytes,
 ) -> Result<axum::Json<Vec<Sprite>>, Error> {
-    let written = sprites(&shared).unpack(&card, &body)?;
+    let sprites = sprites(&shared);
+    let written = tokio::task::spawn_blocking(move || sprites.unpack(&card, &body)).await??;
     Ok(axum::Json(written.into_iter().map(Sprite::of).collect()))
 }
 
@@ -144,9 +146,22 @@ async fn unpack(
 async fn read(
     State(shared): State<Shared>,
     Path((card, sprite)): Path<(String, String)>,
-) -> Result<impl IntoResponse, Error> {
-    let held = sprites(&shared).read(&card, &sprite)?;
-    Ok(([(header::CONTENT_TYPE, held.mime)], held.bytes))
+    RawQuery(query): RawQuery,
+    asked: HeaderMap,
+) -> Result<Response, Error> {
+    let keep = if pinned(query.as_deref()) {
+        KEEP
+    } else {
+        ASK_AGAIN
+    };
+    let sprites = sprites(&shared);
+    let held = tokio::task::spawn_blocking(move || sprites.read(&card, &sprite)).await??;
+    Ok(tagged(
+        asked.get(header::IF_NONE_MATCH),
+        keep,
+        held.mime,
+        held.bytes,
+    ))
 }
 
 /// Puts a picture in the character's folder as the sprite `sprite`.

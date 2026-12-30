@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, Metadata};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -53,16 +54,10 @@ impl Groups {
     /// `date_last_chat` and `chat_size` from the files of its chats. A file
     /// that holds no group is left out, as it is there.
     pub fn list(&self) -> Result<Vec<Group>, GroupError> {
-        let chats = self.data.files(Kind::GroupChats, "jsonl")?;
+        let chats = chat_files(&self.data.files(Kind::GroupChats, "jsonl")?);
         let mut found = Vec::new();
-        for path in self.data.files(Kind::Groups, "json")? {
+        for (path, mut group) in self.parsed()? {
             let Ok(stat) = fs::metadata(&path) else {
-                continue;
-            };
-            let Some(mut group) = fs::read(&path)
-                .ok()
-                .and_then(|raw| Group::parse(&String::from_utf8_lossy(&raw)))
-            else {
                 continue;
             };
             let born = js_millis(stat.created().unwrap_or(UNIX_EPOCH));
@@ -72,6 +67,25 @@ impl Groups {
             group.set("date_last_chat", last);
             group.set("chat_size", size.into());
             found.push(group);
+        }
+        Ok(found)
+    }
+
+    /// Every group as its file holds it, sorted by file name, without what
+    /// [`Self::list`] adds from the files of its chats.
+    pub fn stored(&self) -> Result<Vec<Group>, GroupError> {
+        Ok(self.parsed()?.into_iter().map(|(_, group)| group).collect())
+    }
+
+    fn parsed(&self) -> Result<Vec<(PathBuf, Group)>, GroupError> {
+        let mut found = Vec::new();
+        for path in self.data.files(Kind::Groups, "json")? {
+            if let Some(group) = fs::read(&path)
+                .ok()
+                .and_then(|raw| Group::parse(&String::from_utf8_lossy(&raw)))
+            {
+                found.push((path, group));
+            }
         }
         Ok(found)
     }
@@ -342,23 +356,40 @@ fn owned(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
 
-/// The latest change among the group's chat files and their total length, as
-/// `/api/groups/all` adds them up.
-fn chat_stats(group: &Group, files: &[PathBuf]) -> (Value, u64) {
-    let names = group.chats();
-    let mut last = Value::from(0);
-    let mut latest = 0.0;
-    let mut size = 0;
+struct ChatMeta {
+    bytes: u64,
+    modified: SystemTime,
+}
+
+type ChatFiles = HashMap<String, Vec<ChatMeta>>;
+
+fn chat_files(files: &[PathBuf]) -> ChatFiles {
+    let mut found = ChatFiles::new();
     for path in files {
-        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-        if !names.contains(&stem.as_ref()) {
-            continue;
-        }
         let Ok(stat) = fs::metadata(path) else {
             continue;
         };
-        size += stat.len();
-        let changed = js_millis(modified(&stat));
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+        found.entry(stem.into_owned()).or_default().push(ChatMeta {
+            bytes: stat.len(),
+            modified: modified(&stat),
+        });
+    }
+    found
+}
+
+fn chat_stats(group: &Group, files: &ChatFiles) -> (Value, u64) {
+    let names: HashSet<&str> = group.chats().into_iter().collect();
+    let mut last = Value::from(0);
+    let mut latest = 0.0;
+    let mut size = 0;
+    for meta in names
+        .into_iter()
+        .filter_map(|name| files.get(name))
+        .flatten()
+    {
+        size += meta.bytes;
+        let changed = js_millis(meta.modified);
         if changed.as_f64().unwrap_or_default() > latest {
             latest = changed.as_f64().unwrap_or_default();
             last = changed;

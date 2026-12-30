@@ -1,3 +1,6 @@
+use std::borrow::Cow;
+use std::fmt::Write as _;
+
 use serde_json::{Map, Value};
 
 use crate::format::chat::date::Timestamp;
@@ -30,10 +33,23 @@ pub fn render(lines: &[Value]) -> String {
 /// The one writer: every chat leaves through here, so the escapes
 /// [`parse`] marked are written back as SillyTavern wrote them.
 fn join<'a>(lines: impl Iterator<Item = &'a Value>) -> String {
-    lines
-        .map(|line| escape::unmark(&line.to_string()))
-        .collect::<Vec<_>>()
-        .join("\n")
+    let mut out = String::new();
+    for (at, line) in lines.enumerate() {
+        if at > 0 {
+            out.push('\n');
+        }
+        let start = out.len();
+        let _infallible = write!(out, "{line}");
+        let unmarked = match escape::unmark(&out[start..]) {
+            Cow::Owned(unmarked) => Some(unmarked),
+            Cow::Borrowed(_) => None,
+        };
+        if let Some(unmarked) = unmarked {
+            out.truncate(start);
+            out.push_str(&unmarked);
+        }
+    }
+    out
 }
 
 const METADATA: &str = "chat_metadata";

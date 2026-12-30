@@ -10,7 +10,6 @@ use crate::prompt::injection::vectors::recall::{Asked, Memory, Recalled, chat_co
 use crate::prompt::injection::vectors::settings::{self as vectors};
 use crate::prompt::world_info::book::Book;
 use crate::store::data_dir::attachments::Attachments;
-use crate::store::index::vectors::Vectors;
 use crate::store::settings::file::Settings;
 
 /// What the turn over `chat`, which lies at `home`, recalls. Retrieval adds to a
@@ -47,7 +46,7 @@ pub(in crate::api::routes::chats::reply) async fn recall(
     let memory = Memory {
         settings: &read,
         embeddings: &embeddings,
-        store: &Vectors::new(shared.data()),
+        store: shared.vectors(),
         files: &Attachments::new(shared.data().clone()),
     };
     let asked = Asked {

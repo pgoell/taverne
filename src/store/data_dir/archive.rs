@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Cursor, Read, Write};
 use std::path::{Path, PathBuf};
@@ -8,7 +9,9 @@ use zip::read::ZipFile;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::store::data_dir::{DataDir, DataDirError, Kind, USER, safe_name};
+use crate::store::data_dir::{
+    DataDir, DataDirError, Durability, Kind, USER, safe_name, sync_folder,
+};
 
 /// Default upper bound on file count in one workspace archive.
 pub const MAX_ENTRIES: usize = 10_000;
@@ -136,13 +139,20 @@ pub fn import_zip_with_limits(
     check_archive_paths(&mut archive)?;
 
     let mut report = ImportReport::default();
-    for index in 0..archive.len() {
+    let mut folders = BTreeSet::new();
+    let imported = (0..archive.len()).try_for_each(|index| {
         let entry = archive
             .by_index(index)
             .map_err(|_| ArchiveError::InvalidArchive)?;
-        import_entry(data, entry, limits, &mut report)?;
+        import_entry(data, entry, limits, &mut report, &mut folders)
+    });
+    for folder in &folders {
+        sync_folder(folder).map_err(|source| ArchiveError::Io {
+            path: folder.clone(),
+            source,
+        })?;
     }
-    Ok(report)
+    imported.map(|()| report)
 }
 
 struct Exporter {
@@ -302,6 +312,7 @@ fn import_entry<R: Read>(
     entry: ZipFile<'_, R>,
     limits: Limits,
     report: &mut ImportReport,
+    folders: &mut BTreeSet<PathBuf>,
 ) -> Result<(), ArchiveError> {
     if entry.is_dir() {
         return Ok(());
@@ -325,7 +336,10 @@ fn import_entry<R: Read>(
     for segment in &segments {
         dest.push(segment);
     }
-    data.write(&dest, &mut Cursor::new(&bytes))?;
+    data.write_with_mode(&dest, &mut Cursor::new(&bytes), false, Durability::FileOnly)?;
+    if let Some(folder) = dest.parent() {
+        folders.insert(folder.to_path_buf());
+    }
     report.imported += 1;
     report.bytes = report.bytes.saturating_add(len);
     Ok(())

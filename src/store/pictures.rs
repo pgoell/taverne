@@ -112,7 +112,7 @@ impl Pictures {
                 names.push(name);
             }
         }
-        names.sort_by_key(|name| name.to_lowercase());
+        names.sort_by_cached_key(|name| name.to_lowercase());
         Ok(names)
     }
 
@@ -230,7 +230,7 @@ impl Pictures {
         let Ok(bytes) = picture::thumbnail(&whole.bytes, shape) else {
             return Ok(whole);
         };
-        self.data.write(kept, &mut &bytes[..])?;
+        self.data.write_cache(kept, &mut &bytes[..])?;
         Ok(Picture {
             bytes,
             media_type: "image/jpeg",

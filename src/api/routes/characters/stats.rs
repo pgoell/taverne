@@ -92,7 +92,8 @@ impl Counted {
     responses((status = OK, description = "The stats.", body = Shown)),
 )]
 async fn read(State(shared): State<Shared>) -> Result<axum::Json<Shown>, Error> {
-    Ok(axum::Json(Shown::of(Stats::read(shared.data())?)))
+    let stats = tokio::task::spawn_blocking(move || Stats::read(shared.data())).await??;
+    Ok(axum::Json(Shown::of(stats)))
 }
 
 /// Works the usage stats out again from every chat, as SillyTavern's
@@ -106,10 +107,9 @@ async fn read(State(shared): State<Shared>) -> Result<axum::Json<Shown>, Error> 
 )]
 async fn recalculate(State(shared): State<Shared>) -> Result<axum::Json<Shown>, Error> {
     let now = Timestamp::now().as_millisecond();
-    Ok(axum::Json(Shown::of(Stats::recalculate(
-        shared.data(),
-        now,
-    )?)))
+    let stats =
+        tokio::task::spawn_blocking(move || Stats::recalculate(shared.data(), now)).await??;
+    Ok(axum::Json(Shown::of(stats)))
 }
 
 /// The routes over the usage stats.

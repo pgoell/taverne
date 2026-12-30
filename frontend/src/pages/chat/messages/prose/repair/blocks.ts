@@ -77,11 +77,38 @@ const text: State = { kind: "text" };
 
 const escapePattern = (value: string) => value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const count = (line: string, pattern: string) => line.match(new RegExp(pattern, "gi"))?.length ?? 0;
+interface TagPatterns {
+  readonly open: RegExp;
+  readonly close: RegExp;
+}
+
+const MAX_TAG_PATTERNS = 256;
+const tagPatterns = new Map<string, TagPatterns>();
+
+const patternsFor = (tag: string): TagPatterns => {
+  const known = tagPatterns.get(tag);
+  if (known !== undefined) return known;
+  const safe = escapePattern(tag);
+  const built: TagPatterns = {
+    open: new RegExp(`<${safe}(?=[\\s/>])`, "gi"),
+    close: new RegExp(`</${safe}\\s*>`, "gi"),
+  };
+  if (tagPatterns.size >= MAX_TAG_PATTERNS) tagPatterns.clear();
+  tagPatterns.set(tag, built);
+  return built;
+};
+
+const count = (line: string, pattern: RegExp) => {
+  let n = 0;
+  pattern.lastIndex = 0;
+  while (pattern.exec(line) !== null) n++;
+  return n;
+};
 
 const nesting = (line: string, tag: string) => {
-  const safe = escapePattern(tag);
-  return count(line, `<${safe}(?=[\\s/>])`) - count(line, `</${safe}\\s*>`);
+  if (!line.includes("<")) return 0;
+  const { open, close } = patternsFor(tag);
+  return count(line, open) - count(line, close);
 };
 
 const inBlock = (tag: string, depth: number, pre: number, closed: boolean): State =>

@@ -1,6 +1,7 @@
 /// Durable Discover recommender store, local TF-IDF, and hybrid ranking.
 pub mod discover;
 mod refresh;
+mod search;
 /// The embeddings of the vector storage, in a file of their own beside the
 /// index.
 pub mod vectors;
@@ -12,10 +13,10 @@ use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 use jiff::Timestamp;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::Value;
 
-use super::chats::{ChatInfo, Group, Groups};
+use super::chats::{ChatInfo, Group};
 use super::data_dir::{DataDir, DataDirError, Kind};
 
 /// Bumped whenever [`SCHEMA`] changes; an index of another version is thrown
@@ -57,6 +58,10 @@ const SCHEMA: &str = "
     );
 ";
 
+const INDEXES: &str = "
+    CREATE INDEX IF NOT EXISTS chat_recent ON chat (in_group, modified DESC, id DESC);
+";
+
 /// Why the index could not answer.
 #[derive(Debug, thiserror::Error)]
 pub enum IndexError {
@@ -92,6 +97,11 @@ pub struct CardEntry {
     pub modified: Timestamp,
     /// The PNG's length in bytes.
     pub size: u64,
+}
+
+/// The [`CardProfile::profile_hash`] the index stores for `card`.
+pub fn profile_hash(card: &crate::format::card::Card) -> i64 {
+    refresh::profile_hash(card)
 }
 
 /// Extended indexed metadata and bounded prose profile used by the Discover
@@ -364,50 +374,20 @@ impl Index {
         wanted_chat: Option<&str>,
         limit: usize,
     ) -> Result<Vec<Hit>, IndexError> {
-        let Some(query) = fts_query(words) else {
+        if words.trim().is_empty() {
             return Ok(Vec::new());
-        };
+        }
         self.with(|state, data| {
             refresh::chats(&mut state.db, data, &mut state.known)?;
-            let mut found = state.db.prepare_cached(
-                "SELECT chat.in_group, chat.card, chat.file, message.rowid, message.text
-                 FROM message JOIN chat ON chat.id = message.rowid >> 32
-                 WHERE message MATCH ?1 ORDER BY message.rowid DESC",
-            )?;
-            let mut rows = found.query(params![query])?;
-            let mut owners: Option<HashMap<String, String>> = None;
-            let mut hits = Vec::new();
-            while hits.len() < limit {
-                let Some(row) = rows.next()? else {
-                    break;
-                };
-                let chat = stem(&row.get::<_, String>(2)?, ".jsonl");
-                if wanted_chat.is_some_and(|wanted| chat != wanted) {
-                    continue;
-                }
-                let owner = if row.get(0)? {
-                    if owners.is_none() {
-                        owners = Some(group_of_chat(data)?);
-                    }
-                    let Some(id) = owners.as_ref().and_then(|map| map.get(&chat)) else {
-                        continue;
-                    };
-                    Owner::Group(id.clone())
-                } else {
-                    Owner::Card(row.get(1)?)
-                };
-                if wanted_owner.is_some_and(|wanted| &owner != wanted) {
-                    continue;
-                }
-                hits.push(Hit {
-                    owner,
-                    chat,
-                    message: usize::try_from(row.get::<_, i64>(3)? & 0xffff_ffff)
-                        .unwrap_or_default(),
-                    text: row.get(4)?,
-                });
-            }
-            Ok(hits)
+            search::search_in(
+                &state.db,
+                data,
+                &state.known,
+                words,
+                wanted_owner,
+                wanted_chat,
+                limit,
+            )
         })
     }
 
@@ -418,20 +398,6 @@ impl Index {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         work(&mut state, &self.data)
     }
-}
-
-/// Which group each group chat belongs to: the first group, by file name,
-/// whose `chats` names it.
-fn group_of_chat(data: &DataDir) -> Result<HashMap<String, String>, IndexError> {
-    let mut owners = HashMap::new();
-    for group in Groups::new(data.clone()).list()? {
-        for chat in group.chats() {
-            owners
-                .entry(chat.to_owned())
-                .or_insert_with(|| group.id().to_owned());
-        }
-    }
-    Ok(owners)
 }
 
 fn chat_info(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChatInfo> {
@@ -454,6 +420,7 @@ fn connect(path: &std::path::Path) -> rusqlite::Result<Option<Connection>> {
     db.pragma_update(None, "synchronous", "NORMAL")?;
     let version: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if version == VERSION {
+        db.execute_batch(INDEXES)?;
         return Ok(Some(db));
     }
     let tables: Option<String> = db
@@ -465,6 +432,7 @@ fn connect(path: &std::path::Path) -> rusqlite::Result<Option<Connection>> {
         return Ok(None);
     }
     db.execute_batch(SCHEMA)?;
+    db.execute_batch(INDEXES)?;
     db.pragma_update(None, "user_version", VERSION)?;
     Ok(Some(db))
 }
@@ -489,17 +457,6 @@ fn remove(path: &std::path::Path) -> Result<(), IndexError> {
         }
     }
     Ok(())
-}
-
-/// `words` as an FTS5 query that wants every word: each one a quoted string,
-/// with its own quotes doubled, so that nothing in it reads as syntax
-/// (<https://www.sqlite.org/fts5.html#full_text_query_syntax>).
-fn fts_query(words: &str) -> Option<String> {
-    let quoted: Vec<String> = words
-        .split_whitespace()
-        .map(|word| format!("\"{}\"", word.replace('"', "\"\"")))
-        .collect();
-    (!quoted.is_empty()).then(|| quoted.join(" "))
 }
 
 fn stem(file: &str, extension: &str) -> String {

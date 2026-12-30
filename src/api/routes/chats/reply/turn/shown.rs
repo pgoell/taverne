@@ -7,7 +7,7 @@
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use super::{Outgoing, Turn};
+use super::{COUNTER, Outgoing, Turn};
 use crate::api::routes::chats::reply::media::LeftOut;
 use crate::prompt::build::chat_completion::message::{Message, Source};
 
@@ -49,6 +49,14 @@ pub struct ShownLore {
     pub title: String,
     pub place: String,
     pub tokens: usize,
+}
+
+pub(in crate::api::routes::chats::reply) struct LoreHit {
+    pub book: String,
+    pub uid: i64,
+    pub title: String,
+    pub place: String,
+    pub content: String,
 }
 
 /// One message of the prompt and what put it there.
@@ -168,7 +176,17 @@ impl Prompt {
             exceeded: turn.exceeded,
             left_out: turn.left_out,
             cached_until,
-            lore: turn.lore_hits,
+            lore: turn
+                .lore_hits
+                .into_iter()
+                .map(|hit| ShownLore {
+                    tokens: COUNTER.count(&turn.context.model, &hit.content),
+                    book: hit.book,
+                    uid: hit.uid,
+                    title: hit.title,
+                    place: hit.place,
+                })
+                .collect(),
             lore_over_budget: turn.lore_over_budget,
         }
     }

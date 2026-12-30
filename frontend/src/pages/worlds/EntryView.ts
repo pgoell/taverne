@@ -282,7 +282,11 @@ export const EntryView = (
   const words = keys(entry, "key");
   return h.article
     .class(
-      cn("overflow-hidden rounded-lg border border-border bg-black/15", !enabled && "opacity-60"),
+      cn(
+        "overflow-hidden rounded-lg border border-border bg-black/15",
+        !enabled && "opacity-60",
+        !open && "entry-cv",
+      ),
     )
     .children(
       h.div.class(cn("flex items-center gap-3 px-3 py-2.5")).children(

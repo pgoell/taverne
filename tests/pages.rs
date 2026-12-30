@@ -6,7 +6,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use taverne::api::app::pages::Pages;
-use taverne::api::app::site;
+use taverne::api::app::{site, wrap};
 use taverne::api::guard::Hosts;
 use taverne::api::state::Shared;
 use taverne::store::data_dir::DataDir;
@@ -201,4 +201,33 @@ async fn json_and_asset_answers_compress_when_the_client_accepts_it() {
         .get(header::CONTENT_ENCODING)
         .and_then(|value| value.to_str().ok());
     assert!(matches!(encoding, Some("br" | "gzip")), "{encoding:?}");
+}
+
+#[tokio::test]
+async fn archive_and_audio_answers_stay_uncompressed() {
+    for kind in ["application/zip", "audio/mpeg", "video/mp4"] {
+        let routes = Router::new().route(
+            "/file",
+            axum::routing::get(move || async move {
+                ([(header::CONTENT_TYPE, kind)], "a".repeat(4096))
+            }),
+        );
+        let answer = wrap(routes)
+            .oneshot(
+                Request::builder()
+                    .uri("/file")
+                    .header(header::ACCEPT_ENCODING, "br, gzip")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(answer.status(), StatusCode::OK);
+        assert_eq!(
+            answer.headers().get(header::CONTENT_ENCODING),
+            None,
+            "{kind}"
+        );
+    }
 }

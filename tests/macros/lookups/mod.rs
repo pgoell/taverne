@@ -215,7 +215,7 @@ fn char_jailbreak_is_another_name_for_char_instruction() {
 #[test]
 fn an_empty_chat_leaves_every_chat_macro_empty() {
     let context = Context {
-        messages: Vec::new(),
+        messages: Vec::new().into(),
         first_included_message_id: None,
         ..fixture()
     };
@@ -275,7 +275,8 @@ fn a_system_message_is_neither_the_last_user_nor_the_last_char_message() {
                 is_system: true,
                 ..Message::default()
             },
-        ],
+        ]
+        .into(),
         ..fixture()
     };
     check_with(
@@ -303,7 +304,8 @@ fn a_message_whose_swipe_is_unwritten_is_not_the_last_message() {
                 swipe_id: Some(1),
                 ..Message::default()
             },
-        ],
+        ]
+        .into(),
         ..fixture()
     };
     check_with(

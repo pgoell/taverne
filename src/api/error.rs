@@ -110,6 +110,12 @@ fn failed(reason: &dyn std::error::Error) -> Error {
     Error::new(Code::Internal, FAILED)
 }
 
+impl From<tokio::task::JoinError> for Error {
+    fn from(error: tokio::task::JoinError) -> Self {
+        failed(&error)
+    }
+}
+
 impl From<DataDirError> for Error {
     /// A name the client chose that no file can be named is the client's to
     /// fix, and a workspace disk quota refusal is reported as quota exceeded;

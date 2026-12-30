@@ -250,3 +250,34 @@ async fn a_message_cannot_carry_what_was_never_uploaded() {
 
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn an_attachment_the_browser_holds_answers_not_modified() {
+    let fixture = Fixture::new("attach-etag");
+    let entry = upload(&fixture, "/api/user/images/Bea", &pixel()).await;
+    let asked = |tag: Option<String>| {
+        let mut request = Request::builder().uri(api(&entry["url"]));
+        if let Some(tag) = tag {
+            request = request.header(header::IF_NONE_MATCH, tag);
+        }
+        fixture.app().oneshot(request.body(Body::empty()).unwrap())
+    };
+
+    let first = asked(None).await.unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    assert_eq!(first.headers()[header::CACHE_CONTROL], "private, no-cache");
+    assert_eq!(first.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    let tag = first.headers()[header::ETAG].to_str().unwrap().to_owned();
+    let again = asked(Some(tag)).await.unwrap();
+
+    assert_eq!(again.status(), StatusCode::NOT_MODIFIED);
+    assert!(
+        again
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .is_empty()
+    );
+}

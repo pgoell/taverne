@@ -9,6 +9,7 @@ const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 struct Chunk<'a> {
     kind: [u8; 4],
     data: &'a [u8],
+    raw: &'a [u8],
 }
 
 impl Chunk<'_> {
@@ -26,20 +27,16 @@ impl Chunk<'_> {
         let end_of_keyword = self.data.iter().position(|&byte| byte == 0);
         end_of_keyword.map_or(&[], |zero| &self.data[zero + 1..])
     }
+}
 
-    fn encode(&self, out: &mut Vec<u8>) {
-        let mut checksum = crc32fast::Hasher::new();
-        checksum.update(&self.kind);
-        checksum.update(self.data);
-        out.extend_from_slice(
-            &u32::try_from(self.data.len())
-                .unwrap_or(u32::MAX)
-                .to_be_bytes(),
-        );
-        out.extend_from_slice(&self.kind);
-        out.extend_from_slice(self.data);
-        out.extend_from_slice(&checksum.finalize().to_be_bytes());
-    }
+fn encode(kind: [u8; 4], data: &[u8], out: &mut Vec<u8>) {
+    let mut checksum = crc32fast::Hasher::new();
+    checksum.update(&kind);
+    checksum.update(data);
+    out.extend_from_slice(&u32::try_from(data.len()).unwrap_or(u32::MAX).to_be_bytes());
+    out.extend_from_slice(&kind);
+    out.extend_from_slice(data);
+    out.extend_from_slice(&checksum.finalize().to_be_bytes());
 }
 
 fn chunks(png: &[u8]) -> Result<Vec<Chunk<'_>>, CardError> {
@@ -57,7 +54,8 @@ fn chunks(png: &[u8]) -> Result<Vec<Chunk<'_>>, CardError> {
         if checksum.finalize().to_be_bytes() != stored {
             return Err(CardError::Checksum);
         }
-        found.push(Chunk { kind, data });
+        let (raw, _) = rest.split_at(rest.len() - after.len());
+        found.push(Chunk { kind, data, raw });
         rest = after;
     }
     Ok(found)
@@ -101,17 +99,14 @@ pub fn write(png: &[u8], card: &Card) -> Result<Vec<u8>, CardError> {
     let chara = text_chunk("chara", &Value::Object(v2));
     let ccv3 = text_chunk("ccv3", &Value::Object(v3));
 
-    let mut out = SIGNATURE.to_vec();
+    let mut out = Vec::with_capacity(png.len() + chara.len() + ccv3.len() + 24);
+    out.extend_from_slice(SIGNATURE);
     for chunk in &kept {
-        chunk.encode(&mut out);
+        out.extend_from_slice(chunk.raw);
     }
     for data in [&chara, &ccv3] {
-        Chunk {
-            kind: *b"tEXt",
-            data,
-        }
-        .encode(&mut out);
+        encode(*b"tEXt", data, &mut out);
     }
-    end.encode(&mut out);
+    out.extend_from_slice(end.raw);
     Ok(out)
 }

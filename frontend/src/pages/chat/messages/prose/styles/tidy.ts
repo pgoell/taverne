@@ -193,7 +193,7 @@ function tidyRules(rules: Rules, policy: MediaPolicy, scope: string): boolean {
  * later messages, while `#id` selectors are prefixed per message via
  * [`customId`] so pure-CSS tabs stay isolated per message.
  */
-const scopeSheet = (css: string, policy: MediaPolicy, scope: string) => {
+const scopeSheetAnew = (css: string, policy: MediaPolicy, scope: string) => {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(css);
   const held = tidyRules(sheet, policy, scope);
@@ -207,6 +207,20 @@ const scopeSheet = (css: string, policy: MediaPolicy, scope: string) => {
       : []),
   ].join("\n");
   return { css: text, held };
+};
+
+const MAX_SCOPED_SHEETS = 64;
+
+const scopedSheets = new Map<string, { readonly css: string; readonly held: boolean }>();
+
+const scopeSheet = (css: string, policy: MediaPolicy, scope: string) => {
+  const key = `${policy}:${scope}:${css}`;
+  const sheet = scopedSheets.get(key) ?? scopeSheetAnew(css, policy, scope);
+  scopedSheets.delete(key);
+  scopedSheets.set(key, sheet);
+  if (scopedSheets.size > MAX_SCOPED_SHEETS)
+    scopedSheets.delete(scopedSheets.keys().next().value ?? key);
+  return sheet;
 };
 
 /**

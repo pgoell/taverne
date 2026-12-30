@@ -159,7 +159,7 @@ fn nothing_chosen_fills_an_empty_context() {
 
     assert_eq!(context.char, "");
     assert_eq!(context.user, "");
-    assert_eq!(context.messages, Vec::new());
+    assert!(context.messages.is_empty());
     assert_eq!(context.first_included_message_id, None);
     assert_eq!(context.pick_reroll_seed, 0);
 }

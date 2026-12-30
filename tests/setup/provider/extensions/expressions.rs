@@ -2,7 +2,8 @@ use std::io::{Cursor, Write};
 use std::time::{Duration, Instant};
 
 use axum::Router;
-use axum::http::StatusCode;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
 use image::{ImageFormat, Rgb, RgbImage};
 use serde_json::{Value, json};
 use taverne::format::chat::Chat;
@@ -494,4 +495,34 @@ async fn a_classification_leaves_a_reply_under_way_alone() {
         began.elapsed()
     );
     drop(replying);
+}
+
+#[tokio::test]
+async fn a_sprite_the_browser_holds_answers_not_modified() {
+    let scene = Scene::new("expressions-etag", vec![]).await;
+    let (status, _) = scene.upload("joy", ImageFormat::Png).await;
+    assert_eq!(status, StatusCode::OK);
+    let path = format!("/api/characters/{BEA}/sprites/joy");
+    let asked = |uri: String, tag: Option<String>| {
+        let mut request = Request::builder().uri(uri);
+        if let Some(tag) = tag {
+            request = request.header(header::IF_NONE_MATCH, tag);
+        }
+        scene
+            .app
+            .clone()
+            .oneshot(request.body(Body::empty()).unwrap())
+    };
+
+    let first = asked(path.clone(), None).await.unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    assert_eq!(first.headers()[header::CACHE_CONTROL], "private, no-cache");
+    let tag = first.headers()[header::ETAG].to_str().unwrap().to_owned();
+    let again = asked(format!("{path}?v=1"), Some(tag)).await.unwrap();
+
+    assert_eq!(again.status(), StatusCode::NOT_MODIFIED);
+    assert_eq!(
+        again.headers()[header::CACHE_CONTROL],
+        "private, max-age=31536000, immutable"
+    );
 }

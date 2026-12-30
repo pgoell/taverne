@@ -3,13 +3,14 @@
 
 use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::{StatusCode, header};
-use axum::response::IntoResponse;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::api::app::pictures::{ASK_AGAIN, tagged};
 use crate::api::error::{Code, Error, Failure};
 use crate::api::routes::chats::answer::Asked;
 use crate::api::routes::provider::data_bank::forget_chunks;
@@ -204,15 +205,20 @@ async fn add_file(
     ))
 }
 
-fn served(shared: &Shared, url: &str) -> Result<impl IntoResponse + use<>, Error> {
-    let stored = store(shared).read(url)?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, stored.mime),
-            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        ],
+async fn served(shared: &Shared, url: String, asked: &HeaderMap) -> Result<Response, Error> {
+    let store = store(shared);
+    let stored = tokio::task::spawn_blocking(move || store.read(&url)).await??;
+    let mut answer = tagged(
+        asked.get(header::IF_NONE_MATCH),
+        ASK_AGAIN,
+        stored.mime,
         stored.bytes,
-    ))
+    );
+    answer.headers_mut().insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    Ok(answer)
 }
 
 /// A picture, video or sound, served with the type its bytes show.
@@ -231,8 +237,9 @@ fn served(shared: &Shared, url: &str) -> Result<impl IntoResponse + use<>, Error
 async fn media(
     State(shared): State<Shared>,
     Path((folder, name)): Path<(String, String)>,
-) -> Result<impl IntoResponse, Error> {
-    served(&shared, &format!("user/images/{folder}/{name}"))
+    asked: HeaderMap,
+) -> Result<Response, Error> {
+    served(&shared, format!("user/images/{folder}/{name}"), &asked).await
 }
 
 /// Deletes a picture, video or sound. A message that names it goes without.
@@ -272,8 +279,9 @@ async fn delete_media(
 async fn file(
     State(shared): State<Shared>,
     Path(name): Path<String>,
-) -> Result<impl IntoResponse, Error> {
-    served(&shared, &format!("user/files/{name}"))
+    asked: HeaderMap,
+) -> Result<Response, Error> {
+    served(&shared, format!("user/files/{name}"), &asked).await
 }
 
 /// Deletes a file, and its chunks from the vector storage. A message or the

@@ -21,10 +21,7 @@ use self::taxonomy::{
 };
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
-use crate::store::index::discover::{
-    Action, DeckFilter, DeckMode, DiscoverStore, NewEvent, RankInput, rank_deck,
-};
-use crate::store::index::vectors::Vectors;
+use crate::store::index::discover::{Action, DeckFilter, DeckMode, NewEvent, RankInput, rank_deck};
 use crate::store::settings::tags;
 
 /// Request body for fetching the next ranked batch of Discover cards.
@@ -157,14 +154,19 @@ async fn deck(
     State(shared): State<Shared>,
     Json(asked): Json<DeckRequest>,
 ) -> Result<axum::Json<DeckResponse>, Error> {
+    let dealt = tokio::task::spawn_blocking(move || dealt(&shared, asked)).await??;
+    Ok(axum::Json(dealt))
+}
+
+fn dealt(shared: &Shared, asked: DeckRequest) -> Result<DeckResponse, Error> {
     let index = shared.index()?;
     let cards = index.card_profiles()?;
     let engagement = index.chat_engagement()?;
-    let ui_tags = ui_tag_names(&shared)?;
-    let store = DiscoverStore::new(shared.data());
+    let ui_tags = ui_tag_names(shared)?;
+    let store = shared.discover_store();
     let ai_tags = store.all_ai_tags()?;
     let events = store.active_events()?;
-    let embeddings = load_embeddings(&shared).await?;
+    let embeddings = load_embeddings(shared);
     let excluded: HashSet<String> = asked.exclude.into_iter().collect();
     let limit = asked.limit.unwrap_or(24).clamp(1, 200);
     let seed = if asked.seed == 0 { 1 } else { asked.seed };
@@ -185,7 +187,7 @@ async fn deck(
         now_ms: Timestamp::now().as_millisecond(),
     });
 
-    Ok(axum::Json(DeckResponse {
+    Ok(DeckResponse {
         cards: ranked
             .cards
             .into_iter()
@@ -201,7 +203,7 @@ async fn deck(
         mode: asked.mode,
         embeddings_active: !embeddings.is_empty(),
         ai_tags_active: !ai_tags.is_empty(),
-    }))
+    })
 }
 
 /// Logs one Discover swipe interaction into durable storage.
@@ -223,7 +225,7 @@ async fn record_event(
     if asked.stem.trim().is_empty() {
         return Err(Error::new(Code::BadRequest, "card stem cannot be empty"));
     }
-    let store = DiscoverStore::new(shared.data());
+    let store = shared.discover_store();
     let id = store.record_event(&NewEvent {
         stem: asked.stem,
         action: asked.action,
@@ -249,7 +251,7 @@ async fn undo_event(
     State(shared): State<Shared>,
     Path(id): Path<i64>,
 ) -> Result<axum::Json<UndoneEvent>, Error> {
-    let store = DiscoverStore::new(shared.data());
+    let store = shared.discover_store();
     let undone = store.undo_event(id)?;
     Ok(axum::Json(UndoneEvent { undone }))
 }
@@ -263,7 +265,7 @@ async fn undo_event(
     responses((status = OK, description = "How many swipe events were cleared.", body = ResetResult)),
 )]
 async fn reset_events(State(shared): State<Shared>) -> Result<axum::Json<ResetResult>, Error> {
-    let cleared = DiscoverStore::new(shared.data()).clear_events()?;
+    let cleared = shared.discover_store().clear_events()?;
     Ok(axum::Json(ResetResult { cleared }))
 }
 
@@ -276,16 +278,20 @@ async fn reset_events(State(shared): State<Shared>) -> Result<axum::Json<ResetRe
     responses((status = OK, description = "Current Discover recommender status.", body = Status)),
 )]
 async fn status(State(shared): State<Shared>) -> Result<axum::Json<Status>, Error> {
+    let status = tokio::task::spawn_blocking(move || counted(&shared)).await??;
+    Ok(axum::Json(status))
+}
+
+fn counted(shared: &Shared) -> Result<Status, Error> {
     let job = shared.discover_jobs().snapshot();
     let cards = shared.index()?.card_profiles()?;
-    let store = DiscoverStore::new(shared.data());
+    let store = shared.discover_store();
     let ai_tags = store.all_ai_tags()?;
     let events = store.active_events()?;
-    let resolved = resolve_embed_source(&shared, None)?;
-    let space = resolved.space;
-    let embedded_hashes = Vectors::new(shared.data())
-        .run(move |store| store.hashes(&space, DISCOVER_COLLECTION))
-        .await
+    let resolved = resolve_embed_source(shared, None)?;
+    let embedded_hashes = shared
+        .vectors()
+        .hashes(&resolved.space, DISCOVER_COLLECTION)
         .unwrap_or_default();
     let embedded_cards = cards
         .iter()
@@ -301,7 +307,7 @@ async fn status(State(shared): State<Shared>) -> Result<axum::Json<Status>, Erro
         .count();
     let estimate = estimate_costs(&cards, &embedded_hashes, &ai_tags, DEFAULT_MAX_CARD_CHARS);
 
-    Ok(axum::Json(Status {
+    Ok(Status {
         total_cards: cards.len(),
         embedded_cards,
         ai_tagged_cards,
@@ -310,7 +316,7 @@ async fn status(State(shared): State<Shared>) -> Result<axum::Json<Status>, Erro
         retag_model: DEFAULT_RETAG_MODEL.to_owned(),
         estimate,
         job,
-    }))
+    })
 }
 
 /// Starts or resumes background embedding generation for all pending cards.
@@ -376,15 +382,14 @@ async fn cancel_job(State(shared): State<Shared>) -> Result<axum::Json<JobStatus
     Ok(axum::Json(shared.discover_jobs().snapshot()))
 }
 
-async fn load_embeddings(shared: &Shared) -> Result<HashMap<String, Vec<f32>>, Error> {
+fn load_embeddings(shared: &Shared) -> HashMap<String, Vec<f32>> {
     let Ok(resolved) = resolve_embed_source(shared, None) else {
-        return Ok(HashMap::new());
+        return HashMap::new();
     };
-    let space = resolved.space;
-    Ok(Vectors::new(shared.data())
-        .run(move |store| store.collection_vectors(&space, DISCOVER_COLLECTION))
-        .await
-        .unwrap_or_default())
+    shared
+        .vectors()
+        .collection_vectors(&resolved.space, DISCOVER_COLLECTION)
+        .unwrap_or_default()
 }
 
 fn ui_tag_names(shared: &Shared) -> Result<HashMap<String, Vec<String>>, Error> {

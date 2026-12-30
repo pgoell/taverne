@@ -176,17 +176,21 @@ impl Prompts {
             .collect()
     }
 
-    /// The deepest [`Place::InChat`] prompt, or `None` when nothing goes in
-    /// the chat. Never past `MAX_INJECTION_DEPTH`, which is as deep as
-    /// SillyTavern looks. A builder reads it to know how far down to look,
-    /// rather than walking every depth SillyTavern's own loop runs through.
-    pub fn deepest(&self) -> Option<i64> {
-        self.raised
+    /// Every depth an [`Place::InChat`] prompt goes in at, shallowest first
+    /// and each once. Never past `MAX_INJECTION_DEPTH`, which is as deep as
+    /// SillyTavern looks. A builder walks these rather than every depth
+    /// SillyTavern's own loop runs through.
+    pub fn depths(&self) -> Vec<i64> {
+        let mut depths: Vec<i64> = self
+            .raised
             .iter()
             .filter(|prompt| prompt.place == Place::InChat)
-            .map(|prompt| prompt.depth.min(MAX_DEPTH))
-            .filter(|depth| *depth >= 0)
-            .max()
+            .map(|prompt| prompt.depth)
+            .filter(|depth| (0..=MAX_DEPTH).contains(depth))
+            .collect();
+        depths.sort_unstable();
+        depths.dedup();
+        depths
     }
 
     fn joined(
@@ -253,12 +257,8 @@ pub fn splice(
     continuing: bool,
 ) -> Vec<Message> {
     let mut newest_first: Vec<Message> = chat.iter().rev().cloned().collect();
-    let Some(deepest) = prompts.deepest() else {
-        newest_first.reverse();
-        return newest_first;
-    };
     let mut inserted = 0;
-    for depth in 0..=deepest {
+    for depth in prompts.depths() {
         let block = block(prompts, depth, context, variables);
         if block.is_empty() {
             continue;
