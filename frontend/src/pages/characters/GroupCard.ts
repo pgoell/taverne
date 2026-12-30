@@ -1,7 +1,7 @@
 import type { Html } from "@effect/ui/html";
 import { Pencil, Users } from "lucide";
 import { portraitUrl } from "../../api/Taverne.ts";
-import { ago } from "../../components/ago.ts";
+import { ago } from "../../components/ago/ago.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import type { Group } from "../../queries/characters/ListGroups.ts";

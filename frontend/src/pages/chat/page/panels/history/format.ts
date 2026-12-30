@@ -1,6 +1,6 @@
 import type { Schema } from "effect";
 import type { Chats_Summary } from "../../../../../api/generated.ts";
-import { timeOf } from "../../../../../components/ago.ts";
+import { timeOf } from "../../../../../components/ago/ago.ts";
 import { newestFirst } from "../../../../../queries/chats/ListChats.ts";
 
 /** How the chat history list orders its items. */

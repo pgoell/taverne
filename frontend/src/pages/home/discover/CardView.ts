@@ -3,7 +3,7 @@ import type { Html } from "@effect/ui/html";
 import { ChevronDown, ChevronUp, Maximize2, Pencil, Sparkles, Star } from "lucide";
 import type { Characters_Entry, Discover_DeckFilter } from "../../../api/generated.ts";
 import { pictureUrl } from "../../../api/Taverne.ts";
-import { ago } from "../../../components/ago.ts";
+import { ago } from "../../../components/ago/ago.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import type { MediaPolicy } from "../../../queries/settings/media/ReadExternalMedia.ts";

@@ -89,6 +89,31 @@ description = "Run the frontend dev server"
 dir = "frontend"
 run = "bun --bun run vite"
 
+[tasks."dev:live"]
+description = "Run backend and Vite HMR frontend together with click-to-feedback"
+env = { TAVERNE_DATA = "dev-data" }
+run = '''
+mkdir -p dev-data
+cargo run &
+API_PID=$!
+(cd frontend && bun --bun run vite) &
+WEB_PID=$!
+trap 'kill $API_PID $WEB_PID 2>/dev/null || true' EXIT INT TERM
+wait $API_PID $WEB_PID
+'''
+
+[tasks."feedback:bridge"]
+description = "Run the local T3 Code feedback bridge for https://taverne.pgoell.com"
+dir = "frontend"
+run = '''
+bun -e '
+import { startFeedbackBridge } from "./src/components/feedback/bridge.ts";
+const { url, pairingUrl } = await startFeedbackBridge();
+console.log(`T3 feedback bridge listening on ${url}`);
+console.log(`Open once to pair taverne.pgoell.com:\n${pairingUrl}`);
+'
+'''
+
 [tasks."fe:build"]
 description = "Build the frontend into frontend/dist"
 dir = "frontend"

@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide";
 import type { Chats_Found, Chats_Summary } from "../../../../../api/generated.ts";
-import { ago } from "../../../../../components/ago.ts";
+import { ago } from "../../../../../components/ago/ago.ts";
 import { cn } from "../../../../../components/ui/cn.ts";
 import { Icon } from "../../../../../components/ui/Icon.ts";
 import { Snippet } from "../../../../home/Snippet.ts";
