@@ -155,17 +155,16 @@ fn weighed(books: &[Book], strategy: Strategy) -> Vec<Weighed<'_>> {
 }
 
 fn group_rank(group: Group, strategy: Strategy) -> u8 {
-    match strategy {
-        Strategy::Evenly => 0,
-        Strategy::CharacterFirst => match group {
-            Group::Chat => 0,
-            Group::Character => 1,
-            Group::Global => 2,
+    match group {
+        Group::Chat => 0,
+        Group::Persona => 1,
+        Group::Character => match strategy {
+            Strategy::Evenly | Strategy::CharacterFirst => 2,
+            Strategy::GlobalFirst => 3,
         },
-        Strategy::GlobalFirst => match group {
-            Group::Global => 0,
-            Group::Chat => 1,
-            Group::Character => 2,
+        Group::Global => match strategy {
+            Strategy::Evenly | Strategy::GlobalFirst => 2,
+            Strategy::CharacterFirst => 3,
         },
     }
 }

@@ -51,10 +51,7 @@ pub fn set_global(settings: &mut Settings, names: &[String]) {
 /// The extra lorebooks `world_info_settings.world_info.charLore` links to the
 /// character `stem`.
 pub fn extra_books(settings: &Settings, stem: &str) -> Vec<String> {
-    settings
-        .at(&CHAR_LORE)
-        .or_else(|| settings.at(&LEGACY_CHAR_LORE))
-        .and_then(Value::as_array)
+    char_lore(settings)
         .into_iter()
         .flatten()
         .find(|held| held.get("name").and_then(Value::as_str) == Some(stem))
@@ -71,12 +68,7 @@ pub fn extra_books(settings: &Settings, stem: &str) -> Vec<String> {
 /// the character `stem`, making its entry when there is none, as
 /// `charUpdateAddAuxWorld` does.
 pub fn add_extra_book(settings: &mut Settings, stem: &str, name: &str) {
-    let mut held: Vec<Value> = settings
-        .at(&CHAR_LORE)
-        .or_else(|| settings.at(&LEGACY_CHAR_LORE))
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+    let mut held: Vec<Value> = char_lore(settings).cloned().unwrap_or_default();
     let found = held
         .iter_mut()
         .find(|one| one.get("name").and_then(Value::as_str) == Some(stem));
@@ -105,12 +97,7 @@ pub fn add_extra_book(settings: &mut Settings, stem: &str, name: &str) {
 
 /// Replaces the extra lorebooks linked to character `stem` in `charLore`.
 pub fn set_extra_books(settings: &mut Settings, stem: &str, names: &[String]) {
-    let mut held: Vec<Value> = settings
-        .at(&CHAR_LORE)
-        .or_else(|| settings.at(&LEGACY_CHAR_LORE))
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+    let mut held: Vec<Value> = char_lore(settings).cloned().unwrap_or_default();
     let mut unique: Vec<String> = Vec::with_capacity(names.len());
     for name in names {
         if !name.is_empty() && !unique.contains(name) {
@@ -130,12 +117,7 @@ pub fn set_extra_books(settings: &mut Settings, stem: &str, names: &[String]) {
 /// Updates or removes a character's `charLore` entry when the character is
 /// renamed or deleted.
 pub fn rename_character(settings: &mut Settings, old: &str, new: Option<&str>) {
-    let Some(existing) = settings
-        .at(&CHAR_LORE)
-        .or_else(|| settings.at(&LEGACY_CHAR_LORE))
-        .and_then(Value::as_array)
-        .cloned()
-    else {
+    let Some(existing) = char_lore(settings).cloned() else {
         return;
     };
     let mut updated = Vec::with_capacity(existing.len());
@@ -334,13 +316,15 @@ fn replace_name(names: &[String], from: &str, to: Option<&str>) -> Option<Vec<St
     changed.then_some(out)
 }
 
-fn rename_char_lore_book(settings: &mut Settings, from: &str, to: Option<&str>) {
-    let Some(char_lore) = settings
+fn char_lore(settings: &Settings) -> Option<&Vec<Value>> {
+    settings
         .at(&CHAR_LORE)
         .or_else(|| settings.at(&LEGACY_CHAR_LORE))
         .and_then(Value::as_array)
-        .cloned()
-    else {
+}
+
+fn rename_char_lore_book(settings: &mut Settings, from: &str, to: Option<&str>) {
+    let Some(char_lore) = char_lore(settings).cloned() else {
         return;
     };
     let mut next_entries = Vec::with_capacity(char_lore.len());

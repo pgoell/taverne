@@ -12,7 +12,7 @@ pub use settings::{
 
 use std::collections::HashSet;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::{fs, result};
 
 use serde::Serialize;
@@ -129,7 +129,7 @@ impl<'a> Worlds<'a> {
         }
         let new = self.path(to)?;
         let stem = self.file_name(to)?;
-        if new != old && new.exists() {
+        if new != old && new.exists() && !same_file(&old, &new) {
             return Err(WorldsError::Taken(stem));
         }
         fs::rename(&old, &new).map_err(|source| WorldsError::Io { path: old, source })?;
@@ -182,6 +182,9 @@ impl<'a> Worlds<'a> {
         if let Some(name) = selection.chat_book.filter(|name| !name.is_empty()) {
             wanted.push((name, Group::Chat));
         }
+        if let Some(name) = selection.persona_book.filter(|name| !name.is_empty()) {
+            wanted.push((name, Group::Persona));
+        }
         for card in selection.cards {
             let world = card.extensions.world.as_str();
             if !world.is_empty() && !claimed(world, selection.chat_book, selection.global) {
@@ -192,11 +195,6 @@ impl<'a> Worlds<'a> {
             if !name.is_empty() && !claimed(name, selection.chat_book, selection.global) {
                 wanted.push((name.as_str(), Group::Character));
             }
-        }
-        if let Some(name) = selection.persona_book.filter(|name| !name.is_empty())
-            && !claimed(name, selection.chat_book, selection.global)
-        {
-            wanted.push((name, Group::Character));
         }
         wanted.extend(
             selection
@@ -237,13 +235,25 @@ impl<'a> Worlds<'a> {
                 .and_then(|raw| raw.get("name"))
                 .and_then(Value::as_str)
                 .is_none_or(str::is_empty);
+            let book_file = self.file_name(&book.name).ok();
             let imported_default = format!("{}'s Lorebook", card.name);
+            let default_file = self.file_name(&imported_default).ok();
             let already_loaded = taken.contains(book.name.as_str())
-                || (unnamed && taken.contains(imported_default.as_str()));
+                || book_file
+                    .as_deref()
+                    .is_some_and(|file| taken_files.contains(file))
+                || (unnamed
+                    && (taken.contains(imported_default.as_str())
+                        || default_file
+                            .as_deref()
+                            .is_some_and(|file| taken_files.contains(file))));
             if already_loaded {
                 continue;
             }
             taken.insert(book.name.clone());
+            if let Some(file) = book_file {
+                taken_files.insert(file);
+            }
             let at = books
                 .iter()
                 .filter(|held| held.group <= Group::Character)
@@ -279,4 +289,19 @@ fn embedded(card: &Card) -> Option<Book> {
 
 fn claimed(name: &str, chat_book: Option<&str>, global: &[String]) -> bool {
     chat_book == Some(name) || global.iter().any(|selected| selected == name)
+}
+
+#[cfg(unix)]
+fn same_file(left: &Path, right: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (fs::metadata(left), fs::metadata(right)) {
+        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn same_file(left: &Path, right: &Path) -> bool {
+    left.to_string_lossy()
+        .eq_ignore_ascii_case(&right.to_string_lossy())
 }

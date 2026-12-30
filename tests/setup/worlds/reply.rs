@@ -179,3 +179,54 @@ async fn prompt_preview_reports_activated_lorebook_entries() {
     assert_eq!(shown["lore"][0]["place"], "Before character");
     assert!(shown["lore"][0]["tokens"].as_u64().unwrap() > 0);
 }
+
+#[tokio::test]
+async fn extracted_embedded_book_with_colon_in_name_injects_entry_once() {
+    let (scene, revision) = Scene::new("reply-colon-extract", vec![quick(&["Okay."], 0)]).await;
+    let data = scene.fixture.data();
+    let characters = taverne::store::characters::Characters::new(data.clone());
+    let mut found = characters.read(BEA).unwrap();
+    found.card.character_book = Some(json!({
+        "name": "Lore: Town",
+        "entries": [{
+            "id": 1,
+            "name": "Town Gate",
+            "keys": ["gate"],
+            "content": "The town gate closes at dusk.",
+            "enabled": true,
+            "constant": true
+        }]
+    }));
+    characters.edit(BEA, &found.card).unwrap();
+
+    let (status, extracted) = ask(
+        scene.app.clone(),
+        "POST",
+        &format!("/api/characters/{BEA}/world"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{extracted}");
+    assert_eq!(
+        extracted["card"]["data"]["extensions"]["world"],
+        "Lore Town"
+    );
+
+    let events = scene
+        .reply(json!({"revision": revision, "text": "Look at the gate.", "model": MODEL}))
+        .await;
+    assert_eq!(done(&events)["message"]["mes"], "Okay.");
+
+    let combined: String = scene.fake.bodies()[0]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|m| m["content"].as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(
+        combined.matches("The town gate closes at dusk.").count(),
+        1,
+        "{combined}"
+    );
+}

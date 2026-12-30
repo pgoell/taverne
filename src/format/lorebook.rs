@@ -30,16 +30,19 @@ pub fn from_character_book(book: &Value) -> Value {
             taken.insert(id_key(id));
         }
     }
+    let mut used: HashSet<String> = HashSet::new();
     let mut next_id = 0usize;
     for (index, fields) in items.iter_mut().enumerate() {
         let id = match fields.get("id").filter(|id| !id.is_null()) {
-            Some(existing) => existing.clone(),
-            None => {
-                while taken.contains(&next_id.to_string()) {
+            Some(existing) if used.insert(id_key(existing)) => existing.clone(),
+            _ => {
+                while taken.contains(&next_id.to_string()) || used.contains(&next_id.to_string()) {
                     next_id += 1;
                 }
                 let assigned = Value::from(next_id);
-                taken.insert(next_id.to_string());
+                let key = next_id.to_string();
+                taken.insert(key.clone());
+                used.insert(key);
                 fields.insert("id".to_owned(), assigned.clone());
                 next_id += 1;
                 assigned

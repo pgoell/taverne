@@ -20,16 +20,17 @@ use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::tokens::TokenCounter;
 
-/// How entries from chat, character and global books are ordered relative to
-/// each other, `world_info_character_strategy`.
+/// How character and global books are ordered relative to each other,
+/// `world_info_character_strategy`. Chat lore always ranks first and persona
+/// lore second under every strategy, as SillyTavern's `getSortedEntries` does.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Strategy {
-    /// `0`: weigh every book's entries together by `order` alone.
+    /// `0`: weigh character and global entries together by `order` alone.
     Evenly,
-    /// `1`: chat lore, then character lore, then global lore.
+    /// `1`: character lore before global lore.
     #[default]
     CharacterFirst,
-    /// `2`: global lore, then chat lore, then character lore.
+    /// `2`: global lore before character lore.
     GlobalFirst,
 }
 
