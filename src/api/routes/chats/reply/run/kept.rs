@@ -14,6 +14,7 @@ use serde_json::{Map, Value};
 use super::{Arrived, Reply, repair};
 use crate::api::error::Error;
 use crate::api::routes::chats::now;
+use crate::api::routes::chats::reply::lore;
 use crate::api::routes::chats::reply::turn::plan::Plan;
 use crate::api::routes::chats::reply::{CacheBreak, Done, Ended, Used};
 use crate::format::chat::{Chat, NewMessage, Speaker};
@@ -95,7 +96,7 @@ impl Reply {
         };
         let mut kept = held.clone();
         self.keep_state(&mut kept);
-        if kept.lines() != held.lines() {
+        if kept.header() != held.header() || kept.lines() != held.lines() {
             let saved = self.shared.chats().change(
                 self.home.folder(),
                 &self.chat,
@@ -208,7 +209,16 @@ impl Reply {
             greeting.keep(chat);
         }
         if let Some(timers) = &self.turn.timers {
-            let _kept = chat.set_metadata("timedWorldInfo", Some(timers.clone()));
+            let current = chat
+                .header()
+                .and_then(|header| header.metadata())
+                .and_then(|metadata| metadata.get("timedWorldInfo"))
+                .cloned();
+            let merged =
+                lore::merge_timers(self.turn.timers_before.as_ref(), timers, current.as_ref());
+            if current.is_some() || has_timers(&merged) {
+                let _kept = chat.set_metadata("timedWorldInfo", Some(merged));
+            }
         }
     }
 
@@ -268,6 +278,15 @@ impl Reply {
         }
         extra
     }
+}
+
+fn has_timers(timers: &Value) -> bool {
+    ["sticky", "cooldown"].iter().any(|key| {
+        timers
+            .get(*key)
+            .and_then(Value::as_object)
+            .is_some_and(|entries| !entries.is_empty())
+    })
 }
 
 fn ended(arrived: &Arrived) -> Ended {

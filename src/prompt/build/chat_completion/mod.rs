@@ -489,6 +489,7 @@ impl Filling<'_, '_> {
         let opening = self.message(Role::System, line, Source::NewExampleChat);
         let kept = examples::fitting(
             self.fields,
+            self.request.world_info,
             self.request.group,
             &opening,
             self.budget,

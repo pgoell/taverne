@@ -54,13 +54,19 @@ impl Characters {
             .character_book
             .clone()
             .ok_or_else(|| CharacterError::NoBook(stem.to_owned()))?;
-        let name = book
+        let fallback = format!("{}'s Lorebook", found.card.name);
+        let worlds = Worlds::new(&self.data);
+        let candidate = book
             .get("name")
             .and_then(Value::as_str)
+            .filter(|name| !name.is_empty());
+        let saved_name = candidate
+            .and_then(|name| worlds.file_name(name).ok())
             .filter(|name| !name.is_empty())
-            .map_or_else(|| format!("{}'s Lorebook", found.card.name), str::to_owned);
-        Worlds::new(&self.data).save(&name, &lorebook::from_character_book(&book))?;
-        found.card.extensions.world = name;
+            .map(Ok)
+            .unwrap_or_else(|| worlds.file_name(&fallback))?;
+        worlds.save(&saved_name, &lorebook::from_character_book(&book))?;
+        found.card.extensions.world = saved_name;
         self.edit(stem, &found.card)?;
         Ok(found)
     }

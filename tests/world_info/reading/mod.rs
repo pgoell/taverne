@@ -1,9 +1,10 @@
+mod selection;
+
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
-use taverne::format::card::{Card, Extensions};
 use taverne::prompt::world_info::book::{
     Book, CharacterFilter, Entry, Group, Logic, Place, Role, Source,
 };
@@ -55,34 +56,6 @@ impl Drop for Scratch {
 
 fn entries_of(raw: &Value) -> Vec<Entry> {
     Book::read("lore", Group::Global, raw).entries
-}
-
-/// A card that names `world` and carries `character_book`.
-fn card(world: &str, character_book: Option<Value>) -> Card {
-    Card {
-        name: "Ada".to_owned(),
-        character_book,
-        extensions: Extensions {
-            world: world.to_owned(),
-            ..Extensions::default()
-        },
-        ..Card::default()
-    }
-}
-
-fn selected(
-    scratch: &Scratch,
-    card: Option<&Card>,
-    chat_book: Option<&str>,
-    global: &[String],
-) -> Vec<(String, Group)> {
-    scratch
-        .worlds()
-        .selected(card, chat_book, global)
-        .expect("the books are read")
-        .into_iter()
-        .map(|book| (book.name, book.group))
-        .collect()
 }
 
 #[test]
@@ -228,14 +201,6 @@ fn a_world_file_without_entries_reads_as_an_empty_book() {
 }
 
 #[test]
-fn a_book_with_no_file_is_an_error_to_load_and_left_out_of_a_selection() {
-    let scratch = Scratch::new("missing");
-
-    assert!(scratch.worlds().load("missing", Group::Global).is_err());
-    assert!(selected(&scratch, None, Some("missing"), &["gone".to_owned()]).is_empty());
-}
-
-#[test]
 fn a_cards_lorebook_reads_through_the_spec_names() {
     let raw = json!({ "name": "Ada's lore", "entries": [{
         "id": 4,
@@ -330,86 +295,6 @@ fn a_cards_lorebook_without_a_name_is_named_after_the_card() {
 }
 
 #[test]
-fn the_books_of_a_chat_come_from_the_chat_the_card_and_the_global_selection() {
-    let scratch = Scratch::new("selection");
-    for name in ["chat-lore", "card-lore", "global-lore", "other-lore"] {
-        scratch.write(name, &json!({ "entries": {} }));
-    }
-    let card = card("card-lore", None);
-
-    let found = selected(
-        &scratch,
-        Some(&card),
-        Some("chat-lore"),
-        &["global-lore".to_owned(), "other-lore".to_owned()],
-    );
-
-    assert_eq!(
-        found,
-        [
-            ("chat-lore".to_owned(), Group::Chat),
-            ("card-lore".to_owned(), Group::Character),
-            ("global-lore".to_owned(), Group::Global),
-            ("other-lore".to_owned(), Group::Global),
-        ]
-    );
-}
-
-#[test]
-fn a_book_two_selections_name_is_read_once() {
-    let scratch = Scratch::new("shared");
-    scratch.write("shared", &json!({ "entries": {} }));
-    let card = card("shared", None);
-
-    let as_global = selected(&scratch, Some(&card), None, &["shared".to_owned()]);
-    let as_chat = selected(&scratch, Some(&card), Some("shared"), &[]);
-
-    assert_eq!(as_global, [("shared".to_owned(), Group::Global)]);
-    assert_eq!(as_chat, [("shared".to_owned(), Group::Chat)]);
-}
-
-#[test]
-fn the_book_a_card_carries_comes_after_the_one_it_names() {
-    let scratch = Scratch::new("carried");
-    scratch.write("card-lore", &json!({ "entries": {} }));
-    scratch.write("global-lore", &json!({ "entries": {} }));
-    let carried = json!({ "name": "carried", "entries": [{ "enabled": true, "keys": ["sword"] }] });
-    let card = card("card-lore", Some(carried));
-
-    let found = selected(&scratch, Some(&card), None, &["global-lore".to_owned()]);
-
-    assert_eq!(
-        found,
-        [
-            ("card-lore".to_owned(), Group::Character),
-            ("carried".to_owned(), Group::Character),
-            ("global-lore".to_owned(), Group::Global),
-        ]
-    );
-}
-
-#[test]
-fn a_carried_book_whose_name_a_selected_file_has_is_left_to_the_file() {
-    let scratch = Scratch::new("imported");
-    scratch.write("card-lore", &json!({ "entries": {} }));
-    let carried =
-        json!({ "name": "card-lore", "entries": [{ "enabled": true, "keys": ["sword"] }] });
-    let card = card("card-lore", Some(carried));
-
-    let found = selected(&scratch, Some(&card), None, &[]);
-
-    assert_eq!(found, [("card-lore".to_owned(), Group::Character)]);
-}
-
-#[test]
-fn an_empty_carried_book_is_left_out() {
-    let scratch = Scratch::new("empty-carried");
-    let card = card("", Some(json!({ "name": "carried", "entries": [] })));
-
-    assert!(selected(&scratch, Some(&card), None, &[]).is_empty());
-}
-
-#[test]
 fn a_vectorized_entry_activates_on_its_keys_and_when_a_vector_search_names_it() {
     let books = [book(&[
         json!({ "uid": 1, "key": ["sword"], "vectorized": true }),
@@ -500,4 +385,51 @@ fn an_entry_of_a_card_book_activates_like_one_of_a_world_file() {
     assert_eq!(uids(&out.after), [2]);
     assert_eq!(out.after[0].book, "carried");
     assert_eq!(out.after[0].content, "It is sharp.");
+}
+
+#[test]
+fn from_character_book_reads_comment_fallback_null_extensions_and_object_entries() {
+    let raw = json!({
+        "entries": {
+            "0": {
+                "enabled": true,
+                "keys": ["sword"],
+                "comment": "Fallback title",
+                "case_sensitive": true,
+                "position": "after_char",
+                "extensions": { "position": null }
+            }
+        }
+    });
+
+    let found = Book::from_character_book("Ada", Group::Character, &raw);
+
+    assert_eq!(found.entries.len(), 1);
+    assert_eq!(found.entries[0].title, "Fallback title");
+    assert_eq!(found.entries[0].case_sensitive, Some(true));
+    assert_eq!(found.entries[0].place, Place::After);
+}
+
+#[test]
+fn lorebook_conversion_preserves_null_and_duplicate_ids_name_fallback_and_selective_default() {
+    let raw = json!({
+        "entries": [
+            { "id": null, "name": "First", "keys": ["a"], "secondary_keys": ["b"], "enabled": true },
+            { "id": null, "comment": "Second", "enabled": true },
+            { "id": 1, "name": "ExplicitOne", "enabled": true },
+            { "id": 1, "name": "DuplicateOne", "enabled": true }
+        ]
+    });
+
+    let converted = taverne::format::lorebook::from_character_book(&raw);
+    let entries = converted["entries"].as_object().unwrap();
+
+    assert_eq!(entries.len(), 4);
+    assert_eq!(entries["0"]["comment"], "First");
+    assert_eq!(entries["0"]["selective"], true);
+    assert_eq!(entries["1"]["comment"], "ExplicitOne");
+    assert_eq!(entries["2"]["comment"], "Second");
+    assert_eq!(entries["2"]["key"], json!([]));
+    assert_eq!(entries["2"]["order"], 100);
+    assert_eq!(entries["3"]["comment"], "DuplicateOne");
 }

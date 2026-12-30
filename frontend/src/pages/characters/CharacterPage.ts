@@ -25,6 +25,7 @@ import {
   policyOf,
   ReadExternalMedia,
 } from "../../queries/settings/media/ReadExternalMedia.ts";
+import { ListCharacterWorlds } from "../../queries/worlds/ListCharacterWorlds.ts";
 import { ListWorlds } from "../../queries/worlds/ListWorlds.ts";
 import { AppRoute, assistantUrl, chatUrl } from "../../routes.ts";
 import { Sprites } from "../chat/extensions/expressions/SpritesPanel.ts";
@@ -34,11 +35,15 @@ import {
   CreateCard,
   DeleteCard,
   DuplicateCard,
+  ExtractCharacterWorld,
   ReplacePicture,
   SaveCard,
+  SetCharacterWorlds,
 } from "./actions.ts";
 import {
   advanced,
+  CharacterLorebooks,
+  embeddedBookCount,
   Field,
   fieldOf,
   Greetings,
@@ -72,6 +77,10 @@ const CharacterDef = Html.component({
       args: ({ props }) => (props.card === null ? undefined : { card: props.card }),
     },
     worlds: { query: ListWorlds, args: () => ({}) },
+    extraWorlds: {
+      query: ListCharacterWorlds,
+      args: ({ props }) => (props.card === null ? undefined : { card: props.card }),
+    },
     media: { query: ReadExternalMedia, args: () => ({}) },
   },
 });
@@ -255,6 +264,13 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
                   AsyncResult.getOrElse(h.queries.worlds, () => undefined)?.names,
                   worldOf(data, model.draft),
                 ),
+                card !== null &&
+                  CharacterLorebooks(h, {
+                    names: AsyncResult.getOrElse(h.queries.worlds, () => undefined)?.names,
+                    extra: AsyncResult.getOrElse(h.queries.extraWorlds, () => ({ names: [] }))
+                      .names,
+                    embeddedCount: embeddedBookCount(data),
+                  }),
               ),
               CreatorNotes(
                 h,
@@ -353,6 +369,36 @@ export const CharacterPageNoDeps = CharacterDef.make({
         }),
         status: "",
       }),
+    AddedExtraWorld: ($, { name }) => {
+      const card = $.props.card;
+      if (card === null) return $.model;
+      const held: ReadonlyArray<string> = AsyncResult.getOrElse($.queries.extraWorlds, () => ({
+        names: [],
+      })).names;
+      const names = held.includes(name) ? held : [...held, name];
+      return $.evolve({ error: "", status: "" }).run(SetCharacterWorlds.make({ card, names }));
+    },
+    RemovedExtraWorld: ($, { name }) => {
+      const card = $.props.card;
+      if (card === null) return $.model;
+      const held: ReadonlyArray<string> = AsyncResult.getOrElse($.queries.extraWorlds, () => ({
+        names: [],
+      })).names;
+      const names = held.filter((other) => other !== name);
+      return $.evolve({ error: "", status: "" }).run(SetCharacterWorlds.make({ card, names }));
+    },
+    ClickedExtractWorld: ($) => {
+      const card = $.props.card;
+      return card === null
+        ? $.model
+        : $.evolve({ error: "", status: "" }).run(ExtractCharacterWorld.make({ card }));
+    },
+    SucceededExtraWorlds: ($) => $.evolve({ status: "Updated lorebooks.", error: "" }),
+    SucceededExtractWorld: ($, { world }) =>
+      $.evolve({
+        status: world === "" ? "Extracted lorebook." : `Extracted to "${world}".`,
+        error: "",
+      }),
     UpdatedGreeting: ($, { index, text }) =>
       $.evolve({
         draft: (draft) => ({
@@ -434,12 +480,15 @@ export const CharacterPage = CharacterPageNoDeps.pipe(
     Layer.mergeAll(
       ReadCard.layer,
       ListWorlds.layer,
+      ListCharacterWorlds.layer,
       ReadExternalMedia.layer,
       SaveCard.layer,
       CreateCard.layer,
       ReplacePicture.layer,
       DeleteCard.layer,
       DuplicateCard.layer,
+      SetCharacterWorlds.layer,
+      ExtractCharacterWorld.layer,
     ).pipe(Layer.provide(Taverne.layer())),
   ),
 );

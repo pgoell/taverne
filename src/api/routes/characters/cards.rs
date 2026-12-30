@@ -19,7 +19,9 @@ use crate::api::state::Shared;
 use crate::format::card::Card;
 use crate::store::characters::{Character, Characters, Chats};
 use crate::store::index::CardEntry;
+use crate::store::settings::file::Settings;
 use crate::store::settings::tags;
+use crate::store::worlds;
 
 /// A character as the list shows it, read from the index rather than the PNG.
 #[derive(Debug, Serialize, ToSchema)]
@@ -383,6 +385,10 @@ async fn rename(
     let moved = cards(&shared).rename(&card, &renamed.name)?;
     if moved.stem != card {
         move_tags(&shared, &card, Some(&moved.stem))?;
+        Settings::change::<_, Error>(shared.data(), |settings| {
+            worlds::rename_character(settings, &card, Some(&moved.stem));
+            Ok(())
+        })?;
     }
     Ok(axum::Json(Shown::of(&moved)))
 }
@@ -416,6 +422,10 @@ async fn delete(
     };
     cards(&shared).delete(&card, chats)?;
     move_tags(&shared, &card, None)?;
+    Settings::change::<_, Error>(shared.data(), |settings| {
+        worlds::rename_character(settings, &card, None);
+        Ok(())
+    })?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -453,6 +463,10 @@ async fn delete_many(
     for card in &doomed.characters {
         cards.delete(card, chats)?;
         move_tags(&shared, card, None)?;
+        Settings::change::<_, Error>(shared.data(), |settings| {
+            worlds::rename_character(settings, card, None);
+            Ok(())
+        })?;
     }
     Ok(StatusCode::NO_CONTENT)
 }

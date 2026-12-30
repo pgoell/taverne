@@ -2,7 +2,18 @@ import { Command, Component, Head, Router } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { BookOpen, ChevronLeft, Globe, Plus, WandSparkles } from "lucide";
+import {
+  BookOpen,
+  ChevronLeft,
+  Download,
+  FileUp,
+  Globe,
+  Pencil,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+  WandSparkles,
+} from "lucide";
 import { Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
 import { glass } from "../../components/ui/glass.ts";
@@ -12,22 +23,44 @@ import { Unsaved } from "../../components/unsaved/Unsaved.ts";
 import { ListWorlds } from "../../queries/worlds/ListWorlds.ts";
 import { ReadWorld } from "../../queries/worlds/ReadWorld.ts";
 import { AppRoute, assistantUrl } from "../../routes.ts";
-import { PickGlobalWorlds, SaveWorld, WorldsMessage } from "./actions.ts";
+import {
+  DeleteWorld,
+  ImportWorld,
+  PickGlobalWorlds,
+  RenameWorld,
+  SaveWorld,
+  WorldsMessage,
+} from "./actions.ts";
 import { EntryView } from "./EntryView.ts";
 import {
+  type Entry,
   entriesOf,
+  keys,
   nameTaken,
+  storedName,
+  text,
+  validWorldName,
   type World,
   withField,
   withNewEntry,
   withoutEntry,
 } from "./entries.ts";
 
+const splitKeys = (value: string) =>
+  value
+    .split(",")
+    .map((key) => key.trim())
+    .filter((key) => key !== "");
+
 const WorldsModel = Schema.Struct({
   draft: Schema.NullOr(Schema.Record(Schema.String, Schema.Json)),
   open: Schema.NullOr(Schema.String),
+  rawKeys: Schema.Record(Schema.String, Schema.String),
+  filter: Schema.String,
+  renaming: Schema.NullOr(Schema.String),
+  confirmingDelete: Schema.Boolean,
   newName: Schema.String,
-  taken: Schema.Boolean,
+  nameError: Schema.String,
   status: Schema.String,
   error: Schema.String,
 });
@@ -57,7 +90,7 @@ const List = (
   global: ReadonlyArray<string>,
   current: string | null,
   newName: string,
-  taken: boolean,
+  nameError: string,
 ) =>
   h.aside
     .class(
@@ -82,11 +115,30 @@ const List = (
             .disabled(newName.trim() === "")
             .children(Icon(h, Plus, "size-4")),
         ),
-      taken &&
+      nameError !== "" &&
         h.p
           .class(cn("-mt-1 mb-2 px-1 text-xs text-destructive"))
           .attr("role", "alert")
-          .children("That name is taken."),
+          .children(nameError),
+      h.div.class(cn("mb-2 flex items-center gap-1.5")).children(
+        h.label.class(cn(quietButton, "h-8 flex-1 cursor-pointer justify-center text-xs")).children(
+          Icon(h, FileUp, "size-3.5"),
+          "Import JSON",
+          h.input
+            .class(cn("sr-only"))
+            .attrs({ type: "file", accept: ".json,application/json" })
+            .value("")
+            .on("change", ({ files }) => WorldsMessage.ChoseImport({ files })),
+        ),
+        h.a
+          .class(cn(quietButton, "h-8 px-2 text-xs"))
+          .attrs({
+            href: AppRoute.print(AppRoute.Settings({ search: { section: "worlds" } })),
+            title: "Global lorebook settings",
+            "aria-label": "Global lorebook settings",
+          })
+          .children(Icon(h, SlidersHorizontal, "size-3.5")),
+      ),
       names.length === 0 &&
         h.p.class(cn("px-2 text-sm text-muted-foreground")).children("No lorebooks yet."),
       ...names.map((name) => {
@@ -127,8 +179,20 @@ const List = (
       }),
     );
 
+const matchesFilter = (entry: Entry, needle: string): boolean => {
+  if (needle === "") return true;
+  return (
+    text(entry, "comment").toLowerCase().includes(needle) ||
+    text(entry, "content").toLowerCase().includes(needle) ||
+    keys(entry, "key").some((key) => key.toLowerCase().includes(needle)) ||
+    keys(entry, "keysecondary").some((key) => key.toLowerCase().includes(needle))
+  );
+};
+
 const Editor = (h: H, name: string, world: World, model: WorldsModel) => {
-  const entries = entriesOf(world);
+  const allEntries = entriesOf(world);
+  const needle = model.filter.trim().toLowerCase();
+  const entries = allEntries.filter(([, entry]) => matchesFilter(entry, needle));
   return h.div.class(cn("flex min-w-0 flex-1 flex-col")).children(
     h.header
       .class(
@@ -142,13 +206,66 @@ const Editor = (h: H, name: string, world: World, model: WorldsModel) => {
             "aria-label": "All lorebooks",
           })
           .children(Icon(h, ChevronLeft, "size-4")),
-        h.h2.class(cn("min-w-0 truncate font-serif text-lg")).children(name),
+        model.renaming !== null
+          ? h.form
+              .class(cn("flex min-w-0 items-center gap-1.5"))
+              .on("submit", WorldsMessage.SubmittedRename())
+              .children(
+                h.input
+                  .class(cn(input, "h-8 w-44"))
+                  .attr("aria-label", "Rename lorebook")
+                  .value(model.renaming)
+                  .on("input", ({ value }) => WorldsMessage.UpdatedRenameText({ text: value })),
+                h.button
+                  .class(cn(quietButton, "h-8 px-2 text-xs"))
+                  .attr("type", "submit")
+                  .children("Rename"),
+                h.button
+                  .class(cn(quietButton, "h-8 px-2 text-xs"))
+                  .attr("type", "button")
+                  .on("click", WorldsMessage.CancelledRename())
+                  .children("Cancel"),
+              )
+          : h.h2.class(cn("min-w-0 truncate font-serif text-lg")).children(name),
         h.span
           .class(cn("hidden text-sm text-muted-foreground sm:inline"))
-          .children(`${entries.length} entries`),
+          .children(`${allEntries.length} entries`),
         h.span.class(cn("flex-1")),
         Note(h, model.error, "error"),
         Note(h, model.status),
+        model.renaming === null &&
+          h.button
+            .class(cn(quietButton, "px-2"))
+            .attrs({ type: "button", title: "Rename lorebook", "aria-label": "Rename lorebook" })
+            .on("click", WorldsMessage.ClickedStartRename())
+            .children(Icon(h, Pencil, "size-3.5")),
+        h.a
+          .class(cn(quietButton, "px-2"))
+          .attrs({
+            href: `/api/worlds/${encodeURIComponent(name)}`,
+            download: `${name}.json`,
+            title: "Export JSON",
+            "aria-label": "Export lorebook JSON",
+          })
+          .children(Icon(h, Download, "size-3.5")),
+        h.button
+          .class(
+            cn(
+              quietButton,
+              "px-2 hover:text-destructive",
+              model.confirmingDelete && "text-destructive",
+            ),
+          )
+          .attrs({
+            type: "button",
+            title: model.confirmingDelete ? "Click again to delete" : "Delete lorebook",
+            "aria-label": "Delete lorebook",
+          })
+          .on("click", WorldsMessage.ClickedDeleteWorld())
+          .children(
+            Icon(h, Trash2, "size-3.5"),
+            model.confirmingDelete && h.span.class(cn("text-xs")).children("Confirm"),
+          ),
         h.a
           .class(quietButton)
           .attr("href", assistantUrl(undefined, { world: name }))
@@ -171,7 +288,24 @@ const Editor = (h: H, name: string, world: World, model: WorldsModel) => {
       ),
     h.div.class(cn("flex-1 overflow-y-auto")).children(
       h.div.class(cn("mx-auto flex max-w-4xl flex-col gap-2 p-3 sm:px-6 sm:py-5")).children(
-        ...entries.map(([uid, entry]) => EntryView(h, uid, entry, uid === model.open)),
+        allEntries.length > 0 &&
+          h.input
+            .class(cn(input, "mb-1 h-8"))
+            .attrs({
+              type: "search",
+              placeholder: "Filter entries by title, key, or content…",
+              "aria-label": "Filter entries",
+            })
+            .value(model.filter)
+            .on("input", ({ value }) => WorldsMessage.UpdatedFilter({ text: value })),
+        ...entries.map(([uid, entry]) =>
+          EntryView(h, uid, entry, uid === model.open, uid === model.open ? model.rawKeys : {}),
+        ),
+        entries.length === 0 &&
+          needle !== "" &&
+          h.p
+            .class(cn("py-4 text-center text-sm text-muted-foreground"))
+            .children("No entries match that filter."),
         h.button
           .class(cn(quietButton, "self-start"))
           .attr("type", "button")
@@ -190,7 +324,7 @@ const view = WorldsDef.fragment((h, model: WorldsModel) => {
   return h.main
     .class(cn(glass, "flex min-w-0 flex-1 overflow-hidden"))
     .children(
-      List(h, listed.names, listed.global, name, model.newName, model.taken),
+      List(h, listed.names, listed.global, name, model.newName, model.nameError),
       name === null
         ? h.div
             .class(cn("m-auto hidden max-w-sm text-center text-sm text-muted-foreground md:block"))
@@ -216,18 +350,31 @@ const current = ($: {
 
 /** The lorebooks: a list at the left, and the open one's entries to edit. */
 export const WorldsPageNoDeps = WorldsDef.make({
-  init: () => ({ draft: null, open: null, newName: "", taken: false, status: "", error: "" }),
+  init: () => ({
+    draft: null,
+    open: null,
+    rawKeys: {},
+    filter: "",
+    renaming: null,
+    confirmingDelete: false,
+    newName: "",
+    nameError: "",
+    status: "",
+    error: "",
+  }),
   update: {
-    UpdatedNewName: ($, { text }) => $.evolve({ newName: text, taken: false }),
+    UpdatedNewName: ($, { text }) => $.evolve({ newName: text, nameError: "" }),
     SubmittedNewWorld: ($) => {
       const name = $.model.newName.trim();
       if (name === "") return $.model;
       const listed = AsyncResult.getOrElse($.queries.worlds, () => undefined);
-      return listed === undefined || nameTaken(name, listed.names)
-        ? $.evolve({ taken: true })
-        : $.evolve({ newName: "", error: "" }).run(
-            SaveWorld.make({ name, world: { entries: {} }, created: true }),
-          );
+      if (listed === undefined) return $.model;
+      if (!validWorldName(name)) return $.evolve({ nameError: "That name is not valid." });
+      if (nameTaken(name, listed.names)) return $.evolve({ nameError: "That name is taken." });
+      const saved = storedName(name);
+      return $.evolve({ newName: "", nameError: "", error: "" }).run(
+        SaveWorld.make({ name: saved, world: { entries: {} }, created: true }),
+      );
     },
     ToggledGlobal: ($, { name, global }) => {
       const listed = AsyncResult.getOrElse($.queries.worlds, () => ({ names: [], global: [] }));
@@ -236,24 +383,70 @@ export const WorldsPageNoDeps = WorldsDef.make({
         : listed.global.filter((other) => other !== name);
       return $.run(PickGlobalWorlds.make({ names }));
     },
-    ClickedEntry: ($, { uid }) => $.evolve({ open: (open) => (open === uid ? null : uid) }),
+    UpdatedFilter: ($, { text }) => $.evolve({ filter: text }),
+    ClickedStartRename: ($) =>
+      $.props.name === null
+        ? $.model
+        : $.evolve({ renaming: $.props.name, confirmingDelete: false, error: "" }),
+    UpdatedRenameText: ($, { text }) => $.evolve({ renaming: text }),
+    CancelledRename: ($) => $.evolve({ renaming: null }),
+    SubmittedRename: ($) => {
+      const from = $.props.name;
+      const raw = $.model.renaming?.trim() ?? "";
+      if (from === null || raw === "") return $.evolve({ renaming: null });
+      if (!validWorldName(raw)) return $.evolve({ error: "That name is not valid." });
+      const to = storedName(raw);
+      if (to === from) return $.evolve({ renaming: null });
+      return $.evolve({ renaming: null, error: "", status: "" }).run(
+        RenameWorld.make({ from, to }),
+      );
+    },
+    ClickedDeleteWorld: ($) => {
+      const name = $.props.name;
+      if (name === null) return $.model;
+      return $.model.confirmingDelete
+        ? $.evolve({ confirmingDelete: false, error: "" }).run(DeleteWorld.make({ name }))
+        : $.evolve({ confirmingDelete: true, renaming: null });
+    },
+    DeletedWorld: ($) =>
+      $.evolve({ draft: null, confirmingDelete: false }).run(
+        Router.push(AppRoute, AppRoute.Worlds({ search: {} })).pipe(Command.asNoop),
+      ),
+    ChoseImport: ($, { files }) => {
+      const file = files[0];
+      return file === undefined
+        ? $.model
+        : $.evolve({ error: "", status: "" }).run(ImportWorld.make({ file }));
+    },
+    ClickedEntry: ($, { uid }) =>
+      $.evolve({ open: (open) => (open === uid ? null : uid), rawKeys: {} }),
     UpdatedEntry: ($, { uid, key, value }) => {
       const world = current($);
       return world === undefined
         ? $.model
         : $.evolve({ draft: withField(world, uid, key, value), status: "" });
     },
+    UpdatedKeys: ($, { uid, key, text }) => {
+      const world = current($);
+      return world === undefined
+        ? $.model
+        : $.evolve({
+            draft: withField(world, uid, key, splitKeys(text)),
+            rawKeys: (held) => ({ ...held, [key]: text }),
+            status: "",
+          });
+    },
     ClickedAddEntry: ($) => {
       const world = current($);
       if (world === undefined) return $.model;
       const [next, uid] = withNewEntry(world);
-      return $.evolve({ draft: next, open: uid, status: "" });
+      return $.evolve({ draft: next, open: uid, rawKeys: {}, status: "" });
     },
     ClickedDeleteEntry: ($, { uid }) => {
       const world = current($);
       return world === undefined
         ? $.model
-        : $.evolve({ draft: withoutEntry(world, uid), open: null });
+        : $.evolve({ draft: withoutEntry(world, uid), open: null, rawKeys: {} });
     },
     ClickedSave: ($) => {
       const name = $.props.name;
@@ -264,8 +457,8 @@ export const WorldsPageNoDeps = WorldsDef.make({
             SaveWorld.make({ name, world: draft, created: false }),
           );
     },
-    ClickedDiscard: ($) => $.evolve({ draft: null, status: "", error: "" }),
-    SucceededSave: ($) => $.evolve({ draft: null, status: "Saved.", error: "" }),
+    ClickedDiscard: ($) => $.evolve({ draft: null, rawKeys: {}, status: "", error: "" }),
+    SucceededSave: ($) => $.evolve({ draft: null, rawKeys: {}, status: "Saved.", error: "" }),
     PickedGlobal: ($) => $.evolve({ error: "" }),
     OpenedWorld: ($, { name }) =>
       $.run(Router.push(AppRoute, AppRoute.Worlds({ search: { name } })).pipe(Command.asNoop)),
@@ -277,8 +470,14 @@ export const WorldsPageNoDeps = WorldsDef.make({
 
 export const WorldsPage = WorldsPageNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(ListWorlds.layer, ReadWorld.layer, SaveWorld.layer, PickGlobalWorlds.layer).pipe(
-      Layer.provide(Taverne.layer()),
-    ),
+    Layer.mergeAll(
+      ListWorlds.layer,
+      ReadWorld.layer,
+      SaveWorld.layer,
+      PickGlobalWorlds.layer,
+      RenameWorld.layer,
+      DeleteWorld.layer,
+      ImportWorld.layer,
+    ).pipe(Layer.provide(Taverne.layer())),
   ),
 );

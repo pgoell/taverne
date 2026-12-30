@@ -1,9 +1,10 @@
 import type { Html } from "@effect/ui/html";
-import { Plus, X } from "lucide";
+import { BookOpen, ExternalLink, Plus, X } from "lucide";
 import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { input, Panel, quietButton } from "../../components/ui/Panel.ts";
 import type { CardData } from "../../queries/characters/ReadCard.ts";
+import { AppRoute } from "../../routes.ts";
 import { CharacterMessage } from "./actions.ts";
 
 /** One text field of a V2 card, by its key in `data`. */
@@ -150,19 +151,33 @@ export const worldOptions = (
   ...(names ?? []).map((name) => ({ value: name, label: name })),
 ];
 
+/** Counts the entries inside an embedded `character_book`, or 0 when absent/empty. */
+export const embeddedBookCount = (card: CardData): number => {
+  const book = card.character_book;
+  if (typeof book !== "object" || book === null || Array.isArray(book)) return 0;
+  const entries = (book as { readonly entries?: unknown }).entries;
+  if (Array.isArray(entries)) return entries.length;
+  if (typeof entries === "object" && entries !== null) return Object.keys(entries).length;
+  return 0;
+};
+
 /** The picker for the lorebook every chat with the character draws on. */
 export const WorldPicker = (h: H, names: ReadonlyArray<string> | undefined, current: string) =>
-  h.label.class(cn("flex flex-col gap-1.5")).children(
-    h.span
-      .class(cn("flex items-baseline justify-between gap-3"))
-      .children(
-        h.span.class(cn("text-sm font-medium")).children("Lorebook"),
-        h.span
-          .class(cn("text-xs text-muted-foreground"))
-          .children("Every chat with them draws on it."),
-      ),
+  h.div.class(cn("flex flex-col gap-1.5")).children(
+    h.span.class(cn("flex items-baseline justify-between gap-3")).children(
+      h.span.class(cn("text-sm font-medium")).children("Primary lorebook"),
+      current !== ""
+        ? h.a
+            .class(cn("inline-flex items-center gap-1 text-xs text-primary hover:underline"))
+            .attr("href", AppRoute.print(AppRoute.Worlds({ search: { name: current } })))
+            .children("Open", Icon(h, ExternalLink, "size-3"))
+        : h.span
+            .class(cn("text-xs text-muted-foreground"))
+            .children("Every chat with them draws on it."),
+    ),
     h.select
       .class(cn(input, "px-2"))
+      .attr("aria-label", "Primary lorebook")
       .value(current)
       .on("change", ({ value }) => CharacterMessage.PickedWorld({ name: value }))
       .children(
@@ -171,3 +186,81 @@ export const WorldPicker = (h: H, names: ReadonlyArray<string> | undefined, curr
         ),
       ),
   );
+
+/** Additional lorebooks (`charLore`) and embedded `character_book` extraction. */
+export const CharacterLorebooks = (
+  h: H,
+  options: {
+    readonly names: ReadonlyArray<string> | undefined;
+    readonly extra: ReadonlyArray<string>;
+    readonly embeddedCount: number;
+  },
+) => {
+  const available = (options.names ?? []).filter((name) => !options.extra.includes(name));
+  return h.div.class(cn("flex flex-col gap-3")).children(
+    h.div.class(cn("flex flex-col gap-1.5")).children(
+      h.span
+        .class(cn("flex items-baseline justify-between gap-3"))
+        .children(
+          h.span.class(cn("text-sm font-medium")).children("Additional lorebooks"),
+          h.span
+            .class(cn("text-xs text-muted-foreground"))
+            .children("Extra books linked via SillyTavern charLore."),
+        ),
+      options.extra.length > 0 &&
+        h.div.class(cn("flex flex-wrap gap-1.5")).children(
+          ...options.extra.map((name) =>
+            h.span
+              .class(
+                cn(
+                  "inline-flex items-center gap-1.5 rounded-full border border-border bg-black/20 px-2.5 py-1 text-xs",
+                ),
+              )
+              .children(
+                h.a
+                  .class(cn("hover:text-primary hover:underline"))
+                  .attr("href", AppRoute.print(AppRoute.Worlds({ search: { name } })))
+                  .children(name),
+                h.button
+                  .class(cn("text-muted-foreground hover:text-destructive"))
+                  .attrs({ type: "button", "aria-label": `Remove ${name}` })
+                  .on("click", CharacterMessage.RemovedExtraWorld({ name }))
+                  .children(Icon(h, X, "size-3")),
+              ),
+          ),
+        ),
+      available.length > 0 &&
+        h.select
+          .class(cn(input, "px-2"))
+          .attr("aria-label", "Add additional lorebook")
+          .value("")
+          .on("change", ({ value }) =>
+            value === "" ? undefined : CharacterMessage.AddedExtraWorld({ name: value }),
+          )
+          .children(
+            h.option.attr("value", "").children("Add additional lorebook…"),
+            ...available.map((name) => h.option.attr("value", name).children(name)),
+          ),
+    ),
+    options.embeddedCount > 0 &&
+      h.div
+        .class(
+          cn(
+            "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-black/15 px-3 py-2 text-xs",
+          ),
+        )
+        .children(
+          h.span
+            .class(cn("inline-flex items-center gap-1.5 text-muted-foreground"))
+            .children(
+              Icon(h, BookOpen, "size-3.5 text-primary"),
+              `Embedded character_book (${options.embeddedCount} ${options.embeddedCount === 1 ? "entry" : "entries"})`,
+            ),
+          h.button
+            .class(cn(quietButton, "h-7 px-2.5 text-xs"))
+            .attr("type", "button")
+            .on("click", CharacterMessage.ClickedExtractWorld())
+            .children("Extract to lorebook"),
+        ),
+  );
+};

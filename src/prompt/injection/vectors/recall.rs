@@ -357,19 +357,22 @@ impl Memory<'_> {
     async fn sync_books(&self, books: &[Book], every: bool) -> Result<Vec<String>, RecallError> {
         let mut collections = Vec::new();
         for book in books {
+            let mut seen = HashSet::new();
             let items: Vec<Item> = searched(book, every)
-                .map(|entry| Item {
-                    hash: hash(&entry.content),
-                    index: entry.uid,
-                    text: entry.content.clone(),
+                .filter_map(|entry| {
+                    let digest = hash(&entry.content);
+                    seen.insert(digest).then(|| Item {
+                        hash: digest,
+                        index: entry.uid,
+                        text: entry.content.clone(),
+                    })
                 })
                 .collect();
-            if items.is_empty() {
-                continue;
-            }
             let collection = book_collection(&book.name);
             self.sync(&collection, items).await?;
-            collections.push(collection);
+            if !seen.is_empty() {
+                collections.push(collection);
+            }
         }
         Ok(collections)
     }
@@ -505,12 +508,12 @@ fn bank_text(found: &[Found]) -> Option<String> {
     Some(text)
 }
 
-/// The entries of `book` a vector search weighs: switched on, with content,
-/// and marked `vectorized` unless `every` entry is.
+/// The entries of `book` a vector search weighs: switched on, non-constant,
+/// with content, and marked `vectorized` unless `every` entry is.
 fn searched(book: &Book, every: bool) -> impl Iterator<Item = &Entry> {
     book.entries
         .iter()
-        .filter(|entry| !entry.disabled && !entry.content.is_empty())
+        .filter(|entry| !entry.disabled && !entry.constant && !entry.content.is_empty())
         .filter(move |entry| entry.vectorized || every)
 }
 

@@ -4986,6 +4986,91 @@
         }
       }
     },
+    "/api/characters/{card}/worlds": {
+      "get": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Reads the additional lorebooks (`charLore`) linked to a character.",
+        "operationId": "listCharacterWorlds",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The character's additional lorebooks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/worlds.CharacterBooks"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No card of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Sets the additional lorebooks (`charLore`) linked to a character.",
+        "operationId": "setCharacterWorlds",
+        "parameters": [
+          {
+            "name": "card",
+            "in": "path",
+            "description": "The card's file name without `.png`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/worlds.CharacterBooks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The additional lorebooks are updated."
+          },
+          "404": {
+            "description": "No card of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/chats/recent": {
       "get": {
         "tags": [
@@ -7374,6 +7459,60 @@
           },
           "409": {
             "description": "The chat changed since that revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/chats/{chat}/world": {
+      "put": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Links a lorebook to one group chat.",
+        "operationId": "linkGroupChatWorld",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group's id, which names its file.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat",
+            "in": "path",
+            "description": "The chat's file name without `.jsonl`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chats.Linked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The chat is linked."
+          },
+          "404": {
+            "description": "No such group, or no such chat of it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10984,6 +11123,49 @@
         }
       }
     },
+    "/api/worlds/settings": {
+      "get": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Reads the global World Info scan, budget, and ordering settings.",
+        "operationId": "readWorldSettings",
+        "responses": {
+          "200": {
+            "description": "The global World Info settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/worlds.Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Updates the global World Info scan, budget, and ordering settings.",
+        "operationId": "saveWorldSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/worlds.Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The settings are written."
+          }
+        }
+      }
+    },
     "/api/worlds/{name}": {
       "get": {
         "tags": [
@@ -11068,6 +11250,111 @@
           },
           "400": {
             "description": "The body is no world file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Deletes a lorebook and cleans up references in global selection, `charLore`,\nand persona lorebooks.",
+        "operationId": "deleteWorld",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The lorebook's name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The lorebook is deleted."
+          },
+          "404": {
+            "description": "No lorebook of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/worlds/{name}/rename": {
+      "post": {
+        "tags": [
+          "worlds"
+        ],
+        "summary": "Renames a lorebook and updates references in global selection, `charLore`,\nand persona lorebooks.",
+        "operationId": "renameWorld",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The lorebook's current name.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/worlds.Renamed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The lorebook's new name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/worlds.Named"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file can be named that.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No lorebook of that name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A lorebook of the new name already exists.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15503,7 +15790,9 @@
           "messages",
           "tokens",
           "max_context",
-          "left_out"
+          "left_out",
+          "lore",
+          "lore_over_budget"
         ],
         "properties": {
           "cached_until": {
@@ -15527,6 +15816,17 @@
               "$ref": "#/components/schemas/reply.LeftOut"
             },
             "description": "The attachments the prompt goes without, and why."
+          },
+          "lore": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/reply.ShownLore"
+            },
+            "description": "The lorebook entries activated for this prompt."
+          },
+          "lore_over_budget": {
+            "type": "boolean",
+            "description": "Whether the world info token budget cut activation short."
           },
           "max_context": {
             "type": "integer",
@@ -15630,6 +15930,36 @@
           "tokens": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "reply.ShownLore": {
+        "type": "object",
+        "description": "One lorebook entry that activated for the prompt.",
+        "required": [
+          "book",
+          "uid",
+          "title",
+          "place",
+          "tokens"
+        ],
+        "properties": {
+          "book": {
+            "type": "string"
+          },
+          "place": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "uid": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -17439,6 +17769,21 @@
         },
         "additionalProperties": false
       },
+      "worlds.CharacterBooks": {
+        "type": "object",
+        "description": "Extra lorebooks linked to one character (`charLore`).",
+        "required": [
+          "names"
+        ],
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "worlds.Global": {
         "type": "object",
         "description": "Which lorebooks every chat draws on.",
@@ -17487,6 +17832,95 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "worlds.Named": {
+        "type": "object",
+        "description": "The sanitized name a renamed lorebook landed under.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "worlds.Renamed": {
+        "type": "object",
+        "description": "A new name for a lorebook.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "worlds.Settings": {
+        "type": "object",
+        "description": "Global World Info scan, budget, and ordering settings.",
+        "required": [
+          "scan_depth",
+          "budget_percent",
+          "budget_cap",
+          "include_names",
+          "recursive",
+          "max_recursion_steps",
+          "min_activations",
+          "min_activations_depth_max",
+          "case_sensitive",
+          "match_whole_words",
+          "use_group_scoring",
+          "character_strategy"
+        ],
+        "properties": {
+          "budget_cap": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "budget_percent": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "case_sensitive": {
+            "type": "boolean"
+          },
+          "character_strategy": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`0` evenly, `1` character first, `2` global first.",
+            "minimum": 0
+          },
+          "include_names": {
+            "type": "boolean"
+          },
+          "match_whole_words": {
+            "type": "boolean"
+          },
+          "max_recursion_steps": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "min_activations": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "min_activations_depth_max": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "recursive": {
+            "type": "boolean"
+          },
+          "scan_depth": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "use_group_scoring": {
+            "type": "boolean"
           }
         }
       }

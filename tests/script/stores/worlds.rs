@@ -33,13 +33,20 @@ fn world_turns_a_book_on_and_off_in_the_global_selection() {
 
     pipe(&folder, "/world Atlas");
     assert_eq!(
-        folder.read_settings()["world_info"]["globalSelect"],
+        folder.read_settings()["world_info_settings"]["world_info"]["globalSelect"],
         json!(["Atlas"])
+    );
+
+    pipe(&folder, "/world Atlas");
+    assert_eq!(
+        folder.read_settings()["world_info_settings"]["world_info"]["globalSelect"],
+        json!(["Atlas"]),
+        "turning an already-selected book on does not duplicate it"
     );
 
     pipe(&folder, "/world state=off Atlas");
     assert_eq!(
-        folder.read_settings()["world_info"]["globalSelect"],
+        folder.read_settings()["world_info_settings"]["world_info"]["globalSelect"],
         json!([])
     );
 }
@@ -52,7 +59,7 @@ fn world_with_no_name_turns_every_book_off() {
     pipe(&folder, "/world");
 
     assert_eq!(
-        folder.read_settings()["world_info"]["globalSelect"],
+        folder.read_settings()["world_info_settings"]["world_info"]["globalSelect"],
         json!([]),
         "onWorldInfoChange with no name clears the selection"
     );
@@ -65,7 +72,7 @@ fn world_leaves_out_a_name_no_book_has() {
     pipe(&folder, "/world Nowhere");
 
     assert_eq!(
-        folder.read_settings()["world_info"]["globalSelect"],
+        folder.read_settings()["world_info_settings"]["world_info"]["globalSelect"],
         json!([])
     );
 }
@@ -152,7 +159,7 @@ fn getcharbook_answers_the_extra_books_as_a_json_list() {
 
     assert_eq!(name, r#"["Character Book Ada"]"#);
     assert_eq!(
-        folder.read_settings()["world_info"]["charLore"][0]["name"],
+        folder.read_settings()["world_info_settings"]["world_info"]["charLore"][0]["name"],
         json!("Ada"),
         "charLore keys a character by its avatar without the extension, as getCharaFilename does"
     );
@@ -512,4 +519,77 @@ fn a_book_the_commands_wrote_reads_back_as_json_the_file_holds() {
         "every entry carries its own uid: {:?}",
         Value::Object(entries.clone())
     );
+    assert_eq!(book["entries"]["1"]["displayIndex"], json!(1));
+}
+
+#[test]
+fn setentryfield_can_clear_nullable_fields_to_null() {
+    let folder = atlas("set-entry-clear");
+
+    pipe(&folder, "/setentryfield file=Atlas uid=0 field=scanDepth 5");
+    assert_eq!(
+        folder.read_book("Atlas")["entries"]["0"]["scanDepth"],
+        json!(5)
+    );
+
+    pipe(
+        &folder,
+        "/setentryfield file=Atlas uid=0 field=scanDepth null",
+    );
+    assert_eq!(
+        folder.read_book("Atlas")["entries"]["0"]["scanDepth"],
+        Value::Null
+    );
+
+    pipe(
+        &folder,
+        "/setentryfield file=Atlas uid=0 field=caseSensitive on",
+    );
+    assert_eq!(
+        folder.read_book("Atlas")["entries"]["0"]["caseSensitive"],
+        json!(true)
+    );
+
+    pipe(
+        &folder,
+        "/setentryfield file=Atlas uid=0 field=caseSensitive null",
+    );
+    assert_eq!(
+        folder.read_book("Atlas")["entries"]["0"]["caseSensitive"],
+        Value::Null
+    );
+}
+
+#[test]
+fn findentry_searches_character_filter_fields() {
+    let folder = atlas("find-entry-filter");
+    pipe(
+        &folder,
+        "/setentryfield file=Atlas uid=0 field=characterFilterNames Ada,Bob",
+    );
+
+    assert_eq!(
+        pipe(
+            &folder,
+            "/findentry file=Atlas field=characterFilterNames Bob"
+        ),
+        "0"
+    );
+}
+
+#[test]
+fn wi_timed_effect_sets_protected_true_so_the_next_scan_keeps_it() {
+    let folder = Folder::new("timed-protected");
+    folder.book(
+        "Atlas",
+        json!({"0": {"uid": 0, "key": ["engine"], "content": "x", "sticky": 5}}),
+    );
+
+    pipe(
+        &folder,
+        "/wi-set-timed-effect file=Atlas uid=0 effect=sticky on",
+    );
+
+    let timer = &folder.read_metadata()["timedWorldInfo"]["sticky"]["Atlas.0"];
+    assert_eq!(timer["protected"], json!(true));
 }

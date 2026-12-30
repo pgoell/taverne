@@ -34,6 +34,21 @@ pub struct Prompt {
     /// Index into `messages` of the deepest cache breakpoint, when caching marks
     /// the prompt.
     pub cached_until: Option<usize>,
+    /// The lorebook entries activated for this prompt.
+    pub lore: Vec<ShownLore>,
+    /// Whether the world info token budget cut activation short.
+    pub lore_over_budget: bool,
+}
+
+/// One lorebook entry that activated for the prompt.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = reply::ShownLore)]
+pub struct ShownLore {
+    pub book: String,
+    pub uid: i64,
+    pub title: String,
+    pub place: String,
+    pub tokens: usize,
 }
 
 /// One message of the prompt and what put it there.
@@ -150,6 +165,8 @@ impl Prompt {
             exceeded: turn.exceeded,
             left_out: turn.left_out,
             cached_until,
+            lore: turn.lore_hits,
+            lore_over_budget: turn.lore_over_budget,
         }
     }
 }

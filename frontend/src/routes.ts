@@ -7,6 +7,7 @@ export const SettingsSection = Schema.Literals([
   "connection",
   "generation",
   "prompts",
+  "worlds",
   "profiles",
   "personas",
   "speech",

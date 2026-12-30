@@ -26,12 +26,11 @@ pub(super) use plan::Wanted;
 use text::{Server, Text};
 
 use super::Kind;
-use super::lore::recall::recall;
-use super::lore::{self, Lore, books};
+use super::lore::{self, TurnLore};
 use super::media::{self, LeftOut, Pending};
 use crate::api::error::Error;
 use crate::api::routes::chats::messages::filling::{
-    Filled, Filling, Place, clock, fill_greeting, header_of, persona_of, user_name,
+    Filled, Filling, Place, clock, fill_greeting, persona_of, user_name,
 };
 use crate::api::state::Shared;
 use crate::extensions::script::tools::Actions;
@@ -96,8 +95,15 @@ pub(super) struct Turn {
     /// What the turn wrote is held against this when the round is saved, so
     /// that a name a tool's closure wrote in between is kept.
     pub variables_before: Variables,
+    /// The world info timers the chat held before the scan, used for 3-way
+    /// merging on save.
+    pub timers_before: Option<Value>,
     /// The world info timers the scan left, when a lorebook was in play.
     pub timers: Option<Value>,
+    /// Activated lorebook entries for the Prompt Inspector.
+    pub lore_hits: Vec<shown::ShownLore>,
+    /// Whether the world info token budget cut activation short.
+    pub lore_over_budget: bool,
     /// The automation ids of the world info entries that activated, which the
     /// quick replies of an automation id run on.
     pub automations: Vec<String>,
@@ -315,30 +321,37 @@ pub(super) async fn prepare(
         0,
     );
     let greeting = fill_greeting(&mut prompted, |text| filling.fill(text));
-    let books = books(shared, &settings, &character, &prompted)?;
-    let recalled = recall(shared, &settings, &home, chat_id, &prompted, &books).await;
-    recalled.hide(&mut prompted);
     let persona = persona_of(&settings, &prompted);
     let mut context = context_of(&prompted, &mut variables);
     context.summary = held(&chat).to_owned();
-    let mut header = header_of(&prompted);
-    let lore = Lore {
-        books: &books,
-        forced: &recalled.entries,
-        settings: &settings,
-        card,
-        character: &character,
-        kind,
-        preset: &preset,
-    };
-    let scanned = lore.activate(&context, &mut variables, &mut header);
-    let timers = scanned.as_ref().and_then(|_| lore::timers(&header));
-    let mut activated =
-        scanned.map(|found| scripts.prompt_world_info(&found, &context, &mut variables));
-    let automations = activated
-        .as_ref()
-        .map(|found| lore::automations(&books, found))
-        .unwrap_or_default();
+    let prepared = lore::prepare(
+        &TurnLore {
+            shared,
+            settings: &settings,
+            cast,
+            home: &home,
+            chat_id,
+            card,
+            character: &character,
+            persona: persona.as_ref(),
+            scripts: &scripts,
+            kind,
+            skip_wian: wanted.skip_wian,
+        },
+        &mut prompted,
+        &mut context,
+        &mut variables,
+    )
+    .await?;
+    let lore::Prepared {
+        recalled,
+        activated,
+        timers_before,
+        timers,
+        automations,
+        hits: lore_hits,
+        over_budget: lore_over_budget,
+    } = prepared;
     let continuing = matches!(plan, Some(Plan::Continue(_)));
     let rewritten = scripts.prompt_chat(&prompted, continuing, &context, &mut variables);
     let mut left_out = Vec::new();
@@ -361,17 +374,20 @@ pub(super) async fn prepare(
         (true, false) => Split::new(&thinking.template),
         (true, true) => Split::thinking(&thinking.template),
     };
-    let note = Note::read(prompted.header().and_then(Header::metadata), &settings);
-    let chara_note = CharaNote::read(&settings, card);
+    let mut note = Note::read(prompted.header().and_then(Header::metadata), &settings);
+    if wanted.skip_wian {
+        note.interval = 0;
+        note.text.clear();
+    }
+    let chara_note = (!wanted.skip_wian)
+        .then(|| CharaNote::read(&settings, card))
+        .flatten();
     let depth_prompt = &character.extensions.depth_prompt;
     let member_depth_prompts = party
         .as_ref()
         .map(|party| party.depth_prompts(&context, &mut variables))
         .unwrap_or_default();
     let summary = Summaries::read(&settings).summary(&chat);
-    if let Some(found) = activated.as_mut().filter(|_| wanted.skip_wian) {
-        found.at_depth.clear();
-    }
     let mut injections = Sources {
         note: &note,
         chara_note: chara_note.as_ref(),
@@ -464,7 +480,10 @@ pub(super) async fn prepare(
         request,
         variables_before: before,
         variables,
+        timers_before,
         timers,
+        lore_hits,
+        lore_over_budget,
         automations,
         greeting,
         user,

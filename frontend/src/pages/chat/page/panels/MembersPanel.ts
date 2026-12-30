@@ -7,8 +7,9 @@ import { cn } from "../../../../components/ui/cn.ts";
 import { glass } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import type { Group } from "../../../../queries/characters/ListGroups.ts";
-import { stemOf } from "../../../../queries/chats/Owner.ts";
+import { type Owner, stemOf } from "../../../../queries/chats/Owner.ts";
 import { AppRoute } from "../../../../routes.ts";
+import { ChatWorldPicker } from "../../../worlds/ChatWorldPicker.ts";
 import { ChatPageMessage } from "../../actions.ts";
 
 /** One member of a group as the chat shows them. */
@@ -138,6 +139,9 @@ export const MembersPanel = (
   h: Html.H<ChatPageMessage>,
   options: {
     readonly group: Group;
+    readonly owner: Owner;
+    readonly chat: string | undefined;
+    readonly chatWorld: string;
     readonly cast: ReadonlyArray<Member>;
     readonly messages: number;
     readonly ready: boolean;
@@ -212,6 +216,17 @@ export const MembersPanel = (
           ...options.cast.map((member, index) =>
             MemberRow(h, member, index, gallery, options.ready),
           ),
+        ),
+      options.chat !== undefined &&
+        h.div.class(cn("border-t border-border pt-4")).children(
+          ChatWorldPicker(h, {
+            key: `group-chat-world-${options.chat}`,
+            props: {
+              owner: options.owner,
+              chat: options.chat,
+              current: options.chatWorld,
+            },
+          }),
         ),
     );
 };

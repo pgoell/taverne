@@ -58,6 +58,9 @@ impl Field {
     /// `typeof entry[field]` branches on, so a field a hand-written file gave
     /// another type keeps being read as that type.
     pub(super) fn written(&self, value: &str, held: Option<&Value>) -> Value {
+        if matches!(self.kind, Kind::MaybeNumber | Kind::MaybeFlag) && is_cleared(value) {
+            return Value::Null;
+        }
         match held {
             Some(Value::Array(_)) => list(value),
             Some(Value::Bool(_)) => Value::Bool(is_on(value)),
@@ -75,6 +78,11 @@ impl Field {
             Kind::Text => Value::from(value),
         }
     }
+}
+
+fn is_cleared(value: &str) -> bool {
+    let trimmed = value.trim();
+    trimmed.is_empty() || trimmed.eq_ignore_ascii_case("null")
 }
 
 /// `DEFAULT_DEPTH` of SillyTavern's `public/scripts/world-info.js`.

@@ -5,8 +5,10 @@ import { cn } from "../../../../components/ui/cn.ts";
 import { glass } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import type { Character } from "../../../../queries/characters/ReadCharacter.ts";
+import type { Owner } from "../../../../queries/chats/Owner.ts";
 import type { MediaPolicy } from "../../../../queries/settings/media/ReadExternalMedia.ts";
 import { AppRoute, assistantUrl } from "../../../../routes.ts";
+import { ChatWorldPicker } from "../../../worlds/ChatWorldPicker.ts";
 import { ChatPageMessage } from "../../actions.ts";
 import { ChatQuickReplySets } from "../../extensions/quickReplies/ChatSets.ts";
 import { BlockedMedia } from "../../messages/MessageView.ts";
@@ -48,7 +50,9 @@ export const CharacterPanel = (
   h: Html.H<ChatPageMessage>,
   options: {
     readonly card: string;
+    readonly owner: Owner;
     readonly chat: string | undefined;
+    readonly chatWorld: string;
     readonly character: Character | undefined;
     readonly messages: number;
     readonly open: boolean;
@@ -163,12 +167,30 @@ export const CharacterPanel = (
           render(options.character.description, options.media, "char-desc"),
           "min-w-0 border-t border-border pt-4 text-sm text-muted-foreground",
         ),
-      h.div
-        .class(cn("mt-1 flex flex-col gap-2.5 border-t border-border pt-4"))
-        .children(
-          Row(h, "Messages", String(options.messages)),
-          Row(h, "World info", options.character?.world || "None"),
+      h.div.class(cn("mt-1 flex flex-col gap-2.5 border-t border-border pt-4")).children(
+        Row(h, "Messages", String(options.messages)),
+        h.div.class(cn("flex items-center justify-between gap-4 text-sm")).children(
+          h.span.class(cn("text-muted-foreground")).children("Character lorebook"),
+          options.character?.world
+            ? h.a
+                .class(cn("truncate text-primary hover:underline"))
+                .attr(
+                  "href",
+                  AppRoute.print(AppRoute.Worlds({ search: { name: options.character.world } })),
+                )
+                .children(options.character.world)
+            : h.span.class(cn("truncate text-muted-foreground")).children("None"),
         ),
+        options.chat !== undefined &&
+          ChatWorldPicker(h, {
+            key: `chat-world-${options.chat}`,
+            props: {
+              owner: options.owner,
+              chat: options.chat,
+              current: options.chatWorld,
+            },
+          }),
+      ),
       ChatQuickReplySets(h, {
         props: {
           card: options.card,

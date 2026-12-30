@@ -4,6 +4,7 @@ import { Effect, Layer, Schema } from "effect";
 import {
   AlertCircle,
   Archive,
+  BookOpen,
   Check,
   Database,
   type IconNode,
@@ -40,6 +41,9 @@ const Generation = Component.lazy("Generation", () =>
 );
 const Prompts = Component.lazy("Prompts", () =>
   import("./prompts/Prompts.ts").then((module) => module.Prompts),
+);
+const WorldsSettings = Component.lazy("WorldsSettings", () =>
+  import("../worlds/WorldsSettings.ts").then((module) => module.WorldsSettings),
 );
 const Personas = Component.lazy("Personas", () =>
   import("./personas/Personas.ts").then((module) => module.Personas),
@@ -109,6 +113,12 @@ const groups: ReadonlyArray<SectionGroup> = [
         label: "Prompts",
         hint: "System prompts and ordering",
         icon: ListOrdered,
+      },
+      {
+        section: "worlds",
+        label: "Lorebooks",
+        hint: "Scan depth, token budget, and recursion",
+        icon: BookOpen,
       },
     ],
   },
@@ -375,6 +385,8 @@ const view = SettingsDef.fragment((h, model: SettingsModel) => {
                 return Generation(s, { key: "generation", fallback });
               case "prompts":
                 return Prompts(s, { key: "prompts", fallback });
+              case "worlds":
+                return WorldsSettings(s, { key: "worlds", fallback });
               case "profiles":
                 return Profiles(s, { key: "profiles", fallback });
               case "personas":

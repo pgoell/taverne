@@ -130,8 +130,7 @@ pub(super) fn cards(
                 .unwrap_or_default(),
             profile,
             profile_hash,
-            read.as_ref()
-                .is_some_and(|card| card.character_book.is_some()),
+            read.as_ref().is_some_and(has_embedded_lorebook),
             read.as_ref()
                 .map(|card| i64::try_from(card.alternate_greetings.len()).unwrap_or(i64::MAX))
                 .unwrap_or_default(),
@@ -146,6 +145,22 @@ pub(super) fn cards(
     known.cards = updated;
     known.seen_cards = generation;
     Ok(())
+}
+
+fn has_embedded_lorebook(card: &crate::format::card::Card) -> bool {
+    let Some(entries) = card
+        .character_book
+        .as_ref()
+        .and_then(serde_json::Value::as_object)
+        .and_then(|book| book.get("entries"))
+    else {
+        return false;
+    };
+    match entries {
+        serde_json::Value::Array(items) => !items.is_empty(),
+        serde_json::Value::Object(items) => !items.is_empty(),
+        _ => false,
+    }
 }
 
 /// Brings the `chat` and `message` tables in line with the chats folders: the

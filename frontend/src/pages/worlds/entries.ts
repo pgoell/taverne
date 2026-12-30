@@ -18,6 +18,13 @@ export const positions: ReadonlyArray<{ readonly value: number; readonly label: 
   { value: 7, label: "Outlet" },
 ];
 
+/** Whose turn an entry at a depth is injected as, by `role`. */
+export const roles: ReadonlyArray<{ readonly value: number; readonly label: string }> = [
+  { value: 0, label: "System" },
+  { value: 1, label: "User" },
+  { value: 2, label: "Assistant" },
+];
+
 /** How secondary keys combine with the primary ones, by `selectiveLogic`. */
 export const logics: ReadonlyArray<{ readonly value: number; readonly label: string }> = [
   { value: 0, label: "and any" },
@@ -29,6 +36,12 @@ export const logics: ReadonlyArray<{ readonly value: number; readonly label: str
 const isRecord = (value: unknown): value is { readonly [key: string]: Schema.Json } =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const numericId = (id: string): number | null => {
+  if (id.trim() === "") return null;
+  const parsed = Number(id);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
 /** A lorebook's entries, ordered as SillyTavern lists them: `displayIndex`, then uid. */
 export const entriesOf = (world: World): ReadonlyArray<readonly [string, Entry]> => {
   const entries = isRecord(world.entries) ? world.entries : {};
@@ -36,7 +49,14 @@ export const entriesOf = (world: World): ReadonlyArray<readonly [string, Entry]>
     isRecord(entry) && typeof entry.displayIndex === "number" ? entry.displayIndex : 0;
   return Object.entries(entries)
     .filter((pair): pair is [string, Entry] => isRecord(pair[1]))
-    .sort(([a, x], [b, y]) => order(x) - order(y) || Number(a) - Number(b));
+    .sort(([a, x], [b, y]) => {
+      const byIndex = order(x) - order(y);
+      if (byIndex !== 0) return byIndex;
+      const na = numericId(a);
+      const nb = numericId(b);
+      if (na !== null && nb !== null) return na - nb;
+      return a.localeCompare(b);
+    });
 };
 
 /** A field's text, or empty. */
@@ -113,11 +133,19 @@ const template = {
 /** The lorebook with a new, empty entry at its end, and that entry's uid. */
 export const withNewEntry = (world: World): readonly [World, string] => {
   const present = entriesOf(world);
-  const uid = present.reduce((top, [id]) => Math.max(top, Number(id) + 1), 0);
+  const uid = present.reduce((top, [id, entry]) => {
+    const fromKey = numericId(id);
+    const fromEntry =
+      typeof entry.uid === "number" && Number.isFinite(entry.uid) ? entry.uid : null;
+    const candidate = fromKey ?? fromEntry;
+    return candidate === null ? top : Math.max(top, candidate + 1);
+  }, 0);
   const entry = { ...template, uid, displayIndex: present.length };
   const entries = isRecord(world.entries) ? world.entries : {};
   return [{ ...world, entries: { ...entries, [String(uid)]: entry } }, String(uid)];
 };
+
+const RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 /**
  * The name the server files a lorebook under, as `safe_name` in
@@ -133,6 +161,12 @@ export const storedName = (name: string): string =>
     })
     .join("")
     .replace(/[. ]+$/, "");
+
+/** Whether `name` produces a valid, non-reserved file name on disk. */
+export const validWorldName = (name: string): boolean => {
+  const stored = storedName(name);
+  return stored !== "" && !RESERVED_NAMES.test(stored);
+};
 
 /** Whether a new lorebook called `name` would land on the file of one in `names`. */
 export const nameTaken = (name: string, names: ReadonlyArray<string>): boolean => {

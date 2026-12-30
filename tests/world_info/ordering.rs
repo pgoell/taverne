@@ -177,3 +177,112 @@ fn an_entry_that_ignores_the_budget_goes_in_anyway() {
     assert!(out.over_budget);
     assert!(without.before.is_empty());
 }
+
+#[test]
+fn character_strategy_keeps_chat_and_persona_ahead_of_character_and_global() {
+    use taverne::prompt::world_info::activation::Strategy;
+
+    let all_scopes = [
+        named_book("world", Group::Global, &[standing(4, 999)]),
+        named_book("card", Group::Character, &[standing(3, 500)]),
+        named_book("persona", Group::Persona, &[standing(2, 10)]),
+        named_book("chat", Group::Chat, &[standing(1, 1)]),
+    ];
+    let without_chat = &all_scopes[..3];
+    let char_and_global = &all_scopes[..2];
+
+    for strategy in [
+        Strategy::Evenly,
+        Strategy::CharacterFirst,
+        Strategy::GlobalFirst,
+    ] {
+        let cap = Settings {
+            strategy,
+            ..capped(10)
+        };
+        assert_eq!(
+            uids(&activated(&all_scopes, &chat(&["anything"]), &cap).before),
+            [1]
+        );
+        assert_eq!(
+            uids(&activated(without_chat, &chat(&["anything"]), &cap).before),
+            [2]
+        );
+    }
+
+    assert_eq!(
+        uids(
+            &activated(
+                char_and_global,
+                &chat(&["anything"]),
+                &Settings {
+                    strategy: Strategy::CharacterFirst,
+                    ..capped(10)
+                },
+            )
+            .before
+        ),
+        [3]
+    );
+    assert_eq!(
+        uids(
+            &activated(
+                char_and_global,
+                &chat(&["anything"]),
+                &Settings {
+                    strategy: Strategy::GlobalFirst,
+                    ..capped(10)
+                },
+            )
+            .before
+        ),
+        [4]
+    );
+    assert_eq!(
+        uids(
+            &activated(
+                char_and_global,
+                &chat(&["anything"]),
+                &Settings {
+                    strategy: Strategy::Evenly,
+                    ..capped(10)
+                },
+            )
+            .before
+        ),
+        [4]
+    );
+}
+
+#[test]
+fn include_names_uses_each_messages_actual_speaker_name() {
+    use taverne::prompt::macros::context::{Context, Message};
+
+    let books = [book(&[
+        json!({ "uid": 1, "key": ["Cid: hello"], "content": "Cid spoke." }),
+        json!({ "uid": 2, "key": ["Bob: hello"], "content": "Bob spoke." }),
+    ])];
+    let context = Context {
+        user: "Ada".to_owned(),
+        char: "Bob".to_owned(),
+        messages: vec![Message {
+            name: "Cid".to_owned(),
+            text: "hello".to_owned(),
+            is_user: false,
+            is_system: false,
+            ..Message::default()
+        }],
+        ..Context::default()
+    };
+
+    let out = activated(
+        &books,
+        &context,
+        &Settings {
+            include_names: true,
+            ..settings()
+        },
+    );
+
+    assert_eq!(uids(&out.before), [1]);
+}

@@ -111,7 +111,7 @@ pub(crate) fn set_kept(
     };
     timed.map(kept).shift_remove(&weighed.key());
     if on {
-        timed.store(kept, &weighed, false);
+        timed.store(kept, &weighed, true);
     }
     Some(Value::Object(timed.stored))
 }

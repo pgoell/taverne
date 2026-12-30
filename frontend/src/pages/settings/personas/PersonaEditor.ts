@@ -150,7 +150,7 @@ const AdvancedFields = <M>(
           .children(
             h.option.attr("value", "").children("None"),
             ...(editing.lorebook !== "" && !worlds.includes(editing.lorebook)
-              ? [h.option.attr("value", editing.lorebook).children(editing.lorebook)]
+              ? [h.option.attr("value", editing.lorebook).children(`${editing.lorebook} (missing)`)]
               : []),
             ...worlds.map((name) => h.option.attr("value", name).children(name)),
           ),

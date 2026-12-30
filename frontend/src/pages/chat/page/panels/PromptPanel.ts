@@ -3,7 +3,12 @@ import { Html } from "@effect/ui/html";
 import { Cause, Duration, Effect, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Check, ChevronsDownUp, ChevronsUpDown, Copy, SlidersHorizontal, X } from "lucide";
-import { type Reply_Origin, Reply_Prompt, type Reply_Shown } from "../../../../api/generated.ts";
+import {
+  type Reply_Origin,
+  Reply_Prompt,
+  type Reply_Shown,
+  type Reply_ShownLore,
+} from "../../../../api/generated.ts";
 import { cn } from "../../../../components/ui/cn.ts";
 import { glass } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
@@ -20,9 +25,31 @@ const presetNames: Readonly<Record<string, string>> = {
   personaDescription: "Persona",
   worldInfoBefore: "Lorebook, before character",
   worldInfoAfter: "Lorebook, after character",
+  authorsNote: "Author's note",
   dialogueExamples: "Dialogue examples",
   chatHistory: "Chat history",
   summary: "Chat summary",
+};
+
+const depthRoleLabel: Readonly<Record<string, string>> = {
+  "0": "system",
+  "1": "user",
+  "2": "assistant",
+};
+
+const partLabel = (part: string): string => {
+  const match = /^customDepthWI_\d+_(\d+)$/.exec(part);
+  if (match !== null) {
+    const role = depthRoleLabel[match[1] ?? ""];
+    return role === undefined || role === "system" ? "Lorebook" : `Lorebook (${role})`;
+  }
+  if (part === "2_floating_prompt") return "Author's note";
+  if (part === "3_vectors") return "Chat memory";
+  if (part === "4_vectors_data_bank") return "Data Bank";
+  if (part === "1_memory") return "Chat summary";
+  if (part === "persona_description") return "Persona";
+  if (part === "depth_prompt" || part.startsWith("depth_prompt_")) return "Character depth prompt";
+  return part;
 };
 
 /** What put a message in the prompt, in words. */
@@ -40,7 +67,7 @@ export const originLabel = (origin: Reply_Origin): string => {
       return `Message #${origin.index}`;
     case "at_depth":
       return origin.parts.length > 0
-        ? `At depth ${origin.depth} · ${origin.parts.join(", ")}`
+        ? `At depth ${origin.depth} · ${origin.parts.map(partLabel).join(", ")}`
         : `At depth ${origin.depth}`;
     case "empty_user_message":
       return "Empty user message";
@@ -290,6 +317,47 @@ const CacheDivider = (h: H, tokens: number) =>
       h.span.class(cn("h-px flex-1 bg-primary/40")),
     );
 
+const LoreSummary = (h: H, lore: ReadonlyArray<Reply_ShownLore>, overBudget: boolean) =>
+  (lore.length > 0 || overBudget) &&
+  h.details.class(cn("rounded-md border border-border bg-black/15")).children(
+    h.summary
+      .class(
+        cn(
+          "flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs select-none",
+        ),
+      )
+      .children(
+        h.span
+          .class(cn("font-medium text-foreground"))
+          .children(`Activated lorebook entries (${lore.length})`),
+        overBudget
+          ? h.span.class(cn("text-dialogue")).children("Budget full")
+          : h.span
+              .class(cn("text-muted-foreground tabular-nums"))
+              .children(`${lore.reduce((sum, item) => sum + item.tokens, 0)}t`),
+      ),
+    h.div.class(cn("flex flex-col gap-1 border-t border-border px-3 py-2 text-xs")).children(
+      overBudget &&
+        h.p
+          .class(cn("mb-1 rounded bg-dialogue/15 px-2 py-1 text-dialogue"))
+          .children("World info token budget reached; lower-priority entries were skipped."),
+      ...lore.map((item) =>
+        h.div.class(cn("flex items-center justify-between gap-2")).children(
+          h.span.class(cn("min-w-0 truncate")).children(
+            h.a
+              .class(cn("text-primary hover:underline"))
+              .attr("href", AppRoute.print(AppRoute.Worlds({ search: { name: item.book } })))
+              .children(item.book),
+            ` · ${item.title || `#${item.uid}`}`,
+          ),
+          h.span
+            .class(cn("shrink-0 text-muted-foreground tabular-nums"))
+            .children(`${item.place} · ${item.tokens}t`),
+        ),
+      ),
+    ),
+  );
+
 const Body = (h: H, prompt: Reply_Prompt, model: PromptPanelModel, total: number) => {
   const needle = model.filter.trim().toLowerCase();
   const cachedUntil = typeof prompt.cached_until === "number" ? prompt.cached_until : null;
@@ -309,6 +377,7 @@ const Body = (h: H, prompt: Reply_Prompt, model: PromptPanelModel, total: number
         );
   return [
     Budget(h, prompt),
+    LoreSummary(h, prompt.lore, prompt.lore_over_budget),
     Toolbar(h, prompt, model, total),
     typeof prompt.exceeded === "string" &&
       h.p

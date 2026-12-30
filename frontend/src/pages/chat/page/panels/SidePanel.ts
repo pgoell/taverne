@@ -5,6 +5,7 @@ import type { Group } from "../../../../queries/characters/ListGroups.ts";
 import type { Character } from "../../../../queries/characters/ReadCharacter.ts";
 import type { Owner } from "../../../../queries/chats/Owner.ts";
 import type { MediaPolicy } from "../../../../queries/settings/media/ReadExternalMedia.ts";
+import { chatWorldOf } from "../../../worlds/ChatWorldPicker.ts";
 import { ChatPageMessage } from "../../actions.ts";
 import type { ChatPage as Page } from "../../messages/Message.ts";
 import { CharacterPanel } from "./CharacterPanel.ts";
@@ -59,10 +60,13 @@ export const SidePanel = (
       props: { owner: options.owner, chat },
       onEmit: { RequestedClose: () => ChatPageMessage.ClickedSummary() },
     });
+  const chatWorld = chatWorldOf(page?.header);
   if (options.card !== undefined)
     return CharacterPanel(h, {
       card: options.card,
+      owner: options.owner,
       chat: options.chat,
+      chatWorld,
       character: options.character,
       messages: options.messages,
       open: options.about,
@@ -72,6 +76,9 @@ export const SidePanel = (
     options.group !== undefined &&
     MembersPanel(h, {
       group: options.group,
+      owner: options.owner,
+      chat: options.chat,
+      chatWorld,
       cast: options.cast,
       messages: options.messages,
       ready: options.ready,

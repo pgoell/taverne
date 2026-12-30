@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use super::fields;
-use crate::extensions::script::commands::{Act, Call, Command};
+use crate::extensions::script::commands::{Act, Arg, Call, Command};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::{Value as Piped, from_json};
@@ -13,25 +13,29 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["createentry", "createlore", "createwi"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("file").needed(), Arg::text("key")],
         act: Act::Now(create),
     },
     Command {
         names: &["findentry", "findlore", "findwi"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("file").needed(), Arg::text("field")],
         act: Act::Now(find),
     },
     Command {
         names: &["getentryfield", "getlorefield", "getwifield"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("file").needed(), Arg::text("field")],
         act: Act::Now(get),
     },
     Command {
         names: &["setentryfield", "setlorefield", "setwifield"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("file").needed(),
+            Arg::text("uid").needed(),
+            Arg::text("field"),
+        ],
         act: Act::Now(set),
     },
 ];
@@ -50,6 +54,7 @@ fn create(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
         return Err(Error::refused("the book holds no free uid"));
     };
     let mut made = fields::template(uid);
+    made["displayIndex"] = Value::from(super::held(&stored).len());
     if let Some(key) = call.named.text("key").filter(|key| !key.is_empty()) {
         made["key"] = fields::list(&key);
         made["addMemo"] = Value::Bool(true);
@@ -195,9 +200,10 @@ fn write_filter(entry: &mut Value, field: &str, value: &str) {
 /// The strings `/findentry` holds its text against: a list's parts, and
 /// anything else as one string.
 fn searched(entry: &Value, field: &str) -> Vec<String> {
-    match entry.get(field) {
+    let found = read_filter(entry, field).or_else(|| entry.get(field).cloned());
+    match found {
         Some(Value::Array(parts)) => parts.iter().map(from_json).collect(),
-        Some(value) => vec![from_json(value)],
+        Some(value) => vec![from_json(&value)],
         None => Vec::new(),
     }
 }

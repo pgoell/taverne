@@ -279,3 +279,69 @@ async fn a_number_written_another_way_changes_nothing() {
         tools[0]
     );
 }
+
+#[tokio::test]
+async fn a_new_lorebook_entry_keeps_zero_and_false_fields_that_differ_from_template() {
+    let scene = Scene::new(
+        "assistant-lorebook-zeroes",
+        vec![
+            calling(&[(
+                "c1",
+                "propose_lorebook_entry",
+                json!({
+                    "lorebook": "Harbour",
+                    "summary": "Depth zero entry.",
+                    "fields": {
+                        "comment": "Harbour note",
+                        "key": ["harbour"],
+                        "content": "Fog at the pier.",
+                        "position": 4,
+                        "depth": 0,
+                        "order": 0,
+                        "selective": false,
+                    }
+                }),
+            )]),
+            quick(&["Proposed."], 0),
+        ],
+    )
+    .await;
+
+    let events = scene.ask(asking("Add a depth 0 harbour entry.")).await;
+    let proposal = named(&events, "proposal")[0];
+
+    let (status, applied) = scene
+        .apply(json!({"target": proposal["target"], "fields": proposal["fields"]}))
+        .await;
+
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let book = read(&scene, Kind::Worlds, "Harbour.json");
+    let entry = &book["entries"]["0"];
+    assert_eq!(entry["depth"], 0);
+    assert_eq!(entry["order"], 0);
+    assert_eq!(entry["selective"], false);
+}
+
+#[tokio::test]
+async fn updating_a_lorebook_entry_keeps_its_existing_map_key() {
+    let scene = Scene::new("assistant-lorebook-mapkey", vec![]).await;
+    taverne::store::worlds::Worlds::new(&scene.fixture.data())
+        .save(
+            "OddKeys",
+            &json!({"entries": {"entry_zero": {"uid": 0, "comment": "Old", "content": "Before"}}}),
+        )
+        .unwrap();
+
+    let (status, applied) = scene
+        .apply(json!({
+            "target": {"area": "lorebook_entry", "lorebook": "OddKeys", "uid": 0},
+            "fields": [{"key": "content", "before": "Before", "after": "After"}],
+        }))
+        .await;
+
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    let book = read(&scene, Kind::Worlds, "OddKeys.json");
+    let entries = book["entries"].as_object().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries["entry_zero"]["content"], "After");
+}

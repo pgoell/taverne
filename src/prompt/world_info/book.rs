@@ -19,13 +19,15 @@ pub(super) const CERTAIN: i64 = 100;
 /// `DEFAULT_WEIGHT`, an entry's pull in its inclusion group's roll.
 pub(super) const DEFAULT_WEIGHT: i64 = 100;
 
-/// Which selection a book came from. The activation pass takes chat lore
-/// first, then character lore, then global lore, as `getSortedEntries` does
-/// under its default `character_first` strategy.
+/// Which selection a book came from. The activation pass always weighs chat
+/// lore first and persona lore second, then orders character and global lore
+/// by `world_info_character_strategy`, as `getSortedEntries` does.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 pub enum Group {
     /// The book the chat names in its metadata.
     Chat,
+    /// The active persona's lorebook.
+    Persona,
     /// The book the card links and the one it carries.
     Character,
     /// The user's global selection.
@@ -295,21 +297,20 @@ impl Book {
     /// field, and `convertCharacterBook` reads a missing one as off.
     pub fn from_character_book(card_name: &str, group: Group, raw: &Value) -> Self {
         let named = fields::text(raw.get("name")).filter(|name| !name.is_empty());
-        let entries = raw
-            .get("entries")
-            .and_then(Value::as_array)
-            .map(|items| {
-                items
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, item)| {
-                        let item = fields::from_spec(item.as_object()?, index);
-                        let uid = fields::whole(item.get("uid")).unwrap_or(0);
-                        Some(fields::entry(uid, &item))
-                    })
-                    .collect()
+        let items: Vec<&Value> = match raw.get("entries") {
+            Some(Value::Array(items)) => items.iter().collect(),
+            Some(Value::Object(items)) => items.values().collect(),
+            _ => Vec::new(),
+        };
+        let entries = items
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, item)| {
+                let item = fields::from_spec(item.as_object()?, index);
+                let uid = fields::whole(item.get("uid")).unwrap_or(0);
+                Some(fields::entry(uid, &item))
             })
-            .unwrap_or_default();
+            .collect();
         Self {
             name: named.unwrap_or_else(|| card_name.to_owned()),
             group,

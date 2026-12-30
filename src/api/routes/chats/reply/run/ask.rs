@@ -21,6 +21,7 @@ use crate::api::routes::chats::reply::turn::cast::{Cast, Home};
 use crate::api::routes::chats::reply::turn::{self, Wanted};
 use crate::api::routes::chats::reply::{Done, Kind, Slot, key_of, save_user};
 use crate::api::state::{Busy, Shared};
+use crate::extensions::script::quick_replies::triggers;
 use crate::format::chat::{NewMessage, Speaker};
 use crate::prompt::macros::context::variables::Variables;
 
@@ -249,7 +250,7 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         .extend(asking.stop.iter().cloned());
     let variables = turn.variables.clone();
     let (out, mut events) = mpsc::unbounded_channel();
-    let revision = save_user(
+    let mut revision = save_user(
         shared,
         &home,
         &asking.chat,
@@ -258,6 +259,14 @@ async fn asked(shared: &Shared, asking: &Asking, held: &Held) -> Result<(Done, V
         &out,
     )
     .await?;
+    triggers::world_info(
+        shared,
+        home.card(),
+        &asking.chat,
+        &turn.automations,
+        &mut revision,
+    )
+    .await;
     let reply = Reply {
         shared: shared.clone(),
         home,
