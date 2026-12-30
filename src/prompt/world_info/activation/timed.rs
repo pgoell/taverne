@@ -126,7 +126,7 @@ pub(super) struct Weighed<'a> {
     /// `entry.hash`. SillyTavern hashes `JSON.stringify(entry)` with its own
     /// string hash, which this cannot reproduce; the number only has to stay
     /// the same for an entry nobody has edited and change for one somebody
-    /// has. Worked out only once a timer asks for it.
+    /// has.
     hash: OnceCell<u32>,
 }
 
@@ -139,7 +139,6 @@ impl<'a> Weighed<'a> {
         }
     }
 
-    /// `entry.hash`.
     pub(super) fn hash(&self) -> u32 {
         *self.hash.get_or_init(|| {
             let mut digest = crc32fast::Hasher::new();

@@ -140,8 +140,7 @@ const MenuRows = (h: H, shown: Shown, controls: Controls, includeMobileEdit: boo
  * row under the message stays one row. The popover sits in the top layer, so
  * the chat's scrolling box cannot clip it, and is placed under its button
  * with CSS anchor positioning, above it where the screen ends; a browser
- * without anchor positioning shows it where it would stand in the page. Its
- * rows are drawn only while it is open, so a long chat draws no closed menus.
+ * without anchor positioning shows it where it would stand in the page.
  */
 const More = (
   h: H,

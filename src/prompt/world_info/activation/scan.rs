@@ -31,8 +31,6 @@ pub(super) struct Buffer {
     recursed: Vec<String>,
     /// `#skew`: how far "min activations" has widened the global scan depth.
     skew: usize,
-    /// Each `/pattern/flags` key compiled once for the whole activation, or
-    /// `None` when it is no regular expression.
     regexes: RefCell<HashMap<String, Option<Regex>>>,
 }
 
@@ -180,8 +178,6 @@ impl Haystack<'_> {
         text.contains(&key)
     }
 
-    /// Whether the text matches `needle` read as a regular expression, or
-    /// `None` when `needle` is no regular expression.
     fn regex_match(&self, needle: &str) -> Option<bool> {
         if !needle.starts_with('/') {
             return None;

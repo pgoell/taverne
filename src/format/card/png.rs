@@ -9,7 +9,6 @@ const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 struct Chunk<'a> {
     kind: [u8; 4],
     data: &'a [u8],
-    /// The whole chunk as the file holds it: length, kind, data and checksum.
     raw: &'a [u8],
 }
 

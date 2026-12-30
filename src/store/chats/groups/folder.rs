@@ -356,10 +356,12 @@ fn owned(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
 }
 
-/// The latest change among the group's chat files and their total length, as
-/// `/api/groups/all` adds them up.
-/// The length and last change of each group chat file, by file stem.
-type ChatFiles = HashMap<String, Vec<(u64, SystemTime)>>;
+struct ChatMeta {
+    bytes: u64,
+    modified: SystemTime,
+}
+
+type ChatFiles = HashMap<String, Vec<ChatMeta>>;
 
 fn chat_files(files: &[PathBuf]) -> ChatFiles {
     let mut found = ChatFiles::new();
@@ -368,10 +370,10 @@ fn chat_files(files: &[PathBuf]) -> ChatFiles {
             continue;
         };
         let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-        found
-            .entry(stem.into_owned())
-            .or_default()
-            .push((stat.len(), modified(&stat)));
+        found.entry(stem.into_owned()).or_default().push(ChatMeta {
+            bytes: stat.len(),
+            modified: modified(&stat),
+        });
     }
     found
 }
@@ -381,13 +383,13 @@ fn chat_stats(group: &Group, files: &ChatFiles) -> (Value, u64) {
     let mut last = Value::from(0);
     let mut latest = 0.0;
     let mut size = 0;
-    for (len, when) in names
+    for meta in names
         .into_iter()
         .filter_map(|name| files.get(name))
         .flatten()
     {
-        size += len;
-        let changed = js_millis(*when);
+        size += meta.bytes;
+        let changed = js_millis(meta.modified);
         if changed.as_f64().unwrap_or_default() > latest {
             latest = changed.as_f64().unwrap_or_default();
             last = changed;

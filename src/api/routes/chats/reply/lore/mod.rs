@@ -10,7 +10,7 @@ use crate::api::error::Error;
 use crate::api::routes::chats::messages::filling::header_of;
 use crate::api::routes::chats::reply::Kind;
 use crate::api::routes::chats::reply::turn::cast::{Cast, Home};
-use crate::api::routes::chats::reply::turn::shown::{LoreHit, ShownLore};
+use crate::api::routes::chats::reply::turn::shown::LoreHit;
 use crate::api::routes::chats::reply::turn::{COUNTER, random};
 use crate::api::state::Shared;
 use crate::format::card::Card;
@@ -300,13 +300,10 @@ pub(in crate::api::routes::chats::reply) fn shown_hits(
                 .map(|entry| entry.title.clone())
                 .unwrap_or_default();
             hits.push(LoreHit {
-                shown: ShownLore {
-                    book: active.book.clone(),
-                    uid: active.uid,
-                    title,
-                    place: place.clone(),
-                    tokens: 0,
-                },
+                book: active.book.clone(),
+                uid: active.uid,
+                title,
+                place: place.clone(),
                 content: active.content.clone(),
             });
         }

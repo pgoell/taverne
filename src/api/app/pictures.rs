@@ -82,39 +82,36 @@ fn matches(held: &HeaderValue, tag: &str) -> bool {
     })
 }
 
-/// `bytes` of media type `kind` as an answer with an `ETag` of their content,
-/// or 304 Not Modified when `held`, the request's `If-None-Match`, names it.
 pub(crate) fn tagged(
-    held: Option<&HeaderValue>,
-    keep: &'static str,
-    kind: &'static str,
+    if_none_match: Option<&HeaderValue>,
+    cache_control: &'static str,
+    content_type: &'static str,
     bytes: Vec<u8>,
 ) -> Response {
     let mut hasher = DefaultHasher::new();
     bytes.hash(&mut hasher);
     let tag = format!("\"{:x}-{:016x}\"", bytes.len(), hasher.finish());
-    if held.is_some_and(|held| matches(held, &tag)) {
+    if if_none_match.is_some_and(|held| matches(held, &tag)) {
         return (
             StatusCode::NOT_MODIFIED,
             [
                 (header::ETAG, tag),
-                (header::CACHE_CONTROL, keep.to_owned()),
+                (header::CACHE_CONTROL, cache_control.to_owned()),
             ],
         )
             .into_response();
     }
     (
         [
-            (header::CONTENT_TYPE, kind.to_owned()),
+            (header::CONTENT_TYPE, content_type.to_owned()),
             (header::ETAG, tag),
-            (header::CACHE_CONTROL, keep.to_owned()),
+            (header::CACHE_CONTROL, cache_control.to_owned()),
         ],
         bytes,
     )
         .into_response()
 }
 
-/// Whether a raw query string names a version, as [`Pinned`]'s `v` does.
 pub(crate) fn pinned(query: Option<&str>) -> bool {
     query.is_some_and(|query| {
         query

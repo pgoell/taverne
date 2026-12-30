@@ -297,8 +297,6 @@ pub(super) fn squash(messages: Vec<Message>, counter: &TokenCounter, model: &str
     out
 }
 
-/// Counts the last message afresh once a run of system messages joined into
-/// it has ended.
 fn recount(out: &mut [Message], grown: &mut bool, counter: &TokenCounter, model: &str) {
     if std::mem::take(grown)
         && let Some(last) = out.last_mut()

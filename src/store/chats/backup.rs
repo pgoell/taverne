@@ -294,7 +294,6 @@ fn prune(
     Ok(())
 }
 
-/// The names of the files in `folder`, or none when there is no such folder.
 fn names(folder: &Path) -> Result<Vec<String>, DataDirError> {
     let read = match fs::read_dir(folder) {
         Ok(read) => read,

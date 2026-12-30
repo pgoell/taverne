@@ -284,7 +284,6 @@ fn tally(text: &str, seen: &mut HashSet<[u8; 32]>) -> Tally {
 
 /// What one line adds. Returns early where the JavaScript throws, which its
 /// `try` turns into skipping the rest of the line.
-/// `seen` holds the SHA-256 of each message text counted so far.
 fn count(line: &Map<String, Value>, seen: &mut HashSet<[u8; 32]>, tally: &mut Tally) -> Option<()> {
     let truthy = |key: &str| line.get(key).is_some_and(is_truthy);
     let mes = if truthy("mes") {

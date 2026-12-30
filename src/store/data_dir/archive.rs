@@ -336,7 +336,7 @@ fn import_entry<R: Read>(
     for segment in &segments {
         dest.push(segment);
     }
-    data.write_with_mode(&dest, &mut Cursor::new(&bytes), false, Durability::Folder)?;
+    data.write_with_mode(&dest, &mut Cursor::new(&bytes), false, Durability::FileOnly)?;
     if let Some(folder) = dest.parent() {
         folders.insert(folder.to_path_buf());
     }

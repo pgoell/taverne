@@ -111,7 +111,6 @@ fn failed(reason: &dyn std::error::Error) -> Error {
 }
 
 impl From<tokio::task::JoinError> for Error {
-    /// Work moved off the async workers that panicked or was cancelled.
     fn from(error: tokio::task::JoinError) -> Self {
         failed(&error)
     }

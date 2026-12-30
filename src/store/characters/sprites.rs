@@ -268,8 +268,6 @@ fn sprite_of(name: &str, path: &Path) -> Option<Sprite> {
     })
 }
 
-/// The sprite name of the file `name`: its name without the extension, or
-/// none for a hidden file or one no browser would show as a picture.
 fn stem_of(name: &str) -> Option<&str> {
     if name.starts_with('.') {
         return None;
@@ -281,8 +279,6 @@ fn stem_of(name: &str) -> Option<&str> {
     Path::new(name).file_stem()?.to_str()
 }
 
-/// The names of the files in `folder`, sorted, or none when there is no
-/// such folder.
 fn names(folder: &Path) -> Result<Vec<String>, SpriteError> {
     let read = match fs::read_dir(folder) {
         Ok(read) => read,

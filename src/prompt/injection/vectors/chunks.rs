@@ -60,8 +60,6 @@ pub fn split(input: &str, length: usize, delimiters: &[&str]) -> Vec<String> {
     merge(flat, length, delimiter)
 }
 
-/// Joins neighbouring parts, each with its length in characters, with
-/// `delimiter` while the joined chunk stays within `length`.
 fn merge<S: AsRef<str> + Into<String>>(
     parts: impl IntoIterator<Item = (S, usize)>,
     length: usize,

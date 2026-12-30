@@ -35,14 +35,15 @@ pub(super) struct Gate<'a> {
     /// `currentRecursionDelayLevel`: the highest delay level a recursion pass
     /// has opened.
     pub(super) level: usize,
-    /// The texts built so far, by the entry fields and pass state that decide
-    /// them, so that entries scanning the same text share it.
     pub(super) haystacks: RefCell<Vec<Reach<'a>>>,
 }
 
-/// One entry's scan depth and sources, whether "min activations" is on, and
-/// the text they reach.
-pub(super) type Reach<'a> = (Option<usize>, &'a [Source], bool, Rc<Haystack<'a>>);
+pub(super) struct Reach<'a> {
+    depth: Option<usize>,
+    sources: &'a [Source],
+    min_activations: bool,
+    haystack: Rc<Haystack<'a>>,
+}
 
 impl<'a> Gate<'a> {
     /// Whether this pass activates the entry: whether its filters, timers and
@@ -201,23 +202,25 @@ impl<'a> Gate<'a> {
         let entry = self.weighed[at].entry;
         let min_activations = state == State::MinActivations;
         let mut haystacks = self.haystacks.borrow_mut();
-        let found = haystacks.iter().find(|(depth, sources, min, _)| {
-            *depth == entry.scan_depth && *sources == entry.sources && *min == min_activations
+        let found = haystacks.iter().find(|reach| {
+            reach.depth == entry.scan_depth
+                && reach.sources == entry.sources
+                && reach.min_activations == min_activations
         });
-        if let Some((.., haystack)) = found {
-            return Rc::clone(haystack);
+        if let Some(reach) = found {
+            return Rc::clone(&reach.haystack);
         }
         let haystack = Rc::new(self.buffer.haystack(
             entry,
             self.settings.scan_depth,
             min_activations,
         ));
-        haystacks.push((
-            entry.scan_depth,
-            &entry.sources,
+        haystacks.push(Reach {
+            depth: entry.scan_depth,
+            sources: &entry.sources,
             min_activations,
-            Rc::clone(&haystack),
-        ));
+            haystack: Rc::clone(&haystack),
+        });
         haystack
     }
 

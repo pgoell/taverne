@@ -238,8 +238,6 @@ struct Pass<'a> {
     /// `allActivatedEntries`, by index into `weighed`, in the order they
     /// activated.
     activated: Vec<usize>,
-    /// By index into `weighed`, whether the entry has activated or failed its
-    /// roll (`failedProbabilityChecks`), so that no later pass weighs it again.
     settled: Vec<bool>,
     /// `allActivatedText`: the budget-counted content activated in earlier
     /// passes.

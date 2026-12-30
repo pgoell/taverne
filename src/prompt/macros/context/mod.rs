@@ -231,8 +231,7 @@ pub struct Context {
     /// this with a fresh value per prompt; holding it still makes every draw
     /// repeatable.
     pub random_seed: u64,
-    /// The chat, oldest message first, shared so a copy of the context with
-    /// one field changed does not copy the chat.
+    /// The chat, oldest message first.
     pub messages: Arc<[Message]>,
     /// `{{firstIncludedMessageId}}`: the chat metadata's
     /// `lastInContextMessageId`, the first message the context still holds.

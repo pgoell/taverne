@@ -20,9 +20,7 @@ pub(crate) struct Features<'a> {
     pub by_stem: HashMap<&'a str, &'a CardProfile>,
     pub tfidf: HashMap<String, SparseVec>,
     pub tags: HashMap<&'a str, Vec<(String, f32)>>,
-    /// Each card's embedding scaled to length one, or all zeros when it has
-    /// none, so that a dot product of two is their cosine.
-    pub embeddings: HashMap<&'a str, Vec<f32>>,
+    pub unit_embeddings: HashMap<&'a str, Vec<f32>>,
 }
 
 impl<'a> Features<'a> {
@@ -51,7 +49,7 @@ impl<'a> Features<'a> {
             by_stem,
             tfidf,
             tags,
-            embeddings,
+            unit_embeddings: embeddings,
         }
     }
 
@@ -61,9 +59,9 @@ impl<'a> Features<'a> {
             _ => 0.0,
         };
         let dense = self
-            .embeddings
+            .unit_embeddings
             .get(a)
-            .zip(self.embeddings.get(b))
+            .zip(self.unit_embeddings.get(b))
             .map(|(ea, eb)| dot(ea, eb).max(0.0));
         match dense {
             Some(emb) => 0.68 * emb + 0.32 * sparse,

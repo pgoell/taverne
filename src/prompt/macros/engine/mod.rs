@@ -119,14 +119,13 @@ pub fn evaluate_dynamic(
     markers::finish(&resolved)
 }
 
-/// Whether the engine would hand `text` back unchanged: it holds no byte that
-/// opens a macro (`{`), a legacy marker (`<`), an escape (`\`) or the else
-/// marker (`\0`), and is short enough that no pass cuts it.
+const ELSE_MARKER_START: u8 = super::registry::ELSE_MARKER.as_bytes()[0];
+
 fn inert(text: &str) -> bool {
     text.len() <= MAX_OUTPUT_BYTES
         && !text
             .bytes()
-            .any(|byte| matches!(byte, b'{' | b'<' | b'\\' | 0))
+            .any(|byte| matches!(byte, b'{' | b'<' | b'\\' | ELSE_MARKER_START))
 }
 
 /// The most text, in bytes, one pass of the engine writes. SillyTavern has no

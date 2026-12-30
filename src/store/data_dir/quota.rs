@@ -12,16 +12,13 @@ const COPY_BUFFER: usize = 64 * 1024;
 /// The mutex serializes quota-checked writes across clones of a [`super::DataDir`]
 /// so concurrent writers cannot both measure the same free space and overshoot
 /// the cap, and so one write's temp file is not counted against another write.
-/// It also holds the bytes of `default-user`, measured once and then kept up
-/// to date by every write and removal through [`super::DataDir`]; `_taverne`,
-/// which SQLite writes to directly, is measured on every write.
+/// `_taverne`, which SQLite writes to directly, is measured on every write.
 #[derive(Debug)]
 pub(super) struct DiskQuota {
     max_bytes: u64,
     user_bytes: Mutex<Option<u64>>,
 }
 
-/// A granted write: the lock on the quota and the bytes the write may use.
 pub(super) struct Reservation<'a> {
     user_bytes: MutexGuard<'a, Option<u64>>,
     user: &'a Path,
@@ -33,8 +30,6 @@ pub(super) struct Reservation<'a> {
 }
 
 impl Reservation<'_> {
-    /// Counts the bytes of the file now at `path`, which replaced the
-    /// reserved one.
     pub(super) fn commit(mut self, path: &Path) {
         let written = file_bytes(path);
         if let Some(used) = self.user_bytes.as_mut() {
@@ -42,15 +37,12 @@ impl Reservation<'_> {
         }
     }
 
-    /// The bytes the write may use, measured on the disk again the first
-    /// time a kept total would turn it down; `written` bytes of it are in
-    /// its temp file already.
-    fn budget_past(&mut self, written: u64) -> Result<u64, DataDirError> {
+    fn budget_past(&mut self, in_flight_temp_bytes: u64) -> Result<u64, DataDirError> {
         if self.measured {
             return Ok(self.budget);
         }
         self.measured = true;
-        let used = dir_bytes(self.user)?.saturating_sub(written);
+        let used = dir_bytes(self.user)?.saturating_sub(in_flight_temp_bytes);
         *self.user_bytes = Some(used);
         let base = used
             .saturating_add(dir_bytes(self.internal)?)
@@ -73,9 +65,7 @@ impl DiskQuota {
 
     /// Acquires the write serialization guard and computes the byte budget
     /// available for writing `target`, accounting for the bytes already
-    /// occupied by `target` when overwriting it. A total kept from earlier
-    /// is measured again before a write is turned down, so files deleted
-    /// behind taverne's back never refuse one.
+    /// occupied by `target` when overwriting it.
     pub(super) fn reserve<'a>(
         &'a self,
         user: &'a Path,
@@ -112,9 +102,6 @@ impl DiskQuota {
         Ok(reserved)
     }
 
-    /// Runs `remove`, which deletes or overwrites `path`, under the quota
-    /// lock, and takes the bytes `path` held off the kept total when it
-    /// succeeds.
     pub(super) fn release<T, E>(
         &self,
         path: &Path,
@@ -136,8 +123,6 @@ impl DiskQuota {
     }
 }
 
-/// Copies from `source` into `dest`, stopping as soon as the bytes written
-/// would pass the budget of `reserved` without writing the overflowing chunk.
 pub(super) fn copy_bounded(
     source: &mut dyn Read,
     dest: &mut dyn Write,

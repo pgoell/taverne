@@ -255,9 +255,6 @@ impl Vectors {
         })
     }
 
-    /// Runs `work` on the kept connection, opened again first when the file
-    /// is no longer the one it has, and dropped when `work` fails, so that a
-    /// file spoiled in place is replaced by the next call.
     fn with<T>(
         &self,
         work: impl FnOnce(&mut Connection) -> Result<T, IndexError>,
@@ -344,9 +341,6 @@ fn floats(bytes: &[u8]) -> Vec<f32> {
     fours.iter().map(|four| f32::from_le_bytes(*four)).collect()
 }
 
-/// Whether an item scoring `score` belongs among the `top` of `found`, which
-/// holds them in the order they were stored; the weakest, the last stored of
-/// those that score least, goes to make room for it.
 fn make_room(found: &mut Vec<Found>, top: usize, score: f32) -> bool {
     if found.len() < top {
         return true;
@@ -354,14 +348,12 @@ fn make_room(found: &mut Vec<Found>, top: usize, score: f32) -> bool {
     let weakest = found
         .iter()
         .enumerate()
-        .max_by(|a, b| b.1.score.total_cmp(&a.1.score))
+        .min_by(|(i, a), (j, b)| a.score.total_cmp(&b.score).then_with(|| j.cmp(i)))
         .filter(|(_, weakest)| score.total_cmp(&weakest.score).is_gt())
         .map(|(at, _)| at);
     weakest.map(|at| found.remove(at)).is_some()
 }
 
-/// The cosine similarity of `a`, whose norm is `norm`, to the embedding
-/// `stored` holds, as [`cosine`] scores them.
 fn cosine_to(a: &[f32], norm: f32, stored: &[u8]) -> f32 {
     let (fours, _) = stored.as_chunks::<4>();
     if a.len() != fours.len() {

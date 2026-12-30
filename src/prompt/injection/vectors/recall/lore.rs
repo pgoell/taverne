@@ -11,8 +11,6 @@ pub(super) fn book_collection(name: &str) -> String {
     format!("world:{name}")
 }
 
-/// The entries of `book` a vector search weighs: switched on, non-constant,
-/// with content, and marked `vectorized` unless `every` entry is.
 pub(super) fn searched(book: &Book, every: bool) -> impl Iterator<Item = &Entry> {
     book.entries
         .iter()

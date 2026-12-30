@@ -55,7 +55,6 @@ async fn import(
     Ok((StatusCode::CREATED, axum::Json(shown)))
 }
 
-/// The card `file` holds, written as a new character with its tags.
 fn imported(shared: &Shared, file: &[u8]) -> Result<Shown, Error> {
     let made = cards(shared).import_file(file, &user(shared))?;
     add_tags(shared, &made);

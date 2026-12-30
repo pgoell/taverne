@@ -221,8 +221,6 @@ fn multi_interest_score<'a>(
     (mean(&top_pos) - 0.55 * mean(&top_neg), best_anchor)
 }
 
-/// The `K` hits that score most, highest first, an earlier hit first among
-/// those that score the same.
 fn top<T, const K: usize>(hits: impl Iterator<Item = (T, f32)>) -> Vec<(T, f32)> {
     let mut best = Vec::with_capacity(K + 1);
     for hit in hits {

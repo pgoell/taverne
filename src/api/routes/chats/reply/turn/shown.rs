@@ -51,10 +51,11 @@ pub struct ShownLore {
     pub tokens: usize,
 }
 
-/// An activated lorebook entry and its text, whose tokens are counted only
-/// when the Prompt Inspector asks for the prompt.
 pub(in crate::api::routes::chats::reply) struct LoreHit {
-    pub shown: ShownLore,
+    pub book: String,
+    pub uid: i64,
+    pub title: String,
+    pub place: String,
     pub content: String,
 }
 
@@ -178,9 +179,12 @@ impl Prompt {
             lore: turn
                 .lore_hits
                 .into_iter()
-                .map(|mut hit| {
-                    hit.shown.tokens = COUNTER.count(&turn.context.model, &hit.content);
-                    hit.shown
+                .map(|hit| ShownLore {
+                    tokens: COUNTER.count(&turn.context.model, &hit.content),
+                    book: hit.book,
+                    uid: hit.uid,
+                    title: hit.title,
+                    place: hit.place,
                 })
                 .collect(),
             lore_over_budget: turn.lore_over_budget,

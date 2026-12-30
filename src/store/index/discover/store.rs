@@ -277,8 +277,6 @@ impl DiscoverStore {
         })
     }
 
-    /// Runs `work` on the store's connection, opened on first use and kept
-    /// for the store and its clones.
     fn with<T>(
         &self,
         work: impl FnOnce(&mut Connection) -> Result<T, IndexError>,

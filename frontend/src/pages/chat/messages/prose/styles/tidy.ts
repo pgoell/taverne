@@ -213,10 +213,6 @@ const MAX_SCOPED_SHEETS = 64;
 
 const scopedSheets = new Map<string, { readonly css: string; readonly held: boolean }>();
 
-/**
- * [`scopeSheetAnew`], kept by its input: a streaming reply's `<style>` stays
- * the same over many ticks while the text around it grows.
- */
 const scopeSheet = (css: string, policy: MediaPolicy, scope: string) => {
   const key = `${policy}:${scope}:${css}`;
   const sheet = scopedSheets.get(key) ?? scopeSheetAnew(css, policy, scope);

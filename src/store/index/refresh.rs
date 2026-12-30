@@ -16,7 +16,12 @@ use crate::store::data_dir::{DataDir, Kind};
 /// last change in nanoseconds since 1970, and its length.
 type Seen = (i64, i64);
 
-type ChatKey = (bool, String, String);
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+struct ChatKey {
+    is_group: bool,
+    card: String,
+    file: String,
+}
 
 /// What the index already holds in SQLite, kept in memory so a refresh with no
 /// file changes opens no transaction and reads no rows back from SQLite.
@@ -44,7 +49,11 @@ impl Known {
                 db.prepare_cached("SELECT id, in_group, card, file, modified, size FROM chat")?;
             let read = rows.query_map([], |row| {
                 Ok((
-                    (row.get(1)?, row.get(2)?, row.get(3)?),
+                    ChatKey {
+                        is_group: row.get(1)?,
+                        card: row.get(2)?,
+                        file: row.get(3)?,
+                    },
                     (row.get(0)?, (row.get(4)?, row.get(5)?)),
                 ))
             })?;
@@ -61,13 +70,11 @@ impl Known {
         })
     }
 
-    /// The ids of the chats `wanted` keeps, given whether each is a group
-    /// chat, its card's folder and its file name, highest first.
     pub(super) fn chat_ids(&self, wanted: impl Fn(bool, &str, &str) -> bool) -> Vec<i64> {
         let mut ids: Vec<i64> = self
             .chats
             .iter()
-            .filter(|((group, card, file), _)| wanted(*group, card, file))
+            .filter(|(key, _)| wanted(key.is_group, &key.card, &key.file))
             .map(|(_, (id, _))| *id)
             .collect();
         ids.sort_unstable_by(|left, right| right.cmp(left));
@@ -78,9 +85,6 @@ impl Known {
 /// A file the folder holds now.
 struct Found {
     path: PathBuf,
-    /// Whether it is a group chat, which lies in `group chats` rather than
-    /// in a card's folder; the card's folder, empty for a group chat; and the
-    /// file name.
     key: ChatKey,
     seen: Seen,
 }
@@ -104,9 +108,9 @@ pub(super) fn cards(
     let mut kept = known.cards.clone();
     let mut updated = HashMap::with_capacity(found.len());
     for file in found {
-        let name = &file.key.2;
+        let name = &file.key.file;
         if kept.remove(name) == Some(file.seen) {
-            updated.insert(file.key.2, file.seen);
+            updated.insert(file.key.file, file.seen);
             continue;
         }
         let Ok(raw) = fs::read(&file.path) else {
@@ -148,7 +152,7 @@ pub(super) fn cards(
                 .unwrap_or_default(),
             read.as_ref().map(card::Card::chat_name),
         ])?;
-        updated.insert(file.key.2, file.seen);
+        updated.insert(file.key.file, file.seen);
     }
     for file in kept.keys() {
         tx.prepare_cached("DELETE FROM card WHERE file = ?1")?
@@ -234,7 +238,7 @@ fn cards_match(found: &[Found], known: &HashMap<String, Seen>) -> bool {
     found.len() == known.len()
         && found
             .iter()
-            .all(|file| known.get(&file.key.2) == Some(&file.seen))
+            .all(|file| known.get(&file.key.file) == Some(&file.seen))
 }
 
 fn chats_match(found: &[Found], known: &HashMap<ChatKey, (i64, Seen)>) -> bool {
@@ -267,9 +271,9 @@ fn store(tx: &Transaction<'_>, file: &Found) -> Result<Option<i64>, IndexError> 
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
     )?
     .execute(params![
-        file.key.0,
-        file.key.1,
-        file.key.2,
+        file.key.is_group,
+        file.key.card,
+        file.key.file,
         file.seen.0,
         file.seen.1,
         info.file_size,
@@ -364,11 +368,11 @@ fn scan_folder(
             continue;
         }
         found.push(Found {
-            key: (
-                group,
-                card.to_owned(),
-                entry.file_name().to_string_lossy().into_owned(),
-            ),
+            key: ChatKey {
+                is_group: group,
+                card: card.to_owned(),
+                file: entry.file_name().to_string_lossy().into_owned(),
+            },
             seen: seen_of(&meta),
             path,
         });

@@ -232,8 +232,6 @@ fn to_sparse(counts: HashMap<u32, u32>, idf: &[f32]) -> SparseVec {
     SparseVec { entries: weighted }
 }
 
-/// Hands each lowercased alphanumeric run of 3 to 24 characters that is not
-/// all digits to `token`, in one reused buffer.
 fn tokenize(text: &str, mut token: impl FnMut(&str)) {
     let mut current = String::new();
     let mut len = 0usize;

@@ -295,8 +295,6 @@ pub(super) fn prefilled(
     }
 }
 
-/// The depths the pass has to look at, shallowest first: each depth a text
-/// picked. At every other depth SillyTavern's loop finds nothing.
 fn depths(absolute: &[&Entry], prompts: &Prompts) -> Vec<i64> {
     let mut depths: Vec<i64> = absolute
         .iter()

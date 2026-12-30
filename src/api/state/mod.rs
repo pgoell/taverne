@@ -243,13 +243,10 @@ impl Shared {
         Ok(index)
     }
 
-    /// The vector store of the data folder, one connection for every route.
     pub(crate) fn vectors(&self) -> &Vectors {
         &self.vectors
     }
 
-    /// The Discover feedback store of the data folder, one connection for
-    /// every route.
     pub(crate) fn discover_store(&self) -> &DiscoverStore {
         &self.discover
     }

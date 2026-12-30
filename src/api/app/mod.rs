@@ -263,8 +263,6 @@ pub fn wrap(routes: Router) -> Router {
     layered(routes.fallback(unknown))
 }
 
-/// Tower's default rules, plus no compression for archives, video and audio,
-/// whose bytes are already compressed.
 fn compressible() -> impl Predicate {
     DefaultPredicate::new()
         .and(NotForContentType::const_new("application/zip"))

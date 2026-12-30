@@ -69,8 +69,6 @@ pub(super) fn search_in(
     Ok(hits)
 }
 
-/// The hits `rows` holds, at most `limit` of them, each with its owner. A
-/// group chat that no group names is left out.
 fn collect_hits(
     data: &DataDir,
     rows: &mut Rows<'_>,
@@ -104,8 +102,6 @@ fn collect_hits(
     Ok(hits)
 }
 
-/// Which group each group chat belongs to: the first group, by file name,
-/// whose `chats` names it.
 fn group_of_chat(data: &DataDir) -> Result<HashMap<String, String>, IndexError> {
     let mut owners = HashMap::new();
     for group in Groups::new(data.clone()).stored()? {

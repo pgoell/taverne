@@ -267,7 +267,6 @@ enum Line {
 /// <https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation>
 struct Lines {
     buffer: Vec<u8>,
-    /// Where the first line not yet popped starts in `buffer`.
     start: usize,
 }
 

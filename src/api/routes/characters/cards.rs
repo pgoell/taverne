@@ -197,7 +197,6 @@ impl Entry {
         carried && favoured && tagged && found
     }
 
-    /// What `sort` orders the entry by, with its stem last to settle ties.
     fn key(&self, sort: Sort) -> (Reverse<bool>, i64, String, String) {
         let (fav, number, text) = match sort {
             Sort::Name => (false, 0, self.name.to_lowercase()),
@@ -459,9 +458,6 @@ async fn delete_many(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Deletes every card `doomed` names, then forgets the tags and lorebook
-/// links of the ones deleted in one write of the settings, also when a delete
-/// failed part way.
 fn delete_all(shared: &Shared, doomed: &Doomed) -> Result<(), Error> {
     let cards = cards(shared);
     for card in &doomed.characters {

@@ -249,7 +249,7 @@ impl DataDir {
     /// as a thumbnail can: still put in place whole by a rename, but never
     /// flushed to the disk, so a crash may lose it.
     pub fn write_cache(&self, path: &Path, source: &mut dyn Read) -> Result<(), DataDirError> {
-        self.write_with_mode(path, source, false, Durability::Cache)
+        self.write_with_mode(path, source, false, Durability::None)
     }
 
     fn write_with_mode(
@@ -412,16 +412,11 @@ fn temp_name() -> String {
     format!(".{}.tmp", secrets::id())
 }
 
-/// How surely a written file survives a crash.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Durability {
-    /// The file and its folder are flushed to the disk before the write ends.
     Full,
-    /// The file is flushed, its folder is left for the caller to flush once
-    /// for many files.
-    Folder,
-    /// Nothing is flushed.
-    Cache,
+    FileOnly,
+    None,
 }
 
 struct Writing {
@@ -455,7 +450,7 @@ impl Writing {
             copy_stream(source, &mut file, reserved, path)?;
             None
         };
-        if self.durability != Durability::Cache {
+        if self.durability != Durability::None {
             file.sync_all().map_err(io_err)?;
         }
         drop(file);

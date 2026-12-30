@@ -143,7 +143,7 @@ impl Memory<'_> {
             .enumerate()
             .filter(|(_, message)| !message.hidden())
             .collect();
-        let mut hashed = HashMap::new();
+        let mut hash_by_index = HashMap::new();
         if let Some(chats) = &self.settings.chats {
             let embedded: Vec<(usize, Message<'_>)> = asked
                 .chat
@@ -152,7 +152,10 @@ impl Memory<'_> {
                 .filter(|(_, message)| chats.keep_hidden || !message.hidden())
                 .collect();
             let items = chat_items(&embedded, chats.chunk_size, &self.settings.forced_delimiter);
-            hashed = items.iter().map(|item| (item.index, item.hash)).collect();
+            hash_by_index = items
+                .iter()
+                .filter_map(|item| Some((usize::try_from(item.index).ok()?, item.hash)))
+                .collect();
             self.sync(asked.collection, items).await?;
         }
         let banked = match &self.settings.files {
@@ -208,7 +211,7 @@ impl Memory<'_> {
                 .query(&collections, &vector, chats.insert, f32::NEG_INFINITY)
                 .await?;
             let hashes = unique(&found);
-            out.messages = brought_back(&messages, chats.protect, &hashes, &hashed);
+            out.messages = brought_back(&messages, chats.protect, &hashes, &hash_by_index);
             out.chat = (!out.messages.is_empty()).then(|| Raised {
                 text: filled(&chats.template, &chat_text(asked.chat, &out.messages)),
                 place: chats.place,
@@ -431,14 +434,11 @@ fn unique(found: &[Found]) -> Vec<i64> {
 /// out the `protect` newest, each text once, ordered so that the closest
 /// comes last, nearest the end of the prompt. With `protect` at zero nothing
 /// comes back, because SillyTavern's `chat.slice(-0)` keeps every message.
-///
-/// `hashed` is the hash of each message with text, by its index, as
-/// [`chat_items`] made them.
 fn brought_back(
     messages: &[(usize, Message<'_>)],
     protect: usize,
     hashes: &[i64],
-    hashed: &HashMap<i64, i64>,
+    hash_by_index: &HashMap<usize, i64>,
 ) -> Vec<usize> {
     if protect == 0 {
         return Vec::new();
@@ -454,7 +454,7 @@ fn brought_back(
     let mut found: Vec<(usize, usize)> = messages[..older]
         .iter()
         .filter_map(|(index, _)| {
-            let hash = *hashed.get(&i64::try_from(*index).ok()?)?;
+            let hash = *hash_by_index.get(index)?;
             let rank = *ranks.get(&hash)?;
             seen.insert(hash).then_some((*index, rank))
         })
