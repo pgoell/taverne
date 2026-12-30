@@ -23,6 +23,10 @@ on:
         description: Git ref or tag to build
         required: true
         type: string
+    outputs:
+      digest:
+        description: Pushed image digest (sha256:...)
+        value: ${{ jobs.image.outputs.digest }}
 
 concurrency:
   group: image-${{ inputs.ref || github.ref }}
@@ -39,6 +43,12 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+      tag_latest: ${{ steps.build.outputs.tag_latest }}
+      digest: ${{ steps.push.outputs.digest }}
     env:
       IMAGE: ghcr.io/${{ github.repository }}
       PUSH: ${{ github.event_name == 'push' || inputs.version != '' }}
@@ -48,6 +58,7 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
       - name: Build
+        id: build
         env:
           REVISION: ${{ github.sha }}
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
@@ -64,10 +75,13 @@ jobs:
             version="pr-${GITHUB_SHA::12}"
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           if [ "$PUSH" = true ] && [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "TAG_LATEST=true" >> "$GITHUB_ENV"
+            echo "tag_latest=true" >> "$GITHUB_OUTPUT"
           else
             echo "TAG_LATEST=false" >> "$GITHUB_ENV"
+            echo "tag_latest=false" >> "$GITHUB_OUTPUT"
           fi
           docker build \
             --build-arg "VERSION=$version" \
@@ -82,7 +96,8 @@ jobs:
           docker run -d --name taverne -p 127.0.0.1:8000:8000 "$IMAGE:$VERSION"
           for _ in $(seq 30); do
             if curl -fsS http://127.0.0.1:8000/api/health; then
-              if curl -fsS http://127.0.0.1:8000/ | grep -q '<div id="app">' \
+              if docker exec taverne /usr/local/bin/taverne healthcheck \
+                && curl -fsS http://127.0.0.1:8000/ | grep -q '<div id="app">' \
                 && curl -fsS http://127.0.0.1:8000/api/openapi.json | grep -Fq "\"version\": \"$VERSION\""; then
                 exit 0
               fi
@@ -93,13 +108,39 @@ jobs:
           docker logs taverne
           exit 1
       - name: Push
+        id: push
         if: env.PUSH == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:$VERSION"
+          repo_digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$VERSION")
+          digest="${repo_digest#*@}"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Failed to resolve pushed digest: $repo_digest" >&2
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
           if [ "$TAG_LATEST" = true ]; then
             docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
             docker push "$IMAGE:latest"
           fi
+      - name: Attest build provenance
+        if: env.PUSH == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  deploy:
+    name: Deploy to VPS
+    needs: [image]
+    if: github.event_name == 'push' && needs.image.outputs.tag_latest == 'true'
+    permissions:
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: ${{ needs.image.outputs.version }}
+      digest: ${{ needs.image.outputs.digest }}

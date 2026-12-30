@@ -1,0 +1,76 @@
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Stable semver version without the leading v (e.g. 0.20.0)
+        required: true
+        type: string
+      digest:
+        description: Pushed image digest (sha256:...)
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing release version to deploy (e.g. 0.20.0)
+        required: true
+        type: string
+      digest:
+        description: Optional image digest (sha256:...); resolved from GHCR when omitted
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Deploy to VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: deploy-vps
+      cancel-in-progress: false
+    environment:
+      name: vps
+      url: https://taverne.pgoell.com
+    permissions:
+      id-token: write
+    steps:
+      - name: Send OIDC-authenticated deploy request to the VPS
+        env:
+          VERSION: ${{ inputs.version }}
+          DIGEST: ${{ inputs.digest }}
+          IMAGE: ghcr.io/${{ github.repository }}
+          DEPLOY_URL: https://deploy.pgoell.com/deploy/taverne
+          OIDC_AUDIENCE: https://deploy.pgoell.com
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release version: $VERSION (expected X.Y.Z without leading v)" >&2
+            exit 1
+          fi
+          digest="$DIGEST"
+          if [ -z "$digest" ]; then
+            digest=$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "$IMAGE:$VERSION" | jq -er .)
+          fi
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Invalid image digest: $digest (expected sha256:<64-hex>)" >&2
+            exit 1
+          fi
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?missing ACTIONS_ID_TOKEN_REQUEST_URL}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?missing ACTIONS_ID_TOKEN_REQUEST_TOKEN}"
+          oidc_token=$(
+            curl -fsS \
+              -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${OIDC_AUDIENCE}" |
+              jq -er .value
+          )
+          echo "::add-mask::$oidc_token"
+          payload=$(jq -cn --arg tag "$VERSION" --arg digest "$digest" '{tag: $tag, digest: $digest}')
+          curl --fail-with-body -sS --max-time 300 \
+            -X POST \
+            -H "Authorization: Bearer $oidc_token" \
+            -H "Content-Type: application/json" \
+            -d "$payload" \
+            "$DEPLOY_URL"

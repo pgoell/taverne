@@ -189,15 +189,23 @@ writes it from the code, and a test fails when the file and the code disagree.
 Trigger the **Release** workflow (`.github/workflows/release.yml`) from `master`
 to compute the next version from conventional commits (or pick `patch`, `minor`,
 or `major`), create the `vX.Y.Z` tag and GitHub Release with generated notes,
-and publish the container image—no release PR required. Pushing a `vX.Y.Z` tag
-directly also runs `.github/workflows/image.yml`.
+publish and attest the container image, and deploy the pinned digest to the VPS
+over GitHub OIDC via `.github/workflows/deploy.yml`—no release PR or static
+deploy key required. Pushing a `vX.Y.Z` tag directly also runs
+`.github/workflows/image.yml` and deploys stable `X.Y.Z` releases. Trigger
+**Deploy** (`.github/workflows/deploy.yml`) manually with an existing `X.Y.Z`
+version (and optional `sha256:...` digest) to redeploy or roll back on the VPS.
 
 Each release builds the image with the tag version baked into the binary's
 `/api/openapi.json` (`TAVERNE_VERSION`) and OCI labels—so `Cargo.toml` stays at
-`0.0.0-dev` with no version-bump PRs—checks that it answers `/api/health`,
-`/api/openapi.json`, and serves the frontend, and pushes
+`0.0.0-dev` with no version-bump PRs—checks `/api/health` (including via
+`taverne healthcheck`, which powers the image's `HEALTHCHECK`),
+`/api/openapi.json`, and the frontend, pushes
 `ghcr.io/pgoell/taverne:X.Y.Z` plus `latest` for stable `X.Y.Z` tags
-(prerelease tags like `vX.Y.Z-rc.1` do not move `latest`). A pull request that
+(prerelease tags like `vX.Y.Z-rc.1` do not move `latest` or trigger a VPS
+deploy), and publishes a Sigstore-signed SLSA build provenance attestation
+(`gh attestation verify oci://ghcr.io/pgoell/taverne@sha256:... --repo pgoell/taverne`).
+A pull request that
 touches the `Dockerfile`, the Rust build or the frontend builds and checks the
 image without pushing.
 
