@@ -72,7 +72,6 @@ impl Folder {
             .stem
     }
 
-    /// Gives the card `stem` a nickname.
     pub fn nickname(&self, stem: &str, nickname: &str) {
         let card = Card {
             nickname: Some(nickname.to_owned()),

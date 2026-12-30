@@ -169,8 +169,9 @@ fn delete(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
 }
 
 /// `/rename-char Ada II` and `/rename-char chats=true Ada II`: renames the
-/// chat's own character, and with `chats=` writes the chat name it now has into
-/// its past chats as well. Answers `true` when the rename happened.
+/// chat's own character, and with `chats=` writes the new name into its past
+/// chats as well, or the nickname where the card has one. Answers `true` when
+/// the rename happened.
 fn rename(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
     let name = call.text();
     if name.trim().is_empty() {
@@ -201,8 +202,8 @@ fn rename(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
     Ok(Piped::Text("true".to_owned()))
 }
 
-/// `renamePastChats`: every chat of the renamed character gets its chat name,
-/// in its header and on each message the character spoke.
+/// `renamePastChats`, but with the nickname where the card has one, in the
+/// header of every chat and on each message the character spoke.
 fn rewrite_chats(call: &mut Call<'_, '_>, renamed: &Character) -> Result<(), Error> {
     let store = call.run.state().chats();
     let folder = Folder::Card(&renamed.stem);

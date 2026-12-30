@@ -94,8 +94,8 @@ const DEFAULT_AVATAR: &str = "img/ai4.png";
 /// `getNameAndAvatarForMessage` writes beside it
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/slash-commands.js#L5792>).
 pub(super) struct Shown {
-    /// The name the message carries, which is the card's chat name where a
-    /// card answers to it.
+    /// The name the message carries: the card's nickname, else its name, where
+    /// a card answers to it.
     pub name: String,
     /// `force_avatar`, the picture the client shows, or none where the chat's
     /// own character is speaking and needs none forced.
@@ -105,12 +105,11 @@ pub(super) struct Shown {
     pub original_avatar: Option<String>,
 }
 
-/// The card a name picks out, as SillyTavern's `findChar` picks it: the chat's
-/// own character when it goes by that name, so that `{{char}}` always finds it,
-/// then the card file of that name, then the first card whose name matches,
-/// ignoring case. Another card's nickname, which SillyTavern does not know,
-/// counts last
+/// The card a name picks out. SillyTavern's `findChar` takes the card file of
+/// that name, then the first card whose name matches, ignoring case
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/utils.js#L2707>).
+/// Nicknames go around it: the chat's own character comes first, so that
+/// `{{char}}` always finds it, and any other card's nickname comes last.
 pub(super) fn card_named(run: &Runtime<'_>, name: &str) -> Option<CardEntry> {
     let cards = run.state().index().ok()?.characters().ok()?;
     let file = name.strip_suffix(".png").unwrap_or(name);

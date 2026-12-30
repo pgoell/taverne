@@ -191,7 +191,6 @@ const collectMounts = (node: View.Node<unknown, unknown>, found: Array<Mount.Any
   return found;
 };
 
-/** The page of a character's chat on one message, everything it reads answered. */
 const opened = (named: Pick<Character, "name" | "chatName">, message: Message) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ChatPageNoDeps, {

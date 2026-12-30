@@ -49,7 +49,6 @@ describe("worldOptions", () => {
   });
 });
 
-/** The boxes under the label that reads `text`. */
 const labelled = (text: string): Locator.Locator =>
   Locator.inside(
     {

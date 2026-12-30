@@ -32,8 +32,8 @@ const EXTENSION_KEYS: [&str; 4] = ["talkativeness", "fav", "world", "depth_promp
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Card {
     pub name: String,
-    /// V3's `nickname`, or `None` for a card without the key, which then gains
-    /// none. [`Self::chat_name`] reads it.
+    /// V3's `nickname`. `None` keeps the key out of the written card.
+    /// [`Self::chat_name`] is the name to show.
     pub nickname: Option<String>,
     pub description: String,
     pub personality: String,

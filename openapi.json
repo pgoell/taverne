@@ -4143,7 +4143,7 @@
           "chats"
         ],
         "summary": "Imports a chat file as new chats of a card.",
-        "description": "An `application/jsonl` body is a SillyTavern chat, or a Chub one; an\n`application/json` body is a chat from text-generation-webui, Agnai,\nCAI Tools, KoboldAI Lite or RisuAI. Each chat is named\n`<card's name> - <date> imported`, and a message the file names no\nspeaker for goes under the character's chat name or the user's.",
+        "description": "An `application/jsonl` body is a SillyTavern chat, or a Chub one; an\n`application/json` body is a chat from text-generation-webui, Agnai,\nCAI Tools, KoboldAI Lite or RisuAI. Each chat is named\n`<card's name> - <date> imported`, and a message the file names no\nspeaker for goes under the character's nickname, else the card's name, or\nunder the user's name.",
         "operationId": "importChat",
         "parameters": [
           {

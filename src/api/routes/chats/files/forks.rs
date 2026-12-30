@@ -165,7 +165,8 @@ async fn checkpoint(
 /// `application/json` body is a chat from text-generation-webui, Agnai,
 /// CAI Tools, KoboldAI Lite or RisuAI. Each chat is named
 /// `<card's name> - <date> imported`, and a message the file names no
-/// speaker for goes under the character's chat name or the user's.
+/// speaker for goes under the character's nickname, else the card's name, or
+/// under the user's name.
 #[utoipa::path(
     post,
     path = "/characters/{card}/imports",
