@@ -209,7 +209,7 @@ const ProviderBlock = (h: H, provider: Keys_Provider, removing: string) =>
           provider.origin === "environment" &&
             h.span
               .class(cn("text-xs font-normal text-muted-foreground"))
-              .children("· the server's environment overrides these"),
+              .children("- the server's environment overrides these"),
         ),
       ...provider.keys.map((key) =>
         KeyRow(h, provider.provider, key, removing === `${provider.provider}/${key.id}`),

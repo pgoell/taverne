@@ -173,7 +173,7 @@ const scopeLabelOf = (
   if (groupName !== null) parts.push(groupName);
   if (chat !== null) parts.push(chat);
   if (world !== null) parts.push(world);
-  return parts.length === 0 ? null : parts.join(" · ");
+  return parts.length === 0 ? null : parts.join(" - ");
 };
 
 const ScopeBadge = (h: H, label: string | null, backHref: string | undefined) =>

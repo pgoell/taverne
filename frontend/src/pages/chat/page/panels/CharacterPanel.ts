@@ -63,7 +63,7 @@ export const CharacterPanel = (
     .class(
       cn(
         glass,
-        "flex-col gap-4 overflow-y-auto p-4 xl:static xl:flex xl:w-[21rem] xl:shrink-0",
+        "flex-col gap-4 overflow-y-auto p-4 scrollbar-none xl:static xl:flex xl:w-[21rem] xl:shrink-0",
         options.open
           ? "fixed inset-2 z-20 flex max-xl:bg-background sm:left-auto sm:w-[23rem]"
           : "hidden",
@@ -83,7 +83,7 @@ export const CharacterPanel = (
       h.button
         .class(
           cn(
-            "group/portrait relative mx-auto aspect-[2/3] h-[45dvh] shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-muted bg-cover bg-center bg-(image:--picture) text-left shadow-2xl shadow-black/50 xl:h-auto xl:w-full",
+            "group/portrait relative mx-auto aspect-[2/3] h-[45dvh] shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-muted bg-cover bg-top bg-(image:--picture) text-left shadow-2xl shadow-black/50 xl:h-auto xl:w-full",
           ),
         )
         .style({ "--picture": `url("${pictureUrl(options.card)}")` })

@@ -151,7 +151,7 @@ describe("usageBadge", () => {
         usage: { prompt: 1000, cached: 900, completion: 80 },
       },
     });
-    expect(badge?.label).toBe("80t · 90% cached");
+    expect(badge?.label).toBe("80t - 90% cached");
     expect(badge?.cacheLabel).toBe("90% cached");
     expect(badge?.cached).toBe(true);
     expect(badge?.title).toContain("anthropic/claude-sonnet-4");

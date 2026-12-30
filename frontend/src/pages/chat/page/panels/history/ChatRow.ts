@@ -47,7 +47,7 @@ export const ChatSwitcher = (
         title:
           options.chat === undefined
             ? "Browse chats"
-            : `${options.chat} · Click to switch or manage chats`,
+            : `${options.chat} - Click to switch or manage chats`,
       })
       .on("click", ChatPageMessage.ClickedHistory())
       .children(
@@ -267,7 +267,7 @@ export const ChatCard = <M>(
           h.div
             .class(cn("flex w-full items-center gap-2 pr-14 text-[11px] text-muted-foreground/80"))
             .children(
-              h.span.class(cn("tabular-nums")).children(`${count} · ${chat.size}`),
+              h.span.class(cn("tabular-nums")).children(`${count} - ${chat.size}`),
               active &&
                 h.span
                   .class(cn("rounded-full bg-primary/15 px-1.5 py-px text-[10px] text-primary"))
@@ -324,7 +324,7 @@ export const MessageMatchRow = <M>(
         "flex w-full flex-col gap-1 rounded-lg border border-border bg-black/15 px-3 py-2 text-left transition-colors hover:bg-accent",
       ),
     )
-    .attrs({ type: "button", title: `${options.hit.chat} · message #${options.hit.message}` })
+    .attrs({ type: "button", title: `${options.hit.chat} - message #${options.hit.message}` })
     .on("click", options.onPick)
     .children(
       h.div

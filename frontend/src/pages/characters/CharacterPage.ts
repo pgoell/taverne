@@ -112,7 +112,7 @@ const Portrait = (h: H, card: string | null, name: string, picture: number) => {
     .children(
       card !== null &&
         h.button
-          .class(cn("absolute inset-0 cursor-zoom-in bg-cover bg-center bg-(image:--picture)"))
+          .class(cn("absolute inset-0 cursor-zoom-in bg-cover bg-top bg-(image:--picture)"))
           .style({ "--picture": `url("${pictureUrl(card, version)}")` })
           .attrs({
             type: "button",

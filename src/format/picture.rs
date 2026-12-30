@@ -97,18 +97,13 @@ pub fn as_png(picture: &[u8], crop: Option<Crop>) -> Result<Cow<'_, [u8]>, Pictu
 
 /// The JPEG thumbnail of `picture`, as SillyTavern's `processSingleImage`
 /// cuts it
-/// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/thumbnails.js#L196>).
+/// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/src/endpoints/thumbnails.js#L196>),
+/// anchored to the top edge for tall portraits so faces stay in frame.
 pub fn thumbnail(picture: &[u8], shape: Shape) -> Result<Vec<u8>, ImageError> {
     let read = image::load_from_memory(picture)?;
     let (small, quality) = match shape {
-        Shape::Portrait => (
-            read.resize_to_fill(PORTRAIT.0, PORTRAIT.1, FilterType::Triangle),
-            QUALITY,
-        ),
-        Shape::Card => (
-            read.resize_to_fill(CARD.0, CARD.1, FilterType::Triangle),
-            PORTRAIT_QUALITY,
-        ),
+        Shape::Portrait => (fill_top(&read, PORTRAIT.0, PORTRAIT.1), QUALITY),
+        Shape::Card => (fill_top(&read, CARD.0, CARD.1), PORTRAIT_QUALITY),
         Shape::Wide => {
             let (width, height) = same_area(read.width(), read.height());
             (
@@ -120,6 +115,26 @@ pub fn thumbnail(picture: &[u8], shape: Shape) -> Result<Vec<u8>, ImageError> {
     let mut out = Cursor::new(Vec::new());
     JpegEncoder::new_with_quality(&mut out, quality).encode_image(&small.to_rgb8())?;
     Ok(out.into_inner())
+}
+
+fn fill_top(picture: &DynamicImage, width: u32, height: u32) -> DynamicImage {
+    let src_w = picture.width().max(1);
+    let src_h = picture.height().max(1);
+    let (x, crop_w, crop_h) =
+        if u64::from(src_w) * u64::from(height) > u64::from(width) * u64::from(src_h) {
+            let crop_w = ((u64::from(src_h) * u64::from(width)) / u64::from(height))
+                .clamp(1, u64::from(src_w));
+            let crop_w = u32::try_from(crop_w).unwrap_or(src_w);
+            ((src_w - crop_w) / 2, crop_w, src_h)
+        } else {
+            let crop_h = ((u64::from(src_w) * u64::from(height)) / u64::from(width))
+                .clamp(1, u64::from(src_h));
+            let crop_h = u32::try_from(crop_h).unwrap_or(src_h);
+            (0, src_w, crop_h)
+        };
+    picture
+        .crop_imm(x, 0, crop_w, crop_h)
+        .resize_exact(width, height, FilterType::Triangle)
 }
 
 /// The media type of a picture file, by its extension as the `mime-types`

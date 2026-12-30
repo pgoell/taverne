@@ -176,7 +176,7 @@ const MemberRow = (h: H, group: Group, file: string, at: number, name: string) =
     .class(cn("flex items-center gap-2 rounded-lg border border-border bg-black/15 p-1.5 pr-2"))
     .children(
       h.img
-        .class(cn("size-10 rounded-full object-cover", muted && "opacity-50 grayscale"))
+        .class(cn("size-10 rounded-full object-cover object-top", muted && "opacity-50 grayscale"))
         .attrs({ src: thumbnailUrl(stemOf(file)), alt: "" }),
       h.span.class(cn("min-w-0 flex-1 truncate font-medium")).children(name),
       h.button
@@ -248,7 +248,7 @@ const Members = (
           .on("click", GroupMessage.ToggledMember({ file: `${character.stem}.png` }))
           .children(
             h.img
-              .class(cn("size-7 rounded-full object-cover"))
+              .class(cn("size-7 rounded-full object-cover object-top"))
               .attrs({ loading: "lazy", src: thumbnailUrl(character.stem), alt: "" }),
             character.name,
             Icon(h, Plus, "size-3.5 text-muted-foreground"),

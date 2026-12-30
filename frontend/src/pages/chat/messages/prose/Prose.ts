@@ -9,6 +9,7 @@ import type { MediaPolicy } from "../../../../queries/settings/media/ReadExterna
 import { hold } from "./media.ts";
 import { keepBlocksWhole, renderHtmlBlockMarkdown } from "./repair/blocks.ts";
 import { repairProse } from "./repair/repair.ts";
+import { formatInternalStateSection } from "./scripts/rows.ts";
 import { tidyStyles } from "./styles/tidy.ts";
 import { colourMadeUpTags, keepMadeUpTags } from "./tags/tags.ts";
 
@@ -372,11 +373,36 @@ const wrapTables = (fragment: DocumentFragment) => {
   }
 };
 
+const widthDecl = /(?:^|;)\s*width\s*:\s*([^;]+)/i;
+
+const stripInternalStateStyle = (el: HTMLElement) => {
+  const rawStyle = el.getAttribute("style") ?? "";
+  el.removeAttribute("style");
+  if (el.tagName !== "DIV") return;
+  if (el.childNodes.length === 0) {
+    const width = widthDecl.exec(rawStyle)?.[1]?.trim();
+    if (width === undefined) return;
+    el.classList.add("prose-meter-fill");
+    el.setAttribute("style", `width: ${width}`);
+    return;
+  }
+  if (el.querySelector(":scope > div:empty") !== null) {
+    el.classList.add("prose-meter-track");
+    el.parentElement?.classList.add("prose-meter-row");
+  }
+};
+
 const prepareInternalStates = (fragment: DocumentFragment) => {
   for (const block of fragment.querySelectorAll("internal_states")) {
     block.classList.add("prose-internal-states");
     for (const details of block.querySelectorAll("details[open]")) {
       details.removeAttribute("open");
+    }
+    for (const el of block.querySelectorAll<HTMLElement>("[style]")) {
+      stripInternalStateStyle(el);
+    }
+    for (const details of block.querySelectorAll<HTMLDetailsElement>("details")) {
+      formatInternalStateSection(details);
     }
   }
 };
@@ -455,13 +481,38 @@ const applyHtmlPreservingState = (node: HTMLElement, html: string) => {
   }
 };
 
+const interactive = "summary, a, button, input, label, select, textarea";
+
+/**
+ * Closes an open `<details>` inside `.prose-internal-states` when the user
+ * clicks its body content, unless they are selecting text or clicking a control.
+ */
+export const closeInternalStateOnBodyClick = (event: MouseEvent) => {
+  if (event.defaultPrevented || !(event.target instanceof Element)) return;
+  if (event.target.closest(interactive) !== null) return;
+  const selection = globalThis.getSelection?.();
+  if (selection !== null && selection !== undefined && selection.toString() !== "") return;
+  const details = event.target.closest("details");
+  if (details === null || !details.open || details.closest(".prose-internal-states") === null) {
+    return;
+  }
+  details.open = false;
+};
+
 const RenderProse = Mount.make(
   "RenderProse",
   { args: { html: Schema.String } },
   (node: HTMLElement, args, changes) =>
-    Effect.sync(() => {
-      applyHtmlPreservingState(node, args.html);
-    }).pipe(
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        applyHtmlPreservingState(node, args.html);
+        node.addEventListener("click", closeInternalStateOnBodyClick);
+      }),
+      () =>
+        Effect.sync(() => {
+          node.removeEventListener("click", closeInternalStateOnBodyClick);
+        }),
+    ).pipe(
       Effect.andThen(
         Stream.runForEach(changes, ({ html }) =>
           Effect.sync(() => {

@@ -20,7 +20,7 @@ import { Icon } from "../../components/ui/Icon.ts";
 import type { Group } from "../../queries/characters/ListGroups.ts";
 import { AppRoute, chatUrl } from "../../routes.ts";
 import { GroupCard } from "../characters/GroupCard.ts";
-import { Snippet } from "./Snippet.ts";
+import { MessagePreview, type PreviewOptions } from "./Snippet.ts";
 import {
   type Chip,
   chipStyle,
@@ -51,7 +51,11 @@ const picture = (card: string, version?: number) => ({
 
 /** Full-resolution image viewer entry for one character card. */
 export const lightboxItemOf = (
-  character: Characters_Entry,
+  character: {
+    readonly stem: string;
+    readonly name: string;
+    readonly modified?: number | undefined;
+  },
   chat: string | undefined,
 ): LightboxItem => ({
   src: pictureUrl(character.stem, character.modified),
@@ -66,21 +70,20 @@ export const Hero = <M>(
   h: Html.H<M>,
   chat: Chats_RecentChat,
   modified: number | undefined,
+  preview: PreviewOptions,
   inspect: M,
 ) =>
   h.section
     .class(
       cn(
-        "relative flex min-h-56 shrink-0 items-end gap-6 overflow-hidden rounded-xl bg-cover bg-[center_30%] bg-(image:--picture) p-4 sm:h-64 sm:p-6",
+        "flex shrink-0 items-start gap-4 overflow-hidden rounded-xl border border-border bg-glass-strong p-4 sm:items-center sm:gap-6 sm:p-6",
       ),
     )
-    .style(picture(chat.card, modified))
     .children(
-      h.div.class(cn("absolute inset-0 bg-linear-to-r from-background from-30% to-background/30")),
       h.button
         .class(
           cn(
-            "group/hero relative hidden aspect-[2/3] w-36 shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-cover bg-center bg-(image:--picture) shadow-2xl shadow-black/60 sm:block",
+            "group/hero relative aspect-[2/3] w-24 shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-cover bg-top bg-(image:--picture) shadow-2xl shadow-black/50 sm:w-36",
           ),
         )
         .style(picture(chat.card, modified))
@@ -100,25 +103,22 @@ export const Hero = <M>(
             .children(Icon(h, Maximize2, "size-3.5")),
         ),
       h.div
-        .class(cn("relative min-w-0"))
+        .class(cn("min-w-0 flex-1"))
         .children(
           h.p
             .class(cn("text-xs text-muted-foreground"))
             .children(
               [
-                "Continue",
                 ago(chat.last_date),
                 `${chat.messages} ${chat.messages === 1 ? "message" : "messages"}`,
               ]
                 .filter((part) => part !== "")
-                .join(" · "),
+                .join(" - "),
             ),
-          h.h1.class(cn("mt-1 mb-2 font-serif text-3xl sm:text-4xl")).children(chat.card),
-          h.p
-            .class(cn("mb-4 line-clamp-2 max-w-xl leading-relaxed text-foreground/85"))
-            .children(...Snippet(h, chat.last_message)),
+          h.h1.class(cn("mt-1 mb-2 font-serif text-2xl sm:text-4xl")).children(chat.card),
+          MessagePreview(h, chat.last_message, preview),
           h.a
-            .class(cn(button, "bg-primary text-primary-foreground hover:bg-primary/90"))
+            .class(cn(button, "mt-1 bg-primary text-primary-foreground hover:bg-primary/90"))
             .attr("href", chatUrl(chat.card, chat.name))
             .children("Continue chat"),
         ),
@@ -139,7 +139,7 @@ export const CharacterCard = <M>(
       ),
     )
     .children(
-      h.img.class(cn("absolute inset-0 size-full object-cover")).attrs({
+      h.img.class(cn("absolute inset-0 size-full object-cover object-top")).attrs({
         loading: "lazy",
         decoding: "async",
         src: portraitUrl(character.stem, character.modified),

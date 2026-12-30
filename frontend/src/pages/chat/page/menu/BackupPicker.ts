@@ -139,7 +139,7 @@ const Row = (h: H, backup: Chats_Backup, restoring: string | null) => {
           h.div.class(cn("truncate font-medium")).children(formatStamp(backup.stamp, backup.name)),
           h.div
             .class(cn("truncate text-xs text-muted-foreground"))
-            .children(`${formatBytes(backup.size)} · ${backup.name}`),
+            .children(`${formatBytes(backup.size)} - ${backup.name}`),
         ),
       h.button
         .class(

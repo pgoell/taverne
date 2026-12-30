@@ -67,7 +67,7 @@ export const originLabel = (origin: Reply_Origin): string => {
       return `Message #${origin.index}`;
     case "at_depth":
       return origin.parts.length > 0
-        ? `At depth ${origin.depth} · ${origin.parts.map(partLabel).join(", ")}`
+        ? `At depth ${origin.depth} - ${origin.parts.map(partLabel).join(", ")}`
         : `At depth ${origin.depth}`;
     case "empty_user_message":
       return "Empty user message";
@@ -313,7 +313,7 @@ const CacheDivider = (h: H, tokens: number) =>
       h.span.class(cn("h-px flex-1 bg-primary/40")),
       h.span
         .class(cn("shrink-0 font-medium"))
-        .children(`Cached prefix · ${tokens.toLocaleString()}t`),
+        .children(`Cached prefix - ${tokens.toLocaleString()}t`),
       h.span.class(cn("h-px flex-1 bg-primary/40")),
     );
 
@@ -348,11 +348,11 @@ const LoreSummary = (h: H, lore: ReadonlyArray<Reply_ShownLore>, overBudget: boo
               .class(cn("text-primary hover:underline"))
               .attr("href", AppRoute.print(AppRoute.Worlds({ search: { name: item.book } })))
               .children(item.book),
-            ` · ${item.title || `#${item.uid}`}`,
+            ` - ${item.title || `#${item.uid}`}`,
           ),
           h.span
             .class(cn("shrink-0 text-muted-foreground tabular-nums"))
-            .children(`${item.place} · ${item.tokens}t`),
+            .children(`${item.place} - ${item.tokens}t`),
         ),
       ),
     ),

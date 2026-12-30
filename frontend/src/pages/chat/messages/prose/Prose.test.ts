@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from "vitest";
-import { render } from "./Prose.ts";
+import { closeInternalStateOnBodyClick, render } from "./Prose.ts";
 
 /** jsdom serves the page from here, so this origin is the page's own. */
 const here = "http://localhost:3000";
@@ -229,7 +229,7 @@ describe("the classes a message writes", () => {
 });
 
 describe("the tags a model makes up", () => {
-  it("nests details with their summaries", () => {
+  it("nests details with their summaries and formats leaf sections into structured rows", () => {
     const root = tree(tracker);
     const outer = root.querySelector("internal_states > details");
     expect(outer?.querySelector(":scope > summary")?.textContent).toContain("INTERNAL STATES");
@@ -240,14 +240,37 @@ describe("the tags a model makes up", () => {
       "📜 QUESTS",
       "🔫 CHEKHOV'S GUN",
     ]);
-    expect(outer?.querySelectorAll("b")).toHaveLength(7);
+    expect(outer?.querySelectorAll(".custom-tracker-rows")).toHaveLength(4);
+    expect(outer?.querySelector(".custom-tracker-record .custom-tracker-head")?.textContent).toBe(
+      "Hana",
+    );
+    expect(outer?.querySelector(".custom-tracker-row .custom-tracker-chip")?.textContent).toBe(
+      "BOND 0",
+    );
   });
 
   it("keeps a made-up tag and breaks its lines like SillyTavern", () => {
-    const quests = [...tree(tracker).querySelectorAll("summary")].find((summary) =>
-      summary.textContent.includes("QUESTS"),
-    )?.parentElement;
-    expect(quests?.innerHTML).toMatch(/<br>\s*- <b>Side:<\/b>/);
+    const note = tree("<note>First line\nSecond line</note>").querySelector("note");
+    expect(note?.innerHTML).toMatch(/First line<br>\s*Second line/);
+  });
+
+  it("formats Chekhov's Gun bullets, agendas, and thoughts inside internal_states", () => {
+    const root = tree(`<internal_states>
+<details>
+  <summary>🎬 INTERNAL STATES (Turn: 8)</summary>
+  <details><summary>🔫 CHEKHOV'S GUN</summary>- <b>Active:</b> [BULLET: Secret one] (weight: 2, age: 7/12) [depends: hallway] [secret], [BULLET: Second one] (weight: 3) [loaded]<br>- <b>Locked:</b> [BULLET: Arrival] (LOCKED: T:var) — unlocked next turn<br>- <b>Fired:</b> [BULLET: Done] (FIRED)</details>
+  <details><summary>🧠 INTERNAL THOUGHTS</summary>- <b>Caylee</b> | Internal Thoughts: Keep the secret.</details>
+</details>
+</internal_states>`);
+    expect(
+      [...root.querySelectorAll(".custom-tracker-group-label")].map((el) => el.textContent),
+    ).toEqual(["Active", "Locked", "Fired"]);
+    expect(root.querySelectorAll(".custom-tracker-item")).toHaveLength(4);
+    expect(root.querySelector(".custom-tracker-secret")?.textContent).toBe("secret");
+    expect(
+      [...root.querySelectorAll(".custom-tracker-status")].map((el) => el.textContent),
+    ).toEqual(["loaded", "LOCKED: T:var", "FIRED"]);
+    expect(root.querySelector(".custom-tracker-quote")?.textContent).toBe("Keep the secret.");
   });
 
   it("colours the text of a tag named after a CSS colour", () => {
@@ -275,6 +298,45 @@ describe("the tags a model makes up", () => {
     const details = [...root.querySelectorAll("internal_states details")];
     expect(details).toHaveLength(2);
     expect(details.every((el) => !el.hasAttribute("open"))).toBe(true);
+  });
+
+  it("strips preset inline bars inside internal_states while keeping meter fill widths", () => {
+    const root = tree(
+      `<internal_states>
+        <details style="border-left: 4px solid #cba6f7; background: rgba(20,20,30,0.4)">
+          <summary style="background: linear-gradient(90deg, #313244, #1e1e2e); color: #cba6f7">State</summary>
+          <div style="display:flex"><span style="color:#a6e3a1">BOND: 5</span><div style="height:14px"><div style="height:100%;width:25%"></div></div></div>
+        </details>
+      </internal_states>`,
+    );
+    expect(root.querySelector("internal_states details")?.hasAttribute("style")).toBe(false);
+    expect(root.querySelector("internal_states summary")?.hasAttribute("style")).toBe(false);
+    expect(root.querySelector(".prose-meter-row")).not.toBeNull();
+    expect(root.querySelector(".prose-meter-track")).not.toBeNull();
+    expect(root.querySelector(".prose-meter-fill")?.getAttribute("style")).toBe("width: 25%");
+  });
+
+  it("closes an open internal_states details toggle when clicking its inner body", () => {
+    const root = tree(
+      '<internal_states>\n<details>\n<summary>State</summary>\n<details><summary>Quests</summary><div>Main: Find Liam <a href="#x">link</a></div></details>\n</details>\n</internal_states>',
+    );
+    root.addEventListener("click", closeInternalStateOnBodyClick);
+    const outer = root.querySelector<HTMLDetailsElement>("internal_states > details");
+    const inner = root.querySelector<HTMLDetailsElement>("internal_states details details");
+    const body = inner?.querySelector("div");
+    const link = inner?.querySelector("a");
+    if (!outer || !inner || !body || !link) {
+      throw new Error("expected nested details");
+    }
+    outer.open = true;
+    inner.open = true;
+
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(inner.open).toBe(true);
+
+    body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(inner.open).toBe(false);
+    expect(outer.open).toBe(true);
   });
 
   it("are kept as HTML, but shown as text in code", () => {

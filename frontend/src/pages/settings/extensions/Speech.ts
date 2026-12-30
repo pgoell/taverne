@@ -276,7 +276,7 @@ const VoiceRow = (
         unlisted(chosen, voices) &&
           h.option.attr("value", chosen).children(`${chosen} (not in this browser)`),
         ...voices.map((voice) =>
-          h.option.attr("value", voice.name).children(`${voice.name} · ${voice.lang}`),
+          h.option.attr("value", voice.name).children(`${voice.name} - ${voice.lang}`),
         ),
       ),
   );

@@ -28,7 +28,7 @@ export const GroupCard = <M>(h: Html.H<M>, group: Group) =>
               h.div
                 .class(
                   cn(
-                    "bg-cover bg-[center_20%] bg-(image:--picture)",
+                    "bg-cover bg-top bg-(image:--picture)",
                     shown.length === 1 && "col-span-2 row-span-2",
                     shown.length === 2 && "row-span-2",
                     shown.length === 3 && at === 0 && "row-span-2",

@@ -54,7 +54,7 @@ const CharacterHit = (h: H, character: Characters_Entry) =>
     .attr("href", chatUrl(character.stem))
     .children(
       h.img
-        .class(cn("size-10 rounded-full object-cover ring-2 ring-border"))
+        .class(cn("size-10 rounded-full object-cover object-top ring-2 ring-border"))
         .attrs({ loading: "lazy", src: thumbnailUrl(character.stem), alt: "" }),
       h.span
         .class(cn("min-w-0"))
@@ -62,7 +62,7 @@ const CharacterHit = (h: H, character: Characters_Entry) =>
           h.span.class(cn("block truncate font-serif")).children(character.name),
           h.span
             .class(cn("block truncate text-xs text-muted-foreground"))
-            .children(character.tags.join(" · ")),
+            .children(character.tags.join(", ")),
         ),
     );
 
@@ -76,9 +76,9 @@ const MessageHit = (h: H, found: Chats_Found, term: string) => {
         card === null
           ? Icon(h, MessageSquare, "size-4")
           : h.img
-              .class(cn("size-5 rounded-full object-cover"))
+              .class(cn("size-5 rounded-full object-cover object-top"))
               .attrs({ loading: "lazy", src: thumbnailUrl(card), alt: "" }),
-        h.span.class(cn("truncate")).children(`${found.chat} · #${found.message}`),
+        h.span.class(cn("truncate")).children(`${found.chat} - #${found.message}`),
       ),
     h.span
       .class(cn("mt-1 block text-sm leading-relaxed text-foreground/85"))

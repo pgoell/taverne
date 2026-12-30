@@ -2,10 +2,10 @@ import { EventEmitter } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it } from "vitest";
 import {
+  type CliInvoker,
+  type CliResult,
   createFeedbackMiddleware,
   isLoopbackBind,
-  type McpCallResult,
-  type McpInvoker,
   resolveBridgeConfig,
   validateBridgeRequest,
 } from "./bridge.ts";
@@ -37,8 +37,6 @@ const sampleTarget: TargetSummary = {
 
 const connectedEnv: NodeJS.ProcessEnv = {
   T3_ACP_MCP_NODE: "/usr/local/bin/t3",
-  T3_ACP_MCP_ENDPOINT: "http://127.0.0.1:3773/mcp",
-  T3_ACP_MCP_AUTHORIZATION: "Bearer test-token",
   T3CODE_THREAD_ID: "thread-current",
 };
 
@@ -98,23 +96,34 @@ const runMiddleware = (
   });
 
 describe("resolveBridgeConfig and isLoopbackBind", () => {
-  it("returns null when any required T3 MCP env var is missing", () => {
+  it("returns null when no T3 CLI binary is configured or on PATH", () => {
     expect(resolveBridgeConfig({})).toBeNull();
-    expect(resolveBridgeConfig({ T3_ACP_MCP_NODE: "/bin/t3" })).toBeNull();
+    expect(resolveBridgeConfig({ PATH: "/nonexistent-t3-dir" })).toBeNull();
   });
 
-  it("prefers T3_FEEDBACK_THREAD_ID over T3CODE_THREAD_ID", () => {
+  it("prefers T3_FEEDBACK_THREAD_ID over T3CODE_THREAD_ID and accepts T3_BIN without ACP tokens", () => {
     expect(resolveBridgeConfig(connectedEnv)).toEqual({
-      node: "/usr/local/bin/t3",
+      bin: "/usr/local/bin/t3",
       entrypoint: null,
+      currentThreadId: "thread-current",
       defaultThreadId: "thread-current",
+      projectId: null,
     });
     expect(
       resolveBridgeConfig({ ...connectedEnv, T3_FEEDBACK_THREAD_ID: "thread-pinned" }),
     ).toEqual({
-      node: "/usr/local/bin/t3",
+      bin: "/usr/local/bin/t3",
       entrypoint: null,
+      currentThreadId: "thread-current",
       defaultThreadId: "thread-pinned",
+      projectId: null,
+    });
+    expect(resolveBridgeConfig({ T3_BIN: "/opt/bin/t3" })).toEqual({
+      bin: "/opt/bin/t3",
+      entrypoint: null,
+      currentThreadId: null,
+      defaultThreadId: null,
+      projectId: null,
     });
   });
 
@@ -178,7 +187,7 @@ describe("createFeedbackMiddleware", () => {
     expect(result.nextCalled).toBe(true);
   });
 
-  it("reports disconnected status when T3 env vars are absent", async () => {
+  it("reports disconnected status when T3 CLI is unavailable", async () => {
     const middleware = createFeedbackMiddleware({ env: {} });
     const result = await runMiddleware(middleware, {
       method: "GET",
@@ -189,32 +198,34 @@ describe("createFeedbackMiddleware", () => {
     expect(result.json.threads).toEqual([]);
   });
 
-  it("lists top-level threads with current thread sorted first and subagents filtered out", async () => {
-    const invoker: McpInvoker = async (tool): Promise<McpCallResult> => {
-      expect(tool).toBe("t3_thread_list");
+  it("lists top-level threads via t3 thread list with current thread sorted first", async () => {
+    const invoker: CliInvoker = async (args): Promise<CliResult> => {
+      expect(args).toEqual(["thread", "list", "--project", "/tmp/taverne", "--json"]);
       return {
-        isError: false,
-        structuredContent: {
-          currentThreadId: "thread-current",
-          threads: [
-            { threadId: "thread-other", title: "Other", status: "idle", parentThreadId: null },
-            {
-              threadId: "thread-child",
-              title: "Subagent",
-              status: "running",
-              parentThreadId: "thread-other",
-            },
-            {
-              threadId: "thread-current",
-              title: "Current session",
-              status: "running",
-              parentThreadId: null,
-            },
-          ],
-        },
+        exitCode: 0,
+        stdout: JSON.stringify([
+          { threadId: "thread-other", title: "Other", status: "idle", parentThreadId: null },
+          {
+            threadId: "thread-child",
+            title: "Subagent",
+            status: "running",
+            parentThreadId: "thread-other",
+          },
+          {
+            threadId: "thread-current",
+            title: "Current session",
+            status: "running",
+            parentThreadId: null,
+          },
+        ]),
+        stderr: "",
       };
     };
-    const middleware = createFeedbackMiddleware({ env: connectedEnv, invoker });
+    const middleware = createFeedbackMiddleware({
+      env: connectedEnv,
+      repoRoot: "/tmp/taverne",
+      invoker,
+    });
     const result = await runMiddleware(middleware, {
       method: "GET",
       url: "/__t3_feedback/status",
@@ -236,11 +247,14 @@ describe("createFeedbackMiddleware", () => {
     });
   });
 
-  it("sends formatted feedback to the selected T3 session via t3_thread_send", async () => {
-    const calls: Array<{ readonly tool: string; readonly args: Record<string, unknown> }> = [];
-    const invoker: McpInvoker = async (tool, args) => {
-      calls.push({ tool, args });
-      return { isError: false, structuredContent: { accepted: true } };
+  it("sends formatted feedback to the selected T3 session via t3 thread send", async () => {
+    const calls: Array<{
+      readonly args: ReadonlyArray<string>;
+      readonly stdin: string | undefined;
+    }> = [];
+    const invoker: CliInvoker = async (args, stdin) => {
+      calls.push({ args, stdin });
+      return { exitCode: 0, stdout: "{}", stderr: "" };
     };
     const middleware = createFeedbackMiddleware({ env: connectedEnv, invoker });
     const result = await runMiddleware(middleware, {
@@ -255,16 +269,38 @@ describe("createFeedbackMiddleware", () => {
     });
     expect(result.status).toBe(200);
     expect(result.json).toEqual({ ok: true, threadId: "thread-current", created: false });
-    expect(calls[0]?.tool).toBe("t3_thread_send");
-    expect(String(calls[0]?.args.message)).toContain("Make this button smaller");
-    expect(String(calls[0]?.args.message)).toContain("<untrusted-page-context>");
+    expect(calls[0]?.args).toEqual(["thread", "send", "--json", "thread-current", "-"]);
+    expect(calls[0]?.stdin).toContain("Make this button smaller");
+    expect(calls[0]?.stdin).toContain("<untrusted-page-context>");
   });
 
-  it("launches a new T3 thread bound to the current worktree when requested", async () => {
-    const calls: Array<{ readonly tool: string; readonly args: Record<string, unknown> }> = [];
-    const invoker: McpInvoker = async (tool, args) => {
-      calls.push({ tool, args });
-      return { isError: false, structuredContent: { threadId: "thread-new-1" } };
+  it("rejects flag-like thread ids before invoking the CLI", async () => {
+    const invoker: CliInvoker = async () => {
+      throw new Error("should not invoke");
+    };
+    const middleware = createFeedbackMiddleware({ env: connectedEnv, invoker });
+    const result = await runMiddleware(middleware, {
+      method: "POST",
+      url: "/__t3_feedback",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        feedback: "Test",
+        target: sampleTarget,
+        threadId: "--help",
+      }),
+    });
+    expect(result.status).toBe(400);
+    expect(result.json.ok).toBe(false);
+  });
+
+  it("launches a new T3 thread in the project via t3 thread start when requested", async () => {
+    const calls: Array<{
+      readonly args: ReadonlyArray<string>;
+      readonly stdin: string | undefined;
+    }> = [];
+    const invoker: CliInvoker = async (args, stdin) => {
+      calls.push({ args, stdin });
+      return { exitCode: 0, stdout: JSON.stringify({ threadId: "thread-new-1" }), stderr: "" };
     };
     const middleware = createFeedbackMiddleware({
       env: connectedEnv,
@@ -288,10 +324,15 @@ describe("createFeedbackMiddleware", () => {
       title: "UI feedback: Tighten padding around the composer",
       created: true,
     });
-    expect(calls[0]?.tool).toBe("t3_thread_launch");
-    expect(calls[0]?.args.workspaceStrategy).toEqual({
-      type: "existing_worktree",
-      worktreePath: "/tmp/taverne-worktree",
-    });
+    expect(calls[0]?.args).toEqual([
+      "thread",
+      "start",
+      "--json",
+      "--title",
+      "UI feedback: Tighten padding around the composer",
+      "/tmp/taverne-worktree",
+      "-",
+    ]);
+    expect(calls[0]?.stdin).toContain("Tighten padding around the composer");
   });
 });

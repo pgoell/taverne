@@ -1,30 +1,22 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
-use futures_util::StreamExt;
-use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::taxonomy::{
-    DEFAULT_EMBED_MODEL, DEFAULT_MAX_CARD_CHARS, DEFAULT_RETAG_MODEL, DISCOVER_COLLECTION,
-    ParsedTagging, build_retag_messages, parse_retag_response,
-};
+use super::taxonomy::{DEFAULT_EMBED_MODEL, DISCOVER_COLLECTION};
 use crate::api::error::{Code, Error};
 use crate::api::state::Shared;
 use crate::prompt::injection::vectors::settings::{Settings as VectorSettings, Source};
-use crate::provider::backend::{Backend, Caching, Effort, Event, Reasoning, Request, Sampling};
-use crate::provider::chat::connect::{Api, Client};
 use crate::provider::chat::openrouter::embeddings::Embeddings;
-use crate::store::characters::Characters;
 use crate::store::index::CardProfile;
-use crate::store::index::discover::{AiTagRecord, DiscoverStore};
+use crate::store::index::discover::DiscoverStore;
 use crate::store::index::vectors::{Item, Vectors};
-use crate::store::settings::secrets::Service;
 
 const EMBED_BATCH: usize = 32;
-const RETAG_BATCH: usize = 5;
+const EMBED_ATTEMPTS: usize = 2;
 const META_EMBED_MODEL: &str = "embed_model";
 const META_EMBED_SOURCE: &str = "embed_source";
 
@@ -53,20 +45,6 @@ fn apply_model(configured: Source, model: String) -> Source {
     }
 }
 
-/// How AI-generated tags are written after GLM-5.2 produces them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[schema(as = discover::ApplyMode)]
-pub enum ApplyMode {
-    /// Store only in `_taverne/discover.sqlite` for the recommender; leave card PNGs untouched.
-    #[default]
-    RecommenderOnly,
-    /// Store in Discover and merge canonical tags into each character card PNG.
-    MergeCardTags,
-    /// Store in Discover and replace each character card PNG's tags with the canonical tags.
-    ReplaceCardTags,
-}
-
 /// Which background enrichment job is currently active or ran last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -88,15 +66,6 @@ pub struct JobStatus {
     pub failed: usize,
     pub cancelled: bool,
     pub last_error: Option<String>,
-}
-
-/// Options for starting a full or incremental GLM-5.2 retagging job.
-#[derive(Clone, Debug)]
-pub struct RetagOptions {
-    pub model: String,
-    pub apply_mode: ApplyMode,
-    pub only_missing: bool,
-    pub max_card_chars: usize,
 }
 
 /// Tracks the single active background Discover enrichment job on [`Shared`].
@@ -127,7 +96,12 @@ impl DiscoverJobs {
         false
     }
 
-    fn begin(&self, kind: JobKind, model: String, total: usize) -> Result<Arc<AtomicBool>, Error> {
+    pub(super) fn begin(
+        &self,
+        kind: JobKind,
+        model: String,
+        total: usize,
+    ) -> Result<Arc<AtomicBool>, Error> {
         let mut status = self.status.lock().unwrap_or_else(PoisonError::into_inner);
         if status.running {
             return Err(Error::new(
@@ -150,7 +124,7 @@ impl DiscoverJobs {
         Ok(flag)
     }
 
-    fn advance(&self, done: usize, failed: usize, error: Option<String>) {
+    pub(super) fn advance(&self, done: usize, failed: usize, error: Option<String>) {
         let mut status = self.status.lock().unwrap_or_else(PoisonError::into_inner);
         status.done += done;
         status.failed += failed;
@@ -159,7 +133,7 @@ impl DiscoverJobs {
         }
     }
 
-    fn finish(&self, cancelled: bool, error: Option<String>) {
+    pub(super) fn finish(&self, cancelled: bool, error: Option<String>) {
         let mut status = self.status.lock().unwrap_or_else(PoisonError::into_inner);
         status.running = false;
         status.cancelled = cancelled;
@@ -286,7 +260,7 @@ async fn run_embed_job(
             break;
         }
         let texts: Vec<String> = batch.iter().map(|card| card.profile.clone()).collect();
-        match client.embed(&texts).await {
+        match embed_with_retry(&client, &texts, &cancel).await {
             Ok(embedded) => {
                 let items: Vec<(Item, Vec<f32>)> = batch
                     .iter()
@@ -313,77 +287,10 @@ async fn run_embed_job(
                 jobs.advance(batch.len(), 0, None);
             }
             Err(err) => {
-                jobs.advance(0, batch.len(), Some(err.to_string()));
-            }
-        }
-    }
-    jobs.finish(cancelled, None);
-}
-
-/// Starts a background job that retags cards using GLM-5.2 (or the chosen
-/// model) with reasoning disabled and system-prompt caching enabled.
-pub fn start_retag_job(shared: Shared, mut options: RetagOptions) -> Result<JobStatus, Error> {
-    if options.model.trim().is_empty() {
-        options.model = DEFAULT_RETAG_MODEL.to_owned();
-    }
-    if options.max_card_chars == 0 {
-        options.max_card_chars = DEFAULT_MAX_CARD_CHARS;
-    }
-    let client = retag_client(&shared)?;
-    let cards = shared.index()?.card_profiles()?;
-    let store = DiscoverStore::new(shared.data());
-    let existing = store.all_ai_tags()?;
-    let pending: Vec<CardProfile> = cards
-        .into_iter()
-        .filter(|card| {
-            !options.only_missing
-                || !existing
-                    .get(&card.stem)
-                    .is_some_and(|rec| rec.profile_hash == card.profile_hash)
-        })
-        .collect();
-    let jobs = shared.discover_jobs();
-    let cancel = jobs.begin(JobKind::Retag, options.model.clone(), pending.len())?;
-    let snapshot = jobs.snapshot();
-
-    tokio::spawn(async move {
-        run_retag_job(shared, client, options, pending, cancel).await;
-    });
-    Ok(snapshot)
-}
-
-fn retag_client(shared: &Shared) -> Result<Client, Error> {
-    if let Some((key, _)) = shared.key(Service::OpenRouter)? {
-        return Ok(
-            Client::new(Api::OpenRouter, key, shared.models().to_owned())
-                .with_policy(shared.outbound_policy()),
-        );
-    }
-    Ok(shared.connect(&shared.settings()?)?.client)
-}
-
-async fn run_retag_job(
-    shared: Shared,
-    client: Client,
-    options: RetagOptions,
-    pending: Vec<CardProfile>,
-    cancel: Arc<AtomicBool>,
-) {
-    let jobs = shared.discover_jobs();
-    let store = DiscoverStore::new(shared.data());
-    let mut cancelled = false;
-    for batch in pending.chunks(RETAG_BATCH) {
-        if cancel.load(Ordering::Relaxed) {
-            cancelled = true;
-            break;
-        }
-        let refs: Vec<&CardProfile> = batch.iter().collect();
-        match tag_batch(&client, &options, &refs).await {
-            Ok(parsed) => {
-                let (saved, failed, err) = persist_batch(&shared, &store, batch, parsed, &options);
-                jobs.advance(saved, failed, err);
-            }
-            Err(err) => {
+                if cancel.load(Ordering::Relaxed) {
+                    cancelled = true;
+                    break;
+                }
                 jobs.advance(0, batch.len(), Some(err));
             }
         }
@@ -391,132 +298,25 @@ async fn run_retag_job(
     jobs.finish(cancelled, None);
 }
 
-async fn tag_batch(
-    client: &Client,
-    options: &RetagOptions,
-    batch: &[&CardProfile],
-) -> Result<Vec<ParsedTagging>, String> {
-    let mut request = Request::new(
-        &options.model,
-        build_retag_messages(batch, options.max_card_chars),
-    );
-    request.sampling = Sampling {
-        temperature: Some(0.1),
-        max_tokens: Some(1_200),
-        ..Sampling::default()
-    };
-    request.reasoning = Some(Reasoning {
-        include: false,
-        effort: Some(Effort::None),
-    });
-    request.caching = Caching {
-        system_prompt: true,
-        ..Caching::default()
-    };
-    let mut events = client
-        .reply(&request)
-        .await
-        .map_err(|err| err.to_string())?;
-    let mut text = String::new();
-    while let Some(event) = events.next().await {
-        if let Event::Text(piece) = event.map_err(|err| err.to_string())? {
-            text.push_str(&piece);
+async fn embed_with_retry(
+    client: &Embeddings,
+    texts: &[String],
+    cancel: &AtomicBool,
+) -> Result<Vec<Vec<f32>>, String> {
+    let mut last_err = String::new();
+    for attempt in 0..EMBED_ATTEMPTS {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("cancelled".to_owned());
         }
-    }
-    parse_retag_response(&text)
-}
-
-fn persist_batch(
-    shared: &Shared,
-    store: &DiscoverStore,
-    batch: &[CardProfile],
-    parsed: Vec<ParsedTagging>,
-    options: &RetagOptions,
-) -> (usize, usize, Option<String>) {
-    let now_ms = Timestamp::now().as_millisecond();
-    let by_stem: HashMap<&str, &CardProfile> = batch
-        .iter()
-        .map(|card| (card.stem.as_str(), card))
-        .collect();
-    let mut records = Vec::new();
-    let mut edited_any = false;
-    let mut last_error = None;
-
-    for item in parsed {
-        let Some(&card) = by_stem.get(item.stem.as_str()) else {
-            continue;
-        };
-        if item.tags.is_empty() {
-            last_error = Some(format!("model returned no usable tags for {}", card.stem));
-            continue;
-        }
-        if options.apply_mode != ApplyMode::RecommenderOnly {
-            match apply_tags_to_card(shared, &card.stem, &item.tags, options.apply_mode) {
-                Ok(()) => edited_any = true,
-                Err(err) => {
-                    last_error = Some(err.to_string());
-                    continue;
+        match client.embed(texts).await {
+            Ok(vectors) => return Ok(vectors),
+            Err(err) => {
+                last_err = err.to_string();
+                if attempt + 1 < EMBED_ATTEMPTS {
+                    tokio::time::sleep(Duration::from_millis(800)).await;
                 }
             }
         }
-        records.push(AiTagRecord {
-            stem: card.stem.clone(),
-            profile_hash: card.profile_hash,
-            model: options.model.clone(),
-            tags: item.tags,
-            summary: item.summary,
-            updated_at_ms: now_ms,
-        });
     }
-
-    if edited_any && let Ok(fresh_cards) = shared.index().and_then(|idx| Ok(idx.card_profiles()?)) {
-        let hashes: HashMap<String, i64> = fresh_cards
-            .into_iter()
-            .map(|c| (c.stem, c.profile_hash))
-            .collect();
-        for rec in &mut records {
-            if let Some(&hash) = hashes.get(&rec.stem) {
-                rec.profile_hash = hash;
-            }
-        }
-    }
-
-    let saved = records.len();
-    let failed = batch.len().saturating_sub(saved);
-    if let Err(err) = store.upsert_ai_tags(&records) {
-        return (0, batch.len(), Some(err.to_string()));
-    }
-    (saved, failed, last_error)
-}
-
-fn apply_tags_to_card(
-    shared: &Shared,
-    stem: &str,
-    new_tags: &[String],
-    mode: ApplyMode,
-) -> Result<(), Error> {
-    if new_tags.is_empty() {
-        return Ok(());
-    }
-    let characters = Characters::new(shared.data().clone());
-    let mut found = characters.read(stem)?;
-    found.card.tags = match mode {
-        ApplyMode::RecommenderOnly => found.card.tags,
-        ApplyMode::ReplaceCardTags => new_tags.to_vec(),
-        ApplyMode::MergeCardTags => merge_tag_lists(&found.card.tags, new_tags),
-    };
-    characters.edit(stem, &found.card)?;
-    Ok(())
-}
-
-fn merge_tag_lists(existing: &[String], added: &[String]) -> Vec<String> {
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut out = Vec::new();
-    for tag in existing.iter().chain(added.iter()) {
-        let key = tag.trim().to_lowercase();
-        if !key.is_empty() && seen.insert(key) {
-            out.push(tag.trim().to_owned());
-        }
-    }
-    out
+    Err(last_err)
 }

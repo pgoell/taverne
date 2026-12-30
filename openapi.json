@@ -4381,7 +4381,7 @@
         "tags": [
           "characters"
         ],
-        "summary": "A character's picture to show large, a 512 by 768 JPEG cropped from it:\nthe card's own size, at a small part of the PNG's bytes, and without the\ncard. Kept in `thumbnails/portrait/characters`, and made again once the\ncard changes after it.",
+        "summary": "A character's picture to show large, a 512 by 768 JPEG cropped from it:\nthe card's own size, at a small part of the PNG's bytes, and without the\ncard. Kept in `thumbnails/portrait-top/characters`, and made again once the\ncard changes after it.",
         "operationId": "readPortrait",
         "parameters": [
           {

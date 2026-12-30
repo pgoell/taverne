@@ -112,3 +112,39 @@ async fn a_url_that_names_its_version_is_kept_for_a_year() {
         "private, max-age=31536000, immutable"
     );
 }
+
+#[tokio::test]
+async fn a_tall_portrait_crops_from_the_top_edge() {
+    let fixture = Fixture::new("characters-portrait-top");
+    let mut tall = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_fn(256, 768, |_x, y| {
+        if y < 384 {
+            image::Rgb([240, 20, 20])
+        } else {
+            image::Rgb([20, 20, 240])
+        }
+    })
+    .write_to(&mut tall, image::ImageFormat::Png)
+    .expect("a PNG");
+    send(
+        fixture.app(),
+        "PUT",
+        &format!("/api/characters/{CARD}/picture"),
+        "image/png",
+        tall.into_inner(),
+    )
+    .await;
+
+    for (kind, dims) in [("portrait", (512, 768)), ("thumbnail", (96, 144))] {
+        let (status, _, bytes) =
+            fetch(fixture.app(), &format!("/api/characters/{CARD}/{kind}")).await;
+        assert_eq!(status, StatusCode::OK);
+        let decoded = image::load_from_memory(&bytes).expect("a JPEG").to_rgb8();
+        assert_eq!(decoded.dimensions(), dims);
+        let pixel = decoded.get_pixel(dims.0 / 2, dims.1 - 4);
+        assert!(
+            pixel[0] > 200 && pixel[2] < 60,
+            "{kind} bottom pixel was {pixel:?}"
+        );
+    }
+}

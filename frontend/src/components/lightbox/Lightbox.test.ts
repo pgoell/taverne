@@ -124,6 +124,37 @@ describe("Lightbox", () => {
     }).pipe(Effect.scoped, Effect.runSync);
   });
 
+  it("opens tall images in scrollable full view automatically and lets users toggle back", () => {
+    Effect.gen(function* () {
+      const s = yield* Scene.make(Lightbox, {
+        items: [{ src: "/img/tall.png", title: "Tall" }],
+        index: 0,
+      });
+
+      s.mounted(OverlayGestures, {
+        _tag: "Measured",
+        src: "/img/tall.png",
+        width: 133,
+        height: 400,
+      });
+      expect(dialogOf(s).attrs["data-scroll-view"]).toBe("true");
+      s.expect(Locator.attr("data-action", "backdrop"))
+        .toExist()
+        .expect(Locator.attr("aria-label", "Compact view"))
+        .toExist()
+        .expect(Locator.attr("data-handle", "se"))
+        .toBeAbsent()
+        .click(Locator.attr("aria-label", "Compact view"));
+      expect(dialogOf(s).attrs["data-scroll-view"]).toBe("false");
+      s.expect(Locator.attr("data-action", "backdrop"))
+        .toBeAbsent()
+        .expect(Locator.attr("aria-label", "Full view"))
+        .toExist()
+        .expect(Locator.attr("data-handle", "se"))
+        .toExist();
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+
   it("applies direct-manipulation transforms, shows live angle while rotating, and supports keyboard and double-click resets", () => {
     Effect.gen(function* () {
       const s = yield* Scene.make(Lightbox, {

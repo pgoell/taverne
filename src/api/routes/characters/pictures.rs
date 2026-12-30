@@ -165,7 +165,7 @@ async fn thumbnail(
 
 /// A character's picture to show large, a 512 by 768 JPEG cropped from it:
 /// the card's own size, at a small part of the PNG's bytes, and without the
-/// card. Kept in `thumbnails/portrait/characters`, and made again once the
+/// card. Kept in `thumbnails/portrait-top/characters`, and made again once the
 /// card changes after it.
 #[utoipa::path(
     get,

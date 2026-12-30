@@ -164,7 +164,7 @@ const PickingBanner = (h: H, model: FeedbackModel) =>
       ),
       h.span
         .class(cn("truncate font-medium"))
-        .children(`Click any element · ${activeThreadTitle(model)}`),
+        .children(`Click any element - ${activeThreadTitle(model)}`),
       h.button
         .class(
           cn(
@@ -220,7 +220,7 @@ const SessionRow = (h: H, model: FeedbackModel) => {
               ...threads.map((thread) =>
                 h.option
                   .attr("value", thread.threadId)
-                  .children(thread.isCurrent ? `This session · ${thread.title}` : thread.title),
+                  .children(thread.isCurrent ? `This session - ${thread.title}` : thread.title),
               ),
               h.option.attr("value", NEW_THREAD_VALUE).children("+ New T3 session"),
             ]
@@ -276,7 +276,7 @@ const ComposerPopover = (h: H, model: FeedbackModel, target: TargetSummary) => {
             h.p
               .class(cn("truncate font-mono text-[11px] text-muted-foreground"))
               .attr("title", target.selector)
-              .children(`${target.route} · ${target.rect.width}×${target.rect.height}`),
+              .children(`${target.route} - ${target.rect.width}×${target.rect.height}`),
           ),
         h.div.class(cn("flex shrink-0 items-center gap-1")).children(
           h.button

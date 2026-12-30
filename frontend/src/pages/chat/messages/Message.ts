@@ -128,7 +128,7 @@ export const usageBadge = (
   if (usage === undefined || usage.prompt <= 0) {
     return {
       label: `${tokens}t`,
-      title: model === undefined ? `${tokens} completion tokens` : `${tokens} tokens · ${model}`,
+      title: model === undefined ? `${tokens} completion tokens` : `${tokens} tokens - ${model}`,
       cached: false,
     };
   }
@@ -137,9 +137,9 @@ export const usageBadge = (
     `${usage.prompt.toLocaleString()} prompt (${usage.cached.toLocaleString()} cached, ${pct}%)`,
     `${usage.completion.toLocaleString()} completion`,
     ...(model === undefined ? [] : [model]),
-  ].join(" · ");
+  ].join(" - ");
   return {
-    label: usage.cached > 0 ? `${tokens}t · ${pct}% cached` : `${tokens}t`,
+    label: usage.cached > 0 ? `${tokens}t - ${pct}% cached` : `${tokens}t`,
     title: detail,
     cached: usage.cached > 0,
     cacheLabel: `${pct}% cached`,

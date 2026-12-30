@@ -271,7 +271,7 @@ const FileRow = (h: H, file: Data_bank_Listed) =>
           h.div.class(cn("truncate font-medium")).children(file.name),
           h.div
             .class(cn("text-xs text-muted-foreground"))
-            .children(`${formatSize(file.size)} · ${file.url}`),
+            .children(`${formatSize(file.size)} - ${file.url}`),
         ),
       h.button
         .class(

@@ -36,7 +36,7 @@ const Portrait = <M>(h: Html.H<M>, card: string, chat: string, active: boolean) 
     .attrs({ href: chatUrl(card, chat), title: card, "aria-label": card })
     .children(
       h.img
-        .class(cn("size-full object-cover"))
+        .class(cn("size-full object-cover object-top"))
         .attrs({ loading: "lazy", decoding: "async", src: thumbnailUrl(card), alt: "" }),
     );
 

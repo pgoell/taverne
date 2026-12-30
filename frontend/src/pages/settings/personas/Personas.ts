@@ -202,7 +202,7 @@ const PortraitButton = (
     .on("click", onInspect)
     .children(
       (persona.name ?? "?").charAt(0).toUpperCase(),
-      h.div.class(cn("absolute inset-0 bg-cover bg-center bg-(image:--picture)")).style({
+      h.div.class(cn("absolute inset-0 bg-cover bg-top bg-(image:--picture)")).style({
         "--picture": `url("${personaThumbnailUrl(persona.avatar, versionOf(version))}")`,
       }),
     );
