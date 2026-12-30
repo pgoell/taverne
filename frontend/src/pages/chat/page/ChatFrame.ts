@@ -1,5 +1,7 @@
 import type { Html } from "@effect/ui/html";
 import {
+  ArrowLeft,
+  ArrowUp,
   BookOpenText,
   Check,
   Info,
@@ -9,7 +11,6 @@ import {
   Repeat,
   ScrollText,
   Search,
-  SendHorizontal,
   Square,
 } from "lucide";
 import type { Chats_Summary } from "../../../api/generated.ts";
@@ -17,6 +18,7 @@ import { thumbnailUrl } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { byOwner, type Owner } from "../../../queries/chats/Owner.ts";
+import { AppRoute } from "../../../routes.ts";
 import { ChatPageMessage } from "../actions.ts";
 import { AttachButton } from "../extensions/caption/PictureRow.ts";
 import { DrawPicture } from "../extensions/images/Drawing.ts";
@@ -95,7 +97,12 @@ const AutoButton = (h: Html.H<ChatPageMessage>, auto: boolean | null) =>
 const SearchButton = (h: Html.H<ChatPageMessage>, chat: string | undefined, open: boolean) =>
   chat !== undefined &&
   h.button
-    .class(cn(headerButton, folded, "ml-auto", open && "bg-accent text-foreground"))
+    .class(
+      cn(
+        "flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:ml-auto sm:size-auto sm:gap-1.5 sm:rounded-md sm:px-2 sm:py-1 sm:text-xs",
+        open && "bg-accent text-foreground",
+      ),
+    )
     .attrs({
       type: "button",
       "aria-label": "Search in chat",
@@ -103,7 +110,7 @@ const SearchButton = (h: Html.H<ChatPageMessage>, chat: string | undefined, open
       title: "Search messages in this chat (Ctrl+F)",
     })
     .on("click", ChatPageMessage.ClickedSearch())
-    .children(Icon(h, Search, "size-3.5"));
+    .children(Icon(h, Search, "size-4 sm:size-3.5"));
 
 const HeaderToggle = (
   h: Html.H<ChatPageMessage>,
@@ -161,10 +168,22 @@ export const Header = (
   h.header
     .class(
       cn(
-        "@container flex h-14 min-w-0 shrink-0 items-center gap-1.5 overflow-hidden border-b border-border px-3 sm:gap-2 sm:px-5",
+        "@container flex h-14 min-w-0 shrink-0 items-center gap-1 overflow-hidden border-b border-border px-2 sm:gap-2 sm:px-5",
       ),
     )
     .children(
+      h.a
+        .class(
+          cn(
+            "flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:hidden",
+          ),
+        )
+        .attrs({
+          href: AppRoute.print(AppRoute.Home()),
+          "aria-label": "Back to home",
+          title: "Back to home",
+        })
+        .children(Icon(h, ArrowLeft, "size-5")),
       h.a
         .class(
           cn(
@@ -180,11 +199,18 @@ export const Header = (
                 .slice(0, 4)
                 .map((card) =>
                   h.img
-                    .class(cn("size-10 rounded-full object-cover ring-2 ring-border sm:size-8"))
+                    .class(cn("size-9 rounded-full object-cover ring-2 ring-border sm:size-8"))
                     .attrs({ src: thumbnailUrl(card), alt: "" }),
                 ),
             ),
-          h.h1.class(cn("hidden min-w-0 truncate font-semibold sm:block")).children(options.name),
+          h.h1
+            .class(
+              cn(
+                "min-w-0 truncate font-semibold",
+                options.chats.length > 0 ? "hidden sm:block" : "block text-[15px] sm:text-base",
+              ),
+            )
+            .children(options.name),
         ),
       options.chats.length > 0 &&
         (options.renaming === null
@@ -199,15 +225,12 @@ export const Header = (
       h.button
         .class(
           cn(
-            "flex size-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary/15 text-primary transition-colors hover:bg-primary/25 sm:h-8 sm:w-auto sm:rounded-md sm:px-2.5 sm:text-xs sm:font-medium",
+            "hidden h-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-primary/15 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/25 sm:flex",
           ),
         )
         .attrs({ type: "button", "aria-label": "New chat", title: "Start a new chat" })
         .on("click", ChatPageMessage.ClickedNewChat())
-        .children(
-          Icon(h, Plus, "size-4 sm:size-3.5"),
-          h.span.class(cn(headerLabel)).children("New chat"),
-        ),
+        .children(Icon(h, Plus, "size-3.5"), h.span.class(cn(headerLabel)).children("New chat")),
       AutoButton(h, options.auto),
       SearchButton(h, options.chat, options.searching),
       HeaderToggle(h, {
@@ -275,7 +298,7 @@ const typed = (
 };
 
 const tool = cn(
-  "flex size-10 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
+  "flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40 sm:size-10 sm:rounded-md",
 );
 
 /**
@@ -316,101 +339,116 @@ export const Composer = (
       CommandBar(h, options.offer, options.picked, (index) =>
         ChatPageMessage.TookCompletion({ index }),
       ),
-    h.form
+    h.div
       .class(
         cn(
-          "mx-2 mb-2 flex flex-wrap items-end gap-2 rounded-2xl sm:mx-5 sm:mb-4 border border-border bg-input p-2 sm:pl-4 focus-within:border-primary/50",
+          "shrink-0 px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-5 sm:pt-0 sm:pb-4",
         ),
       )
-      .on("submit", ChatPageMessage.SubmittedDraft())
       .children(
-        h.button
-          .class(cn(tool, "sm:hidden", options.tray && "bg-accent text-foreground"))
-          .attrs({
-            type: "button",
-            "aria-label": "More",
-            "aria-expanded": options.tray ? "true" : "false",
-            title: "Persona, picture, voice and more",
-          })
-          .on("click", ChatPageMessage.ClickedTray())
-          .children(Icon(h, Plus, cn("size-5 transition-transform", options.tray && "rotate-45"))),
-        h.textarea
+        h.form
           .class(
             cn(
-              "max-h-40 min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none [scrollbar-width:none] field-sizing-content placeholder:text-muted-foreground sm:max-h-56 [&::-webkit-scrollbar]:hidden",
+              "flex flex-wrap items-end gap-1.5 rounded-[24px] border border-border bg-input p-1.5 focus-within:border-primary/50 sm:gap-2 sm:rounded-2xl sm:p-2 sm:pl-4",
             ),
           )
-          .attrs({
-            "aria-label": "Message",
-            placeholder: placeholderFor(options.name),
-            rows: "1",
-          })
-          .value(options.draft)
-          .onMount(ComposerBox({ ...options.placed, draft: options.draft }))
-          .on("input", ({ value, selectionStart }) =>
-            ChatPageMessage.UpdatedDraft({ text: value, caret: selectionStart ?? value.length }),
-          )
-          .on("selectionchange", ({ selectionStart }) =>
-            selectionStart === null
-              ? undefined
-              : ChatPageMessage.MovedCaret({ at: selectionStart }),
-          )
-          .on("keydown", (key) => typed(options, key), { preventDefault: true }),
-        h.div
-          .class(
-            cn(
-              options.tray ? "flex" : "hidden",
-              "order-first w-full flex-wrap items-center gap-1 sm:contents",
-            ),
-          )
+          .on("submit", ChatPageMessage.SubmittedDraft())
           .children(
-            options.persona !== undefined &&
-              h.div
-                .class(cn("mr-auto min-w-0 sm:order-first sm:mr-0 sm:basis-full"))
-                .children(PersonaPicker(h, { props: options.persona })),
-            AttachButton(h, tool),
-            AutoNarration(h, arrived(options.reply)),
-            DrawPicture(h, {
-              card: byOwner<string | null>(options.owner, {
-                card: (card) => card,
-                group: () => null,
-              }),
-              chat: options.chat ?? null,
-            }),
-            Microphone(h, options.draft, (draft) =>
-              ChatPageMessage.UpdatedDraft({ text: draft, caret: draft.length }),
-            ),
-            options.impersonating !== null &&
-              h.button
-                .class(cn(tool, options.impersonating && "bg-accent text-foreground"))
-                .attrs({
-                  type: "button",
-                  "aria-label": "Impersonate",
-                  title: "Write my turn for me, into the box",
-                })
-                .disabled(!options.ready || streaming(options.reply) || options.impersonating)
-                .on("click", ChatPageMessage.ClickedImpersonate())
-                .children(Icon(h, PenLine, "size-[18px]")),
+            h.button
+              .class(
+                cn(tool, "bg-white/[0.05] sm:hidden", options.tray && "bg-accent text-foreground"),
+              )
+              .attrs({
+                type: "button",
+                "aria-label": "More",
+                "aria-expanded": options.tray ? "true" : "false",
+                title: "Persona, picture, voice and more",
+              })
+              .on("click", ChatPageMessage.ClickedTray())
+              .children(
+                Icon(h, Plus, cn("size-5 transition-transform", options.tray && "rotate-45"), 2.1),
+              ),
+            h.textarea
+              .class(
+                cn(
+                  "max-h-40 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-1.5 text-[15px] leading-6 outline-none [scrollbar-width:none] field-sizing-content placeholder:text-muted-foreground sm:max-h-56 sm:min-h-10 sm:px-0 sm:py-2 [&::-webkit-scrollbar]:hidden",
+                ),
+              )
+              .attrs({
+                "aria-label": "Message",
+                placeholder: placeholderFor(options.name),
+                rows: "1",
+              })
+              .value(options.draft)
+              .onMount(ComposerBox({ ...options.placed, draft: options.draft }))
+              .on("input", ({ value, selectionStart }) =>
+                ChatPageMessage.UpdatedDraft({
+                  text: value,
+                  caret: selectionStart ?? value.length,
+                }),
+              )
+              .on("selectionchange", ({ selectionStart }) =>
+                selectionStart === null
+                  ? undefined
+                  : ChatPageMessage.MovedCaret({ at: selectionStart }),
+              )
+              .on("keydown", (key) => typed(options, key), { preventDefault: true }),
+            h.div
+              .class(
+                cn(
+                  options.tray ? "flex" : "hidden",
+                  "order-first w-full flex-wrap items-center gap-1.5 px-1 pb-1 sm:contents",
+                ),
+              )
+              .children(
+                options.persona !== undefined &&
+                  h.div
+                    .class(cn("mr-auto min-w-0 sm:order-first sm:mr-0 sm:basis-full"))
+                    .children(PersonaPicker(h, { props: options.persona })),
+                AttachButton(h, tool),
+                AutoNarration(h, arrived(options.reply)),
+                DrawPicture(h, {
+                  card: byOwner<string | null>(options.owner, {
+                    card: (card) => card,
+                    group: () => null,
+                  }),
+                  chat: options.chat ?? null,
+                }),
+                Microphone(h, options.draft, (draft) =>
+                  ChatPageMessage.UpdatedDraft({ text: draft, caret: draft.length }),
+                ),
+                options.impersonating !== null &&
+                  h.button
+                    .class(cn(tool, options.impersonating && "bg-accent text-foreground"))
+                    .attrs({
+                      type: "button",
+                      "aria-label": "Impersonate",
+                      title: "Write my turn for me, into the box",
+                    })
+                    .disabled(!options.ready || streaming(options.reply) || options.impersonating)
+                    .on("click", ChatPageMessage.ClickedImpersonate())
+                    .children(Icon(h, PenLine, "size-[18px]")),
+              ),
+            streaming(options.reply) || options.impersonating === true || options.elsewhere
+              ? h.button
+                  .class(
+                    cn(
+                      "flex size-9 shrink-0 items-center justify-center rounded-full border border-destructive/35 bg-destructive/15 text-destructive transition-colors hover:bg-destructive/25 sm:size-10",
+                    ),
+                  )
+                  .attrs({ type: "button", "aria-label": "Stop" })
+                  .on("click", ChatPageMessage.ClickedStop())
+                  .children(Icon(h, Square, "size-3.5 fill-current"))
+              : h.button
+                  .class(
+                    cn(
+                      "flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40 sm:size-10",
+                    ),
+                  )
+                  .attrs({ type: "submit", "aria-label": "Send" })
+                  .disabled(!options.ready)
+                  .children(Icon(h, ArrowUp, "size-5", 2.6)),
           ),
-        streaming(options.reply) || options.impersonating === true || options.elsewhere
-          ? h.button
-              .class(
-                cn(
-                  "flex size-10 shrink-0 items-center justify-center rounded-sm border border-destructive/35 bg-destructive/15 text-destructive transition-colors hover:bg-destructive/25",
-                ),
-              )
-              .attrs({ type: "button", "aria-label": "Stop" })
-              .on("click", ChatPageMessage.ClickedStop())
-              .children(Icon(h, Square, "size-3.5 fill-current"))
-          : h.button
-              .class(
-                cn(
-                  "flex size-10 shrink-0 items-center justify-center rounded-sm bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
-                ),
-              )
-              .attrs({ type: "submit", "aria-label": "Send" })
-              .disabled(!options.ready)
-              .children(Icon(h, SendHorizontal)),
       ),
   );
 

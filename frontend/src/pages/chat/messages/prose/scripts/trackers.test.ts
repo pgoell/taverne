@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { render } from "../Prose.ts";
 import type { DisplayScript } from "./display.ts";
 import { display } from "./display.ts";
-import { foldTrackers } from "./trackers.ts";
+import { collapseInternalStateMarkup, foldTrackers, stripInternalStates } from "./trackers.ts";
 
 /** The end of one of Marilyn's replies, its trackers written as plain Markdown. */
 const reply = `[ 🕰️ 2:14 PM | 📍 David's Apartment - Bedroom ]
@@ -176,5 +176,15 @@ describe("trackers written as plain Markdown", () => {
     expect(foldTrackers("Hi.\n\n---\n\n**BONDS**\n- a\n\n**QUESTS**\n- b")).toContain(
       "<internal_states>",
     );
+  });
+
+  it("collapses open details inside internal_states and strips internal_states when hidden", () => {
+    const open =
+      'Story.\n\n<!-- GFX_START -->\n<internal_states>\n<details open><summary>State</summary>\n<details open="open"><summary>Bonds</summary>- A</details>\n</details>\n</internal_states>\n<!-- GFX_END -->';
+    const collapsed = collapseInternalStateMarkup(open);
+    expect(collapsed).not.toMatch(/<details\b[^>]*\bopen\b/i);
+    expect(stripInternalStates(open)).toBe("Story.");
+    expect(stripInternalStates(foldTrackers(reply))).not.toContain("BONDS");
+    expect(stripInternalStates(foldTrackers(reply))).toContain("Please don't l-leave me.");
   });
 });

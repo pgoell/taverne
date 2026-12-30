@@ -573,9 +573,13 @@ export type Media_LookKind = "theme" | "written"
 
 export const Media_LookKind = Schema.Literals(["theme", "written"]).annotate({ "description": "How the HTML a reply draws, such as a phone or a call screen, looks.", "identifier": "media.LookKind" })
 
-export type Media_Look = { readonly "look": Media_LookKind }
+export type Media_Look = { readonly "look": Media_LookKind, readonly "show_internal_states": boolean, readonly "show_thinking": boolean }
 
-export const Media_Look = Schema.Struct({ "look": Media_LookKind }).annotate({ "description": "How replies drawn in HTML look, on every device.", "identifier": "media.Look" })
+export const Media_Look = Schema.Struct({ "look": Media_LookKind, "show_internal_states": Schema.Boolean.annotate({ "description": "Whether `<internal_states>` tracker blocks appear below replies." }), "show_thinking": Schema.Boolean.annotate({ "description": "Whether model reasoning (\"thinking\") blocks appear above replies." }) }).annotate({ "description": "How replies and their metadata look, on every device.", "identifier": "media.Look" })
+
+export type Media_LookChange = { readonly "look"?: Media_LookKind | null, readonly "show_internal_states"?: boolean | null, readonly "show_thinking"?: boolean | null }
+
+export const Media_LookChange = Schema.Struct({ "look": Schema.optionalKey(Schema.Union([Media_LookKind, Schema.Null], { mode: "oneOf" })), "show_internal_states": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null])), "show_thinking": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null])) }).annotate({ "description": "Partial update for reply display preferences.", "identifier": "media.LookChange" })
 
 export type Models_Shown = { readonly "completion_price": number, readonly "context_length": number, readonly "id": string, readonly "inputs": globalThis.ReadonlyArray<string>, readonly "name": string, readonly "prompt_price": number } & { readonly [x: string]: Schema.Json }
 
@@ -2881,9 +2885,9 @@ export type ShowMessageLook200 = Media_Look
 
 export const ShowMessageLook200 = Media_Look
 
-export type ChangeMessageLookRequestJson = Media_Look
+export type ChangeMessageLookRequestJson = Media_LookChange
 
-export const ChangeMessageLookRequestJson = Media_Look
+export const ChangeMessageLookRequestJson = Media_LookChange
 
 export type ChangeMessageLook200 = Media_Look
 
@@ -7520,14 +7524,14 @@ readonly "settleExternalMedia": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof SettleExternalMediaPathParams.Encoded)["card"], options: { readonly payload: typeof SettleExternalMediaRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<SettleExternalMedia200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SettleExternalMedia400", SettleExternalMedia400>, R>;
   }
   /**
-* How replies drawn in HTML look: in taverne's theme, or as written.
+* How replies drawn in HTML look and which reply metadata sections appear.
 */
 readonly "showMessageLook": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ShowMessageLook200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ShowMessageLook200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
-* Sets how replies drawn in HTML look, for every device.
+* Updates how replies drawn in HTML look and which metadata sections appear.
 */
 readonly "changeMessageLook": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof ChangeMessageLookRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChangeMessageLook200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeMessageLook400", ChangeMessageLook400>, R>;

@@ -11,8 +11,8 @@ import { AppRoute, assistantUrl } from "../../../../routes.ts";
 import { ChatWorldPicker } from "../../../worlds/ChatWorldPicker.ts";
 import { ChatPageMessage } from "../../actions.ts";
 import { ChatQuickReplySets } from "../../extensions/quickReplies/ChatSets.ts";
-import { BlockedMedia } from "../../messages/MessageView.ts";
 import { Prose, render } from "../../messages/prose/Prose.ts";
+import { BlockedMedia } from "../../messages/UndoBar.ts";
 
 const Row = <M>(h: Html.H<M>, label: string, value: string) =>
   h.div

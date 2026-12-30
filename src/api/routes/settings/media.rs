@@ -156,6 +156,8 @@ async fn settle(
 /// Where `settings.json` keeps the look. SillyTavern has no such setting, so
 /// it sits under taverne's own extension key, which SillyTavern leaves alone.
 const LOOK: [&str; 3] = ["extension_settings", "taverne", "message_look"];
+const SHOW_THINKING: [&str; 3] = ["extension_settings", "taverne", "show_thinking"];
+const SHOW_INTERNAL_STATES: [&str; 3] = ["extension_settings", "taverne", "show_internal_states"];
 
 /// How the HTML a reply draws, such as a phone or a call screen, looks.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, ToSchema, PartialEq, Eq)]
@@ -169,12 +171,26 @@ pub enum LookKind {
     Written,
 }
 
-/// How replies drawn in HTML look, on every device.
+/// How replies and their metadata look, on every device.
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[schema(as = media::Look)]
 #[serde(deny_unknown_fields)]
 pub struct Look {
     pub look: LookKind,
+    /// Whether model reasoning ("thinking") blocks appear above replies.
+    pub show_thinking: bool,
+    /// Whether `<internal_states>` tracker blocks appear below replies.
+    pub show_internal_states: bool,
+}
+
+/// Partial update for reply display preferences.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = media::LookChange)]
+#[serde(deny_unknown_fields)]
+pub struct LookChange {
+    pub look: Option<LookKind>,
+    pub show_thinking: Option<bool>,
+    pub show_internal_states: Option<bool>,
 }
 
 fn look_of(settings: &Settings) -> Look {
@@ -182,28 +198,40 @@ fn look_of(settings: &Settings) -> Look {
         Some("written") => LookKind::Written,
         _ => LookKind::Theme,
     };
-    Look { look }
+    let show_thinking = settings
+        .at(&SHOW_THINKING)
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true);
+    let show_internal_states = settings
+        .at(&SHOW_INTERNAL_STATES)
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true);
+    Look {
+        look,
+        show_thinking,
+        show_internal_states,
+    }
 }
 
-/// How replies drawn in HTML look: in taverne's theme, or as written.
+/// How replies drawn in HTML look and which reply metadata sections appear.
 #[utoipa::path(
     get,
     path = "/media/look",
     operation_id = "showMessageLook",
     tag = "media",
-    responses((status = OK, description = "The look replies take.", body = Look)),
+    responses((status = OK, description = "The look and metadata toggles replies take.", body = Look)),
 )]
 async fn show_look(State(shared): State<Shared>) -> Result<axum::Json<Look>, Error> {
     Ok(axum::Json(look_of(&shared.settings()?)))
 }
 
-/// Sets how replies drawn in HTML look, for every device.
+/// Updates how replies drawn in HTML look and which metadata sections appear.
 #[utoipa::path(
     put,
     path = "/media/look",
     operation_id = "changeMessageLook",
     tag = "media",
-    request_body = Look,
+    request_body = LookChange,
     responses(
         (status = OK, description = "The look as it now stands.", body = Look),
         (status = BAD_REQUEST, description = "No such look.", body = Failure),
@@ -211,14 +239,25 @@ async fn show_look(State(shared): State<Shared>) -> Result<axum::Json<Look>, Err
 )]
 async fn change_look(
     State(shared): State<Shared>,
-    Json(look): Json<Look>,
+    Json(change): Json<LookChange>,
 ) -> Result<axum::Json<Look>, Error> {
-    let name = match look.look {
-        LookKind::Theme => "theme",
-        LookKind::Written => "written",
-    };
     Settings::change::<_, Error>(shared.data(), |settings| {
-        settings.set(&LOOK, serde_json::Value::from(name));
+        if let Some(kind) = change.look {
+            let name = match kind {
+                LookKind::Theme => "theme",
+                LookKind::Written => "written",
+            };
+            settings.set(&LOOK, serde_json::Value::from(name));
+        }
+        if let Some(show_thinking) = change.show_thinking {
+            settings.set(&SHOW_THINKING, serde_json::Value::from(show_thinking));
+        }
+        if let Some(show_internal_states) = change.show_internal_states {
+            settings.set(
+                &SHOW_INTERNAL_STATES,
+                serde_json::Value::from(show_internal_states),
+            );
+        }
         Ok(())
     })?;
     Ok(axum::Json(look_of(&shared.settings()?)))

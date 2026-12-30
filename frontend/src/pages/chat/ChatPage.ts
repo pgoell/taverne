@@ -32,8 +32,6 @@ import {
   RenameChat,
   RetryChat,
   SettleExternalMedia,
-  StopReply,
-  StreamReply,
   SwitchMessageLook,
   WaitForUndo,
 } from "./actions.ts";
@@ -53,6 +51,7 @@ import {
   streaming,
   turnEnded,
 } from "./messages/reply/Pending.ts";
+import { StopReply, StreamReply } from "./messages/reply/Stream.ts";
 import {
   asked,
   ChatPageDef,
@@ -312,6 +311,9 @@ export const ChatPageNoDeps = ChatPageDef.make({
       $.run(AllowDisplayScripts.make({ kind, api, name })),
     ClickedToggleLook: ($, { look }) =>
       $.evolve({ menu: false }).run(SwitchMessageLook.make({ look })),
+    ClickedToggleThinking: ($, { show }) => $.run(SwitchMessageLook.make({ showThinking: show })),
+    ClickedToggleInternalStates: ($, { show }) =>
+      $.run(SwitchMessageLook.make({ showInternalStates: show })),
     ClickedDelete: ($, { index, from }) => {
       const open = target($);
       if (open === undefined || replying($.model.reply, open.page) || $.model.deleting !== null)

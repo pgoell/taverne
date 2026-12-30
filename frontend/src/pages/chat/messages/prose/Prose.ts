@@ -374,6 +374,15 @@ const wrapTables = (fragment: DocumentFragment) => {
   }
 };
 
+const prepareInternalStates = (fragment: DocumentFragment) => {
+  for (const block of fragment.querySelectorAll("internal_states")) {
+    block.classList.add("prose-internal-states");
+    for (const details of block.querySelectorAll("details[open]")) {
+      details.removeAttribute("open");
+    }
+  }
+};
+
 const richSelector =
   "style, table, details, internal_states, svg, .prose-scene-bar, div[style], div[class], section[style], section[class]";
 
@@ -396,6 +405,7 @@ const renderAnew = (
   const blocked = [hold(fragment, policy), tidyStyles(fragment, policy, scope)].includes(true);
   renderHtmlBlockMarkdown(fragment);
   colourMadeUpTags(fragment);
+  prepareInternalStates(fragment);
   promoteSceneBar(fragment, streaming);
   wrapTables(fragment);
   const rich = fragment.querySelector(richSelector) !== null;

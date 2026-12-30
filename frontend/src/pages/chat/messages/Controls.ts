@@ -99,7 +99,7 @@ const Row = (h: H, icon: IconNode, label: string, message: ChatPageMessage, clas
  * with CSS anchor positioning, above it where the screen ends; a browser
  * without anchor positioning shows it where it would stand in the page.
  */
-const More = (h: H, shown: Shown, controls: Controls) => {
+const More = (h: H, shown: Shown, controls: Controls, includeMobileEdit = false) => {
   const { index, message } = shown;
   const hidden = message.is_system === true;
   const id = `message-more-${index}`;
@@ -135,6 +135,14 @@ const More = (h: H, shown: Shown, controls: Controls) => {
       .popover("auto", controls.more === index)
       .on("toggle", ({ open }) => ChatPageMessage.ToggledMore({ index, open }))
       .children(
+        includeMobileEdit &&
+          Row(
+            h,
+            Pencil,
+            "Edit",
+            ChatPageMessage.ClickedEdit({ index, text: message.mes }),
+            "sm:hidden",
+          ),
         Row(h, Copy, "Copy", ChatPageMessage.ClickedCopy({ text: shownText(message) })),
         Row(
           h,
@@ -174,11 +182,19 @@ const More = (h: H, shown: Shown, controls: Controls) => {
 /**
  * The actions on one message, shown while the pointer or focus is on it: the
  * ones a reader reaches for on every reply in a row that fits a phone, the
- * rest in [`More`].
+ * rest in [`More`]. When `compact` is set, older messages collapse to a single
+ * overflow button on mobile so the stream stays uncluttered.
  */
-export const Toolbar = (h: H, shown: Shown, controls: Controls, className = "justify-end") => {
+export const Toolbar = (
+  h: H,
+  shown: Shown,
+  controls: Controls,
+  className = "justify-end",
+  compact = false,
+) => {
   const { index, message } = shown;
   const last = index === controls.last;
+  const hideCompact = compact ? "max-sm:hidden" : undefined;
   return h.div
     .class(
       cn(
@@ -192,19 +208,27 @@ export const Toolbar = (h: H, shown: Shown, controls: Controls, className = "jus
         IconButton(h, RotateCcw, "Regenerate", ChatPageMessage.AskedReply({ kind: "regenerate" })),
       last &&
         IconButton(h, FastForward, "Continue", ChatPageMessage.AskedReply({ kind: "continue" })),
-      IconButton(h, Pencil, "Edit", ChatPageMessage.ClickedEdit({ index, text: message.mes })),
-      SpeakAction(h, shown.key, message),
-      controls.open !== null &&
-        TranslateAction(h, {
-          key: String(index),
-          props: {
-            ...controls.open,
-            index,
-            translated: message.extra?.display_text !== undefined,
-          },
-          onEmit: { Failed: ({ reason }) => ChatPageMessage.FailedChange({ reason }) },
-        }),
-      ...More(h, shown, controls),
+      IconButton(
+        h,
+        Pencil,
+        "Edit",
+        ChatPageMessage.ClickedEdit({ index, text: message.mes }),
+        hideCompact,
+      ),
+      h.div.class(cn("contents", compact && "max-sm:hidden")).children(
+        SpeakAction(h, shown.key, message),
+        controls.open !== null &&
+          TranslateAction(h, {
+            key: String(index),
+            props: {
+              ...controls.open,
+              index,
+              translated: message.extra?.display_text !== undefined,
+            },
+            onEmit: { Failed: ({ reason }) => ChatPageMessage.FailedChange({ reason }) },
+          }),
+      ),
+      ...More(h, shown, controls, compact),
     );
 };
 

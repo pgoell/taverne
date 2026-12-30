@@ -18,10 +18,11 @@ import { ReadExternalMedia } from "../../../queries/settings/media/ReadExternalM
 import { ReadMessageLook } from "../../../queries/settings/media/ReadMessageLook.ts";
 import { AppRoute, chatRoute } from "../../../routes.ts";
 import { ReadCaptionSettings } from "../../settings/extensions/caption/queries.ts";
-import { type AskedKind, ChatPageMessage, StreamReply } from "../actions.ts";
+import { type AskedKind, ChatPageMessage } from "../actions.ts";
 import { Picture } from "../extensions/caption/PictureRow.ts";
 import type { Message, ChatPage as Page } from "../messages/Message.ts";
 import { Earlier, Reply, replying, started } from "../messages/reply/Pending.ts";
+import { StreamReply } from "../messages/reply/Stream.ts";
 import { lockedPersona, personaFor, personaNameOf } from "../persona/Persona.ts";
 import { ScriptCommands } from "../script/Completion.ts";
 import { Composing, forgotten } from "../script/composing.ts";

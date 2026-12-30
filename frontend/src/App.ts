@@ -156,21 +156,26 @@ export const AppNoDeps = Html.component({
     sessionStatus,
   ],
   head: () => [Head.titleTemplate((title) => `${title} · Taverne`), HtmlHead.lang("en")],
-  view: (h, { route, sessionExpired }) =>
-    ToastProvider(h, {
+  view: (h, { route, sessionExpired }) => {
+    const inChat = route._tag === "Chat" || route._tag === "GroupChat";
+    const look = AsyncResult.getOrElse(h.queries.look, () => ({
+      look: "theme" as const,
+      show_thinking: true,
+      show_internal_states: true,
+    }));
+    return ToastProvider(h, {
       key: "toasts",
       props: {},
       view: () =>
         h.div
           .class(
             cn(
-              "relative isolate flex h-full flex-col-reverse gap-2 p-2 *:min-h-0 md:flex-row md:gap-3 md:p-3",
+              "relative isolate flex h-full flex-col-reverse *:min-h-0 md:flex-row md:gap-3 md:p-3",
+              inChat ? "gap-0 p-0" : "gap-2 p-2",
             ),
           )
-          .attr(
-            "data-message-look",
-            AsyncResult.getOrElse(h.queries.look, () => ({ look: "theme" as const })).look,
-          )
+          .attr("data-message-look", look.look)
+          .attr("data-internal-states", look.show_internal_states ? "shown" : "hidden")
           .children(
             sessionExpired && SessionBanner(h, AppMessage.ClickedSignIn()),
             ToastStack(h, { key: "toasts" }),
@@ -282,7 +287,8 @@ export const AppNoDeps = Html.component({
                   ),
             }),
           ),
-    }),
+    });
+  },
 });
 
 export const App = AppNoDeps.pipe(

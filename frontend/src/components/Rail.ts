@@ -71,11 +71,13 @@ export const RailNoDeps = Html.component({
   view: (h) => {
     const props = h.props;
     const card = props.route._tag === "Chat" ? props.route.params.card : undefined;
+    const inChat = props.route._tag === "Chat" || props.route._tag === "GroupChat";
     return h.nav
       .class(
         cn(
           glass,
-          "flex h-14 shrink-0 items-center justify-around px-2 md:h-auto md:w-[4.75rem] md:flex-col md:justify-start md:gap-3.5 md:px-0 md:py-3.5",
+          "flex min-h-14 shrink-0 items-center justify-around px-2 pb-[env(safe-area-inset-bottom)] md:h-auto md:w-[4.75rem] md:flex-col md:justify-start md:gap-3.5 md:px-0 md:py-3.5",
+          inChat && "max-md:hidden",
         ),
       )
       .attr("aria-label", "Main")

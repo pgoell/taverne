@@ -186,7 +186,10 @@ async fn replies_take_the_theme_until_told_otherwise() {
     let (status, body) = get(fixture.app(), LOOK).await;
 
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, json!({"look": "theme"}));
+    assert_eq!(
+        body,
+        json!({"look": "theme", "show_thinking": true, "show_internal_states": true})
+    );
 }
 
 #[tokio::test]
@@ -196,13 +199,46 @@ async fn the_written_look_is_kept_in_taverne_s_own_extension_key() {
     let (status, body) = put(fixture.app(), LOOK, json!({"look": "written"})).await;
 
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, json!({"look": "written"}));
+    assert_eq!(
+        body,
+        json!({"look": "written", "show_thinking": true, "show_internal_states": true})
+    );
     assert_eq!(
         fixture.settings()["extension_settings"]["taverne"]["message_look"],
         "written"
     );
     let (_, read) = get(fixture.app(), LOOK).await;
-    assert_eq!(read, json!({"look": "written"}));
+    assert_eq!(
+        read,
+        json!({"look": "written", "show_thinking": true, "show_internal_states": true})
+    );
+}
+
+#[tokio::test]
+async fn thinking_and_internal_states_toggles_update_independently() {
+    let fixture = Fixture::new("media-look-toggles");
+
+    let (status, body) = put(fixture.app(), LOOK, json!({"show_thinking": false})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        json!({"look": "theme", "show_thinking": false, "show_internal_states": true})
+    );
+
+    let (status, body) = put(fixture.app(), LOOK, json!({"show_internal_states": false})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        json!({"look": "theme", "show_thinking": false, "show_internal_states": false})
+    );
+    assert_eq!(
+        fixture.settings()["extension_settings"]["taverne"]["show_thinking"],
+        false
+    );
+    assert_eq!(
+        fixture.settings()["extension_settings"]["taverne"]["show_internal_states"],
+        false
+    );
 }
 
 #[tokio::test]

@@ -8142,11 +8142,11 @@
         "tags": [
           "media"
         ],
-        "summary": "How replies drawn in HTML look: in taverne's theme, or as written.",
+        "summary": "How replies drawn in HTML look and which reply metadata sections appear.",
         "operationId": "showMessageLook",
         "responses": {
           "200": {
-            "description": "The look replies take.",
+            "description": "The look and metadata toggles replies take.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8161,13 +8161,13 @@
         "tags": [
           "media"
         ],
-        "summary": "Sets how replies drawn in HTML look, for every device.",
+        "summary": "Updates how replies drawn in HTML look and which metadata sections appear.",
         "operationId": "changeMessageLook",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/media.Look"
+                "$ref": "#/components/schemas/media.LookChange"
               }
             }
           },
@@ -14497,13 +14497,52 @@
       },
       "media.Look": {
         "type": "object",
-        "description": "How replies drawn in HTML look, on every device.",
+        "description": "How replies and their metadata look, on every device.",
         "required": [
-          "look"
+          "look",
+          "show_thinking",
+          "show_internal_states"
         ],
         "properties": {
           "look": {
             "$ref": "#/components/schemas/media.LookKind"
+          },
+          "show_internal_states": {
+            "type": "boolean",
+            "description": "Whether `<internal_states>` tracker blocks appear below replies."
+          },
+          "show_thinking": {
+            "type": "boolean",
+            "description": "Whether model reasoning (\"thinking\") blocks appear above replies."
+          }
+        },
+        "additionalProperties": false
+      },
+      "media.LookChange": {
+        "type": "object",
+        "description": "Partial update for reply display preferences.",
+        "properties": {
+          "look": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/media.LookKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "show_internal_states": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "show_thinking": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "additionalProperties": false

@@ -23,14 +23,14 @@ const shape = <M>(h: Html.H<M>, [tag, attributes]: IconNode[number]) => {
 };
 
 /** A Lucide icon, drawn in the current text colour. */
-export const Icon = <M>(h: Html.H<M>, icon: IconNode, className?: string) =>
+export const Icon = <M>(h: Html.H<M>, icon: IconNode, className?: string, strokeWidth = 1.8) =>
   h.svg
     .class(cn("size-[18px] shrink-0", className))
     .attrs({
       viewBox: "0 0 24 24",
       fill: "none",
       stroke: "currentColor",
-      "stroke-width": "1.8",
+      "stroke-width": String(strokeWidth),
       "stroke-linecap": "round",
       "stroke-linejoin": "round",
       "aria-hidden": "true",

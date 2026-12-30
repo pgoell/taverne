@@ -270,6 +270,15 @@ const Viewer = (h: ViewH, lightbox: ChatPageModel["lightbox"]) =>
     },
   });
 
+const lookOf = (h: ViewH) => {
+  const settings = orUndefined(h.queries.look);
+  return {
+    look: settings?.look ?? ("theme" as const),
+    showThinking: settings?.show_thinking ?? true,
+    showInternalStates: settings?.show_internal_states ?? true,
+  };
+};
+
 export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const chats = AsyncResult.getOrElse(h.queries.chats, () => []);
   const chat = chatName(h.props.chat, chats);
@@ -297,92 +306,102 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
     who.portrait === undefined ? streaming(model.reply) && model.reply?.auto === true : null;
   const display = displayOf(h, who, persona);
   const unallowed = orUndefined(h.queries.display)?.unallowed ?? [];
-  const look = orUndefined(h.queries.look)?.look ?? "theme";
+  const { look, showThinking, showInternalStates } = lookOf(h);
   const controls = controlsOf(model, page, card, chat);
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
     ...(card === undefined
       ? []
       : ChatBackground(h, { card, chat, locked: background, picking: model.picking })),
-    h.main.class(cn(glass, "relative flex min-w-0 flex-1 flex-col overflow-hidden")).children(
-      Header(h, {
-        pictures: who.pictures,
-        name: who.name,
-        edit: AppRoute.print(
-          byOwner<AppRoute>(h.props.owner, {
-            card: (card) => AppRoute.Character({ params: { card } }),
-            group: (group) => AppRoute.Group({ params: { group } }),
-          }),
+    h.main
+      .class(
+        cn(
+          glass,
+          "relative flex min-w-0 flex-1 flex-col overflow-hidden max-md:rounded-none max-md:border-0",
         ),
-        chat,
-        chats,
-        parentChat: parentChatOf(page?.header),
-        total,
-        history: model.history,
-        searching: model.searching,
-        inspecting: model.inspecting,
-        noting: model.noting,
-        about: model.about,
-        renaming: model.renaming,
-        menu: model.menu,
-        summarizing: model.summarizing,
-        auto,
-      }),
-      model.searching &&
-        chat !== undefined &&
-        ChatSearchBar(h, {
-          key: "chat-search",
-          props: { owner: h.props.owner, chat },
-          onEmit: { RequestedClose: () => ChatPageMessage.ClosedSearch() },
+      )
+      .children(
+        Header(h, {
+          pictures: who.pictures,
+          name: who.name,
+          edit: AppRoute.print(
+            byOwner<AppRoute>(h.props.owner, {
+              card: (card) => AppRoute.Character({ params: { card } }),
+              group: (group) => AppRoute.Group({ params: { group } }),
+            }),
+          ),
+          chat,
+          chats,
+          parentChat: parentChatOf(page?.header),
+          total,
+          history: model.history,
+          searching: model.searching,
+          inspecting: model.inspecting,
+          noting: model.noting,
+          about: model.about,
+          renaming: model.renaming,
+          menu: model.menu,
+          summarizing: model.summarizing,
+          auto,
         }),
-      UnallowedScripts(h, unallowed),
-      Body(h, chat, page, shown, {
-        portrait: who.portrait,
-        controls,
-        persona,
-        media,
-        display,
-        at: h.props.at,
-        older,
-        loadingEarlier: model.loadingEarlier,
-        replyKey:
-          model.reply !== null && streaming(model.reply)
-            ? `${model.reply.from}:${model.reply.base}`
-            : null,
-      }),
-      ...Notices(h, model),
-      Expression(h, who, chat, page),
-      who.group !== undefined && MemberStrip(h, who.cast, ready && !busy),
-      QuickReplies(h, who, chat, model.draft),
-      PictureRow(h, model.picture, busy),
-      Composer(h, {
-        ...writtenIn(h.props.owner, chat, locked, model.impersonating),
-        name: who.name,
-        draft: model.draft,
-        reply: model.reply,
-        elsewhere: remote !== null,
-        ready,
-        owner: h.props.owner,
-        chat,
-        offer: offering(model, h.queries.commands),
-        picked: model.picked,
-        placed: model.placed,
-        tray: model.tray,
-      }),
-      Running(h, model, h.props.owner, chat),
-      ChatMenu(h, {
-        card,
-        chat,
-        open: model.menu,
-        searching: model.searching,
-        inspecting: model.inspecting,
-        noting: model.noting,
-        summarizing: model.summarizing,
-        about: model.about,
-        confirmingDelete: model.confirmingChatDelete,
-        auto,
-        look,
-      }),
-    ),
+        model.searching &&
+          chat !== undefined &&
+          ChatSearchBar(h, {
+            key: "chat-search",
+            props: { owner: h.props.owner, chat },
+            onEmit: { RequestedClose: () => ChatPageMessage.ClosedSearch() },
+          }),
+        UnallowedScripts(h, unallowed),
+        Body(h, chat, page, shown, {
+          portrait: who.portrait,
+          controls,
+          persona,
+          media,
+          display,
+          showThinking,
+          showInternalStates,
+          at: h.props.at,
+          older,
+          loadingEarlier: model.loadingEarlier,
+          replyKey:
+            model.reply !== null && streaming(model.reply)
+              ? `${model.reply.from}:${model.reply.base}`
+              : null,
+        }),
+        ...Notices(h, model),
+        Expression(h, who, chat, page),
+        who.group !== undefined && MemberStrip(h, who.cast, ready && !busy),
+        QuickReplies(h, who, chat, model.draft),
+        PictureRow(h, model.picture, busy),
+        Composer(h, {
+          ...writtenIn(h.props.owner, chat, locked, model.impersonating),
+          name: who.name,
+          draft: model.draft,
+          reply: model.reply,
+          elsewhere: remote !== null,
+          ready,
+          owner: h.props.owner,
+          chat,
+          offer: offering(model, h.queries.commands),
+          picked: model.picked,
+          placed: model.placed,
+          tray: model.tray,
+        }),
+        Running(h, model, h.props.owner, chat),
+        ChatMenu(h, {
+          card,
+          chat,
+          open: model.menu,
+          inspecting: model.inspecting,
+          noting: model.noting,
+          summarizing: model.summarizing,
+          about: model.about,
+          confirmingDelete: model.confirmingChatDelete,
+          auto,
+          look,
+          showThinking,
+          showInternalStates,
+        }),
+      ),
     SidePanel(h, {
       card: who.portrait,
       owner: h.props.owner,

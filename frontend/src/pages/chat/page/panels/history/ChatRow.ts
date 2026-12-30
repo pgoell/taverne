@@ -36,8 +36,8 @@ export const ChatSwitcher = (
     h.button
       .class(
         cn(
-          "flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-border bg-input/70 px-2.5 text-left text-sm text-foreground transition-colors hover:bg-accent sm:h-8 sm:max-w-48 sm:flex-none sm:rounded-md sm:text-xs",
-          options.open && "border-primary/40 bg-accent text-foreground",
+          "flex min-w-0 flex-1 flex-col items-start justify-center rounded-lg px-1.5 py-1 text-left text-foreground transition-colors hover:bg-accent/70 sm:h-8 sm:max-w-48 sm:flex-none sm:flex-row sm:items-center sm:gap-1.5 sm:rounded-md sm:border sm:border-border sm:bg-input/70 sm:px-2.5 sm:py-0 sm:text-xs sm:hover:bg-accent",
+          options.open && "bg-accent text-foreground sm:border-primary/40",
         ),
       )
       .attrs({
@@ -51,26 +51,35 @@ export const ChatSwitcher = (
       })
       .on("click", ChatPageMessage.ClickedHistory())
       .children(
-        Icon(h, MessagesSquare, "size-3.5 shrink-0 text-muted-foreground"),
         h.span
-          .class(cn("min-w-0 flex-1 truncate font-medium sm:max-w-32"))
-          .children(headerChatLabel(options.chat, options.ownerName)),
-        options.chats.length > 1 &&
-          h.span
-            .class(
+          .class(cn("w-full truncate text-[15px] leading-tight font-semibold sm:hidden"))
+          .children(options.ownerName),
+        h.span
+          .class(
+            cn("flex w-full min-w-0 items-center gap-1 text-xs text-muted-foreground sm:contents"),
+          )
+          .children(
+            Icon(h, MessagesSquare, "hidden size-3.5 shrink-0 text-muted-foreground sm:block"),
+            h.span
+              .class(cn("min-w-0 truncate sm:flex-1 sm:max-w-32 sm:font-medium sm:text-foreground"))
+              .children(headerChatLabel(options.chat, options.ownerName)),
+            options.chats.length > 1 &&
+              h.span
+                .class(
+                  cn(
+                    "shrink-0 rounded-full bg-muted px-1.5 py-px text-[10.5px] text-muted-foreground tabular-nums sm:text-[11px]",
+                  ),
+                )
+                .children(String(options.chats.length)),
+            Icon(
+              h,
+              ChevronDown,
               cn(
-                "shrink-0 rounded-full bg-muted px-1.5 py-px text-[11px] text-muted-foreground tabular-nums",
+                "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                options.open && "rotate-180",
               ),
-            )
-            .children(String(options.chats.length)),
-        Icon(
-          h,
-          ChevronDown,
-          cn(
-            "size-3.5 shrink-0 text-muted-foreground transition-transform",
-            options.open && "rotate-180",
+            ),
           ),
-        ),
       ),
     options.parentChat !== undefined &&
       options.chats.some((one) => one.name === options.parentChat) &&
