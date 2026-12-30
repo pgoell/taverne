@@ -106,11 +106,14 @@ const measure = (page) =>
       ...[...document.querySelectorAll("main article :is(header, footer)")].flatMap((header, i) =>
         wider(`the header or footer ${i} of the messages`, header),
       ),
-      ...[...document.querySelectorAll("main article")].flatMap((article, i) =>
-        article.querySelector(":scope > footer button[aria-label=Edit]") === null ||
-        article.querySelector("header button") !== null
-          ? [`the actions of message ${i} are not under its card`]
-          : [],
+      ...[...document.querySelectorAll("main article")].flatMap((article, i, all) =>
+        i === all.length - 1
+          ? article.querySelector(":scope > footer button[aria-label=Edit]") === null
+            ? [`the actions of message ${i} are not under its card`]
+            : []
+          : article.querySelector("header button[aria-label='More actions']") === null
+            ? [`the overflow action of message ${i} is not in its header`]
+            : [],
       ),
       ...(box !== null && box.scrollHeight > box.clientHeight + 1
         ? [`the empty message box scrolls: ${box.scrollHeight}px in ${box.clientHeight}px`]

@@ -38,14 +38,13 @@ token counting (#21, merged). `gallery` and `assets` are not planned.
   provider call: translation backends, the image prompt modes, expression
   labels and their classification prompt, the caption template. One folder or
   file per extension, `mod.rs` holds only `pub mod` lines.
-- `src/provider/openrouter/images.rs`: OpenRouter image generation.
+- `src/provider/chat/openrouter/images.rs`: OpenRouter image generation.
 - `src/store/characters/sprites.rs`: a character's expression sprites.
 - `src/api/routes/provider/extensions/`: the routes, one file per extension,
   beside the vector storage routes, the other extension that reaches a service.
 - `frontend/src/pages/settings/extensions/`: one settings panel per extension.
 - `frontend/src/pages/chat/extensions/`: what each extension adds to the chat
-  page (message actions, composer actions, the sprite). `UndoBar.ts` moves into
-  `chat/messages/` to make room.
+  page (message actions, composer actions, the sprite).
 
 ## Translation (`translate`)
 
@@ -68,11 +67,13 @@ one place and every device behaves the same.
 
 **Frontend.** "Translate" in each message's menu translates it, and the same
 action shows the original again. The chat page asks about each new reply, which
-`auto_mode: responses` translates to `target_language`. `inputs` and `both`,
-which translate what the user sends from `target_language` to
-`internal_language` before it is saved, are stored and shown but translate
-nothing yet: #142 puts the prompt out of scope. A settings panel picks
-provider, languages, mode and DeepL endpoint, and stores the keys.
+`auto_mode: responses` and `both` translate to `target_language`. With `inputs`
+and `both`, the reply route translates what the user sends from
+`target_language` to `internal_language` before it is saved, so the model reads
+the translation, and keeps the original in `extra.display_text`. If the
+translation fails, the text is sent as typed. Group chats do not translate what
+the user sends. A settings panel picks provider, languages, mode and DeepL
+endpoint, and stores the keys.
 
 ## Captioning (`caption`)
 
@@ -121,7 +122,7 @@ custom labels (`extension_settings.expressions.custom`).
 
 Issue #145.
 
-**Server.** `src/provider/openrouter/images.rs` asks an OpenRouter model whose
+**Server.** `src/provider/chat/openrouter/images.rs` asks an OpenRouter model whose
 output modalities include `image` (`modalities: ["image"]`, `image_config.
 aspect_ratio` from width and height), as SillyTavern's
 `/api/openrouter/image/generate`. `GET /api/images/models` lists those models.
@@ -156,19 +157,25 @@ backends (ComfyUI, Automatic1111, NovelAI, Pollinations) follow if asked for.
 
 Issue #146.
 
-**Server.** Only the settings route, `GET`/`PUT /api/speech/settings` over
-`extension_settings.tts`. A later server-side backend
-(OpenAI-compatible `/audio/speech`, ElevenLabs) gets
-`POST /api/speech {text, voice}` returning audio, with its key in secrets.
+**Server.** `GET`/`PUT /api/speech/settings` read and change
+`extension_settings.tts`. `POST /api/speech {text, voice?}` returns audio from
+the `OpenAI Compatible` provider: it calls the `/audio/speech` URL in
+`provider_endpoint` with `model`, both under
+`extension_settings.tts["OpenAI Compatible"]`. With no `voice`, it uses the
+`[Default Voice]` entry of that provider's `voiceMap`, else `alloy`. The key
+`api_key_openai` goes only to `https://api.openai.com`; any other server gets
+`api_key_custom_openai_tts`. `OPENAI_API_KEY` and `CUSTOM_OPENAI_TTS_API_KEY`
+override them. ElevenLabs follows if asked for.
 
-**Frontend.** Text to speech with the `System` provider, the browser's
-`speechSynthesis`: "Speak" in each message's menu, `auto_generation` reads each
-new reply aloud, and `narrate_quoted_only`, `skip_codeblocks` and
+**Frontend.** Text to speech with one of two providers: `System`, the browser's
+`speechSynthesis`, or `OpenAI Compatible`, which plays the audio
+`POST /api/speech` returns. "Speak" is in each message's menu, `auto_generation`
+reads each new reply aloud, and `narrate_quoted_only`, `skip_codeblocks` and
 `skip_tags` shape the text as SillyTavern does. Voices are mapped per character
-in `extension_settings.tts.System.voiceMap`, which is the same key SillyTavern
-uses. Speech recognition uses the browser's `SpeechRecognition`: a microphone
-button in the composer types what the user says into the draft. Both are
-hidden where the browser lacks the API.
+in the provider's own `voiceMap`, such as
+`extension_settings.tts.System.voiceMap`, the same key SillyTavern uses.
+Speech recognition uses the browser's `SpeechRecognition`: a microphone button
+in the composer types what the user says into the draft. The microphone and the `System` voices are hidden where the browser lacks the API.
 
 ## Order
 
@@ -176,7 +183,8 @@ hidden where the browser lacks the API.
 2. Captioning: one OpenRouter call over the attachment store.
 3. Expressions: sprites store, quiet classification, the sprite in the chat.
 4. Image generation: OpenRouter images, prompt modes, saving to the chat.
-5. Speech: the browser speaks and listens; the server keeps the settings.
+5. Speech: the browser or an OpenAI-compatible server speaks, the browser
+   listens, and the server keeps the settings.
 
 They share nothing but `src/extensions/mod.rs`, `src/api/routes/provider/extensions/mod.rs`,
 `openapi.json` and the generated client, so they are built in parallel, one

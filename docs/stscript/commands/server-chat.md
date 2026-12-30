@@ -1,6 +1,6 @@
 # Commands on the chat
 
-These 67 commands read and write the open chat. They are the heart of what a
+These 53 commands read and write the open chat. They are the heart of what a
 script does, and almost all of them map onto a route taverne already has.
 `/send` is `POST .../messages`, `/hide` is `PUT .../messages/{index}/hidden`,
 `/addswipe` is `POST .../messages/{index}/swipes`, and `/branch-create` is
@@ -48,7 +48,6 @@ is in the chat. Everything else here returns at once.
 | --- | --- | --- | --- |
 | `/addswipe` | `/swipeadd` | Adds a swipe to the last message. | Writes the message's swipe list. |
 | `/delswipe` | `/swipedel` | Deletes a swipe from the last message. | Writes the message's swipe list. |
-| `/swipe` |  | Moves the last message to another of its swipes, or generates a new one. | Sets the message's active swipe, and may generate. |
 
 ## Chat variables
 
@@ -88,28 +87,12 @@ is in the chat. Everything else here returns at once.
 | `/stop` | `/generate-stop` | Stops the running generation. | The generation runs on the server. |
 | `/profile-genstream` |  | Generates streamed text through a named connection profile. | Runs a generation. |
 | `/imagine` | `/sd`, `/img`, `/image` | Draws a picture into the chat and returns its URL. | Runs a generation and writes a message. |
-
-## What goes into the prompt
-
-| Command | Aliases | What it does | Why this group |
-| --- | --- | --- | --- |
-| `/inject` |  | Adds a text to the prompt at a position and depth, under an id. | The server builds the prompt. |
-| `/flushinject` | `/flushinjects` | Removes one script injection, or every one. | The server builds the prompt. |
-| `/listinjects` |  | Lists the chat's script injections. | The server builds the prompt. |
-| `/note` |  | Reads or sets the author's note for this chat. | The author's note is chat metadata the prompt builder reads. |
-| `/note-depth` | `/depth` | Reads or sets how deep in the chat the author's note sits. | The author's note is chat metadata the prompt builder reads. |
-| `/note-frequency` | `/freq`, `/note-freq` | Reads or sets how often the author's note is inserted. | The author's note is chat metadata the prompt builder reads. |
-| `/note-position` | `/pos`, `/note-pos` | Reads or sets where the author's note is inserted. | The author's note is chat metadata the prompt builder reads. |
-| `/note-role` |  | Reads or sets the role the author's note is inserted as. | The author's note is chat metadata the prompt builder reads. |
-
-## Tokens
-
-| Command | Aliases | What it does | Why this group |
-| --- | --- | --- | --- |
-| `/tokens` |  | Counts the tokens of a text. | The server owns the tokenizer. |
-| `/tokenizer` |  | Reads or sets the tokenizer. | The server owns the tokenizer. |
-| `/trimtokens` |  | Cuts a text to a token limit, from either end. | Needs the tokenizer. |
-| `/count` |  | Counts the tokens of the current chat. | Needs the tokenizer and the chat. |
+| `/summarize` |  | Summarizes the chat, or the text it is given, and returns the summary. | Runs a generation. |
+| `/translate` |  | Translates a text and returns it. | The translation backend and its key belong to the server. |
+| `/caption` |  | Describes a picture, by default the last one in the chat, and returns the caption. | Asks the caption model. |
+| `/expression-classify` | `/classify` | Returns the expression label that fits the last message or a given text. | Runs a generation. |
+| `/expression-list` | `/expressions` | Lists the expression labels. | Reads the settings and the character's sprites. |
+| `/expression-fallback` |  | Reads or sets the fallback expression. | Reads and writes settings.json. |
 
 ## The chat itself
 
@@ -117,9 +100,6 @@ is in the chat. Everything else here returns at once.
 | --- | --- | --- | --- |
 | `/getchatname` |  | Returns the current chat's file name. | Reads the chats store. |
 | `/renamechat` |  | Renames the current chat. | Writes the chats store. |
-| `/delchat` |  | Deletes the current chat. | Writes the chats store. |
-| `/newchat` |  | Starts a new chat with the current character. | Creates a chat in the chats store. |
-| `/random` |  | Starts a new chat with a random character, optionally one with a given tag. | Picks from the characters store and creates a chat. |
 | `/forcesave` |  | Writes the current chat and the settings to disk. | Both files belong to the server. |
 | `/reroll-pick` |  | Changes the seed the {{pick}} macro draws with in this chat. | The seed lives in chat metadata, beside the macro engine. |
 | `/branch-create` |  | Branches the chat at a message into a new chat. | Writes the chats store. |
@@ -127,12 +107,3 @@ is in the chat. Everything else here returns at once.
 | `/checkpoint-get` |  | Returns the name of a message's checkpoint. | Reads the chats store. |
 | `/checkpoint-list` |  | Lists the chat's checkpoints. | Reads the chats store. |
 | `/checkpoint-parent` |  | Returns the parent chat of this checkpoint. | Reads the chats store. |
-
-## Background
-
-| Command | Aliases | What it does | Why this group |
-| --- | --- | --- | --- |
-| `/bg` | `/background` | Sets the chat's background image. | The background is chat metadata and a file in the data folder. |
-| `/lockbg` | `/bglock` | Locks the current background to this chat. | The background is chat metadata. |
-| `/unlockbg` | `/bgunlock` | Unlocks the chat's background. | The background is chat metadata. |
-| `/autobg` | `/bgauto` | Picks a background for the chat by asking the model about the chat. | A quiet generation plus the background list, both server work. |

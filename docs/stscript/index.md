@@ -19,8 +19,8 @@ command runs, and in what order to build it.
   info, settings, and Quick Reply data.
 - [Commands the client runs](commands/client.md). Popups, toasts, panels, the input box,
   and how a command that needs an answer gets one.
-- [Commands left out](commands/not-yet.md). What waits on a taverne feature, and what
-  taverne will not have.
+- [Commands left out](commands/not-yet.md). What is not built yet, and what taverne
+  will not have.
 
 ## Where the runtime lives
 
@@ -33,8 +33,8 @@ the preset, and `extension_settings.quickReplyV2` sits in `settings.json`. The
 process that reads those files should be the one that runs them.
 
 Most commands act on server state. Of the 293 commands SillyTavern 1.19.0
-registers, 183 read or write a chat, a store or the settings, and 43 more need
-nothing but the runtime itself. Running those 183 from a browser would mean one
+registers, 169 read or write a chat, a store or the settings, and 43 more need
+nothing but the runtime itself. Running those 169 from a browser would mean one
 HTTP call per command, with no way to keep a `/while` loop consistent.
 
 The variables are already there. `/setvar` writes `chat_metadata.variables` and
@@ -54,10 +54,10 @@ Every command sits in exactly one group.
 
 | Group | Count | What it means |
 | --- | --- | --- |
-| `server` | 183 | taverne's server runs it. It reads or writes a chat, a message, a variable, a store, the settings, or it generates. |
+| `server` | 169 | taverne's server runs it. It reads or writes a chat, a message, a variable, a store, the settings, or it generates. |
 | `language` | 43 | The runtime answers it alone. Grammar, flow, scope variables, and the arithmetic, string and list operations that touch nothing outside the runtime. |
 | `client` | 34 | It needs the browser. A dialog, a toast, a panel, the input box, the clipboard, the theme, or navigation. |
-| `later` | 17 | Worth having, but it waits on a taverne feature that does not exist. Each row names the feature. |
+| `later` | 31 | Worth having, but not built yet. Each row names what is missing. |
 | `skip` | 16 | Left out. Each row says why. |
 
 A pure operation such as `/add` or `/substr` could run anywhere, so `language`
@@ -121,7 +121,7 @@ leaves a `/while` loop, and a parse error names its line and column.
 
 ### 2. Chat and message commands, and the variables
 
-The 56 commands that read and write a chat, its messages, its swipes, its
+The 36 commands that read and write a chat, its messages, its swipes, its
 variables and its metadata. Both variable stores go through the same
 [`Variables`](../../src/prompt/macros/context/variables.rs) the macro engine
 uses.
@@ -134,9 +134,10 @@ SillyTavern would hold.
 
 ### 3. Generation commands
 
-The 11 commands that ask the model. `/gen`, `/genraw`, `/ask`, `/sysgen`,
-`/trigger`, `/continue`, `/impersonate`, `/regenerate`, `/stop`,
-`/profile-genstream` and `/imagine`.
+The 17 commands that ask the model or run a built-in extension. `/gen`,
+`/genraw`, `/ask`, `/sysgen`, `/trigger`, `/continue`, `/impersonate`, `/regenerate`, `/stop`,
+`/profile-genstream`, `/imagine`, `/summarize`, `/translate`, `/caption`,
+`/expression-classify`, `/expression-list` and `/expression-fallback`.
 
 **Done when** `/gen` returns text down the pipe, `/trigger` adds a reply to the
 chat, `/stop` ends a generation under way and keeps what arrived, and a script
