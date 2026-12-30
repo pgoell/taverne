@@ -1,10 +1,42 @@
 import type { Html } from "@effect/ui/html";
-import { AlertTriangle, Bookmark, ChevronUp, Code2, GitBranch, Undo2, X } from "lucide";
+import { AlertTriangle, Bookmark, ChevronUp, Code2, GitBranch, ImageOff, Undo2, X } from "lucide";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
 import { chatUrl } from "../../../routes.ts";
 import { ChatPageMessage } from "../actions.ts";
 import type { Message } from "./Message.ts";
+
+/**
+ * What stands under text whose media was held back: what happened, and the
+ * one button that settles it for this character. A group settles nothing of
+ * its own, so there it only says what happened.
+ */
+export const BlockedMedia = (
+  h: Html.H<ChatPageMessage>,
+  card: string | undefined,
+  what = "External media in this message was blocked.",
+) =>
+  h.div
+    .class(
+      cn(
+        "mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-border bg-glass px-3 py-2 text-xs text-muted-foreground backdrop-blur-sm",
+      ),
+    )
+    .attr("role", "status")
+    .children(
+      Icon(h, ImageOff, "size-4 shrink-0"),
+      h.span.class(cn("min-w-0 flex-1")).children(what),
+      card !== undefined &&
+        h.button
+          .class(
+            cn(
+              "inline-flex h-7 shrink-0 items-center rounded-md bg-primary px-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90",
+            ),
+          )
+          .attr("type", "button")
+          .on("click", ChatPageMessage.ClickedAllowMedia())
+          .children("Allow for this character"),
+    );
 
 /** The note that a message or rewind is about to be deleted, with undo and delete-now buttons. */
 export const UndoBar = (h: Html.H<ChatPageMessage>, from = false) =>

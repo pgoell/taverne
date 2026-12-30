@@ -110,10 +110,17 @@ export const parentChatOf = (header: unknown): string | undefined => {
   return typeof main === "string" && main !== "" ? main : undefined;
 };
 
-/** Summary of a message's token and prompt-cache usage for its header badge. */
+/** Summary of a message's token and prompt-cache usage for its header metadata. */
 export const usageBadge = (
   message: Message,
-): { readonly label: string; readonly title: string; readonly cached: boolean } | undefined => {
+):
+  | {
+      readonly label: string;
+      readonly title: string;
+      readonly cached: boolean;
+      readonly cacheLabel?: string;
+    }
+  | undefined => {
   const usage = message.extra?.usage;
   const tokens = message.extra?.token_count ?? usage?.completion;
   if (tokens === undefined) return undefined;
@@ -135,5 +142,6 @@ export const usageBadge = (
     label: usage.cached > 0 ? `${tokens}t · ${pct}% cached` : `${tokens}t`,
     title: detail,
     cached: usage.cached > 0,
+    cacheLabel: `${pct}% cached`,
   };
 };

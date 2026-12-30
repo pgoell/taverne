@@ -1,6 +1,6 @@
 import type { Html } from "@effect/ui/html";
 import { Equal } from "effect";
-import { EyeOff, ImageOff } from "lucide";
+import { Brain, ChevronRight, EyeOff } from "lucide";
 import type { Personas_Shown } from "../../../api/generated.ts";
 import { pictureUrl, portraitUrl, thumbnailUrl } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
@@ -31,9 +31,13 @@ import {
 import { Prose, render } from "./prose/Prose.ts";
 import { closeInternalStates } from "./prose/repair/repair.ts";
 import { type Display, depthsOf, display, type Placement } from "./prose/scripts/display.ts";
-import { foldTrackers } from "./prose/scripts/trackers.ts";
+import {
+  collapseInternalStateMarkup,
+  foldTrackers,
+  stripInternalStates,
+} from "./prose/scripts/trackers.ts";
 import { messageAttribute, ScrollToEnd, ScrollToMessage } from "./scroll/scroll.ts";
-import { EarlierBar, ForkLinks, SourceView } from "./UndoBar.ts";
+import { BlockedMedia, EarlierBar, ForkLinks, SourceView } from "./UndoBar.ts";
 
 type H = Html.H<ChatPageMessage>;
 
@@ -48,6 +52,10 @@ interface Drawn {
   readonly media: ChatMedia;
   /** The regex scripts that change how a message is shown. */
   readonly display: Display;
+  /** Whether model reasoning blocks appear on messages. */
+  readonly showThinking: boolean;
+  /** Whether `<internal_states>` tracker blocks appear on messages. */
+  readonly showInternalStates: boolean;
   /**
    * How many shown messages are newer than this one, as SillyTavern counts
    * the depth display scripts read: hidden ones left out, and none for a
@@ -65,7 +73,8 @@ const shownAs = (text: string, options: Drawn, placement: Placement, char = opti
  * folding: if display scripts already transform the raw text (e.g. a preset
  * script targeting Markdown trackers), they run first; otherwise Markdown
  * trackers fold into `<internal_states>` first so scripts targeting that tag
- * style them too.
+ * style them too. Internal state `<details>` start closed by default and are
+ * omitted when the user turns internal states off.
  */
 const formattedCharacter = (
   text: string,
@@ -74,42 +83,18 @@ const formattedCharacter = (
   streaming: boolean,
 ): string => {
   const prepared = closeInternalStates(text, streaming);
-  const afterDisplay = shownAs(prepared, options, 2, char);
-  if (afterDisplay !== prepared) return foldTrackers(afterDisplay, streaming);
-  return shownAs(foldTrackers(prepared, streaming), options, 2, char);
+  if (!options.showInternalStates) {
+    const cleaned = stripInternalStates(foldTrackers(prepared, streaming));
+    return shownAs(cleaned, options, 2, char);
+  }
+  const normalized = collapseInternalStateMarkup(prepared);
+  const afterDisplay = shownAs(normalized, options, 2, char);
+  if (afterDisplay !== normalized)
+    return collapseInternalStateMarkup(foldTrackers(afterDisplay, streaming));
+  return collapseInternalStateMarkup(
+    shownAs(foldTrackers(normalized, streaming), options, 2, char),
+  );
 };
-
-/**
- * What stands under text whose media was held back: what happened, and the
- * one button that settles it for this character. A group settles nothing of
- * its own, so there it only says what happened.
- */
-export const BlockedMedia = (
-  h: H,
-  card: string | undefined,
-  what = "External media in this message was blocked.",
-) =>
-  h.div
-    .class(
-      cn(
-        "mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-border bg-glass px-3 py-2 text-xs text-muted-foreground backdrop-blur-sm",
-      ),
-    )
-    .attr("role", "status")
-    .children(
-      Icon(h, ImageOff, "size-4 shrink-0"),
-      h.span.class(cn("min-w-0 flex-1")).children(what),
-      card !== undefined &&
-        h.button
-          .class(
-            cn(
-              "inline-flex h-7 shrink-0 items-center rounded-md bg-primary px-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90",
-            ),
-          )
-          .attr("type", "button")
-          .on("click", ChatPageMessage.ClickedAllowMedia())
-          .children("Allow for this character"),
-    );
 
 const pill = cn("rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground");
 
@@ -117,7 +102,7 @@ const Avatar = (h: H, card: string, name: string) =>
   h.button
     .class(
       cn(
-        "size-[38px] shrink-0 cursor-zoom-in overflow-hidden rounded-full ring-2 ring-border transition hover:ring-primary/60",
+        "size-8 shrink-0 cursor-zoom-in overflow-hidden rounded-full ring-2 ring-border transition hover:ring-primary/60 sm:size-[38px]",
       ),
     )
     .attrs({
@@ -151,28 +136,46 @@ const Reasoning = (h: H, shown: Shown, options: Drawn) => {
   const { message, streaming } = shown;
   const reasoning = shownAs(shownReasoning(message), options, 6, message.name);
   if (reasoning === "") return undefined;
+  const waitingForProse = streaming && shownText(message) === "";
+  if (!options.showThinking) {
+    if (!waitingForProse) return undefined;
+    return h.div
+      .class(
+        cn(
+          "mb-2 inline-flex items-center gap-1.5 text-xs text-muted-foreground animate-pulse select-none",
+        ),
+      )
+      .attr("role", "status")
+      .children(Icon(h, Brain, "size-3.5"), "Thinking…");
+  }
   const seconds = Math.round((message.extra?.reasoning_duration ?? 0) / 1000);
+  const label = waitingForProse
+    ? "Thinking…"
+    : seconds > 0
+      ? `Thought for ${seconds}s`
+      : "Thoughts";
   return h.details
-    .class(cn("group mb-3 rounded-md border border-border bg-black/25 text-sm"))
+    .class(cn("group/think mb-2.5 text-xs"))
     .children(
       h.summary
-        .class(cn("cursor-pointer list-none px-3 py-2 text-muted-foreground select-none"))
+        .class(
+          cn(
+            "inline-flex cursor-pointer list-none items-center gap-1.5 py-0.5 text-muted-foreground transition-colors select-none hover:text-foreground [&::-webkit-details-marker]:hidden",
+          ),
+        )
         .children(
-          streaming && shownText(message) === ""
-            ? "Thinking…"
-            : seconds > 0
-              ? `Thought for ${seconds} seconds`
-              : "Thoughts",
+          Icon(
+            h,
+            ChevronRight,
+            "size-3.5 shrink-0 transition-transform group-open/think:rotate-90",
+          ),
+          Icon(h, Brain, cn("size-3.5 shrink-0", waitingForProse && "animate-pulse")),
+          h.span.children(label),
         ),
       Prose(
         h,
-        render(
-          reasoning,
-          options.media.policy,
-          `m-${shown.index}-r`,
-          streaming && shownText(message) === "",
-        ),
-        "px-3 pb-3 text-muted-foreground",
+        render(reasoning, options.media.policy, `m-${shown.index}-r`, waitingForProse),
+        "mt-1.5 border-l border-border pl-3 text-[13px] leading-relaxed text-muted-foreground",
       ),
     );
 };
@@ -197,20 +200,20 @@ const Initials = (h: H, name: string, className: string) =>
   h.div
     .class(
       cn(
-        "flex size-[38px] shrink-0 items-center justify-center rounded-full text-sm font-semibold ring-2 ring-border",
+        "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-2 ring-border sm:size-[38px] sm:text-sm",
         className,
       ),
     )
     .attr("aria-hidden", "true")
     .children(initialsOf(name));
 
-/** Under a character's card: its actions from the left, its swipes on the right. */
-const Footer = (h: H, shown: Shown, controls: Controls) => {
-  const actions = actionable(shown, controls);
+/** Under the latest character card (or one with swipes): actions from the left, swipes on the right. */
+const Footer = (h: H, shown: Shown, controls: Controls, inHeader: boolean) => {
+  const actions = !inHeader && actionable(shown, controls);
   const swipes = Swipes(h, shown, controls);
   if (!actions && swipes === undefined) return undefined;
   return h.footer
-    .class(cn("mt-1.5 flex items-start gap-2"))
+    .class(cn("mt-1.5 flex items-center gap-2"))
     .children(
       h.div
         .class(cn("min-w-0 flex-1"))
@@ -230,6 +233,46 @@ const swipeMount = (shown: Shown, controls: Controls) =>
 const characterRowClass = (streaming: boolean) =>
   cn("group flex flex-col", streaming && "[overflow-anchor:none]");
 
+const CharacterHeader = (
+  h: H,
+  shown: Shown,
+  controls: Controls,
+  card: string | undefined,
+  actionsInHeader: boolean,
+) => {
+  const { message } = shown;
+  const hidden = message.is_system === true;
+  const badge = usageBadge(message);
+  const time = sentAt(message);
+  return h.header.class(cn("mb-1.5 flex items-center gap-2.5 sm:mb-2")).children(
+    card === undefined ? Initials(h, message.name, "bg-muted") : Avatar(h, card, message.name),
+    h.div.class(cn("min-w-0 flex-1")).children(
+      h.div
+        .class(cn("flex flex-wrap items-center gap-2 text-sm font-semibold sm:text-[15px]"))
+        .children(
+          h.span.class(cn("min-w-0 wrap-anywhere")).children(message.name),
+          hidden && HiddenPill(h),
+        ),
+      h.div
+        .class(
+          cn(
+            "flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-muted-foreground tabular-nums sm:text-xs",
+          ),
+        )
+        .attrs(badge === undefined ? {} : { title: badge.title })
+        .children(
+          h.span.children(time === "" ? `#${shown.index}` : `#${shown.index} · ${time}`),
+          badge?.cacheLabel !== undefined && h.span.attr("aria-hidden", "true").children("·"),
+          badge?.cacheLabel !== undefined &&
+            h.span
+              .class(cn(badge.cached ? "font-medium text-positive/85" : "text-muted-foreground"))
+              .children(badge.cacheLabel),
+        ),
+    ),
+    actionsInHeader && Toolbar(h, shown, controls, "shrink-0 justify-end", true),
+  );
+};
+
 const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const { controls, media } = options;
   const { message, streaming } = shown;
@@ -240,32 +283,16 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const edited = editingText(shown, controls);
   const hidden = message.is_system === true;
   const rich = prose.rich;
-  const badge = usageBadge(message);
+  const actionsInHeader = shown.index < controls.last && actionable(shown, controls);
   return h.article
     .class(characterRowClass(streaming))
     .attr(messageAttribute, String(shown.index))
     .children(
-      h.header.class(cn("mb-2 flex flex-wrap items-center gap-2.5")).children(
-        card === undefined ? Initials(h, message.name, "bg-muted") : Avatar(h, card, message.name),
-        h.div.class(cn("min-w-0 max-w-full")).children(
-          h.div.class(cn("flex flex-wrap items-center gap-2 font-semibold")).children(
-            h.span.class(cn("min-w-0 wrap-anywhere")).children(message.name),
-            badge !== undefined &&
-              h.span
-                .class(cn(pill, badge.cached && "bg-primary/15 text-primary"))
-                .attr("title", badge.title)
-                .children(badge.label),
-            hidden && HiddenPill(h),
-          ),
-          h.div
-            .class(cn("text-xs text-muted-foreground"))
-            .children(`#${shown.index} · ${sentAt(message)}`),
-        ),
-      ),
+      CharacterHeader(h, shown, controls, card, actionsInHeader),
       h.div
         .class(
           cn(
-            "relative min-h-32 overflow-hidden rounded-xl border border-border bg-glass-strong p-4 transition-opacity sm:py-5 sm:pl-5",
+            "relative min-h-20 overflow-hidden rounded-2xl border border-border/80 bg-glass-strong p-3.5 transition-opacity sm:min-h-32 sm:rounded-xl sm:border-border sm:py-5 sm:pl-5",
             rich ? "sm:pr-5" : "sm:pr-52",
             hidden && "opacity-55",
           ),
@@ -276,10 +303,10 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
             h.div
               .class(
                 cn(
-                  "pointer-events-none absolute right-0 bg-cover bg-[center_20%] bg-(image:--picture)",
+                  "pointer-events-none absolute right-0 hidden bg-cover bg-[center_20%] bg-(image:--picture) sm:block",
                   rich
-                    ? "mask-fade-corner top-0 h-44 w-48 opacity-15 sm:h-52 sm:w-64 sm:opacity-20"
-                    : "mask-fade-portrait top-0 h-full max-h-64 w-44 opacity-25 sm:max-h-96 sm:w-64 sm:opacity-85",
+                    ? "mask-fade-corner top-0 h-52 w-64 opacity-20"
+                    : "mask-fade-portrait top-0 h-full max-h-96 w-64 opacity-85",
                 ),
               )
               .style({ "--picture": `url("${portraitUrl(card)}")` }),
@@ -290,7 +317,10 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
               Prose(
                 h,
                 prose,
-                cn("text-[15.5px]", (text === "" || edited !== undefined) && "hidden"),
+                cn(
+                  "text-[15px] leading-[1.68] sm:text-[15.5px]",
+                  (text === "" || edited !== undefined) && "hidden",
+                ),
               ),
               prose.blocked && edited === undefined && BlockedMedia(h, media.card),
               streaming && text === "" && Caret(h),
@@ -302,7 +332,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
               ForkLinks(h, media.card, message),
             ),
         ),
-      Footer(h, shown, controls),
+      Footer(h, shown, controls, actionsInHeader),
     );
 };
 
@@ -312,11 +342,12 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
   const formatted = shownAs(shownText(shown.message), options, 1);
   const prose = render(formatted, media.policy, `m-${shown.index}`);
   const hidden = shown.message.is_system === true;
+  const time = sentAt(shown.message);
   return h.article
     .class(
       cn(
         "group flex flex-row-reverse flex-wrap items-start gap-x-3 gap-y-1 self-end",
-        edited === undefined ? "max-w-[92%] sm:max-w-[75%]" : "w-[92%] sm:w-[75%]",
+        edited === undefined ? "max-w-[88%] sm:max-w-[75%]" : "w-[94%] sm:w-[75%]",
       ),
     )
     .attr(messageAttribute, String(shown.index))
@@ -324,20 +355,28 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
       PersonaFace(h, {
         picture: userPicture(shown.message, persona),
         name: shown.message.name,
-        className: "size-[38px] text-sm",
+        className: "hidden size-[38px] text-sm sm:flex",
       }),
       h.div
         .class(
           cn(
-            "min-w-0 flex-1 basis-48 rounded-xl border border-primary/20 bg-primary/10 px-4 py-3 transition-opacity",
+            "min-w-0 flex-1 basis-40 rounded-2xl rounded-br-sm border border-primary/20 bg-primary/10 px-3.5 py-2.5 transition-opacity sm:basis-48 sm:rounded-xl sm:px-4 sm:py-3",
             hidden && "opacity-55",
           ),
         )
         .children(
           h.div
-            .class(cn("mb-1 flex items-center gap-2 text-xs text-muted-foreground"))
-            .children(`${shown.message.name} · ${sentAt(shown.message)}`, hidden && HiddenPill(h)),
-          Prose(h, prose, cn("text-[15.5px]", edited !== undefined && "hidden")),
+            .class(
+              cn("mb-1 flex items-center gap-2 text-[11.5px] text-muted-foreground sm:text-xs"),
+            )
+            .children(
+              h.span.class(cn("hidden sm:inline")).children(shown.message.name),
+              time !== "" &&
+                h.span.class(cn("hidden sm:inline")).attr("aria-hidden", "true").children("·"),
+              time !== "" && h.span.class(cn("tabular-nums")).children(time),
+              hidden && HiddenPill(h),
+            ),
+          Prose(h, prose, cn("text-[15px] sm:text-[15.5px]", edited !== undefined && "hidden")),
           prose.blocked && edited === undefined && BlockedMedia(h, media.card),
           edited !== undefined && Editor(h, edited),
           controls.source === shown.index &&
@@ -348,8 +387,8 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
         ),
       actionable(shown, controls) &&
         h.div
-          .class(cn("flex w-full justify-end pr-12 sm:w-auto sm:self-center sm:pr-0"))
-          .children(Toolbar(h, shown, controls)),
+          .class(cn("flex w-full justify-end sm:w-auto sm:self-center"))
+          .children(Toolbar(h, shown, controls, "justify-end", true)),
     );
 };
 
@@ -440,6 +479,8 @@ const Rows = (h: H, shown: ReadonlyArray<Shown>, options: Drawn) => {
     persona: options.persona,
     media: options.media,
     display: options.display,
+    showThinking: options.showThinking,
+    showInternalStates: options.showInternalStates,
   });
   const depths = depthsOf(
     shown.map((row) => row.message.is_system === true),

@@ -139,6 +139,21 @@ const trailing = (lines: ReadonlyArray<string>, end: number) => {
   return found;
 };
 
+const openDetailsTag = /<details\b([^>]*?)\s+open(?:=(?:"[^"]*"|'[^']*'|[^\s>]*))?([^>]*)>/gi;
+const internalStatesBlock =
+  /(?:<!--\s*GFX_START\s*-->\s*)?<internal_states\b[^>]*>[\s\S]*?(?:<\/internal_states\s*>|$)(?:\s*<!--\s*GFX_END\s*-->)?/gi;
+
+/** Ensures `<details>` inside `<internal_states>` start closed even when a model or preset sets `open`. */
+export const collapseInternalStateMarkup = (text: string): string =>
+  text.replace(internalStatesBlock, (block) => block.replace(openDetailsTag, "<details$1$2>"));
+
+/** Strips `<internal_states>` blocks (including folded trackers) when the user hides internal states. */
+export const stripInternalStates = (text: string): string =>
+  text
+    .replace(internalStatesBlock, "")
+    .replace(/\n[ \t]*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})[ \t]*$/, "")
+    .trimEnd();
+
 /** Where the story ends before `start`: past its blank lines and the one break that opened the trackers. */
 const breakBefore = (lines: ReadonlyArray<string>, start: number) => {
   let before = start;

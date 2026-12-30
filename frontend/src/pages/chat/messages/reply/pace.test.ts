@@ -39,6 +39,25 @@ describe("takePacedChunk", () => {
     const taken = takePacedChunk("3 < 5 is true", 5);
     expect(taken).toEqual({ chunk: "3 < 5", rest: " is true", spent: 5 });
   });
+
+  it("emits internal_states blocks immediately at zero visible-character cost", () => {
+    const text = "Hi!<internal_states><details><summary>State</summary>- Bond +6</details>";
+    const taken = takePacedChunk(text, 3);
+    expect(taken).toEqual({ chunk: text, rest: "", spent: 3, instant: true });
+
+    const followUp = takePacedChunk("\n- Quest: active</internal_states>Next", 2, true);
+    expect(followUp).toEqual({
+      chunk: "\n- Quest: active</internal_states>Ne",
+      rest: "xt",
+      spent: 2,
+    });
+  });
+
+  it("emits trailing markdown tracker sections immediately once reached", () => {
+    const text = "Done.\n---\n**BONDS**\n- Hana ↔ David | BOND: +6\n**QUESTS**\n- Check door";
+    const taken = takePacedChunk(text, 5);
+    expect(taken).toEqual({ chunk: text, rest: "", spent: 5, instant: true });
+  });
 });
 
 describe("paceStream", () => {
@@ -254,5 +273,49 @@ describe("paceStream", () => {
       .join("");
     expect(beforeBob).toBe("First speaker line.");
     expect(afterBob).toBe("Second speaker line.");
+  });
+
+  it("streams internal_states chunks immediately without pacing delay", async () => {
+    const seen = await Effect.gen(function* () {
+      const upstream = yield* Queue.unbounded<Event, Cause.Done>();
+      const source = Stream.fromQueue(upstream);
+      const received: Array<Event> = [];
+      const fiber = yield* paceStream(source, {
+        textOf,
+        makeText,
+        charsPerSecond: 20,
+        tickMs: 50,
+      }).pipe(
+        Stream.runForEach((event) =>
+          Effect.sync(() => {
+            received.push(event);
+          }),
+        ),
+        Effect.forkChild({ startImmediately: true }),
+      );
+
+      yield* Queue.offer(upstream, { _tag: "Text", text: "Hi." });
+      yield* TestClock.adjust(Duration.zero);
+      yield* Queue.offer(upstream, {
+        _tag: "Text",
+        text: "<internal_states><details><summary>Turn 1</summary>",
+      });
+      yield* TestClock.adjust(Duration.zero);
+      yield* Queue.offer(upstream, {
+        _tag: "Text",
+        text: "- Hana ↔ David | BOND: +6\n- Very long tracker line that should never pace slowly</details></internal_states>",
+      });
+      yield* TestClock.adjust(Duration.zero);
+      yield* Queue.end(upstream);
+      yield* TestClock.adjust(Duration.zero);
+      yield* Fiber.join(fiber);
+      return received;
+    }).pipe(Effect.provide(TestClock.layer()), Effect.runPromise);
+
+    const full = seen
+      .filter((e) => e._tag === "Text")
+      .map((e) => e.text)
+      .join("");
+    expect(full).toContain("Very long tracker line that should never pace slowly");
   });
 });

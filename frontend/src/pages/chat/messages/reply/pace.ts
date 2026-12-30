@@ -8,15 +8,22 @@ export const DEFAULT_TICK_MS = 32;
 
 const MAX_ELAPSED_MS = 1000;
 const MAX_TAG_LOOKAHEAD = 512;
+const TAIL_LOOKBACK = 96;
 
 const tagOpener = /^<(?:\/?[A-Za-z][\w:-]*|!--)/;
 const opaqueBlockOpener = /^<(style|svg)\b/i;
+const instantBlockOpen = /<internal_states(?=[ \t/>])|<!--\s*GFX_START\s*-->/i;
+const instantBlockClose = /<\/internal_states\s*>|<!--\s*GFX_END\s*-->/i;
+const markdownTrackerStart =
+  /(?:^|\n)[ \t]*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})[ \t]*\n[ \t]*\n?[ \t]*(?:#{1,6}[ \t]+[^\n]{1,60}|\*\*[^*\n]{1,60}\*\*:?[ \t]*)\n[ \t]*(?:[-*+•]|\d{1,3}[.)]|[A-Za-z][^:\n]{0,28}:)[ \t]+\S/;
 
 /** A single paced slice taken from a buffered text string. */
 export interface PacedChunk {
   readonly chunk: string;
   readonly rest: string;
   readonly spent: number;
+  /** Whether the slice ended inside an unclosed instant-stream block (such as `<internal_states>`). */
+  readonly instant?: boolean;
 }
 
 const opaqueBlockEnd = (buffer: string, from: number): number | undefined => {
@@ -44,34 +51,111 @@ const codePointWidth = (buffer: string, index: number): number => {
   return code >= 0xd800 && code <= 0xdbff && index + 1 < buffer.length ? 2 : 1;
 };
 
+const instantBoundaryIn = (buffer: string, emittedTail: string): number | undefined => {
+  if (emittedTail !== "") {
+    const joined = emittedTail + buffer;
+    const tagHit = instantBlockOpen.exec(joined);
+    if (tagHit !== null && tagHit.index < emittedTail.length) return 0;
+  }
+  const tagHit = instantBlockOpen.exec(buffer);
+  const mdHit = markdownTrackerStart.exec(buffer);
+  if (tagHit === null && mdHit === null) return undefined;
+  if (tagHit === null) return mdHit?.index;
+  if (mdHit === null) return tagHit.index;
+  return Math.min(tagHit.index, mdHit.index);
+};
+
+const instantCloseEnd = (buffer: string, from: number): number | undefined => {
+  const found = instantBlockClose.exec(buffer.slice(from));
+  return found === null ? undefined : from + found.index + found[0].length;
+};
+
+const makeSlice = (chunk: string, rest: string, spent: number, instant: boolean): PacedChunk =>
+  instant ? { chunk, rest, spent, instant: true } : { chunk, rest, spent };
+
+const nextBoundary = (buffer: string, from: number, emittedTail: string): number | undefined => {
+  const offset = instantBoundaryIn(buffer.slice(from), emittedTail);
+  return offset === undefined ? undefined : from + offset;
+};
+
+interface Cursor {
+  at: number;
+  spent: number;
+  instant: boolean;
+  boundary: number | undefined;
+}
+
+const enterInstant = (buffer: string, cursor: Cursor) => {
+  const closed = instantCloseEnd(buffer, cursor.at);
+  if (closed === undefined) {
+    cursor.at = buffer.length;
+    cursor.instant = true;
+    cursor.boundary = undefined;
+    return;
+  }
+  cursor.at = closed;
+  cursor.instant = false;
+  cursor.boundary = nextBoundary(buffer, cursor.at, "");
+};
+
+const stepNormal = (buffer: string, cursor: Cursor) => {
+  if (cursor.boundary !== undefined && cursor.at >= cursor.boundary) {
+    enterInstant(buffer, cursor);
+    return;
+  }
+  if (buffer.charCodeAt(cursor.at) === 60) {
+    const end = tagEnd(buffer, cursor.at);
+    if (end !== undefined) {
+      cursor.at = end;
+      return;
+    }
+  }
+  cursor.at += codePointWidth(buffer, cursor.at);
+  cursor.spent += 1;
+};
+
+const absorbTrailingTags = (buffer: string, cursor: Cursor) => {
+  while (!cursor.instant && cursor.at < buffer.length && buffer.charCodeAt(cursor.at) === 60) {
+    const end = tagEnd(buffer, cursor.at);
+    if (end === undefined) break;
+    cursor.at = end;
+  }
+};
+
 /**
  * Slices up to `budget` visible characters from `buffer` without splitting
- * UTF-16 surrogate pairs or complete HTML/custom tags. Complete tags and
- * `<style>`/`<svg>` blocks emit atomically at zero visible-character cost so
- * markup never flickers half-typed or stalls prose delivery.
+ * UTF-16 surrogate pairs or complete HTML/custom tags. Complete tags,
+ * `<style>`/`<svg>` blocks and `<internal_states>` tracker blocks emit
+ * immediately at zero visible-character cost so prose paces smoothly while
+ * internal state metadata streams instantly.
  */
-export const takePacedChunk = (buffer: string, budget: number): PacedChunk => {
+export const takePacedChunk = (
+  buffer: string,
+  budget: number,
+  inInstant = false,
+  emittedTail = "",
+): PacedChunk => {
+  if (buffer.length === 0) return makeSlice("", "", 0, inInstant);
+  const cursor: Cursor = { at: 0, spent: 0, instant: inInstant, boundary: undefined };
+  if (cursor.instant) enterInstant(buffer, cursor);
+  else cursor.boundary = nextBoundary(buffer, 0, emittedTail);
+
+  if (!cursor.instant && cursor.boundary === cursor.at) enterInstant(buffer, cursor);
+
   const target = Math.floor(budget);
-  if (target <= 0 || buffer.length === 0) return { chunk: "", rest: buffer, spent: 0 };
-  let cursor = 0;
-  let spent = 0;
-  while (cursor < buffer.length && spent < target) {
-    if (buffer.charCodeAt(cursor) === 60) {
-      const end = tagEnd(buffer, cursor);
-      if (end !== undefined) {
-        cursor = end;
-        continue;
-      }
-    }
-    cursor += codePointWidth(buffer, cursor);
-    spent += 1;
+  while (cursor.at < buffer.length && !cursor.instant && cursor.spent < target) {
+    stepNormal(buffer, cursor);
   }
-  while (cursor < buffer.length && buffer.charCodeAt(cursor) === 60) {
-    const end = tagEnd(buffer, cursor);
-    if (end === undefined) break;
-    cursor = end;
+  if (!cursor.instant && cursor.boundary !== undefined && cursor.at >= cursor.boundary) {
+    enterInstant(buffer, cursor);
   }
-  return { chunk: buffer.slice(0, cursor), rest: buffer.slice(cursor), spent };
+  absorbTrailingTags(buffer, cursor);
+  return makeSlice(
+    buffer.slice(0, cursor.at),
+    buffer.slice(cursor.at),
+    cursor.spent,
+    cursor.instant,
+  );
 };
 
 /** Configuration for pacing text emissions in a reply event stream. */
@@ -212,6 +296,8 @@ const consumeUpstreamItem = <A, E>(
 interface BudgetClock {
   budget: number;
   lastEmitAt: number | null;
+  instant: boolean;
+  tail: string;
 }
 
 const emitFromHead = <A, E>(
@@ -230,12 +316,24 @@ const emitFromHead = <A, E>(
     clock.budget = Math.min(maxBurst, clock.budget + (elapsed / 1000) * charsPerSecond);
   }
   clock.lastEmitAt = now;
-  if (clock.budget < 1) return;
-  const { chunk, rest, spent } = takePacedChunk(head.text, clock.budget);
-  if (chunk !== "") Queue.offerUnsafe(out, makeText(chunk));
+  const { chunk, rest, spent, instant } = takePacedChunk(
+    head.text,
+    clock.budget,
+    clock.instant,
+    clock.tail,
+  );
+  clock.instant = instant === true;
+  if (chunk !== "") {
+    Queue.offerUnsafe(out, makeText(chunk));
+    clock.tail = (clock.tail + chunk).slice(-TAIL_LOOKBACK);
+  }
   clock.budget = Math.max(0, clock.budget - spent);
   if (rest === "") {
     state.pending.shift();
+    if (state.pending[0]?.kind === "item") {
+      clock.instant = false;
+      clock.tail = "";
+    }
     drainLeadingItems(state, out);
   } else {
     head.text = rest;
@@ -280,8 +378,12 @@ const runConsumer = <A, E>(
   tickDuration: Duration.Duration,
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
-    const clock: BudgetClock = { budget: maxBurst, lastEmitAt: null };
+    const clock: BudgetClock = { budget: maxBurst, lastEmitAt: null, instant: false, tail: "" };
     while (true) {
+      if (state.pending[0]?.kind === "item") {
+        clock.instant = false;
+        clock.tail = "";
+      }
       drainReady(state, out, makeText);
       if (state.pending.length === 0) {
         if (finishIfDone(state, out)) return;

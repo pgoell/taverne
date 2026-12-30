@@ -268,6 +268,15 @@ describe("the tags a model makes up", () => {
     expect(root.querySelector("details")?.hasAttribute("open")).toBe(true);
   });
 
+  it("closes details inside internal_states by default", () => {
+    const root = tree(
+      "<internal_states>\n<details open>\n  <summary>State</summary>\n  <details open><summary>Bonds</summary>a</details>\n</details>\n</internal_states>",
+    );
+    const details = [...root.querySelectorAll("internal_states details")];
+    expect(details).toHaveLength(2);
+    expect(details.every((el) => !el.hasAttribute("open"))).toBe(true);
+  });
+
   it("are kept as HTML, but shown as text in code", () => {
     expect(allowed("<a_b>x</a_b> `<c_d>`").html).toBe(
       "<p><a_b>x</a_b> <code>&lt;c_d&gt;</code></p>\n",

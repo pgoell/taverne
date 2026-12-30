@@ -1,20 +1,13 @@
 import { Command, UiSchema } from "@effect/ui";
-import { Duration, Effect, Predicate, Schema, Stream } from "effect";
-import {
-  Attachments_Medium,
-  Display_SourceKind,
-  type Reply_CacheBreak,
-  type Reply_GroupStreamed,
-} from "../../api/generated.ts";
-import { connectionLost, explain, Taverne, withReason } from "../../api/Taverne.ts";
+import { Duration, Effect, Schema } from "effect";
+import { Attachments_Medium, Display_SourceKind } from "../../api/generated.ts";
+import { Taverne, withReason } from "../../api/Taverne.ts";
 import { LightboxState } from "../../components/lightbox/Lightbox.ts";
 import { byOwner, Owner } from "../../queries/chats/Owner.ts";
 import { MediaChoice } from "../../queries/settings/media/ReadExternalMedia.ts";
 import { MessageLook } from "../../queries/settings/media/ReadMessageLook.ts";
 import { ChatsTag, SettingsTag } from "../../queries/tags.ts";
 import { Message } from "./messages/Message.ts";
-import { awaitReplyFlush, paceStream, triggerReplyFlush } from "./messages/reply/pace.ts";
-import { originLabel } from "./page/panels/PromptPanel.ts";
 
 /** The replies a person asks for after the chat's last message, besides sending one. */
 export const AskedKind = Schema.Literals(["regenerate", "swipe", "continue"]);
@@ -90,6 +83,8 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
     name: Schema.String,
   },
   ClickedToggleLook: { look: MessageLook },
+  ClickedToggleThinking: { show: Schema.Boolean },
+  ClickedToggleInternalStates: { show: Schema.Boolean },
   ClickedDelete: { index: Schema.Number, from: Schema.Boolean },
   ClickedAllowMedia: {},
   ClickedUndo: {},
@@ -125,54 +120,6 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 });
 export type ChatPageMessage = typeof ChatPageMessage.Type;
 
-const formatCacheBreak = (found: Reply_CacheBreak | null | undefined): string | null => {
-  if (found === null || found === undefined) return null;
-  const was = originLabel(found.was);
-  const now =
-    found.now === null || found.now === undefined ? "prompt ended earlier" : originLabel(found.now);
-  return was === now
-    ? `Prompt cache missed at section #${found.at + 1} (${was} changed).`
-    : `Prompt cache missed at section #${found.at + 1} (was ${was}, now ${now}).`;
-};
-
-const toMessage =
-  (group: boolean, auto: boolean) =>
-  (data: Reply_GroupStreamed): ChatPageMessage | undefined => {
-    switch (data.type) {
-      case "saved":
-        return ChatPageMessage.SavedMessage({ revision: data.revision });
-      case "text":
-        return ChatPageMessage.ReceivedText({ text: data.text });
-      case "reasoning":
-        return ChatPageMessage.ReceivedReasoning({ text: data.text });
-      case "done": {
-        const ended = { revision: data.revision, error: data.error?.message ?? null };
-        return group
-          ? ChatPageMessage.FinishedTurn(ended)
-          : ChatPageMessage.FinishedReply({
-              ...ended,
-              text: data.text ?? null,
-              cacheBreak: formatCacheBreak(data.cache_break),
-            });
-      }
-      case "speaker":
-        return ChatPageMessage.ReceivedSpeaker({ member: data.member, name: data.name });
-      case "round":
-        return auto
-          ? undefined
-          : ChatPageMessage.FinishedReply({
-              revision: data.revision,
-              error: null,
-              text: null,
-              cacheBreak: null,
-            });
-      case "failed":
-        return ChatPageMessage.EndedReply({ error: data.message });
-      default:
-        return undefined;
-    }
-  };
-
 const Chat = { owner: Owner, chat: Schema.String };
 const Change = { ...Chat, revision: Schema.String, index: Schema.Number };
 
@@ -191,97 +138,6 @@ const opened = <E, R>(call: Effect.Effect<{ readonly name: string }, E, R>) =>
       onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
     }),
   );
-
-const replyStreamKey = (owner: Owner, chat: string) =>
-  byOwner(owner, {
-    card: (card) => `card:${card}:${chat}`,
-    group: (group) => `group:${group}:${chat}`,
-  });
-
-const flushesPacing = (message: ChatPageMessage): boolean => {
-  switch (message._tag) {
-    case "FailedReply":
-    case "LostReply":
-      return true;
-    case "FinishedReply":
-    case "FinishedTurn":
-    case "EndedReply":
-      return message.error !== null;
-    default:
-      return false;
-  }
-};
-
-export class StreamReply extends Command.Service<StreamReply>()("chat/StreamReply", {
-  args: {
-    ...Chat,
-    revision: Schema.String,
-    kind: Schema.Literals(["send", "regenerate", "swipe", "continue", "impersonate"]),
-    text: Schema.String,
-    member: Schema.NullOr(Schema.String),
-    auto: Schema.Boolean,
-    media: Schema.Array(Schema.Struct({ url: Schema.String, type: Attachments_Medium })),
-  },
-  success: ChatPageMessage,
-  stream: true,
-  invalidates: () => [ChatsTag],
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const taverne = yield* Taverne;
-      return ({ owner, chat, revision, kind, text, member, auto, media }) => {
-        const sent = { revision, kind, text, attachments: { media } };
-        const raw = byOwner<Stream.Stream<{ readonly data: Reply_GroupStreamed }, unknown>>(owner, {
-          card: (card) => taverne.replySse(card, chat, { payload: sent }),
-          group: (group) =>
-            taverne.groupReplySse(group, chat, {
-              payload: { ...sent, auto, ...(member === null ? {} : { member }) },
-            }),
-        }).pipe(
-          Stream.map(({ data }) => toMessage("group" in owner, auto)(data)),
-          Stream.filter(Predicate.isNotUndefined),
-          Stream.concat(Stream.make(ChatPageMessage.EndedReply({ error: null }))),
-          Stream.catch(
-            (failure): Stream.Stream<ChatPageMessage> =>
-              connectionLost(failure)
-                ? Stream.make(ChatPageMessage.LostReply())
-                : Stream.fromEffect(
-                    Effect.map(explain(failure), (reason) =>
-                      ChatPageMessage.FailedReply({ reason }),
-                    ),
-                  ),
-          ),
-        );
-        return paceStream(raw, {
-          textOf: (message) => (message._tag === "ReceivedText" ? message.text : undefined),
-          makeText: (chunk) => ChatPageMessage.ReceivedText({ text: chunk }),
-          immediate: (message) => message._tag === "SavedMessage",
-          flushOn: flushesPacing,
-          flush: awaitReplyFlush(replyStreamKey(owner, chat)),
-        });
-      };
-    }),
-  );
-}
-
-export class StopReply extends Command.Service<StopReply>()("chat/StopReply", { args: Chat }) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const taverne = yield* Taverne;
-      return ({ owner, chat }) =>
-        Effect.sync(() => {
-          triggerReplyFlush(replyStreamKey(owner, chat));
-        }).pipe(
-          Effect.andThen(
-            byOwner<Effect.Effect<void, unknown>>(owner, {
-              card: (card) => taverne.stopReply(card, chat, undefined),
-              group: (group) => taverne.stopGroupReply(group, chat, undefined),
-            }).pipe(Effect.ignore),
-          ),
-        );
-    }),
-  );
-}
 
 export class CreateChat extends Command.Service<CreateChat>()("chat/CreateChat", {
   args: { owner: Owner },
@@ -529,7 +385,11 @@ export class AllowDisplayScripts extends Command.Service<AllowDisplayScripts>()(
 export class SwitchMessageLook extends Command.Service<SwitchMessageLook>()(
   "chat/SwitchMessageLook",
   {
-    args: { look: MessageLook },
+    args: {
+      look: Schema.optional(MessageLook),
+      showThinking: Schema.optional(Schema.Boolean),
+      showInternalStates: Schema.optional(Schema.Boolean),
+    },
     success: ChatPageMessage,
     invalidates: () => [SettingsTag],
   },
@@ -537,8 +397,18 @@ export class SwitchMessageLook extends Command.Service<SwitchMessageLook>()(
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ look }) =>
-        withReason(taverne.changeMessageLook({ payload: { look } })).pipe(
+      return ({ look, showThinking, showInternalStates }) =>
+        withReason(
+          taverne.changeMessageLook({
+            payload: {
+              ...(look === undefined ? {} : { look }),
+              ...(showThinking === undefined ? {} : { show_thinking: showThinking }),
+              ...(showInternalStates === undefined
+                ? {}
+                : { show_internal_states: showInternalStates }),
+            },
+          }),
+        ).pipe(
           Effect.match({
             onSuccess: () => ChatPageMessage.ChangedChat(),
             onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),

@@ -1,6 +1,7 @@
 import type { Html } from "@effect/ui/html";
 import {
   BookOpenText,
+  Brain,
   EllipsisVertical,
   FileJson,
   FileText,
@@ -8,12 +9,13 @@ import {
   History,
   type IconNode,
   Info,
+  Layers,
   NotebookPen,
   Palette,
   Pencil,
+  Plus,
   Repeat,
   ScrollText,
-  Search,
   Trash2,
   Wallpaper,
 } from "lucide";
@@ -35,7 +37,7 @@ export const ChatMenuButton = (h: H, open: boolean) =>
   h.button
     .class(
       cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-8 sm:rounded-md",
+        "flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-8 sm:rounded-md",
         open && "bg-accent text-foreground",
       ),
     )
@@ -75,24 +77,42 @@ const Row = (
     readonly label: string;
     readonly message: ChatPageMessage;
     readonly on?: boolean | undefined;
+    readonly state?: string | undefined;
   },
 ) =>
   h.button
-    .class(cn(item, options.on === true && "bg-accent"))
+    .class(cn(item, options.on === true && options.state === undefined && "bg-accent"))
     .attrs({
       type: "button",
       ...(options.on === undefined ? {} : { "aria-pressed": options.on ? "true" : "false" }),
     })
     .on("click", options.message)
-    .children(Icon(h, options.icon, "size-4 text-muted-foreground"), options.label);
+    .children(
+      Icon(h, options.icon, "size-4 shrink-0 text-muted-foreground"),
+      h.span.class(cn("min-w-0 flex-1 truncate")).children(options.label),
+      options.state !== undefined &&
+        h.span
+          .class(
+            cn(
+              "shrink-0 rounded-full px-2 py-0.5 text-[11px]",
+              options.on ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground",
+            ),
+          )
+          .children(options.state),
+    );
 
 /**
  * The actions the header has no room for at a phone's width: there the bar
- * holds the portrait, the chat and this menu alone, and from `sm` the same
+ * holds the portrait, the chat, search and this sheet, and from `sm` the same
  * actions are chips in the bar and this block is left out.
  */
 const Folded = (h: H, options: Options) =>
   h.div.class(cn("flex flex-col gap-0.5 sm:hidden")).children(
+    Row(h, {
+      icon: Plus,
+      label: "New chat",
+      message: ChatPageMessage.ClickedNewChat(),
+    }),
     options.auto !== null &&
       Row(h, {
         icon: Repeat,
@@ -100,12 +120,6 @@ const Folded = (h: H, options: Options) =>
         message: ChatPageMessage.ClickedAuto(),
         on: options.auto,
       }),
-    Row(h, {
-      icon: Search,
-      label: "Search in chat",
-      message: ChatPageMessage.ClickedSearch(),
-      on: options.searching,
-    }),
     Row(h, {
       icon: ScrollText,
       label: "Prompt",
@@ -183,7 +197,6 @@ type Options = {
   readonly card: string | undefined;
   readonly chat: string | undefined;
   readonly open: boolean;
-  readonly searching: boolean;
   readonly inspecting: boolean;
   readonly noting: boolean;
   readonly summarizing: boolean;
@@ -192,40 +205,65 @@ type Options = {
   /** Whether a group's auto mode runs, or null in a character's chat, which has none. */
   readonly auto: boolean | null;
   readonly look: MessageLook;
+  readonly showThinking: boolean;
+  readonly showInternalStates: boolean;
 };
 
 /**
- * What the chat's menu offers: at a phone's width the actions the header
- * folded in, and at every width the background this chat is shown on and the
- * chat as a file to keep.
+ * What the chat's menu offers: on phones a thumb-reachable bottom sheet with
+ * the header's folded actions, display toggles and file actions; on wider
+ * screens a compact dropdown under the header button.
  */
 export const ChatMenu = (h: H, options: Options) => {
   const { card, chat } = options;
   if (!options.open || chat === undefined) return undefined;
   return h.div.children(
-    h.div.class(cn("fixed inset-0 z-10")).on("click", ChatPageMessage.ClosedMenu()).children(),
+    h.div
+      .class(cn("fixed inset-0 z-20 bg-black/45 sm:z-10 sm:bg-transparent"))
+      .on("click", ChatPageMessage.ClosedMenu())
+      .children(),
     h.div
       .class(
         cn(
-          "absolute top-14 right-2 z-20 flex w-60 flex-col gap-0.5 rounded-xl border border-border bg-popover p-1.5 shadow-xl backdrop-blur-xl sm:top-13 sm:right-5 sm:w-56",
+          "fixed inset-x-0 bottom-0 z-30 flex max-h-[82dvh] flex-col gap-0.5 overflow-y-auto rounded-t-2xl border-t border-border bg-popover px-3 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl backdrop-blur-xl sm:absolute sm:inset-x-auto sm:top-13 sm:right-5 sm:bottom-auto sm:z-20 sm:max-h-none sm:w-60 sm:overflow-visible sm:rounded-xl sm:border sm:p-1.5 sm:shadow-xl",
         ),
       )
       .attr("role", "menu")
       .children(
+        h.div
+          .class(cn("mx-auto mb-1.5 h-1 w-9 shrink-0 rounded-full bg-border sm:hidden"))
+          .attr("aria-hidden", "true"),
+        Row(h, {
+          icon: Brain,
+          label: "Thinking",
+          message: ChatPageMessage.ClickedToggleThinking({ show: !options.showThinking }),
+          on: options.showThinking,
+          state: options.showThinking ? "On" : "Off",
+        }),
+        Row(h, {
+          icon: Layers,
+          label: "Internal states",
+          message: ChatPageMessage.ClickedToggleInternalStates({
+            show: !options.showInternalStates,
+          }),
+          on: options.showInternalStates,
+          state: options.showInternalStates ? "On" : "Off",
+        }),
+        Row(h, {
+          icon: Palette,
+          label: "Templates",
+          message: ChatPageMessage.ClickedToggleLook({
+            look: options.look === "written" ? "theme" : "written",
+          }),
+          on: options.look === "written",
+          state: options.look === "written" ? "Written" : "Theme",
+        }),
+        h.div.class(cn("my-0.5 h-px bg-border")).children(),
         Folded(h, options),
         h.div.class(cn("my-0.5 h-px bg-border sm:hidden")).children(),
         ...CurrentChat(h, options.confirmingDelete),
         h.div.class(cn("my-0.5 h-px bg-border")).children(),
         ProfileSwitcher(h, { key: "profile-switcher" }),
-        h.div.class(cn("my-0.5 h-px bg-border")).children(),
-        Row(h, {
-          icon: Palette,
-          label: options.look === "written" ? "Templates: as written" : "Templates: theme",
-          message: ChatPageMessage.ClickedToggleLook({
-            look: options.look === "written" ? "theme" : "written",
-          }),
-          on: options.look === "written",
-        }),
         ...(card === undefined ? [] : Files(h, card, chat)),
       ),
   );

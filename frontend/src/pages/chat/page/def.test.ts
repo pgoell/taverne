@@ -148,6 +148,7 @@ describe("usageBadge", () => {
       },
     });
     expect(badge?.label).toBe("80t · 90% cached");
+    expect(badge?.cacheLabel).toBe("90% cached");
     expect(badge?.cached).toBe(true);
     expect(badge?.title).toContain("anthropic/claude-sonnet-4");
   });
@@ -228,7 +229,7 @@ describe("ChatPage keyboard subscriptions", () => {
         })
         .loaded("personas", { personas: [], active: null })
         .loaded("media", { forbid: false, allowed: [], forbidden: [] })
-        .loaded("look", { look: "theme" })
+        .loaded("look", { look: "theme", show_thinking: true, show_internal_states: true })
         .loaded("display", { scripts: [], unallowed: [] })
         .loaded("captioning", {
           auto_mode: false,

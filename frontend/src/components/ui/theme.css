@@ -148,11 +148,10 @@
       [class^="custom-"],
       :is([style], [class^="custom-"]) :is(h1, h2, h3)
     ) {
-    border-left: 3px solid var(--primary);
-    padding-left: 0.6em;
-    margin-block: 0.2em 0.6em;
+    margin-block: 0.45em 0.4em;
     font-size: 1em;
     font-weight: 600;
+    color: var(--foreground);
   }
   & ul,
   & ol {
@@ -284,21 +283,23 @@
   }
   & details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details) {
     border: 1px solid var(--border);
-    border-radius: 0.7em;
-    background: oklch(0 0 0 / 22%);
+    border-radius: 0.65em;
+    background: oklch(1 0 0 / 2.5%);
     overflow: hidden;
   }
   & details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details) > summary {
     display: flex;
     align-items: center;
-    gap: 0.5em;
+    gap: 0.45em;
     cursor: pointer;
     list-style: none;
-    padding: 0.55em 0.85em;
-    font-size: 0.9em;
-    font-weight: 600;
-    color: var(--primary);
-    transition: background-color 140ms ease;
+    padding: 0.5em 0.8em;
+    font-size: 0.86em;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    transition:
+      background-color 140ms ease,
+      color 140ms ease;
     user-select: none;
   }
   &
@@ -309,44 +310,134 @@
   &
     details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
     > summary::before {
-    content: "▸";
-    font-size: 0.85em;
-    color: var(--muted-foreground);
+    content: "";
+    flex: none;
+    width: 0.42em;
+    height: 0.42em;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    opacity: 0.7;
     transition: transform 160ms ease;
   }
   &
     details[open]:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
     > summary::before {
-    transform: rotate(90deg);
+    transform: rotate(45deg);
+  }
+  &
+    details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > :not(summary) {
+    padding-inline: 0.8em;
   }
   & details details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details) {
-    margin: 0.45em 0.65em;
+    margin: 0.35em 0.6em;
     border-radius: 0.5em;
-    background: oklch(1 0 0 / 3%);
+    background: oklch(1 0 0 / 2.5%);
     padding-inline: 0;
   }
   &
     details
     details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
     > summary {
-    padding: 0.42em 0.7em;
-    font-size: 0.84em;
+    padding: 0.4em 0.65em;
+    font-size: 0.82em;
     color: var(--foreground);
   }
   &
     details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
     > summary:hover {
-    background: oklch(1 0 0 / 5%);
+    background: oklch(1 0 0 / 4%);
+    color: var(--foreground);
   }
   &
     details[open]:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
     > summary {
     border-bottom: 1px solid var(--border);
   }
+  & .prose-internal-states {
+    display: block;
+    margin-top: 0.85em;
+  }
   &
+    .prose-internal-states
+    > details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details) {
+    margin-block: 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    background: transparent;
+  }
+  &
+    .prose-internal-states
+    > details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > summary {
+    padding: 0.55em 0 0.35em;
+    font-size: 0.82em;
+    font-weight: 500;
+    color: var(--muted-foreground);
+  }
+  &
+    .prose-internal-states
+    > details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > :not(summary) {
+    padding-inline: 0;
+  }
+  &
+    .prose-internal-states
+    details
+    details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details) {
+    margin: 0;
+    border: 0;
+    border-top: 1px solid oklch(1 0 0 / 5%);
+    border-radius: 0;
+    background: transparent;
+  }
+  &
+    .prose-internal-states
+    details
+    details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > summary {
+    padding: 0.42em 0;
+    font-size: 0.78em;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--muted-foreground);
+  }
+  &
+    .prose-internal-states
+    details
     details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
     > :not(summary) {
-    padding-inline: 0.85em;
+    padding-inline: 0.9em 0;
+  }
+  &
+    .prose-internal-states
+    > details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > summary:hover {
+    background: transparent;
+    color: var(--foreground);
+  }
+  &
+    .prose-internal-states
+    > details[open]:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > summary {
+    border-bottom: 0;
+  }
+  &
+    .prose-internal-states
+    details
+    details:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > summary:hover {
+    background: transparent;
+    color: var(--foreground);
+  }
+  &
+    .prose-internal-states
+    details
+    details[open]:not([style], [class^="custom-"], :is([style], [class^="custom-"]) details)
+    > summary {
+    border-bottom: 0;
   }
   & summary + br {
     display: none;
@@ -443,17 +534,18 @@
     letter-spacing: 0.06em;
   }
   & .custom-tracker-quote {
-    border-left: 2px solid color-mix(in oklab, var(--primary) 45%, transparent);
-    border-radius: 0 0.5em 0.5em 0;
-    background: oklch(1 0 0 / 3%);
-    padding: 0.35em 0.75em;
+    padding-block: 0.15em;
     font-family: var(--font-serif);
     font-style: italic;
-    color: var(--emphasis);
+    color: var(--muted-foreground);
   }
   & .custom-tracker-quote em {
     font-style: inherit;
   }
+}
+
+[data-internal-states="hidden"] .prose-chat .prose-internal-states {
+  display: none;
 }
 
 @utility mask-fade-left {

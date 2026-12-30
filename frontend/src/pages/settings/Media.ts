@@ -25,6 +25,8 @@ const MediaMessage = UiSchema.TaggedEnum({
   ToggledExternalMedia: { forbid: Schema.Boolean },
   SettledCard: { card: Schema.String, choice: MediaChoice },
   ChoseLook: { look: MessageLook },
+  ToggledThinking: { show: Schema.Boolean },
+  ToggledInternalStates: { show: Schema.Boolean },
   ToggledScript: { id: Schema.String, disabled: Schema.Boolean },
   ToggledAllowed: {
     kind: Display_SourceKind,
@@ -82,15 +84,29 @@ class SettleExternalMedia extends Command.Service<SettleExternalMedia>()(
 }
 
 class ChangeMessageLook extends Command.Service<ChangeMessageLook>()("settings/ChangeMessageLook", {
-  args: { look: MessageLook },
+  args: {
+    look: Schema.optional(MessageLook),
+    showThinking: Schema.optional(Schema.Boolean),
+    showInternalStates: Schema.optional(Schema.Boolean),
+  },
   success: MediaMessage,
   invalidates: () => [SettingsTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ look }) =>
-        withReason(taverne.changeMessageLook({ payload: { look } })).pipe(
+      return ({ look, showThinking, showInternalStates }) =>
+        withReason(
+          taverne.changeMessageLook({
+            payload: {
+              ...(look === undefined ? {} : { look }),
+              ...(showThinking === undefined ? {} : { show_thinking: showThinking }),
+              ...(showInternalStates === undefined
+                ? {}
+                : { show_internal_states: showInternalStates }),
+            },
+          }),
+        ).pipe(
           Effect.match({
             onSuccess: () => MediaMessage.SucceededSave(),
             onFailure: (reason) => MediaMessage.FailedSave({ reason }),
@@ -343,12 +359,64 @@ const view = MediaDef.fragment((h, model: typeof MediaModel.Type) => {
     ...(external?.allowed ?? []).map((card) => ({ card, choice: "allowed" as const })),
     ...(external?.forbidden ?? []).map((card) => ({ card, choice: "forbidden" as const })),
   ];
-  const written =
-    AsyncResult.getOrElse(h.queries.look, () => ({ look: "theme" as const })).look === "written";
+  const lookSettings = AsyncResult.getOrElse(h.queries.look, () => ({
+    look: "theme" as const,
+    show_thinking: true,
+    show_internal_states: true,
+  }));
+  const written = lookSettings.look === "written";
+  const showThinking = lookSettings.show_thinking;
+  const showInternalStates = lookSettings.show_internal_states;
   return h.div
     .class(cn("flex flex-col gap-4"))
     .children(
       Note(h, model.error, "error"),
+      Panel(
+        h,
+        "Reply display",
+        "Control which auxiliary sections appear alongside roleplay prose.",
+      ).children(
+        h.div
+          .class(cn("flex items-center gap-4"))
+          .children(
+            Switch(
+              h,
+              showThinking,
+              "Show thinking blocks",
+              MediaMessage.ToggledThinking({ show: !showThinking }),
+            ),
+            h.div.children(
+              h.div.class(cn("text-sm font-medium")).children("Show thinking blocks"),
+              h.p
+                .class(cn("text-sm text-muted-foreground"))
+                .children(
+                  showThinking
+                    ? "Reasoning appears as a quiet collapsible line above replies."
+                    : "Reasoning stays hidden on replies; only a brief live status shows while waiting for story text.",
+                ),
+            ),
+          ),
+        h.div
+          .class(cn("flex items-center gap-4 border-t border-border pt-3"))
+          .children(
+            Switch(
+              h,
+              showInternalStates,
+              "Show internal states",
+              MediaMessage.ToggledInternalStates({ show: !showInternalStates }),
+            ),
+            h.div.children(
+              h.div.class(cn("text-sm font-medium")).children("Show internal states"),
+              h.p
+                .class(cn("text-sm text-muted-foreground"))
+                .children(
+                  showInternalStates
+                    ? "Tracker blocks appear closed by default below replies and stream immediately."
+                    : "Internal states and folded tracker sections are hidden from replies.",
+                ),
+            ),
+          ),
+      ),
       Panel(
         h,
         "Template rendering",
@@ -426,6 +494,10 @@ const MediaNoDepsInner = MediaDef.make({
     SettledCard: ($, { card, choice }) =>
       $.evolve({ error: "" }).run(SettleExternalMedia.make({ card, choice })),
     ChoseLook: ($, { look }) => $.evolve({ error: "" }).run(ChangeMessageLook.make({ look })),
+    ToggledThinking: ($, { show }) =>
+      $.evolve({ error: "" }).run(ChangeMessageLook.make({ showThinking: show })),
+    ToggledInternalStates: ($, { show }) =>
+      $.evolve({ error: "" }).run(ChangeMessageLook.make({ showInternalStates: show })),
     ToggledScript: ($, { id, disabled }) =>
       $.evolve({ error: "" }).run(ToggleGlobalScript.make({ id, disabled })),
     ToggledAllowed: ($, { kind, api, name, allowed }) =>
