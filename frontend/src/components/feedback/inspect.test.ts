@@ -1,26 +1,17 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
-  bootstrapFeedbackMode,
-  bridgeEndpoint,
   collectCandidates,
   describeElement,
   FEEDBACK_ATTR,
   formatFeedbackPrompt,
   isFeedbackNode,
   isFeedbackToggleShortcut,
-  loadFeedbackSettings,
   meaningfulTarget,
-  parsePairingHash,
   popoverPosition,
 } from "./inspect.ts";
 
 describe("DOM inspection helpers", () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-    window.history.replaceState(null, "", "/");
-  });
-
   it("detects nodes inside the feedback overlay subtree", () => {
     document.body.innerHTML = `
       <div ${FEEDBACK_ATTR}="root"><button id="overlay-btn"><span>Hi</span></button></div>
@@ -68,35 +59,9 @@ describe("DOM inspection helpers", () => {
     const candidates = collectCandidates(button);
     expect(candidates.map((c) => c.tag)).toEqual(["button", "section", "main"]);
   });
-
-  it("consumes a pairing hash fragment, persists bridge config, and strips the hash", () => {
-    const encoded = btoa(JSON.stringify({ url: "http://127.0.0.1:4319/", token: "abc-token" }))
-      .replaceAll("+", "-")
-      .replaceAll("/", "_")
-      .replace(/=+$/, "");
-    window.history.replaceState(null, "", `/chat/Alice#t3-feedback=${encoded}`);
-
-    expect(bootstrapFeedbackMode(false)).toBe(true);
-    expect(window.location.hash).toBe("");
-    expect(loadFeedbackSettings(false)).toEqual({
-      enabled: true,
-      bridgeUrl: "http://127.0.0.1:4319",
-      token: "abc-token",
-    });
-    expect(parsePairingHash("#unrelated")).toBeNull();
-    const evilEncoded = btoa(JSON.stringify({ url: "https://evil.example", token: "abc-token" }))
-      .replaceAll("+", "-")
-      .replaceAll("/", "_")
-      .replace(/=+$/, "");
-    expect(parsePairingHash(`#t3-feedback=${evilEncoded}`)).toBeNull();
-    expect(bridgeEndpoint("http://127.0.0.1:4319/", "abc-token", "/__t3_feedback")).toEqual({
-      url: "http://127.0.0.1:4319/__t3_feedback",
-      headers: { Accept: "application/json", Authorization: "Bearer abc-token" },
-    });
-  });
 });
 
-describe("popoverPosition and prompt formatting", () => {
+describe("popoverPosition, shortcut matching, and prompt formatting", () => {
   it("places the popover below when room exists, above when near the bottom, and clamps horizontally", () => {
     const viewport = { width: 1000, height: 800 };
     const popover = { width: 360, height: 280 };
@@ -159,15 +124,14 @@ describe("popoverPosition and prompt formatting", () => {
     ).toBe(false);
   });
 
-  it("formats live deployment prompts with origin context", () => {
+  it("formats a fenced prompt containing untrusted DOM context and user feedback", () => {
     document.body.innerHTML = `<nav aria-label="Main"><a href="/worlds">Lorebooks</a></nav>`;
     const link = document.querySelector("a") as Element;
-    const summary = { ...describeElement(link), origin: "https://taverne.pgoell.com" };
-    const prompt = formatFeedbackPrompt("Rename this link to Worlds", summary);
+    const prompt = formatFeedbackPrompt("Rename this link to Worlds", describeElement(link));
     expect(prompt).toContain("[Frontend UI Feedback]");
-    expect(prompt).toContain("Origin: https://taverne.pgoell.com");
     expect(prompt).toContain("Rename this link to Worlds");
+    expect(prompt).toContain("<untrusted-page-context>");
+    expect(prompt).toContain("</untrusted-page-context>");
     expect(prompt).toContain('href="/worlds"');
-    expect(prompt).toContain("after commit and deploy");
   });
 });

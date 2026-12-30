@@ -1,15 +1,8 @@
-import { Command, Component, UiSchema } from "@effect/ui";
+import { Command, Component } from "@effect/ui";
 import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { ToastProvider, ToastProviderMessage } from "../ui/Toasts.ts";
-import {
-  bridgeEndpoint,
-  formatFeedbackPrompt,
-  isFeedbackToggleShortcut,
-  loadFeedbackSettings,
-  saveFeedbackSettings,
-  TargetSummary,
-} from "./inspect.ts";
+import { formatFeedbackPrompt, isFeedbackToggleShortcut, TargetSummary } from "./inspect.ts";
 import {
   FeedbackMessage,
   FeedbackModel,
@@ -22,25 +15,18 @@ import {
 
 export { FeedbackMessage, type FeedbackThread, FocusFeedbackInput };
 
-/** Events emitted by [`FeedbackOverlayNoDeps`] to its parent container. */
-export const FeedbackEvents = UiSchema.TaggedEnum({
-  RequestedHide: {},
-});
-
-/** Fetches T3 Code bridge status and active sessions from the configured bridge. */
+/** Fetches T3 Code bridge status and active sessions from the Vite dev server. */
 export class LoadFeedbackStatus extends Command.Service<LoadFeedbackStatus>()(
   "feedback/LoadFeedbackStatus",
-  {
-    args: { bridgeUrl: Schema.String, token: Schema.String },
-    success: FeedbackMessage,
-  },
+  { success: FeedbackMessage },
 ) {
   static readonly layer = this.toLayer(
-    Effect.succeed(({ bridgeUrl, token }) =>
+    Effect.succeed(() =>
       Effect.tryPromise({
         try: async () => {
-          const { url, headers } = bridgeEndpoint(bridgeUrl, token, "/__t3_feedback/status");
-          const response = await fetch(url, { headers });
+          const response = await fetch("/__t3_feedback/status", {
+            headers: { Accept: "application/json" },
+          });
           const json = (await response.json().catch(() => ({}))) as {
             readonly connected?: boolean;
             readonly defaultThreadId?: string | null;
@@ -63,7 +49,7 @@ export class LoadFeedbackStatus extends Command.Service<LoadFeedbackStatus>()(
           });
         },
         catch: (error) =>
-          error instanceof Error ? error.message : "Could not reach the feedback bridge.",
+          error instanceof Error ? error.message : "Could not reach the dev feedback bridge.",
       }).pipe(
         Effect.catch((reason) => Effect.succeed(FeedbackMessage.FailedLoadStatus({ reason }))),
       ),
@@ -71,11 +57,9 @@ export class LoadFeedbackStatus extends Command.Service<LoadFeedbackStatus>()(
   );
 }
 
-/** Sends selected element metadata and feedback text to the configured T3 Code bridge. */
+/** Sends selected element metadata and feedback text to the Vite dev T3 Code bridge. */
 export class SendFeedback extends Command.Service<SendFeedback>()("feedback/SendFeedback", {
   args: {
-    bridgeUrl: Schema.String,
-    token: Schema.String,
     feedback: Schema.String,
     target: TargetSummary,
     threadId: Schema.NullOr(Schema.String),
@@ -84,13 +68,12 @@ export class SendFeedback extends Command.Service<SendFeedback>()("feedback/Send
   success: FeedbackMessage,
 }) {
   static readonly layer = this.toLayer(
-    Effect.succeed(({ bridgeUrl, token, feedback, target, threadId, createNewThread }) =>
+    Effect.succeed(({ feedback, target, threadId, createNewThread }) =>
       Effect.tryPromise({
         try: async () => {
-          const { url, headers } = bridgeEndpoint(bridgeUrl, token, "/__t3_feedback");
-          const response = await fetch(url, {
+          const response = await fetch("/__t3_feedback", {
             method: "POST",
-            headers: { ...headers, "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
             body: JSON.stringify({ feedback, target, threadId, createNewThread }),
           });
           const json = (await response.json().catch(() => ({}))) as {
@@ -137,28 +120,10 @@ export class CopyFeedbackPrompt extends Command.Service<CopyFeedbackPrompt>()(
   );
 }
 
-/** Persists bridge URL, token, and visibility preference to browser storage. */
-export class SaveFeedbackSettings extends Command.Service<SaveFeedbackSettings>()(
-  "feedback/SaveFeedbackSettings",
-  {
-    args: { enabled: Schema.Boolean, bridgeUrl: Schema.String, token: Schema.String },
-  },
-) {
-  static readonly layer = this.toLayer(
-    Effect.succeed(({ enabled, bridgeUrl, token }) =>
-      Effect.sync(() => {
-        saveFeedbackSettings({ enabled, bridgeUrl, token });
-      }),
-    ),
-  );
-}
-
 const FeedbackOverlayDef = Html.component({
   name: "FeedbackOverlay",
-  props: Schema.Struct({ allowHide: Schema.optional(Schema.Boolean) }),
   model: FeedbackModel,
   message: FeedbackMessage,
-  events: FeedbackEvents,
   restore: false,
 });
 
@@ -212,39 +177,28 @@ const toggleMode = FeedbackOverlayDef.update("ClickedToggle", ($) =>
         error: null,
         copied: false,
         loadingStatus: true,
-      }).run(
-        LoadFeedbackStatus.make({
-          bridgeUrl: $.model.bridgeUrl,
-          token: $.model.bridgeToken,
-        }),
-      )
-    : $.evolve({ mode: "off", hovered: null, candidates: [], error: null, settingsOpen: false }),
+      }).run(LoadFeedbackStatus.make({}))
+    : $.evolve({ mode: "off", hovered: null, candidates: [], error: null }),
 );
 
 /**
- * Click-to-feedback overlay: highlights hovered UI elements, captures DOM and
- * route context on click, and sends feedback to a local or remote T3 Code bridge.
+ * Dev-only click-to-feedback overlay: highlights hovered UI elements, captures
+ * DOM and route context on click, and sends feedback to a local T3 Code session.
  */
 export const FeedbackOverlayNoDeps = FeedbackOverlayDef.make({
-  init: () => {
-    const saved = loadFeedbackSettings();
-    return {
-      mode: "off",
-      hovered: null,
-      candidates: [],
-      selectedIndex: 0,
-      draft: "",
-      selectedThread: "",
-      bridgeUrl: saved.bridgeUrl,
-      bridgeToken: saved.token,
-      settingsOpen: false,
-      bridge: null,
-      loadingStatus: false,
-      sending: false,
-      copied: false,
-      error: null,
-    };
-  },
+  init: () => ({
+    mode: "off",
+    hovered: null,
+    candidates: [],
+    selectedIndex: 0,
+    draft: "",
+    selectedThread: "",
+    bridge: null,
+    loadingStatus: false,
+    sending: false,
+    copied: false,
+    error: null,
+  }),
   update: {
     ClickedToggle: toggleMode,
     PressedToggleShortcut: ($) => toggleMode($, FeedbackMessage.ClickedToggle()),
@@ -273,64 +227,23 @@ export const FeedbackOverlayNoDeps = FeedbackOverlayDef.make({
         selectedIndex: 0,
         error: null,
         copied: false,
-        settingsOpen: $.model.bridge !== null && !$.model.bridge.connected,
       }),
     SelectedAncestor: ($, { index }) =>
       $.evolve({ selectedIndex: clampIndex(index, $.model.candidates.length), copied: false }),
     UpdatedDraft: ($, { value }) => $.evolve({ draft: value, error: null, copied: false }),
     SelectedThread: ($, { value }) => $.evolve({ selectedThread: value, error: null }),
     ClickedRefreshStatus: ($) =>
-      $.evolve({ loadingStatus: true, error: null }).run(
-        LoadFeedbackStatus.make({
-          bridgeUrl: $.model.bridgeUrl,
-          token: $.model.bridgeToken,
-        }),
-      ),
-    ClickedToggleSettings: ($) => $.evolve({ settingsOpen: !$.model.settingsOpen }),
-    UpdatedBridgeUrl: ($, { value }) => $.evolve({ bridgeUrl: value, error: null }),
-    UpdatedBridgeToken: ($, { value }) => $.evolve({ bridgeToken: value, error: null }),
-    ClickedSaveSettings: ($) =>
-      $.evolve({ loadingStatus: true, error: null, settingsOpen: false })
-        .run(
-          SaveFeedbackSettings.make({
-            enabled: true,
-            bridgeUrl: $.model.bridgeUrl,
-            token: $.model.bridgeToken,
-          }),
-        )
-        .run(
-          LoadFeedbackStatus.make({
-            bridgeUrl: $.model.bridgeUrl,
-            token: $.model.bridgeToken,
-          }),
-        ),
-    ClickedHideOverlay: ($) =>
-      $.evolve({ mode: "off", hovered: null, candidates: [], settingsOpen: false })
-        .run(
-          SaveFeedbackSettings.make({
-            enabled: false,
-            bridgeUrl: $.model.bridgeUrl,
-            token: $.model.bridgeToken,
-          }),
-        )
-        .emit(FeedbackEvents.RequestedHide()),
+      $.evolve({ loadingStatus: true, error: null }).run(LoadFeedbackStatus.make({})),
     ClickedPickAgain: ($) =>
       $.evolve({ mode: "picking", hovered: null, candidates: [], error: null, copied: false }),
     ClickedClose: ($) =>
-      $.evolve({
-        mode: "off",
-        hovered: null,
-        candidates: [],
-        error: null,
-        copied: false,
-        settingsOpen: false,
-      }),
+      $.evolve({ mode: "off", hovered: null, candidates: [], error: null, copied: false }),
     RequestedSend: ($) => {
       const target = selectedCandidate($.model);
       const feedback = $.model.draft.trim();
       if (target === undefined || feedback === "" || $.model.sending) return $.model;
       if ($.model.bridge?.connected !== true) {
-        return $.evolve({ error: "T3 Code session is not connected.", settingsOpen: true });
+        return $.evolve({ error: "T3 Code session is not connected." });
       }
       const createNewThread = $.model.selectedThread === NEW_THREAD_VALUE;
       const threadId = createNewThread
@@ -339,14 +252,7 @@ export const FeedbackOverlayNoDeps = FeedbackOverlayDef.make({
           ? $.model.selectedThread
           : $.model.bridge.defaultThreadId;
       return $.evolve({ sending: true, error: null }).run(
-        SendFeedback.make({
-          bridgeUrl: $.model.bridgeUrl,
-          token: $.model.bridgeToken,
-          feedback,
-          target,
-          threadId,
-          createNewThread,
-        }),
+        SendFeedback.make({ feedback, target, threadId, createNewThread }),
       );
     },
     ClickedCopy: ($) => {
@@ -369,7 +275,6 @@ export const FeedbackOverlayNoDeps = FeedbackOverlayDef.make({
         loadingStatus: false,
         bridge: { connected, defaultThreadId, threads, reason },
         selectedThread: resolvedSelection($.model.selectedThread, defaultThreadId, threads),
-        settingsOpen: connected ? false : $.model.settingsOpen,
       }),
     FailedLoadStatus: ($, { reason }) =>
       $.evolve({
@@ -415,16 +320,11 @@ export const FeedbackOverlayNoDeps = FeedbackOverlayDef.make({
   subscriptions: ({ model }) => [
     HtmlSubscription.onDocument("keydown", (event) => keyShortcut(model.mode, event)),
   ],
-  view: (h, model) => renderFeedbackOverlay(h, model, h.props.allowHide === true),
+  view: renderFeedbackOverlay,
 });
 
 export const FeedbackOverlay = FeedbackOverlayNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(
-      LoadFeedbackStatus.layer,
-      SendFeedback.layer,
-      CopyFeedbackPrompt.layer,
-      SaveFeedbackSettings.layer,
-    ),
+    Layer.mergeAll(LoadFeedbackStatus.layer, SendFeedback.layer, CopyFeedbackPrompt.layer),
   ),
 );

@@ -1,7 +1,7 @@
 import { Component, Mount, UiSchema } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 import { Effect, Schema } from "effect";
-import { Check, Copy, Crosshair, MessageSquarePlus, RefreshCw, Send, Settings, X } from "lucide";
+import { Check, Copy, Crosshair, MessageSquarePlus, RefreshCw, Send, X } from "lucide";
 import { cn } from "../ui/cn.ts";
 import { Icon } from "../ui/Icon.ts";
 import {
@@ -17,7 +17,7 @@ import {
 export const NEW_THREAD_VALUE = "__new__";
 
 const POPOVER_WIDTH = 368;
-const POPOVER_HEIGHT = 320;
+const POPOVER_HEIGHT = 290;
 
 /** Summary of a T3 Code thread available as a feedback destination. */
 export const FeedbackThread = Schema.Struct({
@@ -41,11 +41,6 @@ export const FeedbackMessage = UiSchema.TaggedEnum({
   UpdatedDraft: { value: Schema.String },
   SelectedThread: { value: Schema.String },
   ClickedRefreshStatus: {},
-  ClickedToggleSettings: {},
-  UpdatedBridgeUrl: { value: Schema.String },
-  UpdatedBridgeToken: { value: Schema.String },
-  ClickedSaveSettings: {},
-  ClickedHideOverlay: {},
   ClickedPickAgain: {},
   ClickedClose: {},
   RequestedSend: {},
@@ -75,9 +70,6 @@ export const FeedbackModel = Schema.Struct({
   selectedIndex: Schema.Number,
   draft: Schema.String,
   selectedThread: Schema.String,
-  bridgeUrl: Schema.String,
-  bridgeToken: Schema.String,
-  settingsOpen: Schema.Boolean,
   bridge: Schema.NullOr(
     Schema.Struct({
       connected: Schema.Boolean,
@@ -248,82 +240,10 @@ const SessionRow = (h: H, model: FeedbackModel) => {
       .disabled(model.loadingStatus || model.sending)
       .on("click", FeedbackMessage.ClickedRefreshStatus())
       .children(Icon(h, RefreshCw, cn("size-3.5", model.loadingStatus && "animate-spin"))),
-    h.button
-      .class(
-        cn(
-          "flex size-7 shrink-0 items-center justify-center rounded-md border transition-colors",
-          model.settingsOpen
-            ? "border-primary bg-primary/15 text-foreground"
-            : "border-border bg-secondary text-muted-foreground hover:bg-accent hover:text-foreground",
-        ),
-      )
-      .attrs({
-        type: "button",
-        title: "Bridge connection settings",
-        "aria-label": "Bridge connection settings",
-      })
-      .on("click", FeedbackMessage.ClickedToggleSettings())
-      .children(Icon(h, Settings, "size-3.5")),
   );
 };
 
-const BridgeSettingsPanel = (h: H, model: FeedbackModel, allowHide: boolean) =>
-  h.div
-    .class(cn("flex flex-col gap-1.5 rounded-lg border border-border bg-secondary p-2 text-xs"))
-    .children(
-      h.input
-        .class(
-          cn(
-            "w-full rounded-md border border-border bg-input px-2 py-1 font-mono text-[11px] text-foreground placeholder:text-muted-foreground outline-none focus-visible:border-primary",
-          ),
-        )
-        .attrs({
-          type: "url",
-          placeholder: "Bridge URL (blank = local Vite, or http://127.0.0.1:4319)",
-          "aria-label": "Bridge URL",
-        })
-        .prop("value", model.bridgeUrl)
-        .on("input", ({ value }) => FeedbackMessage.UpdatedBridgeUrl({ value })),
-      h.input
-        .class(
-          cn(
-            "w-full rounded-md border border-border bg-input px-2 py-1 font-mono text-[11px] text-foreground placeholder:text-muted-foreground outline-none focus-visible:border-primary",
-          ),
-        )
-        .attrs({
-          type: "password",
-          placeholder: "Bridge token (needed for remote origins)",
-          "aria-label": "Bridge token",
-        })
-        .prop("value", model.bridgeToken)
-        .on("input", ({ value }) => FeedbackMessage.UpdatedBridgeToken({ value })),
-      h.div
-        .class(cn("flex items-center justify-between gap-2 pt-0.5"))
-        .children(
-          allowHide
-            ? h.button
-                .class(
-                  cn(
-                    "text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline",
-                  ),
-                )
-                .attr("type", "button")
-                .on("click", FeedbackMessage.ClickedHideOverlay())
-                .children("Hide feedback button")
-            : h.span.class(cn("text-[11px] text-muted-foreground")).children("Dev HMR active"),
-          h.button
-            .class(
-              cn(
-                "rounded-md bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90",
-              ),
-            )
-            .attr("type", "button")
-            .on("click", FeedbackMessage.ClickedSaveSettings())
-            .children("Save & connect"),
-        ),
-    );
-
-const ComposerPopover = (h: H, model: FeedbackModel, target: TargetSummary, allowHide: boolean) => {
+const ComposerPopover = (h: H, model: FeedbackModel, target: TargetSummary) => {
   const pos = popoverPosition(target.rect, target.viewport, {
     width: POPOVER_WIDTH,
     height: POPOVER_HEIGHT,
@@ -385,7 +305,6 @@ const ComposerPopover = (h: H, model: FeedbackModel, target: TargetSummary, allo
       ),
       model.candidates.length > 1 && AncestorBar(h, model.candidates, model.selectedIndex),
       SessionRow(h, model),
-      model.settingsOpen && BridgeSettingsPanel(h, model, allowHide),
       showOfflineReason &&
         h.p
           .class(
@@ -477,7 +396,7 @@ const TriggerButton = (h: H, mode: FeedbackModel["mode"]) => {
 };
 
 /** Renders the highlight frame, top banner, anchored composer popover, and toggle trigger. */
-export const renderFeedbackOverlay = (h: H, model: FeedbackModel, allowHide: boolean) => {
+export const renderFeedbackOverlay = (h: H, model: FeedbackModel) => {
   const picked = model.mode === "composing" ? selectedCandidate(model) : undefined;
   return h.div
     .class(cn("contents"))
@@ -493,7 +412,7 @@ export const renderFeedbackOverlay = (h: H, model: FeedbackModel, allowHide: boo
         model.hovered !== null &&
         HighlightBox(h, model.hovered.label, model.hovered.rect),
       picked !== undefined && HighlightBox(h, picked.label, picked.rect),
-      picked !== undefined && ComposerPopover(h, model, picked, allowHide),
+      picked !== undefined && ComposerPopover(h, model, picked),
       TriggerButton(h, model.mode),
     );
 };
