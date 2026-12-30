@@ -55,8 +55,8 @@ pub struct Shared {
 }
 
 /// What the models of the provider whose list was read last take besides
-/// text.
-type Kept = (Option<Service>, HashMap<String, Inputs>);
+/// text, and whether the provider advertised reasoning support for each.
+type Kept = (Option<Service>, HashMap<String, (Inputs, bool)>);
 
 /// A client for the provider the settings connect to.
 pub(crate) struct Connected {
@@ -294,8 +294,11 @@ impl Shared {
         let mut kept = self.inputs.lock().unwrap_or_else(PoisonError::into_inner);
         kept.0 = Some(connected.service);
         kept.1.clear();
-        kept.1
-            .extend(found.iter().map(|model| (model.id.clone(), model.inputs)));
+        kept.1.extend(
+            found
+                .iter()
+                .map(|model| (model.id.clone(), (model.inputs, model.reasoning))),
+        );
         Ok(found)
     }
 
@@ -308,8 +311,12 @@ impl Shared {
             .map(|source| source.service);
         let known = {
             let kept = self.inputs.lock().unwrap_or_else(PoisonError::into_inner);
-            (kept.0.is_some() && kept.0 == service)
-                .then(|| kept.1.get(model).copied().unwrap_or_default())
+            (kept.0.is_some() && kept.0 == service).then(|| {
+                kept.1
+                    .get(model)
+                    .map(|(inputs, _)| *inputs)
+                    .unwrap_or_default()
+            })
         };
         if let Some(inputs) = known {
             return Ok(inputs);
@@ -320,6 +327,21 @@ impl Shared {
             .find(|found| found.id == model)
             .map(|found| found.inputs)
             .unwrap_or_default())
+    }
+
+    /// Whether the cached model list for the connected provider advertises
+    /// reasoning support for `model`.
+    pub(crate) fn model_reasons(&self, model: &str) -> bool {
+        let Ok(settings) = self.settings() else {
+            return false;
+        };
+        let service = Connection::read(&settings)
+            .ok()
+            .map(|source| source.service);
+        let kept = self.inputs.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.0.is_some()
+            && kept.0 == service
+            && kept.1.get(model).is_some_and(|(_, reasoning)| *reasoning)
     }
 
     /// The replies under way, and the prompt each chat sent last.

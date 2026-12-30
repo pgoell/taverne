@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 use crate::provider::backend::{
     Backend, Effort, Event, Events, Inputs, Model, Price, Request, Role,
 };
+use crate::provider::chat::gemini;
 use crate::provider::chat::openrouter::cache;
 use crate::provider::error::ProviderError;
 use crate::provider::http::{self, stream};
@@ -121,6 +122,10 @@ impl Client {
                 .map_or_else(|| always_reasons(model), |kind| kind == "enabled"),
             Dialect::OpenAi | Dialect::Custom => {
                 always_reasons(model)
+                    || gemini::client::Client::thinks_for(
+                        model.rsplit('/').next().unwrap_or(model),
+                        request,
+                    )
                     || openai_effort(model, effort).is_some_and(|e| e != Effort::None)
             }
             Dialect::XAi => always_reasons(model) || xai_effort(model, effort).is_some(),
@@ -226,6 +231,7 @@ fn listed(id: &str, context_length: u32, image: bool) -> Model {
             image,
             ..Inputs::default()
         },
+        reasoning: false,
     }
 }
 
@@ -290,21 +296,31 @@ fn openai_reasoner(model: &str) -> bool {
         .any(|family| model.starts_with(family))
 }
 
-/// Models that reason even when no `reasoning_effort` is sent, whether called
-/// directly or routed under a `<provider>/<model>` slug.
+/// xAI's reasoning families (`grok-3-mini`, `grok-4`, `grok-code`), excluding
+/// explicit `non-reasoning` variants.
+fn grok_reasoner(model: &str) -> bool {
+    !model.contains("non-reasoning")
+        && (model.contains("grok-3-mini")
+            || model.contains("grok-4")
+            || model.contains("grok-code"))
+}
+
+/// Models that reason by default even when no `reasoning_effort` is sent,
+/// whether called directly or routed under a `<provider>/<model>` slug.
 pub(crate) fn always_reasons(model: &str) -> bool {
     let slug = model.rsplit('/').next().unwrap_or(model);
     if slug.contains("non-reasoning") {
         return false;
     }
     openai_reasoner(slug)
-        || slug.contains("grok-3-mini")
-        || slug.contains("grok-4")
-        || slug.contains("grok-code")
+        || grok_reasoner(slug)
+        || slug.contains("gpt-oss")
+        || slug.starts_with("qwen3")
         || slug.contains("reasoning")
+        || slug.contains("reasoner")
+        || slug.contains("thinking")
         || slug.contains("deep-research")
         || slug.starts_with("deepseek-r1")
-        || slug.starts_with("deepseek-reasoner")
         || slug.starts_with("qwq")
         || slug.starts_with("magistral")
 }
@@ -327,8 +343,7 @@ fn openai_effort(model: &str, effort: Option<Effort>) -> Option<Effort> {
 
 /// The `reasoning_effort` value xAI's wire body sends for `model`.
 fn xai_effort(model: &str, effort: Option<Effort>) -> Option<&'static str> {
-    model
-        .contains("grok-3-mini")
+    (grok_reasoner(model) && model.contains("grok-3-mini"))
         .then_some(effort)?
         .map(|e| if e == Effort::High { "high" } else { "low" })
 }
@@ -488,11 +503,11 @@ fn openai(body: &mut Map<String, Value>, model: &str, request: &Request, effort:
 /// only Grok 3 Mini takes an effort, `low` or `high`.
 /// <https://docs.x.ai/docs/guides/reasoning>
 fn xai(body: &mut Map<String, Value>, model: &str, effort: Option<Effort>) {
-    let mini = model.contains("grok-3-mini");
-    if mini || model.contains("grok-4") || model.contains("grok-code") {
+    let reasoning = grok_reasoner(model);
+    if reasoning || model.contains("grok-4") {
         body.remove("presence_penalty");
         body.remove("frequency_penalty");
-        if !model.contains("grok-4-fast-non-reasoning") {
+        if reasoning {
             body.remove("stop");
         }
     }

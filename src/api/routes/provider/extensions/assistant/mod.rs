@@ -34,7 +34,7 @@ use crate::api::state::Shared;
 use crate::format::chat;
 use crate::prompt::build::chat_completion::message::{Role as Said, Source};
 use crate::provider::backend::{
-    Backend, Event as Arrived, Finish, Message, Request, Role, ToolCall,
+    Backend, Effort, Event as Arrived, Finish, Message, Request, Role, ToolCall,
 };
 use crate::provider::chat::connect::Client;
 use crate::store::chats::Folder;
@@ -200,7 +200,7 @@ async fn ask(
         return Err(Error::new(Code::BadRequest, "ask the assistant something"));
     }
     let (client, mut request) = connected(&shared, asked.model.clone(), lines(&shared, &asked))?;
-    prepare_request(&client, &mut request);
+    prepare_request(&shared, &client, &mut request);
     trim_history(&shared, &mut request);
     let (out, events) = mpsc::channel(256);
     let talk = Talk {
@@ -219,7 +219,7 @@ async fn ask(
 /// Removes RP-tuned preset overrides that degrade structured tool calling
 /// (high temperature, repetition penalties, logit biases, web search plugins)
 /// and ensures sufficient output tokens for full card/lorebook proposals.
-fn prepare_request(client: &Client, request: &mut Request) {
+fn prepare_request(shared: &Shared, client: &Client, request: &mut Request) {
     request.tools = tools::offered();
     request.web_search = false;
     request.logit_bias.clear();
@@ -231,11 +231,10 @@ fn prepare_request(client: &Client, request: &mut Request) {
     request.sampling.repetition_penalty = None;
     request.sampling.frequency_penalty = None;
     request.sampling.presence_penalty = None;
-    let floor = if client.reasoning_active(request) {
-        REASONING_LENGTH
-    } else {
-        LENGTH
-    };
+    let reasoning = client.reasoning_active(request)
+        || (shared.model_reasons(&request.model)
+            && request.reasoning.and_then(|r| r.effort) != Some(Effort::None));
+    let floor = if reasoning { REASONING_LENGTH } else { LENGTH };
     let length = request.sampling.max_tokens.unwrap_or(0).max(floor);
     request.sampling.max_tokens = Some(length);
 }

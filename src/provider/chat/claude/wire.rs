@@ -181,9 +181,9 @@ struct Thought {
     effort: Option<&'static str>,
 }
 
-/// Whether the Messages API body turns thinking on for `request`.
-pub(super) fn thinks(request: &Request) -> bool {
-    let family = Family::of(&request.model);
+/// Whether the Messages API body turns thinking on for `model` with `request`.
+pub(super) fn thinks_for(model: &str, request: &Request) -> bool {
+    let family = Family::of(model);
     let mut samplers = Samplers::of(request, &family);
     think(request, &family, &mut samplers).config.is_some()
 }

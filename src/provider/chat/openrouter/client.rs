@@ -8,9 +8,9 @@ use std::collections::BTreeMap;
 use crate::provider::backend::{
     Backend, Effort, Event, Events, Model, Request, Routing, Sampling, Verbosity,
 };
-use crate::provider::chat::compatible;
 use crate::provider::chat::openrouter::cache::{self, Sent};
 use crate::provider::chat::openrouter::models;
+use crate::provider::chat::{claude, compatible, gemini};
 use crate::provider::error::ProviderError;
 use crate::provider::http::{self, stream};
 use crate::provider::key::Key;
@@ -52,13 +52,19 @@ impl Client {
     }
 
     /// Whether reasoning is active for `request` on OpenRouter, either because
-    /// the wire sends an explicit effort or because the routed model always
-    /// reasons.
+    /// the wire sends an explicit effort or because the routed model reasons
+    /// by default under its upstream wire or family rules.
     pub fn reasoning_active(&self, request: &Request) -> bool {
         let explicit = thinking(request)
             .and_then(|thinking| thinking.effort)
             .is_some_and(|effort| effort != Effort::None);
-        explicit || compatible::always_reasons(&request.model)
+        if explicit {
+            return true;
+        }
+        let slug = request.model.rsplit('/').next().unwrap_or(&request.model);
+        gemini::client::Client::thinks_for(slug, request)
+            || claude::client::Client::thinks_for(&slug.replace('.', "-"), request)
+            || compatible::always_reasons(slug)
     }
 
     fn signed(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {

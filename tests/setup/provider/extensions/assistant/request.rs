@@ -320,10 +320,32 @@ async fn always_reasoning_models_raise_max_tokens_with_auto_effort() {
     .await;
     assert_eq!(oai_fake.bodies()[0]["max_completion_tokens"], 8192);
 
-    let or_scene = Scene::new("assistant-openrouter-o3", vec![quick(&["OR o3 ok."], 0)]).await;
-    let events = or_scene
-        .ask(json!({"messages": [{"role": "user", "text": "Check."}], "card": BEA, "model": "openai/o3"}))
-        .await;
-    assert_eq!(events.last().unwrap().0, "done");
+    let or_scene = Scene::new(
+        "assistant-openrouter-always-reasoning",
+        vec![quick(&["OR o3 ok."], 0), quick(&["OR gemini ok."], 0)],
+    )
+    .await;
+    for model in ["openai/o3", "google/gemini-2.5-pro"] {
+        let events = or_scene
+            .ask(json!({"messages": [{"role": "user", "text": "Check."}], "card": BEA, "model": model}))
+            .await;
+        assert_eq!(events.last().unwrap().0, "done");
+    }
     assert_eq!(or_scene.fake.bodies()[0]["max_tokens"], 8192);
+    assert_eq!(or_scene.fake.bodies()[1]["max_tokens"], 8192);
+
+    let (_groq_fix, groq_fake, groq_app) = direct_app(
+        "assistant-groq-gpt-oss-auto-thinking",
+        Api::Compatible(Dialect::Groq),
+        "groq",
+        "openai/gpt-oss-120b",
+        vec![quick(&["Groq ok."], 0)],
+    )
+    .await;
+    ask_done(
+        &groq_app,
+        json!({"messages": [{"role": "user", "text": "Check."}], "card": BEA}),
+    )
+    .await;
+    assert_eq!(groq_fake.bodies()[0]["max_tokens"], 8192);
 }

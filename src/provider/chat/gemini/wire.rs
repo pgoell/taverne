@@ -52,10 +52,9 @@ const SAFETY: [&str; 5] = [
     "HARM_CATEGORY_CIVIC_INTEGRITY",
 ];
 
-/// The `thinkingConfig` object for `request`, when the model supports thinking
-/// and `request.reasoning` is present.
-fn thinking_config(request: &Request, max_tokens: u32) -> Option<Value> {
-    let model = request.model.as_str();
+/// The `thinkingConfig` object for `model` with `request`, when the model
+/// supports thinking and `request.reasoning` is present.
+fn thinking_config(model: &str, request: &Request, max_tokens: u32) -> Option<Value> {
     let capable =
         (THINKING_25.is_match(model) && !IMAGE.is_match(model)) || THINKING_3.is_match(model);
     let reasoning = request.reasoning.filter(|_| capable)?;
@@ -73,10 +72,10 @@ fn thinking_config(request: &Request, max_tokens: u32) -> Option<Value> {
     Some(Value::Object(thinking))
 }
 
-/// Whether the Gemini request body turns thinking on for `request`.
-pub(super) fn thinks(request: &Request) -> bool {
+/// Whether the Gemini request body turns thinking on for `model` with `request`.
+pub(super) fn thinks_for(model: &str, request: &Request) -> bool {
     let max_tokens = request.sampling.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS);
-    thinking_config(request, max_tokens)
+    thinking_config(model, request, max_tokens)
         .is_some_and(|config| config.get("thinkingBudget") != Some(&json!(0)))
 }
 
@@ -113,7 +112,7 @@ pub(super) fn body(request: &Request) -> Value {
         config.remove("candidateCount");
     }
     let max_tokens = sampling.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS);
-    if let Some(thinking) = thinking_config(request, max_tokens) {
+    if let Some(thinking) = thinking_config(model, request, max_tokens) {
         config.insert("thinkingConfig".into(), thinking);
     }
     let mut body = Map::new();

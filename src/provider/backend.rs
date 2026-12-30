@@ -352,6 +352,8 @@ pub struct Model {
     pub context_length: u32,
     pub price: Price,
     pub inputs: Inputs,
+    /// Whether the provider advertises reasoning support for this model.
+    pub reasoning: bool,
 }
 
 /// A chat provider. The prompt builder speaks this interface and knows nothing

@@ -46,7 +46,13 @@ impl Client {
 
     /// Whether the Messages API wire body activates thinking for `request`.
     pub fn reasoning_active(&self, request: &Request) -> bool {
-        wire::thinks(request)
+        wire::thinks_for(&request.model, request)
+    }
+
+    /// Whether the Messages API wire body activates thinking for `model` with
+    /// `request`, shared with routed providers such as OpenRouter.
+    pub(crate) fn thinks_for(model: &str, request: &Request) -> bool {
+        wire::thinks_for(model, request)
     }
 
     fn signed(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
@@ -121,6 +127,7 @@ impl Backend for Client {
                         image: true,
                         ..Inputs::default()
                     },
+                    reasoning: false,
                 })
             })
             .collect())
