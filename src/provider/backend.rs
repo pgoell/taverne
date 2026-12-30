@@ -257,6 +257,25 @@ impl Request {
             may_call: true,
         }
     }
+
+    /// Whether the request explicitly asks for a reasoning effort budget
+    /// (as opposed to leaving effort at `Auto`/`None`, even when `include`
+    /// defaults to `true` to display thoughts if a model happens to emit them).
+    pub fn reasoning_active(&self) -> bool {
+        self.reasoning
+            .is_some_and(|r| r.effort.is_some_and(|e| e != Effort::None))
+    }
+
+    /// Whether the prompt ends on tool results after an assistant tool-call turn.
+    pub fn in_tool_round(&self) -> bool {
+        self.messages
+            .iter()
+            .rev()
+            .find(|message| message.role != Role::Tool)
+            .is_some_and(|message| {
+                message.role == Role::Assistant && !message.tool_calls.is_empty()
+            })
+    }
 }
 
 /// Why a reply ended.

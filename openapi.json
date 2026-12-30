@@ -125,7 +125,7 @@
           {
             "name": "scope",
             "in": "query",
-            "description": "Logical scope key (e.g. `card:Bea`, `chat:Bea:Dock`, `world:Harbour`).\nOmitted or empty selects the default global conversation.",
+            "description": "Logical scope key (e.g. `card:Bea`, `card:Bea|chat:Dock`, `world:Harbour`).\nOmitted or empty selects the default global conversation.",
             "required": false,
             "schema": {
               "type": "string"
@@ -155,7 +155,7 @@
           {
             "name": "scope",
             "in": "query",
-            "description": "Logical scope key (e.g. `card:Bea`, `chat:Bea:Dock`, `world:Harbour`).\nOmitted or empty selects the default global conversation.",
+            "description": "Logical scope key (e.g. `card:Bea`, `card:Bea|chat:Dock`, `world:Harbour`).\nOmitted or empty selects the default global conversation.",
             "required": false,
             "schema": {
               "type": "string"

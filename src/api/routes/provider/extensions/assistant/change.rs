@@ -11,6 +11,7 @@ use utoipa::ToSchema;
 use super::areas::{characters, personas, prompts, quick_replies, regex, worlds};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
+use crate::store::data_dir::safe_name;
 
 /// What a proposal changes. Each area of the app the assistant writes is one
 /// variant.
@@ -54,19 +55,23 @@ pub enum Target {
 }
 
 impl Target {
-    /// Key identifying the underlying file so concurrent applies to the same
-    /// file serialize instead of losing updates.
+    /// Key identifying the underlying file (using `safe_name`) so concurrent
+    /// applies targeting the same sanitized file serialize instead of losing updates.
     fn lock_key(&self, root: &std::path::Path) -> String {
         let prefix = root.display();
+        let norm = |raw: &str| safe_name(raw).unwrap_or_else(|| raw.to_owned());
         match self {
             Self::Character { card } => {
-                format!("{prefix}:character:{}", card.as_deref().unwrap_or("_new"))
+                format!(
+                    "{prefix}:character:{}",
+                    card.as_deref().map_or_else(|| "_new".to_owned(), norm)
+                )
             }
-            Self::LorebookEntry { lorebook, .. } => format!("{prefix}:world:{lorebook}"),
+            Self::LorebookEntry { lorebook, .. } => format!("{prefix}:world:{}", norm(lorebook)),
             Self::Prompt { preset, .. } | Self::Preset { preset } => {
-                format!("{prefix}:preset:{preset}")
+                format!("{prefix}:preset:{}", norm(preset))
             }
-            Self::QuickReply { set, .. } => format!("{prefix}:quick_reply:{set}"),
+            Self::QuickReply { set, .. } => format!("{prefix}:quick_reply:{}", norm(set)),
             Self::Regex { .. } | Self::Persona { .. } => format!("{prefix}:settings"),
         }
     }

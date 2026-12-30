@@ -128,6 +128,15 @@ pub(in super::super) fn active_preset_name(shared: &Shared) -> Option<String> {
         .and_then(|settings| settings.preset().map(str::to_owned))
 }
 
+/// The selected preset's `openai_max_context` token limit, when configured.
+pub(in super::super) fn active_context_limit(shared: &Shared) -> Option<usize> {
+    let (_, file) = selected(shared).ok()?;
+    file.get("openai_max_context")
+        .and_then(Value::as_u64)
+        .and_then(|n| usize::try_from(n).ok())
+        .filter(|n| *n > 0)
+}
+
 /// The selected preset's name and its file.
 fn selected(shared: &Shared) -> Result<(String, Map<String, Value>), Error> {
     let settings = shared.settings()?;

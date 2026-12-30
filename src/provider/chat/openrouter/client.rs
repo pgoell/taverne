@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 use crate::provider::backend::{
-    Backend, Effort, Event, Events, Message, Model, Request, Role, Routing, Sampling, Verbosity,
+    Backend, Effort, Event, Events, Model, Request, Routing, Sampling, Verbosity,
 };
 use crate::provider::chat::openrouter::cache::{self, Sent};
 use crate::provider::chat::openrouter::models;
@@ -190,22 +190,9 @@ struct Plugin {
 /// <https://openrouter.ai/docs/guides/features/message-transforms>
 const MIDDLE_OUT: &str = "middle-out";
 
-/// Whether the prompt ends on tool results after an assistant tool-call turn.
-/// Upstream thinking models (Anthropic, DeepSeek, Gemini) reject tool-result
-/// continuations when reasoning is active without preserved thinking blocks.
-fn in_tool_round(messages: &[Message]) -> bool {
-    messages
-        .iter()
-        .rev()
-        .find(|message| message.role != Role::Tool)
-        .is_some_and(|message| message.role == Role::Assistant && !message.tool_calls.is_empty())
-}
-
 impl<'a> Wire<'a> {
     fn new(request: &'a Request) -> Self {
-        let reasoning = request
-            .reasoning
-            .filter(|_| !in_tool_round(&request.messages));
+        let reasoning = request.reasoning.filter(|_| !request.in_tool_round());
         Self {
             model: &request.model,
             messages: cache::sent(&request.model, &request.messages, &request.caching),

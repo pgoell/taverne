@@ -37,7 +37,7 @@ fn path_lock(path: &Path) -> Arc<Mutex<()>> {
 #[serde(default)]
 #[into_params(parameter_in = Query)]
 pub struct Scope {
-    /// Logical scope key (e.g. `card:Bea`, `chat:Bea:Dock`, `world:Harbour`).
+    /// Logical scope key (e.g. `card:Bea`, `card:Bea|chat:Dock`, `world:Harbour`).
     /// Omitted or empty selects the default global conversation.
     pub scope: Option<String>,
 }

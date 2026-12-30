@@ -295,7 +295,56 @@ async fn assistant_sanitizes_rp_preset_settings_and_rejects_empty_messages() {
     assert!(body.get("frequency_penalty").is_none());
     assert!(body.get("presence_penalty").is_none());
     assert!(body.get("plugins").is_none());
-    assert!(body["max_tokens"].as_u64().unwrap() >= 4096);
+    assert_eq!(
+        body["max_tokens"], 4096,
+        "default preset without explicit reasoning effort keeps 4096 max_tokens floor"
+    );
+}
+
+#[tokio::test]
+async fn assistant_raises_max_tokens_floor_only_when_reasoning_is_active() {
+    let scene = Scene::new(
+        "assistant-reasoning-length",
+        vec![quick(&["Off."], 0), quick(&["On."], 0)],
+    )
+    .await;
+    let (status, _) = ask(
+        scene.app.clone(),
+        "PUT",
+        "/api/presets/chat-completion/Default",
+        Some(json!({
+            "temperature": 1.0,
+            "openai_max_tokens": 300,
+            "show_thoughts": false,
+            "prompts": [],
+            "prompt_order": [],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let events = scene.ask(asking("No reasoning.")).await;
+    assert_eq!(events.last().unwrap().0, "done");
+    assert_eq!(scene.fake.bodies()[0]["max_tokens"], 4096);
+
+    let (status, _) = ask(
+        scene.app.clone(),
+        "PUT",
+        "/api/presets/chat-completion/Default",
+        Some(json!({
+            "temperature": 1.0,
+            "openai_max_tokens": 300,
+            "show_thoughts": true,
+            "reasoning_effort": "medium",
+            "prompts": [],
+            "prompt_order": [],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let events = scene.ask(asking("Think and answer.")).await;
+    assert_eq!(events.last().unwrap().0, "done");
+    assert_eq!(scene.fake.bodies()[1]["max_tokens"], 8192);
 }
 
 #[tokio::test]

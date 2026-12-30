@@ -190,7 +190,7 @@ fn think(request: &Request, family: &Family, samplers: &mut Samplers) -> Thought
     };
     let Some(reasoning) = request
         .reasoning
-        .filter(|_| family.thinking && !in_tool_round(&request.messages))
+        .filter(|_| family.thinking && !request.in_tool_round())
     else {
         return none;
     };
@@ -283,18 +283,6 @@ fn tools(request: &Request) -> Vec<Value> {
             })
         })
         .collect()
-}
-
-/// Whether the prompt ends on the results of tools the model called. The API
-/// asks the model's turn that called them to open with its thinking block,
-/// which taverne does not keep, so such a request asks for no thinking.
-/// <https://docs.claude.com/en/docs/build-with-claude/extended-thinking#extended-thinking-with-tool-use>
-fn in_tool_round(messages: &[Message]) -> bool {
-    messages
-        .iter()
-        .rev()
-        .find(|message| message.role != Role::Tool)
-        .is_some_and(|message| message.role == Role::Assistant && !message.tool_calls.is_empty())
 }
 
 /// The system blocks the prompt opens with, and the messages after them with

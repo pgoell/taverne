@@ -199,8 +199,8 @@ async fn ask(
         return Err(Error::new(Code::BadRequest, "ask the assistant something"));
     }
     let (client, mut request) = connected(&shared, asked.model.clone(), lines(&shared, &asked))?;
-    trim_history(&mut request);
     prepare_request(&mut request);
+    trim_history(&shared, &mut request);
     let (out, events) = mpsc::channel(256);
     let talk = Talk {
         shared,
@@ -230,7 +230,7 @@ fn prepare_request(request: &mut Request) {
     request.sampling.repetition_penalty = None;
     request.sampling.frequency_penalty = None;
     request.sampling.presence_penalty = None;
-    let floor = if request.reasoning.is_some() {
+    let floor = if request.reasoning_active() {
         REASONING_LENGTH
     } else {
         LENGTH
@@ -239,13 +239,16 @@ fn prepare_request(request: &mut Request) {
     request.sampling.max_tokens = Some(length);
 }
 
-/// Trims oldest conversation turns when a long assistant session exceeds a
-/// safe token budget, preserving the system prompt and latest user turn.
-fn trim_history(request: &mut Request) {
+/// Trims oldest conversation turns when a long assistant session exceeds the
+/// selected preset's context budget (minus reserved reply tokens), falling
+/// back to [`DEFAULT_CONTEXT_BUDGET`] when no preset context limit is available.
+fn trim_history(shared: &Shared, request: &mut Request) {
     if request.messages.len() <= 2 {
         return;
     }
-    let budget = DEFAULT_CONTEXT_BUDGET;
+    let reply_reserve = request.sampling.max_tokens.unwrap_or(LENGTH) as usize;
+    let context = areas::prompts::active_context_limit(shared).unwrap_or(DEFAULT_CONTEXT_BUDGET);
+    let budget = context.saturating_sub(reply_reserve).max(LENGTH as usize);
     let count = |message: &Message| COUNTER.count(&request.model, &message.content);
     let mut total: usize = request.messages.iter().map(count).sum();
     while total > budget && request.messages.len() > 2 {

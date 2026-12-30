@@ -10,11 +10,11 @@ import {
   type Proposal,
   said,
   scopeKeyOf,
-  shownValue,
   toAnswer,
   toChoice,
   withKeptExistingItems,
 } from "./conversation.ts";
+import { shownValue } from "./proposal/format.ts";
 
 const proposal: Proposal = {
   id: "c2",

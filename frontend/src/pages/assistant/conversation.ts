@@ -1,10 +1,8 @@
 import { Schema } from "effect";
 import type { Assistant_Said } from "../../api/generated.ts";
 import { mergeKeepingExisting } from "./proposal/diff.ts";
-import { isEmpty, isLong, labelOf, shownField, shownValue } from "./proposal/format.ts";
+import { shownField } from "./proposal/format.ts";
 import { Target } from "./proposal/targets.ts";
-
-export { isEmpty, isLong, labelOf, shownField, shownValue };
 
 /** One field a proposal changes, as the server sent it. */
 export const ProposedField = Schema.Struct({
