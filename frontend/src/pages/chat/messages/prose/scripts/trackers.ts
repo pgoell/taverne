@@ -1,4 +1,4 @@
-import { markdownInline, remembering } from "../Prose.ts";
+import { markdownInline, remembering, rememberingLast } from "../Prose.ts";
 import { trackerRows } from "./rows.ts";
 import { findTrackerBlock, type TrackerSection, trimTrailingRule } from "./sections.ts";
 
@@ -27,10 +27,11 @@ const drawn = (sections: ReadonlyArray<TrackerSection>, updating: boolean) =>
  * inside the folded indicator instead of flickering raw text below the block.
  */
 export const foldTrackers = (text: string, streaming = false): string => {
-  return folded(`${streaming ? "1" : "0"}:${text}`, () => foldAnew(text, streaming));
+  return (streaming ? foldedStreaming : folded)(text, () => foldAnew(text, streaming));
 };
 
 const folded = remembering<string>();
+const foldedStreaming = rememberingLast<string>();
 
 const foldAnew = (text: string, streaming: boolean): string => {
   const block = findTrackerBlock(text);

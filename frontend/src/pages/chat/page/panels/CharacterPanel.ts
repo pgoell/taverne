@@ -86,7 +86,7 @@ export const CharacterPanel = (
             "group/portrait relative mx-auto aspect-[2/3] h-[45dvh] shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-muted bg-cover bg-top bg-(image:--picture) text-left shadow-2xl shadow-black/50 xl:h-auto xl:w-full",
           ),
         )
-        .style({ "--picture": `url("${pictureUrl(options.card)}")` })
+        .style({ "--picture": `url("${portraitUrl(options.card)}")` })
         .attrs({
           type: "button",
           "aria-label": `View full image of ${options.character?.name ?? options.card}`,

@@ -51,7 +51,7 @@ import {
   filterAndSort,
   isCardFile,
   manualImportHint,
-  tagsOn,
+  tagsByCard,
   toggleTag,
 } from "./tagChips.ts";
 
@@ -240,26 +240,28 @@ const CharacterGrid = (
     readonly chips: ReadonlyArray<Chip>;
     readonly tags: ReadonlyArray<Tags_Shown>;
   },
-) =>
-  options.shown.length === 0 && options.total > 0
-    ? EmptyLibrary(h, HomeMessage.ClearedFilters())
-    : h.div.class(grid).children(
-        ...options.shown.map((character, index) => {
-          const entry = options.stats.get(character.stem);
-          return CharacterCard(
-            h,
-            character,
-            {
-              time: entry === undefined || entry.time === null ? "" : ago(entry.time),
-              chat: entry?.chat,
-            },
-            tagsOn(character.stem, options.chips, options.tags),
-            HomeMessage.ClickedInspectImage({
-              state: { items: options.gallery, index },
-            }),
-          );
+) => {
+  if (options.shown.length === 0 && options.total > 0)
+    return EmptyLibrary(h, HomeMessage.ClearedFilters());
+  const onCard = tagsByCard(options.chips, options.tags);
+  return h.div.class(grid).children(
+    ...options.shown.map((character, index) => {
+      const entry = options.stats.get(character.stem);
+      return CharacterCard(
+        h,
+        character,
+        {
+          time: entry === undefined || entry.time === null ? "" : ago(entry.time),
+          chat: entry?.chat,
+        },
+        onCard.get(character.stem) ?? [],
+        HomeMessage.ClickedInspectImage({
+          state: { items: options.gallery, index },
         }),
       );
+    }),
+  );
+};
 
 const view = HomeDef.fragment((h, model: HomeModel) => {
   const missing = missingKey(h.queries.keys, h.queries.connection);

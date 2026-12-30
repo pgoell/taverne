@@ -250,20 +250,28 @@ const uploads = (http: HttpClient.HttpClient): Uploads => {
 export class Taverne extends Context.Service<Taverne, TaverneApi & { readonly upload: Uploads }>()(
   "taverne/api/Taverne",
 ) {
-  /** The API at `origin`, or at the page's own origin when it is left out. */
-  static readonly layer = (origin?: string) =>
-    Layer.effect(
-      Taverne,
-      Effect.map(HttpClient.HttpClient, (client) => {
-        const prefixed =
-          origin === undefined
-            ? client
-            : client.pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl(origin)));
-        const http = withResilience(prefixed, origin);
-        return { ...make(http), upload: uploads(http) };
-      }),
-    );
+  /**
+   * The API at `origin`, or at the page's own origin when it is left out. The
+   * page's own is one layer, so every component that provides it shares one
+   * build in a runtime's `Layer.MemoMap`.
+   */
+  static readonly layer = (origin?: string) => (origin === undefined ? pageOrigin : apiAt(origin));
 }
+
+const apiAt = (origin: string | undefined) =>
+  Layer.effect(
+    Taverne,
+    Effect.map(HttpClient.HttpClient, (client) => {
+      const prefixed =
+        origin === undefined
+          ? client
+          : client.pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl(origin)));
+      const http = withResilience(prefixed, origin);
+      return { ...make(http), upload: uploads(http) };
+    }),
+  );
+
+const pageOrigin = apiAt(undefined);
 
 /** What a failed call says: the server's `Failure` message when it sent one. */
 export const reasonOf = (failure: unknown): string => {

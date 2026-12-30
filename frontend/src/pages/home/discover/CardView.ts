@@ -2,7 +2,7 @@ import { Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 import { ChevronDown, ChevronUp, Pencil, Sparkles, Star } from "lucide";
 import type { Characters_Entry, Discover_DeckFilter } from "../../../api/generated.ts";
-import { pictureUrl } from "../../../api/Taverne.ts";
+import { portraitUrl } from "../../../api/Taverne.ts";
 import { ago } from "../../../components/ago/ago.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
@@ -138,7 +138,7 @@ export const NextCardPeek = <M>(h: Html.H<M>, next: Characters_Entry, promoting:
         .attrs({
           loading: "eager",
           decoding: "async",
-          src: pictureUrl(next.stem, next.modified),
+          src: portraitUrl(next.stem, next.modified),
           alt: "",
         }),
       h.div.class(
@@ -206,7 +206,7 @@ export const SwipeCardBody = <M>(
       .children(
         h.img.class(cn("size-full select-none object-cover object-top")).attrs({
           decoding: "async",
-          src: pictureUrl(card.stem, card.modified),
+          src: portraitUrl(card.stem, card.modified),
           alt: card.name,
           draggable: "false",
         }),

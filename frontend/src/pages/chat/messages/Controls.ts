@@ -73,7 +73,7 @@ const IconButton = (
     .on("click", message)
     .children(Icon(h, icon, "size-4"));
 
-/** Whether a message gets its actions: a stored one, while nothing streams or is edited. */
+/** Whether a message's actions work: a stored one, while nothing streams or is edited. */
 export const actionable = (shown: Shown, controls: Controls) =>
   shown.stored && !controls.busy && controls.editing === null;
 
@@ -88,33 +88,81 @@ const Row = (h: H, icon: IconNode, label: string, message: ChatPageMessage, clas
     .on("click", message)
     .children(Icon(h, icon, "size-4 text-muted-foreground"), label);
 
+const MenuRows = (h: H, shown: Shown, controls: Controls, includeMobileEdit: boolean) => {
+  const { index, message } = shown;
+  const hidden = message.is_system === true;
+  return [
+    includeMobileEdit &&
+      Row(
+        h,
+        Pencil,
+        "Edit",
+        ChatPageMessage.ClickedEdit({ index, text: message.mes }),
+        "sm:hidden",
+      ),
+    Row(h, Copy, "Copy", ChatPageMessage.ClickedCopy({ text: shownText(message) })),
+    Row(
+      h,
+      Code2,
+      controls.source === index ? "Hide source" : "View source",
+      ChatPageMessage.ClickedToggleSource({ index }),
+    ),
+    controls.forks &&
+      Row(h, GitBranch, "Branch from here", ChatPageMessage.ClickedBranch({ index })),
+    controls.forks &&
+      Row(h, BookmarkPlus, "Checkpoint here", ChatPageMessage.ClickedCheckpoint({ index })),
+    Row(
+      h,
+      hidden ? Eye : EyeOff,
+      hidden ? "Show to the model" : "Hide from the model",
+      ChatPageMessage.ClickedHide({ index, hidden: !hidden }),
+    ),
+    Row(
+      h,
+      Trash2,
+      "Delete",
+      ChatPageMessage.ClickedDelete({ index, from: false }),
+      "text-destructive hover:bg-destructive/15",
+    ),
+    index < controls.last &&
+      Row(
+        h,
+        Rewind,
+        "Rewind from here",
+        ChatPageMessage.ClickedDelete({ index, from: true }),
+        "text-destructive hover:bg-destructive/15",
+      ),
+  ];
+};
+
 /**
  * The actions a message needs now and then, behind one button so a phone's
  * row under the message stays one row. The popover sits in the top layer, so
  * the chat's scrolling box cannot clip it, and is placed under its button
  * with CSS anchor positioning, above it where the screen ends; a browser
- * without anchor positioning shows it where it would stand in the page.
+ * without anchor positioning shows it where it would stand in the page. Its
+ * rows are drawn only while it is open, so a long chat draws no closed menus.
  */
-const More = (h: H, shown: Shown, controls: Controls, includeMobileEdit = false) => {
-  const { index, message } = shown;
-  const hidden = message.is_system === true;
+const More = (
+  h: H,
+  shown: Shown,
+  controls: Controls,
+  live: boolean,
+  includeMobileEdit: boolean,
+) => {
+  const { index } = shown;
   const id = `message-more-${index}`;
   const anchor = `--message-more-${index}`;
+  const open = live && controls.more === index;
   return [
     h.button
-      .class(
-        cn(
-          iconButton,
-          "[anchor-name:var(--anchor)]",
-          controls.more === index && "bg-accent text-foreground",
-        ),
-      )
+      .class(cn(iconButton, "[anchor-name:var(--anchor)]", open && "bg-accent text-foreground"))
       .attrs({
         type: "button",
         "aria-label": "More actions",
         title: "More actions",
         "aria-haspopup": "menu",
-        "aria-expanded": controls.more === index ? "true" : "false",
+        "aria-expanded": open ? "true" : "false",
         popovertarget: id,
       })
       .style({ "--anchor": anchor })
@@ -128,50 +176,9 @@ const More = (h: H, shown: Shown, controls: Controls, includeMobileEdit = false)
       )
       .attrs({ id, role: "menu" })
       .style({ "--anchor": anchor })
-      .popover("auto", controls.more === index)
+      .popover("auto", open)
       .on("toggle", ({ open }) => ChatPageMessage.ToggledMore({ index, open }))
-      .children(
-        includeMobileEdit &&
-          Row(
-            h,
-            Pencil,
-            "Edit",
-            ChatPageMessage.ClickedEdit({ index, text: message.mes }),
-            "sm:hidden",
-          ),
-        Row(h, Copy, "Copy", ChatPageMessage.ClickedCopy({ text: shownText(message) })),
-        Row(
-          h,
-          Code2,
-          controls.source === index ? "Hide source" : "View source",
-          ChatPageMessage.ClickedToggleSource({ index }),
-        ),
-        controls.forks &&
-          Row(h, GitBranch, "Branch from here", ChatPageMessage.ClickedBranch({ index })),
-        controls.forks &&
-          Row(h, BookmarkPlus, "Checkpoint here", ChatPageMessage.ClickedCheckpoint({ index })),
-        Row(
-          h,
-          hidden ? Eye : EyeOff,
-          hidden ? "Show to the model" : "Hide from the model",
-          ChatPageMessage.ClickedHide({ index, hidden: !hidden }),
-        ),
-        Row(
-          h,
-          Trash2,
-          "Delete",
-          ChatPageMessage.ClickedDelete({ index, from: false }),
-          "text-destructive hover:bg-destructive/15",
-        ),
-        index < controls.last &&
-          Row(
-            h,
-            Rewind,
-            "Rewind from here",
-            ChatPageMessage.ClickedDelete({ index, from: true }),
-            "text-destructive hover:bg-destructive/15",
-          ),
-      ),
+      .children(...(open ? MenuRows(h, shown, controls, includeMobileEdit) : [])),
   ];
 };
 
@@ -179,7 +186,9 @@ const More = (h: H, shown: Shown, controls: Controls, includeMobileEdit = false)
  * The actions on one message, shown while the pointer or focus is on it: the
  * ones a reader reaches for on every reply in a row that fits a phone, the
  * rest in [`More`]. When `compact` is set, older messages collapse to a single
- * overflow button on mobile so the stream stays uncluttered.
+ * overflow button on mobile so the stream stays uncluttered. While the message
+ * is not [`actionable`] the bar stays mounted but hidden and inert, so a send
+ * or an edit does not remount every message's speech and translate actions.
  */
 export const Toolbar = (
   h: H,
@@ -190,15 +199,18 @@ export const Toolbar = (
 ) => {
   const { index, message } = shown;
   const last = index === controls.last;
+  const live = actionable(shown, controls);
   const hideCompact = compact ? "max-sm:hidden" : undefined;
   return h.div
     .class(
       cn(
         "flex items-center gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
-        controls.more === index && "pointer-fine:opacity-100",
+        live && controls.more === index && "pointer-fine:opacity-100",
+        !live && "hidden",
         className,
       ),
     )
+    .attr("inert", live ? undefined : "")
     .children(
       last &&
         IconButton(h, RotateCcw, "Regenerate", ChatPageMessage.AskedReply({ kind: "regenerate" })),
@@ -224,7 +236,7 @@ export const Toolbar = (
             onEmit: { Failed: ({ reason }) => ChatPageMessage.FailedChange({ reason }) },
           }),
       ),
-      ...More(h, shown, controls, compact),
+      ...More(h, shown, controls, live, compact),
     );
 };
 
