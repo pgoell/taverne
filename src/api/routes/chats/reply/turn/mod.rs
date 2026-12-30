@@ -98,7 +98,7 @@ pub(super) struct Turn {
     /// The world info timers the scan left, when a lorebook was in play.
     pub timers: Option<Value>,
     /// Activated lorebook entries for the Prompt Inspector.
-    pub lore_hits: Vec<shown::ShownLore>,
+    pub lore_hits: Vec<shown::LoreHit>,
     /// Whether the world info token budget cut activation short.
     pub lore_over_budget: bool,
     /// The automation ids of the world info entries that activated, which the

@@ -4,6 +4,8 @@
 //! with its message where the preset and the model allow it, else left out
 //! and said so.
 
+use std::borrow::Cow;
+
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
@@ -38,9 +40,13 @@ pub struct LeftOut {
 
 /// `chat` with the text of each file a message carries ahead of the message's
 /// own, a blank line between each. A file that cannot be read is left out.
-pub(super) fn with_files(shared: &Shared, chat: &Chat, left_out: &mut Vec<LeftOut>) -> Chat {
+pub(super) fn with_files<'a>(
+    shared: &Shared,
+    chat: &'a Chat,
+    left_out: &mut Vec<LeftOut>,
+) -> Cow<'a, Chat> {
     let store = Attachments::new(shared.data().clone());
-    let mut copy = chat.clone();
+    let mut copy = Cow::Borrowed(chat);
     for (index, message) in chat.messages().enumerate() {
         if message.hidden() {
             continue;
@@ -58,7 +64,7 @@ pub(super) fn with_files(shared: &Shared, chat: &Chat, left_out: &mut Vec<LeftOu
         }
         if !texts.is_empty() {
             texts.push(message.text().to_owned());
-            let _ = copy.edit(index, &texts.join("\n\n"));
+            let _ = copy.to_mut().edit(index, &texts.join("\n\n"));
         }
     }
     copy

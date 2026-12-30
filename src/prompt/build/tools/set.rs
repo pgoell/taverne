@@ -247,13 +247,10 @@ impl Tools {
 /// Posts the arguments to the endpoint and reads at most [`MAX_RESULT`] bytes
 /// of its answer.
 async fn post(url: &str, arguments: &Value, policy: http::Policy) -> Result<String, String> {
-    let client = http::Client::builder(policy)
-        .timeout(TIMEOUT)
-        .build()
-        .map_err(|error| error.to_string())?;
-    let response = client
+    let response = http::Client::with_policy(policy)
         .post(url)
         .map_err(|blocked| format!("the tool URL was blocked: {blocked}"))?
+        .timeout(TIMEOUT)
         .json(arguments)
         .send()
         .await

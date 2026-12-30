@@ -204,16 +204,19 @@ async fn import(
                 "send the chat as application/jsonl or application/json",
             ));
         };
-    let found = Characters::new(shared.data().clone()).read(&card)?;
-    let user = personas::user_name(shared.data())?;
-    let names = Names {
-        user: &user,
-        character: found.card.chat_name(),
-    };
-    let text = String::from_utf8_lossy(&body);
-    let names = shared
-        .chats()
-        .import(&card, &found.card.name, &text, source, names, now())?;
+    let names = tokio::task::spawn_blocking(move || -> Result<Vec<String>, Error> {
+        let found = Characters::new(shared.data().clone()).read(&card)?;
+        let user = personas::user_name(shared.data())?;
+        let names = Names {
+            user: &user,
+            character: found.card.chat_name(),
+        };
+        let text = String::from_utf8_lossy(&body);
+        Ok(shared
+            .chats()
+            .import(&card, &found.card.name, &text, source, names, now())?)
+    })
+    .await??;
     Ok(Rendered(StatusCode::CREATED, Imported { names }))
 }
 

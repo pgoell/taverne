@@ -13,6 +13,7 @@ use futures_util::Stream;
 use serde::Serialize;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::compression::CompressionLayer;
+use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::{Level, error, info_span};
 use utoipa::{OpenApi, ToSchema};
@@ -262,10 +263,19 @@ pub fn wrap(routes: Router) -> Router {
     layered(routes.fallback(unknown))
 }
 
+/// Tower's default rules, plus no compression for archives, video and audio,
+/// whose bytes are already compressed.
+fn compressible() -> impl Predicate {
+    DefaultPredicate::new()
+        .and(NotForContentType::const_new("application/zip"))
+        .and(NotForContentType::const_new("video/"))
+        .and(NotForContentType::const_new("audio/"))
+}
+
 fn layered(routes: Router) -> Router {
     routes
         .layer(middleware::from_fn(guard::same_origin))
-        .layer(CompressionLayer::new())
+        .layer(CompressionLayer::new().compress_when(compressible()))
         .layer(CatchPanicLayer::custom(panicked))
         .layer(
             TraceLayer::new_for_http()

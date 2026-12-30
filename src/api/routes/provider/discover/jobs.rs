@@ -13,7 +13,7 @@ use crate::prompt::injection::vectors::settings::{Settings as VectorSettings, So
 use crate::provider::chat::openrouter::embeddings::Embeddings;
 use crate::store::index::CardProfile;
 use crate::store::index::discover::DiscoverStore;
-use crate::store::index::vectors::{Item, Vectors};
+use crate::store::index::vectors::Item;
 
 const EMBED_BATCH: usize = 32;
 const EMBED_ATTEMPTS: usize = 2;
@@ -160,7 +160,7 @@ pub fn resolve_embed_source(
         Some("") => base_model,
         Some(custom) => custom.to_owned(),
         None => {
-            let store = DiscoverStore::new(shared.data());
+            let store = shared.discover_store();
             let saved_kind = store.get_meta(META_EMBED_SOURCE).ok().flatten();
             let saved_model = store
                 .get_meta(META_EMBED_MODEL)
@@ -197,7 +197,7 @@ pub async fn start_embed_job(
         .embeddings(&resolved.source)
         .map_err(|reason| Error::new(Code::BadRequest, reason))?;
     let cards = shared.index()?.card_profiles()?;
-    let vectors = Vectors::new(shared.data());
+    let vectors = shared.vectors();
     let existing = if force {
         HashSet::new()
     } else {
@@ -214,7 +214,8 @@ pub async fn start_embed_job(
     let jobs = shared.discover_jobs();
     let cancel = jobs.begin(JobKind::Embed, client.model().to_owned(), total)?;
     if let Some(raw) = model_override.as_deref().map(str::trim)
-        && let Err(err) = persist_embed_override(shared.data(), base_kind, &base_model, raw)
+        && let Err(err) =
+            persist_embed_override(shared.discover_store(), base_kind, &base_model, raw)
     {
         jobs.finish(false, Some(err.to_string()));
         return Err(err.into());
@@ -228,12 +229,11 @@ pub async fn start_embed_job(
 }
 
 fn persist_embed_override(
-    data: &crate::store::data_dir::DataDir,
+    store: &DiscoverStore,
     base_kind: &str,
     base_model: &str,
     raw: &str,
 ) -> Result<(), crate::store::index::IndexError> {
-    let store = DiscoverStore::new(data);
     if raw.is_empty() || raw == base_model {
         store.delete_meta(META_EMBED_MODEL)?;
         store.delete_meta(META_EMBED_SOURCE)?;
@@ -252,7 +252,7 @@ async fn run_embed_job(
     cancel: Arc<AtomicBool>,
 ) {
     let jobs = shared.discover_jobs();
-    let vectors = Vectors::new(shared.data());
+    let vectors = shared.vectors();
     let mut cancelled = false;
     for batch in pending.chunks(EMBED_BATCH) {
         if cancel.load(Ordering::Relaxed) {

@@ -1,4 +1,4 @@
-use std::cmp::Ordering;
+use std::cmp::Reverse;
 use std::collections::HashSet;
 
 use axum::body::Bytes;
@@ -197,17 +197,15 @@ impl Entry {
         carried && favoured && tagged && found
     }
 
-    fn compare(&self, other: &Self, sort: Sort) -> Ordering {
-        let by = match sort {
-            Sort::Name => self.name.to_lowercase().cmp(&other.name.to_lowercase()),
-            Sort::Created => self.created().cmp(&other.created()),
-            Sort::Modified => self.modified.cmp(&other.modified),
-            Sort::Favourite => other
-                .fav
-                .cmp(&self.fav)
-                .then_with(|| self.compare(other, Sort::Name)),
+    /// What `sort` orders the entry by, with its stem last to settle ties.
+    fn key(&self, sort: Sort) -> (Reverse<bool>, i64, String, String) {
+        let (fav, number, text) = match sort {
+            Sort::Name => (false, 0, self.name.to_lowercase()),
+            Sort::Created => (false, self.created(), String::new()),
+            Sort::Modified => (false, self.modified, String::new()),
+            Sort::Favourite => (self.fav, 0, self.name.to_lowercase()),
         };
-        by.then_with(|| self.stem.cmp(&other.stem))
+        (Reverse(fav), number, text, self.stem.clone())
     }
 }
 
@@ -243,10 +241,12 @@ async fn list(
             .map(|entry| Entry::of(entry, &map))
             .filter(|entry| entry.matches(&filter))
             .collect();
-        matching.sort_by(|one, other| match filter.direction {
-            Direction::Asc => one.compare(other, filter.sort),
-            Direction::Desc => other.compare(one, filter.sort),
-        });
+        match filter.direction {
+            Direction::Asc => matching.sort_by_cached_key(|entry| entry.key(filter.sort)),
+            Direction::Desc => {
+                matching.sort_by_cached_key(|entry| Reverse(entry.key(filter.sort)));
+            }
+        }
         let total = matching.len();
         let characters = matching
             .into_iter()
@@ -291,15 +291,19 @@ async fn create(
         .get(header::CONTENT_TYPE)
         .and_then(|kind| kind.to_str().ok())
         .is_some_and(|kind| kind.starts_with("image/png"));
-    let made = if png {
-        cards(&shared).import(&body)?
-    } else {
-        let raw: Value = serde_json::from_slice(&body)
-            .map_err(|refused| Error::new(Code::BadRequest, refused.to_string()))?;
-        let fields = object(raw, "a card is a JSON object of its fields")?;
-        cards(&shared).create(&Card::from_value(&Value::Object(fields)), None)?
-    };
-    Ok((StatusCode::CREATED, axum::Json(Shown::of(&made))))
+    let shown = tokio::task::spawn_blocking(move || -> Result<Shown, Error> {
+        let made = if png {
+            cards(&shared).import(&body)?
+        } else {
+            let raw: Value = serde_json::from_slice(&body)
+                .map_err(|refused| Error::new(Code::BadRequest, refused.to_string()))?;
+            let fields = object(raw, "a card is a JSON object of its fields")?;
+            cards(&shared).create(&Card::from_value(&Value::Object(fields)), None)?
+        };
+        Ok(Shown::of(&made))
+    })
+    .await??;
+    Ok((StatusCode::CREATED, axum::Json(shown)))
 }
 
 /// One character's card.
@@ -451,7 +455,15 @@ async fn delete_many(
 ) -> Result<StatusCode, Error> {
     let mut named = HashSet::new();
     doomed.characters.retain(|card| named.insert(card.clone()));
-    let cards = cards(&shared);
+    tokio::task::spawn_blocking(move || delete_all(&shared, &doomed)).await??;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes every card `doomed` names, then forgets the tags and lorebook
+/// links of the ones deleted in one write of the settings, also when a delete
+/// failed part way.
+fn delete_all(shared: &Shared, doomed: &Doomed) -> Result<(), Error> {
+    let cards = cards(shared);
     for card in &doomed.characters {
         cards.read(card)?;
     }
@@ -460,15 +472,27 @@ async fn delete_many(
     } else {
         Chats::Keep
     };
+    let mut deleted = 0;
+    let mut failed = None;
     for card in &doomed.characters {
-        cards.delete(card, chats)?;
-        move_tags(&shared, card, None)?;
+        match cards.delete(card, chats) {
+            Ok(()) => deleted += 1,
+            Err(error) => {
+                failed = Some(error);
+                break;
+            }
+        }
+    }
+    if deleted > 0 {
         Settings::change::<_, Error>(shared.data(), |settings| {
-            worlds::rename_character(settings, card, None);
+            for card in &doomed.characters[..deleted] {
+                tags::forget_key(settings, &tags::character_key(card));
+                worlds::rename_character(settings, card, None);
+            }
             Ok(())
         })?;
     }
-    Ok(StatusCode::NO_CONTENT)
+    failed.map_or(Ok(()), |error| Err(error.into()))
 }
 
 pub(crate) fn cards(shared: &Shared) -> Characters {

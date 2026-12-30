@@ -267,14 +267,21 @@ enum Line {
 /// <https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation>
 struct Lines {
     buffer: Vec<u8>,
+    /// Where the first line not yet popped starts in `buffer`.
+    start: usize,
 }
 
 impl Lines {
     fn new() -> Self {
-        Self { buffer: Vec::new() }
+        Self {
+            buffer: Vec::new(),
+            start: 0,
+        }
     }
 
     fn push(&mut self, bytes: &[u8]) {
+        self.buffer.drain(..self.start);
+        self.start = 0;
         self.buffer.extend_from_slice(bytes);
     }
 
@@ -282,9 +289,10 @@ impl Lines {
     /// comment, a blank line and a field other than `data` are dropped.
     fn pop(&mut self) -> Option<Result<Line, ProviderError>> {
         loop {
-            let end = self.buffer.iter().position(|&byte| byte == b'\n')?;
-            let line: Vec<u8> = self.buffer.drain(..=end).collect();
-            let Ok(text) = str::from_utf8(&line[..end]) else {
+            let rest = &self.buffer[self.start..];
+            let end = rest.iter().position(|&byte| byte == b'\n')?;
+            self.start += end + 1;
+            let Ok(text) = str::from_utf8(&rest[..end]) else {
                 return Some(Err(ProviderError::Protocol {
                     detail: "the stream is not UTF-8".to_owned(),
                 }));

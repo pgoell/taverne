@@ -9,7 +9,7 @@
 //! every redirect hop.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::{Arc, Once};
+use std::sync::{Arc, Once, OnceLock};
 use std::time::Duration;
 
 use reqwest::Url;
@@ -311,11 +311,21 @@ impl Client {
         Self::with_policy(Policy::from_env())
     }
 
-    /// Builds a client enforcing `policy`.
+    /// The process's default client enforcing `policy`, built once per policy
+    /// and cloned after, so every caller shares one connection pool.
     pub fn with_policy(policy: Policy) -> Self {
-        Builder::new(policy)
-            .build()
-            .expect("default outbound HTTP client builds")
+        static ALLOW_PRIVATE: OnceLock<Client> = OnceLock::new();
+        static PUBLIC_ONLY: OnceLock<Client> = OnceLock::new();
+        let held = match policy {
+            Policy::AllowPrivate => &ALLOW_PRIVATE,
+            Policy::PublicOnly => &PUBLIC_ONLY,
+        };
+        held.get_or_init(|| {
+            Builder::new(policy)
+                .build()
+                .expect("default outbound HTTP client builds")
+        })
+        .clone()
     }
 
     /// Returns a [`Builder`] for clients that need custom timeouts, user-agent

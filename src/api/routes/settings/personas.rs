@@ -297,8 +297,12 @@ async fn replace_picture(
     cropping: Result<Query<Cropping>, QueryRejection>,
     body: Bytes,
 ) -> Result<StatusCode, Error> {
-    let png = as_png(&body, Cropping::read(cropping)?)?;
-    album(&shared).write(Album::Personas, &avatar, &png)?;
+    let crop = Cropping::read(cropping)?;
+    tokio::task::spawn_blocking(move || -> Result<String, Error> {
+        let png = as_png(&body, crop)?;
+        Ok(album(&shared).write(Album::Personas, &avatar, &png)?)
+    })
+    .await??;
     Ok(StatusCode::NO_CONTENT)
 }
 

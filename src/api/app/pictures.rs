@@ -1,6 +1,8 @@
 //! Pictures as answers: one copy of an album's picture, with an `ETag` and
 //! the `Cache-Control` that lets a browser keep it.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
@@ -13,8 +15,8 @@ use crate::store::pictures::{Album, Pictures, Size};
 /// How long a browser may keep a picture: asking again each time, so that a
 /// change shows at once and an unchanged picture costs one empty answer, or
 /// for a year when the URL names the version it wants.
-const ASK_AGAIN: &str = "private, no-cache";
-const KEEP: &str = "private, max-age=31536000, immutable";
+pub(crate) const ASK_AGAIN: &str = "private, no-cache";
+pub(crate) const KEEP: &str = "private, max-age=31536000, immutable";
 
 /// Which version of a picture the URL asks for.
 #[derive(Debug, Default, Deserialize, IntoParams)]
@@ -77,5 +79,46 @@ fn matches(held: &HeaderValue, tag: &str) -> bool {
         held.split(',')
             .map(|one| one.trim().trim_start_matches("W/"))
             .any(|one| one == "*" || one == tag)
+    })
+}
+
+/// `bytes` of media type `kind` as an answer with an `ETag` of their content,
+/// or 304 Not Modified when `held`, the request's `If-None-Match`, names it.
+pub(crate) fn tagged(
+    held: Option<&HeaderValue>,
+    keep: &'static str,
+    kind: &'static str,
+    bytes: Vec<u8>,
+) -> Response {
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    let tag = format!("\"{:x}-{:016x}\"", bytes.len(), hasher.finish());
+    if held.is_some_and(|held| matches(held, &tag)) {
+        return (
+            StatusCode::NOT_MODIFIED,
+            [
+                (header::ETAG, tag),
+                (header::CACHE_CONTROL, keep.to_owned()),
+            ],
+        )
+            .into_response();
+    }
+    (
+        [
+            (header::CONTENT_TYPE, kind.to_owned()),
+            (header::ETAG, tag),
+            (header::CACHE_CONTROL, keep.to_owned()),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
+/// Whether a raw query string names a version, as [`Pinned`]'s `v` does.
+pub(crate) fn pinned(query: Option<&str>) -> bool {
+    query.is_some_and(|query| {
+        query
+            .split('&')
+            .any(|pair| pair == "v" || pair.starts_with("v="))
     })
 }
