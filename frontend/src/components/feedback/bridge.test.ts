@@ -198,6 +198,27 @@ describe("validateBridgeRequest", () => {
     expect(
       validateBridgeRequest(
         "POST",
+        { host: "127.0.0.1:4319", "content-type": "application/json" },
+        policy,
+      ),
+    ).toMatchObject({ ok: false, status: 401 });
+
+    expect(validateBridgeRequest("GET", { host: "127.0.0.1:4319" }, policy)).toMatchObject({
+      ok: false,
+      status: 401,
+    });
+
+    expect(
+      validateBridgeRequest(
+        "GET",
+        { host: "127.0.0.1:4319", authorization: "Bearer secret-bridge-token" },
+        policy,
+      ),
+    ).toEqual({ ok: true, corsOrigin: null });
+
+    expect(
+      validateBridgeRequest(
+        "POST",
         {
           host: "127.0.0.1:4319",
           origin: "https://taverne.pgoell.com",

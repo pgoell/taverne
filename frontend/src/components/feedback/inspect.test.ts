@@ -8,6 +8,7 @@ import {
   FEEDBACK_ATTR,
   formatFeedbackPrompt,
   isFeedbackNode,
+  isFeedbackToggleShortcut,
   loadFeedbackSettings,
   meaningfulTarget,
   parsePairingHash,
@@ -112,6 +113,50 @@ describe("popoverPosition and prompt formatting", () => {
       popover,
     );
     expect(clampedRight.left).toBe(1000 - 360 - 12);
+  });
+
+  it("matches Alt+Shift+F on both standard layouts and macOS Option-composed keys", () => {
+    expect(
+      isFeedbackToggleShortcut({
+        key: "Ï",
+        code: "KeyF",
+        alt: true,
+        shift: true,
+        ctrl: false,
+        meta: false,
+      }),
+    ).toBe(true);
+    expect(
+      isFeedbackToggleShortcut({
+        key: "F",
+        code: "KeyF",
+        alt: true,
+        shift: true,
+        ctrl: false,
+        meta: false,
+      }),
+    ).toBe(true);
+    expect(
+      isFeedbackToggleShortcut({
+        key: "f",
+        code: "KeyG",
+        alt: true,
+        shift: true,
+        ctrl: false,
+        meta: false,
+      }),
+    ).toBe(false);
+    expect(
+      isFeedbackToggleShortcut({
+        key: "Ï",
+        code: "KeyF",
+        alt: true,
+        shift: true,
+        ctrl: false,
+        meta: false,
+        defaultPrevented: true,
+      }),
+    ).toBe(false);
   });
 
   it("formats live deployment prompts with origin context", () => {

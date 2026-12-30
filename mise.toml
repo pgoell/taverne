@@ -91,9 +91,10 @@ run = "bun --bun run vite"
 
 [tasks."dev:live"]
 description = "Run backend and Vite HMR frontend together with click-to-feedback"
+env = { TAVERNE_DATA = "dev-data" }
 run = '''
-mkdir -p "${TAVERNE_DATA:-dev-data}"
-TAVERNE_DATA="${TAVERNE_DATA:-dev-data}" cargo run &
+mkdir -p dev-data
+cargo run &
 API_PID=$!
 (cd frontend && bun --bun run vite) &
 WEB_PID=$!

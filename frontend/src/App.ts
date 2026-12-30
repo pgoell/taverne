@@ -7,6 +7,7 @@ import { Changes } from "./api/Changes.ts";
 import { authExpired, portraitUrl, Taverne } from "./api/Taverne.ts";
 import {
   bootstrapFeedbackMode,
+  isFeedbackToggleShortcut,
   loadFeedbackSettings,
   saveFeedbackSettings,
 } from "./components/feedback/inspect.ts";
@@ -189,10 +190,8 @@ export const AppNoDeps = Html.component({
     changedData,
     sessionStatus,
     !model.feedbackEnabled &&
-      HtmlSubscription.onDocument("keydown", ({ key, alt, shift, ctrl, meta, defaultPrevented }) =>
-        !defaultPrevented && alt && shift && !ctrl && !meta && key.toLowerCase() === "f"
-          ? AppMessage.PressedFeedbackShortcut()
-          : undefined,
+      HtmlSubscription.onDocument("keydown", (event) =>
+        isFeedbackToggleShortcut(event) ? AppMessage.PressedFeedbackShortcut() : undefined,
       ),
   ],
   head: () => [Head.titleTemplate((title) => `${title} · Taverne`), HtmlHead.lang("en")],

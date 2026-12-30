@@ -106,12 +106,13 @@ export type PickerEvent =
 
 /** Normalizes a bridge base URL, stripping trailing slashes and rejecting non-HTTP schemes. */
 export const normalizeBridgeUrl = (raw: string): string => {
-  const trimmed = raw.trim();
-  if (trimmed === "") return "";
+  const s = raw.trim();
+  if (!s) return "";
   try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
-    return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, "");
+    const u = new URL(s);
+    return u.protocol === "http:" || u.protocol === "https:"
+      ? `${u.origin}${u.pathname}`.replace(/\/+$/, "")
+      : "";
   } catch {
     return "";
   }
@@ -128,22 +129,22 @@ const isLoopbackHttpUrl = (raw: string): boolean => {
   }
 };
 
-/** Decodes a loopback `#t3-feedback=<base64url>` pairing fragment without touching the network. */
+/** Decodes a loopback `#t3-feedback=<base64url>` pairing fragment. */
 export const parsePairingHash = (
   hash: string,
 ): { readonly bridgeUrl: string; readonly token: string } | null => {
   if (!hash.startsWith(HASH_PREFIX)) return null;
-  const encoded = hash.slice(HASH_PREFIX.length).trim();
-  if (encoded === "") return null;
+  const enc = hash.slice(HASH_PREFIX.length).trim();
+  if (!enc) return null;
   try {
-    const padded = encoded.replace(/-/g, "+").replace(/_/g, "/");
-    const decoded = atob(padded.padEnd(Math.ceil(padded.length / 4) * 4, "="));
-    const parsed = JSON.parse(decoded) as Record<string, unknown>;
-    const bridgeUrl = typeof parsed.url === "string" ? normalizeBridgeUrl(parsed.url) : "";
-    const token = typeof parsed.token === "string" ? parsed.token.trim() : "";
-    return bridgeUrl === "" || !isLoopbackHttpUrl(bridgeUrl) || token === ""
-      ? null
-      : { bridgeUrl, token };
+    const b64 = enc.replace(/-/g, "+").replace(/_/g, "/");
+    const data = JSON.parse(atob(b64.padEnd(Math.ceil(b64.length / 4) * 4, "="))) as Record<
+      string,
+      unknown
+    >;
+    const bridgeUrl = typeof data.url === "string" ? normalizeBridgeUrl(data.url) : "";
+    const token = typeof data.token === "string" ? data.token.trim() : "";
+    return bridgeUrl && isLoopbackHttpUrl(bridgeUrl) && token ? { bridgeUrl, token } : null;
   } catch {
     return null;
   }
@@ -206,6 +207,23 @@ export const bootstrapFeedbackMode = (isDev = import.meta.env.DEV): boolean => {
   }
   return isDev || loadFeedbackSettings(isDev).enabled;
 };
+
+/** Matches Alt+Shift+F / Option+Shift+F across keyboard layouts. */
+export const isFeedbackToggleShortcut = (event: {
+  readonly key: string;
+  readonly code?: string;
+  readonly alt: boolean;
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly defaultPrevented?: boolean;
+}): boolean =>
+  event.defaultPrevented !== true &&
+  event.alt &&
+  event.shift &&
+  !event.ctrl &&
+  !event.meta &&
+  (event.code === "KeyF" || (!event.code && event.key.toLowerCase() === "f"));
 
 /** Builds the bridge endpoint URL and optional Bearer header for a request path. */
 export const bridgeEndpoint = (
@@ -290,25 +308,14 @@ const rectOf = (el: Element): ElementRect => {
 };
 
 const stylesOf = (el: Element): ElementStyleSummary => {
-  const view = el.ownerDocument.defaultView;
-  if (view === null) {
-    return {
-      display: "",
-      fontSize: "",
-      padding: "",
-      borderRadius: "",
-      color: "",
-      backgroundColor: "",
-    };
-  }
-  const c = view.getComputedStyle(el);
+  const c = el.ownerDocument.defaultView?.getComputedStyle(el);
   return {
-    display: c.display,
-    fontSize: c.fontSize,
-    padding: c.padding,
-    borderRadius: c.borderRadius,
-    color: c.color,
-    backgroundColor: c.backgroundColor,
+    display: c?.display ?? "",
+    fontSize: c?.fontSize ?? "",
+    padding: c?.padding ?? "",
+    borderRadius: c?.borderRadius ?? "",
+    color: c?.color ?? "",
+    backgroundColor: c?.backgroundColor ?? "",
   };
 };
 
@@ -486,10 +493,10 @@ const bindElementPicker = (doc: Document, emit: (event: PickerEvent) => void): (
   const win = doc.defaultView;
   let hovered: Element | null = null;
   let lastRect: ElementRect | null = null;
-  let pendingPoint: { x: number; y: number } | null = null;
+  let pending: { x: number; y: number } | null = null;
   let rafId = 0;
 
-  const previousCursor = doc.documentElement.style.cursor;
+  const prevCursor = doc.documentElement.style.cursor;
   doc.documentElement.style.cursor = "crosshair";
 
   const reportHover = (el: Element | null) => {
@@ -510,57 +517,57 @@ const bindElementPicker = (doc: Document, emit: (event: PickerEvent) => void): (
 
   const flushHover = () => {
     rafId = 0;
-    if (pendingPoint === null) return;
-    const { x, y } = pendingPoint;
-    pendingPoint = null;
+    if (pending === null) return;
+    const { x, y } = pending;
+    pending = null;
     reportHover(elementAtPoint(doc, x, y));
   };
 
-  const onPointerMove = (event: PointerEvent) => {
-    if (isFeedbackNode(event.target)) {
-      pendingPoint = null;
+  const onMove = (e: PointerEvent) => {
+    if (isFeedbackNode(e.target)) {
+      pending = null;
       reportHover(null);
       return;
     }
-    pendingPoint = { x: event.clientX, y: event.clientY };
+    pending = { x: e.clientX, y: e.clientY };
     if (rafId === 0 && win !== null) rafId = win.requestAnimationFrame(flushHover);
   };
 
-  const onPointerDown = (event: PointerEvent) => {
-    if (isFeedbackNode(event.target)) return;
-    event.preventDefault();
-    event.stopPropagation();
+  const onDown = (e: PointerEvent) => {
+    if (isFeedbackNode(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
   };
 
-  const onClick = (event: MouseEvent) => {
-    if (isFeedbackNode(event.target)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation();
-    const target = elementAtPoint(doc, event.clientX, event.clientY);
+  const onClick = (e: MouseEvent) => {
+    if (isFeedbackNode(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+    const target = elementAtPoint(doc, e.clientX, e.clientY);
     if (target === null) return;
     const candidates = collectCandidates(target);
     if (candidates.length > 0) emit({ _tag: "Picked", candidates });
   };
 
-  const onViewportChange = () => {
+  const onChange = () => {
     if (hovered !== null) reportHover(hovered.isConnected ? hovered : null);
   };
 
-  doc.addEventListener("pointermove", onPointerMove, true);
-  doc.addEventListener("pointerdown", onPointerDown, true);
+  doc.addEventListener("pointermove", onMove, true);
+  doc.addEventListener("pointerdown", onDown, true);
   doc.addEventListener("click", onClick, true);
-  doc.addEventListener("scroll", onViewportChange, true);
-  win?.addEventListener("resize", onViewportChange);
+  doc.addEventListener("scroll", onChange, true);
+  win?.addEventListener("resize", onChange);
 
   return () => {
     if (rafId !== 0 && win !== null) win.cancelAnimationFrame(rafId);
-    doc.documentElement.style.cursor = previousCursor;
-    doc.removeEventListener("pointermove", onPointerMove, true);
-    doc.removeEventListener("pointerdown", onPointerDown, true);
+    doc.documentElement.style.cursor = prevCursor;
+    doc.removeEventListener("pointermove", onMove, true);
+    doc.removeEventListener("pointerdown", onDown, true);
     doc.removeEventListener("click", onClick, true);
-    doc.removeEventListener("scroll", onViewportChange, true);
-    win?.removeEventListener("resize", onViewportChange);
+    doc.removeEventListener("scroll", onChange, true);
+    win?.removeEventListener("resize", onChange);
   };
 };
 

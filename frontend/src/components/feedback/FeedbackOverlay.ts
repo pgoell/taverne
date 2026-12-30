@@ -5,6 +5,7 @@ import { ToastProvider, ToastProviderMessage } from "../ui/Toasts.ts";
 import {
   bridgeEndpoint,
   formatFeedbackPrompt,
+  isFeedbackToggleShortcut,
   loadFeedbackSettings,
   saveFeedbackSettings,
   TargetSummary,
@@ -176,6 +177,7 @@ const keyShortcut = (
   mode: FeedbackModel["mode"],
   input: {
     readonly key: string;
+    readonly code: string;
     readonly alt: boolean;
     readonly shift: boolean;
     readonly ctrl: boolean;
@@ -185,9 +187,7 @@ const keyShortcut = (
   },
 ): FeedbackMessage | undefined => {
   if (input.defaultPrevented) return undefined;
-  if (input.alt && input.shift && !input.ctrl && !input.meta && input.key.toLowerCase() === "f") {
-    return FeedbackMessage.PressedToggleShortcut();
-  }
+  if (isFeedbackToggleShortcut(input)) return FeedbackMessage.PressedToggleShortcut();
   if (mode === "off") return undefined;
   if (input.key === "Escape") return FeedbackMessage.PressedEscape();
   if (mode === "composing" && !input.editable && input.key === "ArrowUp") {

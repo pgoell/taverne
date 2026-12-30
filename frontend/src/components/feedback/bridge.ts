@@ -144,34 +144,38 @@ const fail = (
   corsOrigin: string | null = null,
 ): ValidationOutcome => ({ ok: false, status, error, corsOrigin });
 
-const validateCrossOrigin = (
-  method: string,
-  origin: string,
+const checkToken = (
+  headers: IncomingMessage["headers"],
+  expected: string,
+  corsOrigin: string | null,
+): ValidationOutcome => {
+  const auth = headerText(headers, "authorization");
+  const provided = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
+  return provided !== "" && tokensMatch(provided, expected)
+    ? { ok: true, corsOrigin }
+    : fail(401, "Invalid bridge token.", corsOrigin);
+};
+
+const checkOrigin = (
+  host: string,
   headers: IncomingMessage["headers"],
   policy: BridgePolicy,
 ): ValidationOutcome => {
-  const normalized = normalizeOrigin(origin);
-  if (normalized === null || !policy.allowedOrigins.has(normalized)) {
-    return fail(403, "Origin not allowed.");
+  const origin = headerText(headers, "origin");
+  if (origin !== "" && !originMatchesHost(origin, host)) {
+    const normalized = normalizeOrigin(origin);
+    if (normalized === null || !policy.allowedOrigins.has(normalized)) {
+      return fail(403, "Origin not allowed.");
+    }
+    return { ok: true, corsOrigin: origin };
   }
-  if (method === "OPTIONS") return { ok: true, corsOrigin: origin };
-  if (!policy.authToken) return fail(403, "Bridge token required.", origin);
-  const auth = headerText(headers, "authorization");
-  const provided = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
-  if (provided === "" || !tokensMatch(provided, policy.authToken)) {
-    return fail(401, "Invalid bridge token.", origin);
-  }
-  return { ok: true, corsOrigin: origin };
-};
-
-const validateSameOrigin = (headers: IncomingMessage["headers"]): ValidationOutcome => {
   const site = headerText(headers, "sec-fetch-site").toLowerCase();
   return site !== "" && site !== "same-origin" && site !== "none"
     ? fail(403, "Cross-site request blocked.")
     : { ok: true, corsOrigin: null };
 };
 
-/** Validates loopback/allowed hosts, same-origin CSRF headers, CORS allowlist, and Bearer tokens. */
+/** Validates host, CSRF/CORS origin policy, Bearer auth on all requests when configured, and JSON content type. */
 export const validateBridgeRequest = (
   method: string,
   headers: IncomingMessage["headers"],
@@ -182,15 +186,18 @@ export const validateBridgeRequest = (
   if (bare === "" || (!LOOPBACK_HOSTS.has(bare) && !policy.allowedHosts.has(bare))) {
     return fail(403, "Host not allowed.");
   }
-  const origin = headerText(headers, "origin");
-  const check =
-    origin !== "" && !originMatchesHost(origin, host)
-      ? validateCrossOrigin(method, origin, headers, policy)
-      : validateSameOrigin(headers);
-  if (!check.ok || method !== "POST") return check;
+  const originCheck = checkOrigin(host, headers, policy);
+  if (!originCheck.ok || method === "OPTIONS") return originCheck;
+  if (policy.authToken) {
+    const tokenCheck = checkToken(headers, policy.authToken, originCheck.corsOrigin);
+    if (!tokenCheck.ok) return tokenCheck;
+  } else if (originCheck.corsOrigin !== null) {
+    return fail(403, "Bridge token required.", originCheck.corsOrigin);
+  }
+  if (method !== "POST") return originCheck;
   return headerText(headers, "content-type").toLowerCase().includes("application/json")
-    ? check
-    : fail(400, "Body must be application/json.", check.corsOrigin);
+    ? originCheck
+    : fail(400, "Body must be application/json.", originCheck.corsOrigin);
 };
 
 const invokeAcpMcp =
@@ -255,7 +262,7 @@ const readJsonBody = (req: IncomingMessage): Promise<unknown> =>
     req.on("data", (chunk: Buffer) => {
       bytes += chunk.length;
       if (bytes > MAX_BODY_BYTES) {
-        reject(new Error("Body exceeds 64 KB."));
+        reject(new Error("Body too large."));
         req.destroy();
         return;
       }
@@ -291,27 +298,12 @@ const sendJson = (res: ServerResponse, status: number, body: unknown, origin: st
 
 const isFeedbackRequest = (value: unknown): value is FeedbackRequest => {
   if (value === null || typeof value !== "object") return false;
-  const candidate = value as Record<string, unknown>;
-  if (typeof candidate.feedback !== "string" || candidate.feedback.trim() === "") return false;
-  if (candidate.target === null || typeof candidate.target !== "object") return false;
-  const target = candidate.target as Record<string, unknown>;
-  return typeof target.tag === "string" && typeof target.selector === "string";
+  const c = value as Record<string, unknown>;
+  if (typeof c.feedback !== "string" || c.feedback.trim() === "") return false;
+  if (c.target === null || typeof c.target !== "object") return false;
+  const t = c.target as Record<string, unknown>;
+  return typeof t.tag === "string" && typeof t.selector === "string";
 };
-
-const statusJson = (
-  res: ServerResponse,
-  origin: string | null,
-  connected: boolean,
-  defaultThreadId: string | null,
-  threads: ReadonlyArray<ThreadInfo>,
-  reason: string,
-) =>
-  sendJson(
-    res,
-    200,
-    { connected, defaultThreadId, threads, reason } satisfies BridgeStatus,
-    origin,
-  );
 
 const handleStatus = async (
   config: BridgeConfig | null,
@@ -319,28 +311,31 @@ const handleStatus = async (
   res: ServerResponse,
   origin: string | null,
 ): Promise<void> => {
-  if (config === null || invoke === null) {
-    statusJson(res, origin, false, null, [], "Start Vite or the bridge from a T3 Code session.");
+  const send = (
+    connected: boolean,
+    defaultThreadId: string | null,
+    threads: ReadonlyArray<ThreadInfo>,
+    reason: string,
+  ) => sendJson(res, 200, { connected, defaultThreadId, threads, reason }, origin);
+  if (!config || !invoke) {
+    send(false, null, [], "Start from a T3 Code session.");
     return;
   }
   try {
-    const result = await invoke("t3_thread_list", { limit: 20 });
-    if (result.isError === true) {
-      statusJson(
-        res,
-        origin,
-        false,
-        config.defaultThreadId,
-        [],
-        errorTextOf(result, "Could not list sessions."),
-      );
+    const list = await invoke("t3_thread_list", { limit: 20 });
+    if (list.isError === true) {
+      send(false, config.defaultThreadId, [], errorTextOf(list, "Could not list sessions."));
       return;
     }
-    const { defaultThreadId, threads } = extractThreads(result, config.defaultThreadId);
-    statusJson(res, origin, true, defaultThreadId, threads, "");
+    const { defaultThreadId, threads } = extractThreads(list, config.defaultThreadId);
+    send(true, defaultThreadId, threads, "");
   } catch (error) {
-    const reason = error instanceof Error ? error.message : "Could not reach T3 Code.";
-    statusJson(res, origin, false, config.defaultThreadId, [], reason);
+    send(
+      false,
+      config.defaultThreadId,
+      [],
+      error instanceof Error ? error.message : "Bridge error.",
+    );
   }
 };
 
@@ -431,41 +426,37 @@ const handleSend = async (
   }
 };
 
-const resolvePolicy = (env: NodeJS.ProcessEnv, opts: FeedbackMiddlewareOptions): BridgePolicy => {
-  const origins = opts.allowedOrigins ?? parseOrigins(env.T3_FEEDBACK_ORIGINS);
-  const hosts = opts.allowedHosts ?? parseHosts(env.T3_FEEDBACK_HOSTS);
-  return {
-    allowedOrigins: new Set(origins.map((o) => o.toLowerCase())),
-    allowedHosts: new Set(hosts.map((h) => h.toLowerCase())),
-    authToken:
-      opts.authToken !== undefined ? opts.authToken : nonEmpty(env.T3_FEEDBACK_TOKEN?.trim()),
-  };
-};
+const resolvePolicy = (env: NodeJS.ProcessEnv, opts: FeedbackMiddlewareOptions): BridgePolicy => ({
+  allowedOrigins: new Set(
+    (opts.allowedOrigins ?? parseOrigins(env.T3_FEEDBACK_ORIGINS)).map((o) => o.toLowerCase()),
+  ),
+  allowedHosts: new Set(
+    (opts.allowedHosts ?? parseHosts(env.T3_FEEDBACK_HOSTS)).map((h) => h.toLowerCase()),
+  ),
+  authToken:
+    opts.authToken !== undefined ? opts.authToken : nonEmpty(env.T3_FEEDBACK_TOKEN?.trim()),
+});
 
-/** Builds a one-click `#t3-feedback=...` pairing URL for a remote origin. */
-export const buildPairingUrl = (appOrigin: string, bridgeUrl: string, token: string): string => {
-  const encoded = Buffer.from(JSON.stringify({ url: bridgeUrl, token }), "utf8").toString(
-    "base64url",
-  );
-  return `${appOrigin.replace(/\/+$/, "")}/#t3-feedback=${encoded}`;
-};
+/** Builds a `#t3-feedback=...` pairing URL. */
+export const buildPairingUrl = (appOrigin: string, bridgeUrl: string, token: string): string =>
+  `${appOrigin.replace(/\/+$/, "")}/#t3-feedback=${Buffer.from(JSON.stringify({ url: bridgeUrl, token }), "utf8").toString("base64url")}`;
 
-/** Loads `T3_FEEDBACK_TOKEN` or creates a `0o600` token at `<repoRoot>/.t3-feedback-token`. */
+/** Loads `T3_FEEDBACK_TOKEN` or creates a `0o600` token at `.t3-feedback-token`. */
 export const loadOrCreateBridgeToken = (
   repoRoot: string,
   env: NodeJS.ProcessEnv = process.env,
 ): string => {
   const fromEnv = nonEmpty(env.T3_FEEDBACK_TOKEN?.trim());
   if (fromEnv !== null) return fromEnv;
-  const tokenPath = path.join(repoRoot, TOKEN_FILENAME);
-  if (existsSync(tokenPath)) {
-    const stored = readFileSync(tokenPath, "utf8").trim();
-    if (stored !== "") return stored;
+  const p = path.join(repoRoot, TOKEN_FILENAME);
+  if (existsSync(p)) {
+    const stored = readFileSync(p, "utf8").trim();
+    if (stored) return stored;
   }
-  const generated = randomBytes(32).toString("base64url");
-  writeFileSync(tokenPath, `${generated}\n`, { mode: 0o600 });
-  chmodSync(tokenPath, 0o600);
-  return generated;
+  const gen = randomBytes(32).toString("base64url");
+  writeFileSync(p, `${gen}\n`, { mode: 0o600 });
+  chmodSync(p, 0o600);
+  return gen;
 };
 
 interface BridgeContext {
@@ -499,13 +490,13 @@ const dispatchRoute = (
   sendJson(res, 405, { ok: false, error: "Method not allowed." }, origin);
 };
 
-/** Creates Connect-compatible middleware serving `/__t3_feedback*` for Vite or standalone HTTP. */
-export const createFeedbackMiddleware = (options: FeedbackMiddlewareOptions = {}) => {
-  const env = options.env ?? process.env;
-  const repoRoot = options.repoRoot ?? path.resolve(process.cwd(), "..");
+/** Creates Connect-compatible middleware serving `/__t3_feedback*`. */
+export const createFeedbackMiddleware = (opts: FeedbackMiddlewareOptions = {}) => {
+  const env = opts.env ?? process.env;
+  const repoRoot = opts.repoRoot ?? path.resolve(process.cwd(), "..");
   const config = resolveBridgeConfig(env);
-  const invoke = options.invoker ?? (config !== null ? invokeAcpMcp(config, env) : null);
-  const policy = resolvePolicy(env, options);
+  const invoke = opts.invoker ?? (config ? invokeAcpMcp(config, env) : null);
+  const policy = resolvePolicy(env, opts);
   const ctx: BridgeContext = { config, invoke, repoRoot };
 
   return (req: IncomingMessage, res: ServerResponse, next: () => void): void => {
@@ -524,6 +515,11 @@ export const createFeedbackMiddleware = (options: FeedbackMiddlewareOptions = {}
   };
 };
 
+const isLoopbackBind = (host: string | boolean | undefined): boolean =>
+  host === undefined ||
+  host === false ||
+  (typeof host === "string" && LOOPBACK_HOSTS.has(hostWithoutPort(host)));
+
 /** Starts a local HTTP bridge for remote feedback. */
 export const startFeedbackBridge = (
   opts: {
@@ -535,31 +531,32 @@ export const startFeedbackBridge = (
   const env = opts.env ?? process.env;
   const repoRoot = opts.repoRoot ?? path.resolve(process.cwd(), "..");
   const host = nonEmpty(env.T3_FEEDBACK_HOST?.trim()) ?? "127.0.0.1";
-  const parsedPort = Number(env.T3_FEEDBACK_PORT ?? DEFAULT_BRIDGE_PORT);
-  const port = Number.isInteger(parsedPort) && parsedPort >= 0 ? parsedPort : DEFAULT_BRIDGE_PORT;
-  const parsedOrigins = parseOrigins(env.T3_FEEDBACK_ORIGINS ?? DEFAULT_ORIGIN);
-  const allowedOrigins = parsedOrigins.length > 0 ? parsedOrigins : [DEFAULT_ORIGIN];
+  const p = Number(env.T3_FEEDBACK_PORT ?? DEFAULT_BRIDGE_PORT);
+  const port = Number.isInteger(p) && p >= 0 ? p : DEFAULT_BRIDGE_PORT;
+  const origins = parseOrigins(env.T3_FEEDBACK_ORIGINS ?? DEFAULT_ORIGIN);
+  const allowedOrigins = origins.length > 0 ? origins : [DEFAULT_ORIGIN];
   const token = loadOrCreateBridgeToken(repoRoot, env);
-  const middleware = createFeedbackMiddleware({
+  const mw = createFeedbackMiddleware({
     env,
     repoRoot,
     allowedOrigins,
     authToken: token,
-    ...(opts.invoker === undefined ? {} : { invoker: opts.invoker }),
+    ...(opts.invoker ? { invoker: opts.invoker } : {}),
   });
-
-  const server = createServer((req, res) => {
-    middleware(req, res, () => sendJson(res, 404, { ok: false, error: "Not found." }, null));
-  });
-
+  const server = createServer((req, res) =>
+    mw(req, res, () => sendJson(res, 404, { ok: false, error: "Not found." }, null)),
+  );
   return new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, () => {
       const addr = server.address();
-      const boundPort = typeof addr === "object" && addr !== null ? addr.port : port;
-      const url = `http://${host}:${boundPort}`;
-      const pairingUrl = buildPairingUrl(allowedOrigins[0] ?? DEFAULT_ORIGIN, url, token);
-      resolve({ server, url, pairingUrl });
+      const bound = typeof addr === "object" && addr !== null ? addr.port : port;
+      const url = `http://${host}:${bound}`;
+      resolve({
+        server,
+        url,
+        pairingUrl: buildPairingUrl(allowedOrigins[0] ?? DEFAULT_ORIGIN, url, token),
+      });
     });
   });
 };
@@ -570,6 +567,11 @@ export const t3FeedbackPlugin = (): Plugin => ({
   apply: "serve",
   configureServer(server) {
     const repoRoot = path.resolve(server.config.root, "..");
-    server.middlewares.use(createFeedbackMiddleware({ repoRoot }));
+    const authToken = isLoopbackBind(server.config.server.host)
+      ? undefined
+      : loadOrCreateBridgeToken(repoRoot);
+    server.middlewares.use(
+      createFeedbackMiddleware({ repoRoot, ...(authToken ? { authToken } : {}) }),
+    );
   },
 });
