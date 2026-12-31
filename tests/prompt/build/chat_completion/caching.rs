@@ -224,3 +224,35 @@ fn random_ahead_of_the_history_is_reported_as_breaking_the_cache() {
         })
     );
 }
+
+#[test]
+fn broken_detects_changed_tool_calls_with_empty_text() {
+    let counter = TokenCounter::new();
+    let mut before = Message::new(
+        Role::Assistant,
+        String::new(),
+        Source::ToolCalls(1),
+        &counter,
+        MODEL,
+    );
+    before
+        .calls
+        .push(taverne::prompt::build::tools::stored::Invocation {
+            id: "call_1".to_owned(),
+            display_name: "roll".to_owned(),
+            name: "roll".to_owned(),
+            parameters: r#"{"sides":6}"#.to_owned(),
+            result: "4".to_owned(),
+        });
+    let mut now = before.clone();
+    now.calls[0].parameters = r#"{"sides":20}"#.to_owned();
+
+    assert_eq!(
+        broken(&[before], &[now]),
+        Some(Break {
+            at: 0,
+            was: Source::ToolCalls(1),
+            now: Some(Source::ToolCalls(1)),
+        })
+    );
+}

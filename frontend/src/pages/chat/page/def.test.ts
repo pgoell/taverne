@@ -318,4 +318,31 @@ describe("the name a character goes by in a chat", () => {
       for (const mount of collectMounts(s.view)) s.expectMount(mount);
     }).pipe(Effect.scoped, Effect.runSync);
   });
+
+  it("clears a prior cache break notice when starting the next reply", () => {
+    Effect.gen(function* () {
+      const s = yield* opened({ name: "Alice", chatName: "Alice" }, { name: "Alice", mes: "Hi." });
+
+      s.click(Locator.attr("aria-label", "Regenerate"));
+      s.expectHas(StreamReply).resolve(
+        StreamReply,
+        ChatPageMessage.FinishedReply({
+          revision: "rev-1",
+          error: null,
+          text: null,
+          cacheBreak: "Prompt cache missed at section #2 (Main prompt changed).",
+        }),
+      );
+      s.expect(
+        Locator.text("Prompt cache missed at section #2 (Main prompt changed)."),
+      ).toHaveCount(1);
+
+      s.click(Locator.attr("aria-label", "Regenerate"));
+      s.expect(
+        Locator.text("Prompt cache missed at section #2 (Main prompt changed)."),
+      ).toHaveCount(0);
+      s.expectHas(StreamReply).resolve(StreamReply, ChatPageMessage.LostReply());
+      for (const mount of collectMounts(s.view)) s.expectMount(mount);
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
 });

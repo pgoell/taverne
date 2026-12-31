@@ -37,7 +37,7 @@ pub mod request;
 pub mod settings;
 
 use super::context::Kind;
-use collection::{BESIDE_MAIN, Beside, Collection, IMPERSONATE, resolved_fields};
+use collection::{BESIDE_MAIN, Beside, Collection, IMPERSONATE, resolved_pair};
 use history::Speakers;
 use message::{Budget, GROUP_NUDGE, Message, Role, Source, squash};
 use settings::Settings;
@@ -140,12 +140,8 @@ pub struct Built {
 /// the build and names it in [`Built::exceeded`].
 pub fn build(mut request: Request<'_>) -> Built {
     let mut variables = std::mem::take(&mut request.variables);
-    let fields = resolved_fields(
-        request.context,
-        request.settings.collapse_newlines,
-        &mut variables,
-    );
-    let collection = Collection::prepare(&request, &fields, &mut variables);
+    let (prefix_fields, fields) = resolved_pair(&request, &mut variables);
+    let collection = Collection::prepare(&request, &prefix_fields, &fields, &mut variables);
     let mut slots: Vec<Vec<Message>> = vec![Vec::new(); collection.len()];
     let mut budget = Budget::new(
         request.preset.openai_max_context,
@@ -154,6 +150,7 @@ pub fn build(mut request: Request<'_>) -> Built {
     let mut tail = Vec::new();
     let exceeded = Filling {
         request: &request,
+        prefix_fields: &prefix_fields,
         fields: &fields,
         collection: &collection,
         slots: &mut slots,
@@ -203,6 +200,7 @@ fn assistant_prefill(
 /// per prompt.
 struct Filling<'a, 'r> {
     request: &'a Request<'r>,
+    prefix_fields: &'a Context,
     fields: &'a Context,
     collection: &'a Collection,
     slots: &'a mut Vec<Vec<Message>>,
@@ -258,7 +256,9 @@ impl Filling<'_, '_> {
             control.push(prefilled);
         }
         let messages = self.inject(chat);
-        if self.request.settings.pin_examples {
+        if self.request.settings.pin_examples
+            || (self.request.settings.stabilize_prefix && self.collection.examples_before_history())
+        {
             self.examples();
             self.chat_history(messages, newest);
         } else {
@@ -404,7 +404,7 @@ impl Filling<'_, '_> {
         } else {
             &settings.new_chat_prompt
         };
-        let line = evaluate(opening, self.fields, self.variables);
+        let line = evaluate(opening, self.prefix_fields, self.variables);
         let opening = self.message(Role::System, line, Source::NewChat);
         self.budget.take(opening.tokens);
         let nudge = (self.request.group.is_some() && self.request.kind != Kind::Impersonate)
@@ -474,12 +474,12 @@ impl Filling<'_, '_> {
         };
         let line = evaluate(
             &self.request.settings.new_example_chat_prompt,
-            self.fields,
+            self.prefix_fields,
             self.variables,
         );
         let opening = self.message(Role::System, line, Source::NewExampleChat);
         let kept = examples::fitting(
-            self.fields,
+            self.prefix_fields,
             self.request.world_info,
             self.request.group,
             &opening,

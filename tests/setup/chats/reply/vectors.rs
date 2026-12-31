@@ -139,6 +139,9 @@ impl Scene {
         let mut settings = fixture.settings();
         settings["world_info"] = json!({"globalSelect": ["Vault"]});
         settings["extension_settings"]["attachments"] = json!([file]);
+        settings["extension_settings"]["taverne"] = json!({
+            "caching": {"stabilizePrefix": false}
+        });
         settings["extension_settings"]["vectors"] = json!({
             "source": "openrouter",
             "openrouter_model": MODEL,
@@ -336,6 +339,9 @@ impl Banked {
         let (chat, _revision) = start(&fixture, BEA, json!({})).await;
         let data = fixture.data();
         let mut settings = fixture.settings();
+        settings["extension_settings"]["taverne"] = json!({
+            "caching": {"stabilizePrefix": false}
+        });
         settings["extension_settings"]["vectors"] = json!({
             "source": "openrouter",
             "openrouter_model": MODEL,

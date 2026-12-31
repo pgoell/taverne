@@ -57,7 +57,7 @@ pub(super) fn run(
     scan: &mut Scan<'_>,
 ) -> Outcome {
     let held = RefCell::new(mem::take(variables));
-    let weighed = weighed(books, settings.strategy);
+    let weighed = weighed(books, settings.strategy, settings.prioritize_static);
     let messages = context
         .messages
         .iter()
@@ -139,13 +139,21 @@ fn taken(
 }
 
 /// Every entry of every book, ordered by `strategy` and within each rank by
-/// order, highest first. An entry of one book and id is weighed once.
-fn weighed(books: &[Book], strategy: Strategy) -> Vec<Weighed<'_>> {
+/// order, highest first. When `prioritize_static` is set, static entries are
+/// weighed before dynamic ones so dynamic activations cannot evict static
+/// entries from the cached prefix. An entry of one book and id is weighed once.
+fn weighed(books: &[Book], strategy: Strategy, prioritize_static: bool) -> Vec<Weighed<'_>> {
     let mut sorted: Vec<(&Book, &Entry)> = books
         .iter()
         .flat_map(|book| book.entries.iter().map(move |entry| (book, entry)))
         .collect();
-    sorted.sort_by_key(|(book, entry)| (group_rank(book.group, strategy), Reverse(entry.order)));
+    sorted.sort_by_key(|(book, entry)| {
+        (
+            prioritize_static && !entry.is_static(),
+            group_rank(book.group, strategy),
+            Reverse(entry.order),
+        )
+    });
     let mut seen = HashSet::new();
     sorted
         .into_iter()

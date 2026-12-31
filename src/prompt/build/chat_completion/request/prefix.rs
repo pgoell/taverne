@@ -33,5 +33,9 @@ pub fn broken(previous: &[Message], current: &[Message]) -> Option<Break> {
 }
 
 fn same(before: &Message, now: &Message) -> bool {
-    before.role == now.role && before.name == now.name && before.text == now.text
+    before.role == now.role
+        && before.name == now.name
+        && before.text == now.text
+        && before.calls == now.calls
+        && before.call_id == now.call_id
 }

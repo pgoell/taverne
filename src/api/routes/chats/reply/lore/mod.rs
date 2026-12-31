@@ -17,11 +17,11 @@ use crate::format::card::Card;
 use crate::format::chat::{Chat, Header};
 use crate::prompt::build::context::Inputs;
 use crate::prompt::injection::vectors::recall::Recalled;
-use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
+use crate::prompt::macros::context::{Clock, Context};
 use crate::prompt::regex::scripts::Scripts;
-use crate::prompt::world_info::activation::{Activated, Active, Scan, activate};
-use crate::prompt::world_info::book::{Book, Role};
+use crate::prompt::world_info::activation::{Activated, Active, DepthGroup, Scan, activate};
+use crate::prompt::world_info::book::{Book, Entry, Role};
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::Persona;
 use crate::store::settings::tags;
@@ -118,6 +118,8 @@ pub(in crate::api::routes::chats::reply) struct TurnLore<'a> {
     pub scripts: &'a Scripts,
     pub kind: Kind,
     pub skip_wian: bool,
+    pub stabilize: bool,
+    pub prefix_seed: Option<(Clock, u64)>,
 }
 
 /// Loads active lorebooks, runs vector recall, activates World Info before
@@ -158,9 +160,13 @@ pub(in crate::api::routes::chats::reply) async fn prepare(
         card: input.card,
         character: input.character,
         kind: input.kind,
+        prioritize_static: input.stabilize,
+        prefix_seed: input.prefix_seed,
     };
     let scanned = lore.activate(context, variables, &mut header);
-    recalled.hide(prompted);
+    if !input.stabilize {
+        recalled.hide(prompted);
+    }
     context.messages = Inputs {
         card: None,
         persona: None,
@@ -174,8 +180,13 @@ pub(in crate::api::routes::chats::reply) async fn prepare(
     .context()
     .messages;
     let timers = scanned.as_ref().and_then(|_| timers(&header));
-    let activated =
+    let mut activated =
         scanned.map(|found| input.scripts.prompt_world_info(&found, context, variables));
+    if input.stabilize
+        && let Some(found) = activated.as_mut()
+    {
+        defer_dynamic(&books, found);
+    }
     apply_outlets(activated.as_ref(), context);
     let automations = activated
         .as_ref()
@@ -193,6 +204,59 @@ pub(in crate::api::routes::chats::reply) async fn prepare(
     })
 }
 
+/// Moves non-static entries out of `before`, `after`, `an_top`, `an_bottom`,
+/// `em_top`, and `em_bottom` into `AtDepth(0, System)`, and clamps any
+/// `at_depth` groups with `depth > 0` to depth 0 so activations and depth
+/// shifts leave the cached prefix intact.
+fn defer_dynamic(books: &[Book], found: &mut Activated) {
+    let is_static = |active: &Active| {
+        books
+            .iter()
+            .filter(|held| held.name == active.book)
+            .flat_map(|held| &held.entries)
+            .find(|entry| entry.uid == active.uid)
+            .is_some_and(Entry::is_static)
+    };
+    let mut deferred = Vec::new();
+    for bucket in [
+        &mut found.before,
+        &mut found.after,
+        &mut found.an_top,
+        &mut found.an_bottom,
+        &mut found.em_top,
+        &mut found.em_bottom,
+    ] {
+        let mut kept = Vec::with_capacity(bucket.len());
+        for active in std::mem::take(bucket) {
+            if is_static(&active) {
+                kept.push(active);
+            } else {
+                deferred.push(active);
+            }
+        }
+        *bucket = kept;
+    }
+    let mut merged: Vec<DepthGroup> = Vec::new();
+    if !deferred.is_empty() {
+        merged.push(DepthGroup {
+            depth: 0,
+            role: Role::System,
+            entries: deferred,
+        });
+    }
+    for mut group in std::mem::take(&mut found.at_depth) {
+        group.depth = 0;
+        match merged
+            .iter_mut()
+            .find(|existing| existing.depth == 0 && existing.role == group.role)
+        {
+            Some(existing) => existing.entries.extend(group.entries),
+            None => merged.push(group),
+        }
+    }
+    found.at_depth = merged;
+}
+
 /// The lorebooks a turn draws on, and the scan over them.
 pub(in crate::api::routes::chats::reply) struct Lore<'a> {
     pub(in crate::api::routes::chats::reply) books: &'a [Book],
@@ -202,6 +266,8 @@ pub(in crate::api::routes::chats::reply) struct Lore<'a> {
     pub(in crate::api::routes::chats::reply) card: &'a str,
     pub(in crate::api::routes::chats::reply) character: &'a Card,
     pub(in crate::api::routes::chats::reply) kind: Kind,
+    pub(in crate::api::routes::chats::reply) prioritize_static: bool,
+    pub(in crate::api::routes::chats::reply) prefix_seed: Option<(Clock, u64)>,
 }
 
 impl Lore<'_> {
@@ -216,8 +282,10 @@ impl Lore<'_> {
         if self.books.is_empty() {
             return None;
         }
-        let settings = WorldInfoSettings::read(self.settings)
+        let mut settings = WorldInfoSettings::read(self.settings)
             .into_activation(context.max_context, context.model.clone());
+        settings.prioritize_static = self.prioritize_static;
+        settings.prefix_seed = self.prefix_seed;
         let mut scan = Scan {
             trigger: self.kind.trigger().to_owned(),
             character: self.card.to_owned(),

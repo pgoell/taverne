@@ -294,6 +294,7 @@ impl WorldInfoSettings {
             strategy: self.strategy,
             max_context,
             model,
+            ..activation::Settings::default()
         }
     }
 }

@@ -18,9 +18,21 @@ pub fn marks(model: &str) -> bool {
     model.starts_with(MARKED)
 }
 
+/// Whether `message` carries non-blank text that Anthropic accepts a
+/// `cache_control` marker on.
+fn markable(message: &Message) -> bool {
+    !message.content.trim().is_empty()
+}
+
+/// The newest message at or before `at` (down to `floor`) that can carry a
+/// `cache_control` marker.
+fn nearest_markable(messages: &[Message], at: usize, floor: usize) -> Option<usize> {
+    (floor..=at).rev().find(|&index| markable(&messages[index]))
+}
+
 /// The indices of the messages that end a cached prefix.
 ///
-/// The system prompt's breakpoint goes on the last of the system messages the
+/// The system prompt's breakpoint goes on the last markable system message the
 /// request opens with, so that the whole run of them is cached together.
 pub fn breakpoints(messages: &[Message], caching: &Caching) -> BTreeSet<usize> {
     let mut out = BTreeSet::new();
@@ -29,13 +41,20 @@ pub fn breakpoints(messages: &[Message], caching: &Caching) -> BTreeSet<usize> {
             .iter()
             .take_while(|message| message.role == Role::System)
             .count();
-        if let Some(last) = leading.checked_sub(1) {
+        if let Some(last) = leading
+            .checked_sub(1)
+            .and_then(|last| nearest_markable(messages, last, 0))
+        {
             out.insert(last);
         }
     }
     if let Some(depth) = caching.at_depth {
         let roles: Vec<Role> = messages.iter().map(|message| message.role).collect();
-        out.extend(at_depth(&roles, depth));
+        for index in at_depth(&roles, depth) {
+            if let Some(target) = nearest_markable(messages, index, 0) {
+                out.insert(target);
+            }
+        }
     }
     out
 }
@@ -181,15 +200,15 @@ pub(crate) fn sent<'a>(model: &str, messages: &'a [Message], caching: &Caching) 
                     if !mark && message.media.is_empty() {
                         Content::Plain(&message.content)
                     } else {
-                        let text = Part::Text {
+                        let text = (mark || !message.content.is_empty()).then(|| Part::Text {
                             text: &message.content,
                             cache_control: mark.then_some(Control {
                                 kind: "ephemeral",
                                 ttl: caching.lifetime,
                             }),
-                        };
+                        });
                         Content::Parts(
-                            std::iter::once(text)
+                            text.into_iter()
                                 .chain(message.media.iter().map(part))
                                 .collect(),
                         )

@@ -6,7 +6,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::error::{Error, Failure, Json};
-use crate::api::routes::chats::reply::{CACHING_PATH, read_caching};
+use crate::api::routes::chats::reply::{CACHING_PATH, read_caching, read_stabilize_prefix};
 use crate::api::state::Shared;
 use crate::provider::backend::Lifetime;
 use crate::store::settings::file::Settings;
@@ -25,6 +25,12 @@ pub struct Shown {
     /// Whether to ask for an extended one-hour cache TTL where supported.
     #[serde(rename = "extendedTTL")]
     pub extended_ttl: bool,
+    /// Whether to keep the cached prompt prefix stable across turns by
+    /// moving dynamic lorebook entries and depth injections to the uncached
+    /// tail, pinning pre-history macros for the cache TTL, and capping
+    /// reasoning and prompt regex depth windows.
+    #[serde(rename = "stabilizePrefix")]
+    pub stabilize_prefix: bool,
 }
 
 /// Partial update for prompt caching settings.
@@ -38,6 +44,8 @@ pub struct Change {
     pub enable_system_prompt_cache: Option<bool>,
     #[serde(rename = "extendedTTL", default)]
     pub extended_ttl: Option<bool>,
+    #[serde(rename = "stabilizePrefix", default)]
+    pub stabilize_prefix: Option<bool>,
 }
 
 fn shown(settings: &Settings) -> Shown {
@@ -49,6 +57,7 @@ fn shown(settings: &Settings) -> Shown {
             .unwrap_or(-1),
         enable_system_prompt_cache: held.system_prompt,
         extended_ttl: held.lifetime == Lifetime::OneHour,
+        stabilize_prefix: read_stabilize_prefix(settings),
     }
 }
 
@@ -102,6 +111,9 @@ fn apply(held: &mut Map<String, Value>, patch: &Change) {
     }
     if let Some(ttl) = patch.extended_ttl {
         held.insert("extendedTTL".to_owned(), ttl.into());
+    }
+    if let Some(stabilize) = patch.stabilize_prefix {
+        held.insert("stabilizePrefix".to_owned(), stabilize.into());
     }
 }
 

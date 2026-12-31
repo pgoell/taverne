@@ -110,8 +110,19 @@ impl<'a> Gate<'a> {
     /// The entry's content with its macros resolved, as it goes into the
     /// prompt and into the recursion buffer.
     pub(super) fn content(&self, at: usize) -> String {
+        let entry = self.weighed[at].entry;
+        if entry.is_static()
+            && let Some((clock, random_seed)) = self.settings.prefix_seed
+        {
+            let pinned = Context {
+                clock,
+                random_seed,
+                ..self.context.clone()
+            };
+            return evaluate(&entry.content, &pinned, &mut self.variables.borrow_mut());
+        }
         evaluate(
-            &self.weighed[at].entry.content,
+            &entry.content,
             self.context,
             &mut self.variables.borrow_mut(),
         )

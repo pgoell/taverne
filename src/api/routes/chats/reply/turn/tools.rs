@@ -12,10 +12,13 @@ use utoipa::ToSchema;
 use super::super::Streamed;
 use super::super::run::{Arrived, Reply};
 use super::plan::Plan;
-use super::{Outgoing, random};
+use super::{COUNTER, Outgoing, random};
 use crate::api::error::Error;
 use crate::api::routes::chats::now;
-use crate::prompt::build::chat_completion::request::processing::{PromptNames, process};
+use crate::prompt::build::chat_completion::message::{
+    Message as PromptMessage, Role as PromptRole, Source as PromptSource,
+};
+use crate::prompt::build::chat_completion::request::processing::{Processed, PromptNames, process};
 use crate::prompt::build::chat_completion::settings::Processing;
 use crate::prompt::build::tools::stored::{self, Invocation};
 use crate::provider::backend::{Message, Role};
@@ -109,17 +112,41 @@ impl Reply {
             failed,
         };
         let _gone = self.out.send(Streamed::Tools(called).event());
-        self.send_back(&arrived.text, &invocations, round < ROUNDS);
+        self.send_back(index, &arrived.text, &invocations, round < ROUNDS);
         Ok(())
     }
 
     /// The calls and their results, added to the request as
     /// `populateChatHistory` sends them. A post-processing mode that keeps no
     /// tool calls turns them into text.
-    fn send_back(&mut self, text: &str, invocations: &[Invocation], may_call: bool) {
+    fn send_back(&mut self, index: usize, text: &str, invocations: &[Invocation], may_call: bool) {
         let Outgoing::Chat(chat) = &mut self.turn.outgoing else {
             return;
         };
+        let model = &chat.request.model;
+        let mut prompt_calls = PromptMessage::new(
+            PromptRole::Assistant,
+            text.to_owned(),
+            PromptSource::ToolCalls(index),
+            &COUNTER,
+            model,
+        );
+        prompt_calls.calls = invocations.to_vec();
+        let prompt_results = invocations.iter().map(|invocation| {
+            let mut message = PromptMessage::new(
+                PromptRole::Tool,
+                invocation.sent_result().to_owned(),
+                PromptSource::ToolResult(index),
+                &COUNTER,
+                model,
+            );
+            message.call_id = Some(invocation.id.clone());
+            message
+        });
+        let prompt_added: Vec<PromptMessage> = std::iter::once(prompt_calls)
+            .chain(prompt_results)
+            .collect();
+
         let mut calls = Message::text(Role::Assistant, text);
         calls.tool_calls = invocations.iter().map(Invocation::call).collect();
         let results = invocations.iter().map(|invocation| {
@@ -128,21 +155,26 @@ impl Reply {
             message
         });
         let added: Vec<Message> = std::iter::once(calls).chain(results).collect();
-        let added = match self.turn.builder.processing {
+        let Processed {
+            messages: wire_added,
+            origins: wire_origins,
+        } = match self.turn.builder.processing {
             Processing::None
             | Processing::MergeTools
             | Processing::SemiTools
-            | Processing::StrictTools => added,
+            | Processing::StrictTools => Processed {
+                origins: (0..added.len()).map(Some).collect(),
+                messages: added,
+            },
             Processing::Merge | Processing::Semi | Processing::Strict | Processing::Single => {
                 let names = PromptNames {
                     char: &self.turn.character,
                     user: &self.turn.context.user,
                     group: &[],
                 };
-                process(added, Processing::Merge, &names).messages
+                process(added, Processing::Merge, &names)
             }
         };
-        chat.request.messages.extend(added);
-        chat.request.may_call = may_call;
+        chat.append_tool_round(prompt_added, wire_added, wire_origins, may_call);
     }
 }

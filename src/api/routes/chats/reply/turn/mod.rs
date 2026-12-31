@@ -3,7 +3,7 @@
 //! info activation, the injection pass and the chat completion builder, in the
 //! order SillyTavern's `Generate` in `public/script.js` runs them.
 
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
 use serde_json::Value;
 
@@ -33,11 +33,9 @@ use crate::api::routes::chats::messages::filling::{
     Filled, Filling, Place, fill_greeting, persona_of, user_name,
 };
 use crate::api::state::Shared;
-use crate::extensions::script::tools::Actions;
 use crate::format::chat::{Chat, Header, NewMessage};
 use crate::prompt::build::chat_completion::request::processing::PromptNames;
 use crate::prompt::build::chat_completion::settings::Settings as Builder;
-use crate::prompt::build::chat_completion::{Request as Build, build};
 use crate::prompt::build::context::Inputs;
 use crate::prompt::build::group::party::Party;
 use crate::prompt::build::reasoning::history::{self, Turn as Reasoned};
@@ -46,7 +44,7 @@ use crate::prompt::build::reasoning::stored::Reasoning;
 use crate::prompt::build::reasoning::template::Settings as Thinking;
 use crate::prompt::build::text_completion::build::Inputs as TextInputs;
 use crate::prompt::build::text_completion::reply::{GroupTrimming, clean_group_turn};
-use crate::prompt::build::tools::set::{Action, Tools};
+use crate::prompt::build::tools::set::Tools;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::sources::Sources;
 use crate::prompt::injection::summary::{Settings as Summaries, held};
@@ -60,8 +58,7 @@ use crate::prompt::tokens::TokenCounter;
 use crate::provider::backend::Sampling;
 use crate::store::characters::Characters;
 use crate::store::presets::chat_completion::Preset;
-use crate::store::settings::personas::Position;
-use chat::preset::{Inlining, builder_settings, model_of, preset_fields};
+use chat::preset::{builder_settings, model_of, preset_fields};
 
 pub(crate) static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::new);
 
@@ -124,6 +121,9 @@ pub(super) struct Turn {
     pub builder: Builder,
     scripts: Scripts,
     pub context: Context,
+    /// Pinned clock and random seed used for pre-history prompts while
+    /// `stabilizePrefix` is active.
+    pub prefix_seed: Option<(Clock, u64)>,
 }
 
 pub(super) enum Outgoing {
@@ -211,7 +211,7 @@ pub(super) async fn prepare(
 ) -> Result<Turn, Error> {
     let kind = wanted.kind;
     let settings = shared.settings()?;
-    let thinking = Thinking::read(&settings);
+    let mut thinking = Thinking::read(&settings);
     let card = cast.speaker.as_str();
     let character = cast.card(shared)?;
     let server = Server::selected(shared, &settings, wanted.model.clone())?;
@@ -257,6 +257,17 @@ pub(super) async fn prepare(
     };
     let clock = Clock::now();
     let random_seed = random();
+    let home = cast.home();
+    let policy = chat::caching::Policy::for_turn(
+        shared,
+        &settings,
+        &home,
+        chat_id,
+        &avatar,
+        clock,
+        random_seed,
+    );
+    policy.cap_reasoning(&mut thinking);
     let context_of = |chat: &Chat, variables: &mut Variables| {
         let persona = persona_of(&settings, chat);
         let inputs = Inputs {
@@ -307,7 +318,6 @@ pub(super) async fn prepare(
     });
     let plan = Plan::of(kind, &chat)?;
     let mut prompted = Plan::prompted(plan.as_ref(), &chat);
-    let home = cast.home();
     let place = match &cast.ensemble {
         Some(ensemble) => Place::Group(&ensemble.group),
         None => Place::Card(card),
@@ -321,7 +331,8 @@ pub(super) async fn prepare(
         0,
     );
     let greeting = fill_greeting(&mut prompted, |text| filling.fill(text));
-    let persona = persona_of(&settings, &prompted);
+    let mut persona = persona_of(&settings, &prompted);
+    policy.stabilize_persona(&mut persona, &preset);
     let mut context = context_of(&prompted, &mut variables);
     context.summary = held(&chat).to_owned();
     let prepared = lore::prepare(
@@ -337,6 +348,8 @@ pub(super) async fn prepare(
             scripts: &scripts,
             kind,
             skip_wian: wanted.skip_wian,
+            stabilize: policy.stabilize,
+            prefix_seed: policy.prefix_seed,
         },
         &mut prompted,
         &mut context,
@@ -353,7 +366,13 @@ pub(super) async fn prepare(
         over_budget: lore_over_budget,
     } = prepared;
     let continuing = matches!(plan, Some(Plan::Continue(_)));
-    let rewritten = scripts.prompt_chat(&prompted, continuing, &context, &mut variables);
+    let rewritten = scripts.prompt_chat(
+        &prompted,
+        continuing,
+        &context,
+        &mut variables,
+        policy.cache_depth,
+    );
     let mut left_out = Vec::new();
     let rewritten = media::with_files(shared, &rewritten, &mut left_out);
     let reasoned = Reasoned {
@@ -403,7 +422,11 @@ pub(super) async fn prepare(
     }
     .gather();
     recalled.raise(&mut injections);
+    if policy.stabilize {
+        injections.stabilize(note.interval != 1);
+    }
     let mut builder = builder_settings(&preset, &settings);
+    policy.apply_builder(&mut builder);
     let generation = kind.generation(wanted.instruction);
     let (outgoing, exceeded, tools, variables) = match server {
         Some(server) => {
@@ -431,49 +454,30 @@ pub(super) async fn prepare(
             )
         }
         None => {
-            let built = build(Build {
-                preset: &preset,
-                chat: &rewritten,
-                persona_at: persona
-                    .as_ref()
-                    .map_or(Position::Nowhere, |found| found.position),
-                world_info: activated.as_ref(),
-                injections: &injections,
-                settings: &builder,
-                kind: generation,
-                group: names.as_deref(),
-                context: &context,
-                variables,
-                counter: &COUNTER,
-            });
-            let tools = if builder.function_calling {
-                let scripted = cast
-                    .ensemble
-                    .is_none()
-                    .then(|| Arc::new(Actions::new(shared, card, chat_id)) as Arc<dyn Action>);
-                Tools::read(&settings, scripted).with_policy(shared.outbound_policy())
-            } else {
-                Tools::default()
-            };
-            let sent = chat::Chat::new(
-                chat::Built {
-                    model: &model,
-                    prompt: built.messages,
+            let (sent, exceeded, tools, variables) = chat::Chat::build(
+                chat::Inputs {
+                    shared,
+                    settings: &settings,
                     preset: &preset,
-                    settings: &builder,
-                    file: &settings,
-                    tools: &tools,
-                    may_call: matches!(plan, Some(Plan::Append | Plan::Replace(_))),
+                    fields: &fields,
+                    builder: &builder,
+                    model: &model,
+                    cast,
+                    card,
+                    chat_id,
+                    prompted: &prompted,
+                    rewritten: &rewritten,
+                    persona: persona.as_ref(),
+                    activated: activated.as_ref(),
+                    injections: &injections,
+                    generation,
+                    group: names.as_deref(),
+                    context: &context,
+                    plan: plan.as_ref(),
                 },
-                &prompted,
-                Inlining::of(&fields),
+                variables,
             );
-            (
-                Outgoing::Chat(Box::new(sent)),
-                built.exceeded,
-                tools,
-                built.variables,
-            )
+            (Outgoing::Chat(Box::new(sent)), exceeded, tools, variables)
         }
     };
     Ok(Turn {
@@ -506,6 +510,7 @@ pub(super) async fn prepare(
         builder,
         scripts,
         context,
+        prefix_seed: policy.prefix_seed,
     })
 }
 

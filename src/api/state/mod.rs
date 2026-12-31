@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-pub(crate) use self::replies::{Busy, Replies};
+pub(crate) use self::replies::{Busy, Replies, SentPrompt};
 use crate::api::error::{Code, Error};
 use crate::api::routes::provider::discover::jobs::DiscoverJobs;
 use crate::extensions::script::quick_replies::Automatic;

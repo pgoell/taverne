@@ -1,11 +1,13 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use tokio::sync::Notify;
 
 use crate::api::error::{Code, Error};
 use crate::extensions::script::run::effect::Answers;
 use crate::prompt::build::chat_completion::message::Message;
+use crate::prompt::macros::context::Clock;
 
 /// Why a chat could not start a new reply or script run.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -28,6 +30,20 @@ impl Busy {
     }
 }
 
+/// The prompt a chat last sent to a provider that answered it, how far into
+/// `messages` the provider's cached prefix reached, and the pinned clock and
+/// random seed that produced its pre-history prompts until `ttl` elapses.
+#[derive(Clone, Debug)]
+pub(crate) struct SentPrompt {
+    pub(crate) model: String,
+    pub(crate) source: String,
+    pub(crate) messages: Vec<Message>,
+    pub(crate) cached_until: Option<usize>,
+    pub(crate) prefix_seed: Option<(Clock, u64)>,
+    pub(crate) sent_at: Instant,
+    pub(crate) ttl: Duration,
+}
+
 /// The replies under way, at most one per chat, each with the signal that
 /// stops it; the prompt each chat sent last, which the next turn's prompt is
 /// held against to find where the provider's cached prefix broke; and where a
@@ -35,7 +51,7 @@ impl Busy {
 #[derive(Debug, Default)]
 pub(crate) struct Replies {
     running: Mutex<HashMap<String, Arc<Notify>>>,
-    sent: Mutex<HashMap<String, Vec<Message>>>,
+    sent: Mutex<HashMap<String, SentPrompt>>,
     asking: Mutex<HashMap<String, Arc<Answers>>>,
     max_concurrent: Option<usize>,
 }
@@ -103,14 +119,24 @@ impl Replies {
     }
 
     /// The prompt chat `key` last sent to a provider that answered it.
-    pub(crate) fn last_sent(&self, key: &str) -> Option<Vec<Message>> {
+    pub(crate) fn last_sent(&self, key: &str) -> Option<SentPrompt> {
         let sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
         sent.get(key).cloned()
     }
 
+    /// The pinned `(clock, random_seed)` of chat `key`'s active cache window,
+    /// or `None` once the previous turn's cache TTL has elapsed.
+    pub(crate) fn prefix_seed(&self, key: &str) -> Option<(Clock, u64)> {
+        let sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = sent.get(key)?;
+        (held.sent_at.elapsed() < held.ttl)
+            .then_some(held.prefix_seed)
+            .flatten()
+    }
+
     /// Keeps `prompt` as the one chat `key` last sent to a provider that
     /// answered it.
-    pub(crate) fn keep_sent(&self, key: &str, prompt: Vec<Message>) {
+    pub(crate) fn keep_sent(&self, key: &str, prompt: SentPrompt) {
         let mut sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
         sent.insert(key.to_owned(), prompt);
     }

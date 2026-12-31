@@ -132,19 +132,19 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const next = asked($, "send", { text: $.model.draft, member: null, auto: false });
       return next === undefined
         ? $.model
-        : $.evolve({ ...sending($.model), reply: next.reply }).run(next.stream);
+        : $.evolve({ ...sending($.model), cacheBreak: null, reply: next.reply }).run(next.stream);
     },
     AskedReply: ($, { kind }) => {
       const next = asked($, kind, { text: "", member: null, auto: false });
       return next === undefined
         ? $.model
-        : $.evolve({ notice: "", reply: next.reply }).run(next.stream);
+        : $.evolve({ notice: "", cacheBreak: null, reply: next.reply }).run(next.stream);
     },
     ClickedMember: ($, { member }) => {
       const next = asked($, "send", { text: $.model.draft, member, auto: false });
       return next === undefined
         ? $.model
-        : $.evolve({ ...sending($.model), reply: next.reply }).run(next.stream);
+        : $.evolve({ ...sending($.model), cacheBreak: null, reply: next.reply }).run(next.stream);
     },
     ClickedAuto: ($) => {
       const open = target($);
@@ -153,7 +153,12 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const next = asked($, "send", { text: $.model.draft, member: null, auto: true });
       return next === undefined
         ? $.model
-        : $.evolve({ ...sending($.model), menu: false, reply: next.reply }).run(next.stream);
+        : $.evolve({
+            ...sending($.model),
+            cacheBreak: null,
+            menu: false,
+            reply: next.reply,
+          }).run(next.stream);
     },
     ClickedStop: ($) => {
       const open = target($);
@@ -188,10 +193,11 @@ export const ChatPageNoDeps = ChatPageDef.make({
       }),
     ReceivedSpeaker: ($, { member, name }) =>
       $.evolve({ reply: (reply) => (reply === null ? null : spokenBy(reply, member, name)) }),
-    FinishedTurn: ($, { revision, error }) =>
+    FinishedTurn: ($, { revision, error, cacheBreak }) =>
       $.evolve({
         reply: (reply) => (reply === null ? null : turnEnded(reply, revision)),
         notice: error ?? "",
+        cacheBreak: (current) => cacheBreak ?? current,
       }),
     FinishedReply: ($, { revision, error, text, cacheBreak }) =>
       $.model.impersonating
@@ -204,7 +210,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
         : $.evolve({
             reply: (reply) => ended(reply, revision),
             notice: error ?? "",
-            cacheBreak,
+            cacheBreak: (current) => cacheBreak ?? current,
             sent: null,
           }),
     EndedReply: ($, { error }) =>
