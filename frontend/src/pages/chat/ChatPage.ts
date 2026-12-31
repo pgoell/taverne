@@ -320,6 +320,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     ClickedToggleThinking: ($, { show }) => $.run(SwitchMessageLook.make({ showThinking: show })),
     ClickedToggleInternalStates: ($, { show }) =>
       $.run(SwitchMessageLook.make({ showInternalStates: show })),
+    ClickedToggleCost: ($, { show }) => $.run(SwitchMessageLook.make({ showCost: show })),
     ClickedDelete: ($, { index, from }) => {
       const open = target($);
       if (open === undefined || replying($.model.reply, open.page) || $.model.deleting !== null)

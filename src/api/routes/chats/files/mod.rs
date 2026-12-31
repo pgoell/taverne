@@ -157,6 +157,10 @@ pub struct Page {
     pub start: usize,
     /// The messages, every key as the file holds it.
     pub messages: Vec<Value>,
+    /// Total USD billed across every message and swipe in this chat, when any
+    /// cost is recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_cost: Option<f64>,
 }
 
 /// A new name for a chat.
@@ -433,7 +437,43 @@ pub(crate) fn paged(opened: &Opened, paging: &Paging, note: Note) -> Page {
         total: lines.len(),
         start,
         messages: lines[start..end].to_vec(),
+        total_cost: chat_cost(lines),
     }
+}
+
+/// Sums recorded USD costs across every message and non-active swipe in a chat.
+fn chat_cost(lines: &[Value]) -> Option<f64> {
+    let cost_of = |extra: &Value| {
+        extra
+            .get("usage")
+            .and_then(|usage| usage.get("cost"))
+            .and_then(Value::as_f64)
+            .filter(|cost| cost.is_finite() && *cost >= 0.0)
+    };
+    let mut total = 0.0;
+    let mut any = false;
+    for line in lines {
+        if let Some(cost) = line.get("extra").and_then(cost_of) {
+            total += cost;
+            any = true;
+        }
+        let shown = line
+            .get("swipe_id")
+            .and_then(Value::as_u64)
+            .and_then(|id| usize::try_from(id).ok());
+        if let Some(swipes) = line.get("swipe_info").and_then(Value::as_array) {
+            for (index, info) in swipes.iter().enumerate() {
+                if Some(index) == shown {
+                    continue;
+                }
+                if let Some(cost) = info.get("extra").and_then(cost_of) {
+                    total += cost;
+                    any = true;
+                }
+            }
+        }
+    }
+    any.then_some(total)
 }
 
 /// Renames a chat.

@@ -158,6 +158,7 @@ async fn settle(
 const LOOK: [&str; 3] = ["extension_settings", "taverne", "message_look"];
 const SHOW_THINKING: [&str; 3] = ["extension_settings", "taverne", "show_thinking"];
 const SHOW_INTERNAL_STATES: [&str; 3] = ["extension_settings", "taverne", "show_internal_states"];
+const SHOW_COST: [&str; 3] = ["extension_settings", "taverne", "show_cost"];
 
 /// How the HTML a reply draws, such as a phone or a call screen, looks.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, ToSchema, PartialEq, Eq)]
@@ -181,6 +182,8 @@ pub struct Look {
     pub show_thinking: bool,
     /// Whether `<internal_states>` tracker blocks appear below replies.
     pub show_internal_states: bool,
+    /// Whether messages and the chat header show their USD cost.
+    pub show_cost: bool,
 }
 
 /// Partial update for reply display preferences.
@@ -191,6 +194,7 @@ pub struct LookChange {
     pub look: Option<LookKind>,
     pub show_thinking: Option<bool>,
     pub show_internal_states: Option<bool>,
+    pub show_cost: Option<bool>,
 }
 
 fn look_of(settings: &Settings) -> Look {
@@ -206,10 +210,15 @@ fn look_of(settings: &Settings) -> Look {
         .at(&SHOW_INTERNAL_STATES)
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(true);
+    let show_cost = settings
+        .at(&SHOW_COST)
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
     Look {
         look,
         show_thinking,
         show_internal_states,
+        show_cost,
     }
 }
 
@@ -257,6 +266,9 @@ async fn change_look(
                 &SHOW_INTERNAL_STATES,
                 serde_json::Value::from(show_internal_states),
             );
+        }
+        if let Some(show_cost) = change.show_cost {
+            settings.set(&SHOW_COST, serde_json::Value::from(show_cost));
         }
         Ok(())
     })?;

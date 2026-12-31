@@ -167,6 +167,7 @@ export const AppNoDeps = Html.component({
       look: "theme" as const,
       show_thinking: true,
       show_internal_states: true,
+      show_cost: false,
     }));
     return ToastProvider(h, {
       key: "toasts",

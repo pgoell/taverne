@@ -158,6 +158,42 @@ async fn a_long_chat_opens_on_its_newest_page_alone() {
     let (_, before) = get(fixture.app(), &route(CARD, "Long", "?before=4900&limit=10")).await;
     assert_eq!(before["start"], 4890);
     assert_eq!(before["messages"][9]["mes"], "message 4899");
+    assert!(page.get("total_cost").is_none());
+}
+
+#[tokio::test]
+async fn total_cost_sums_across_all_pages_and_non_active_swipes() {
+    let fixture = Fixture::new("chats-total-cost");
+    let mut text = r#"{"user_name":"User","character_name":"Ada","chat_metadata":{}}"#.to_owned();
+    write!(
+        text,
+        "\n{{\"name\":\"Ada\",\"is_user\":false,\"mes\":\"old\",\"extra\":{{\"usage\":{{\"prompt\":10,\"cached\":0,\"completion\":5,\"cost\":0.015}}}}}}"
+    )
+    .unwrap();
+    for at in 1..105 {
+        write!(
+            text,
+            "\n{{\"name\":\"Ada\",\"is_user\":false,\"mes\":\"m {at}\"}}"
+        )
+        .unwrap();
+    }
+    write!(
+        text,
+        "\n{{\"name\":\"Ada\",\"is_user\":false,\"mes\":\"latest\",\"swipe_id\":1,\"swipes\":[\"first\",\"latest\"],\"extra\":{{\"usage\":{{\"prompt\":20,\"cached\":0,\"completion\":5,\"cost\":0.025}}}},\"swipe_info\":[{{\"extra\":{{\"usage\":{{\"prompt\":15,\"cached\":0,\"completion\":5,\"cost\":0.010}}}}}},{{\"extra\":{{\"usage\":{{\"prompt\":20,\"cached\":0,\"completion\":5,\"cost\":0.025}}}}}}]}}"
+    )
+    .unwrap();
+    let path = fixture
+        .data()
+        .file(Kind::Chats, &[CARD, "Priced.jsonl"])
+        .unwrap();
+    fixture.data().write(&path, &mut text.as_bytes()).unwrap();
+
+    let (status, page) = get(fixture.app(), &route(CARD, "Priced", "?limit=10")).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["messages"].as_array().unwrap().len(), 10);
+    let total = page["total_cost"].as_f64().expect("total_cost present");
+    assert!((total - 0.050).abs() < 1e-9, "got {total}");
 }
 
 #[tokio::test]

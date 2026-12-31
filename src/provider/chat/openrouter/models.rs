@@ -28,6 +28,7 @@ struct Architecture {
 struct Pricing {
     prompt: Option<String>,
     completion: Option<String>,
+    input_cache_read: Option<String>,
 }
 
 /// Reads the model list OpenRouter serves, dropping the fields a chat has no
@@ -54,6 +55,7 @@ fn model(entry: Entry) -> Model {
         price: Price {
             prompt: dollars(entry.pricing.prompt.as_deref()),
             completion: dollars(entry.pricing.completion.as_deref()),
+            cache_read: optional_dollars(entry.pricing.input_cache_read.as_deref()),
         },
         inputs: Inputs {
             image: takes("image"),
@@ -66,7 +68,11 @@ fn model(entry: Entry) -> Model {
 
 /// A price arrives as a string of US dollars per token.
 fn dollars(price: Option<&str>) -> f64 {
+    optional_dollars(price).unwrap_or_default()
+}
+
+fn optional_dollars(price: Option<&str>) -> Option<f64> {
     price
-        .and_then(|price| price.parse().ok())
-        .unwrap_or_default()
+        .and_then(|price| price.parse::<f64>().ok())
+        .filter(|price| price.is_finite() && *price >= 0.0)
 }

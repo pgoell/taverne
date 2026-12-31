@@ -13,12 +13,14 @@ export const MessageLookChangeArgs = {
   look: Schema.optional(MessageLook),
   showThinking: Schema.optional(Schema.Boolean),
   showInternalStates: Schema.optional(Schema.Boolean),
+  showCost: Schema.optional(Schema.Boolean),
 };
 
 export interface MessageLookChange {
   readonly look?: MessageLook | undefined;
   readonly showThinking?: boolean | undefined;
   readonly showInternalStates?: boolean | undefined;
+  readonly showCost?: boolean | undefined;
 }
 
 /** Builds the `PUT /api/media/look` payload from any subset of display preferences. */
@@ -26,10 +28,12 @@ export const messageLookPayload = ({
   look,
   showThinking,
   showInternalStates,
+  showCost,
 }: MessageLookChange): Media_LookChange => ({
   ...(look === undefined ? {} : { look }),
   ...(showThinking === undefined ? {} : { show_thinking: showThinking }),
   ...(showInternalStates === undefined ? {} : { show_internal_states: showInternalStates }),
+  ...(showCost === undefined ? {} : { show_cost: showCost }),
 });
 
 /** How replies drawn in HTML look, the same on every device. */

@@ -102,6 +102,10 @@ impl Reply {
                     prompt: earlier.prompt + now.prompt,
                     cached: earlier.cached + now.cached,
                     completion: earlier.completion + now.completion,
+                    cost: match (earlier.cost, now.cost) {
+                        (Some(a), Some(b)) => Some(a + b),
+                        (a, b) => a.or(b),
+                    },
                 }),
                 (earlier, now) => now.or(earlier),
             };
@@ -112,10 +116,15 @@ impl Reply {
             }
             let offered = matches!(&self.turn.outgoing, Outgoing::Chat(chat) if chat.may_call());
             if !arrived.calls_tools(offered) {
+                billed = self.priced(billed);
+                if let Some(usage) = &mut arrived.usage {
+                    usage.cost = billed.and_then(|total| total.cost);
+                }
                 break self.save(arrived, cache_break.take());
             }
             round += 1;
             if let Err(failed) = self.call_tools(&arrived, round).await {
+                billed = self.priced(billed);
                 let mut done = self.save(Arrived::default(), cache_break.take());
                 done.error = Some(failed);
                 break done;
@@ -133,6 +142,19 @@ impl Reply {
         }
         let _gone = self.out.send(Streamed::Done(&done).event());
         done
+    }
+
+    /// Fills in an estimated USD cost from cached model pricing when the
+    /// provider reported token counts without a billed cost.
+    fn priced(&self, usage: Option<Usage>) -> Option<Usage> {
+        let mut usage = usage?;
+        if usage.cost.is_none()
+            && let Ok(settings) = self.shared.settings()
+            && let Some(price) = self.shared.cached_price(&settings, self.turn.model())
+        {
+            usage.cost = price.cost(usage);
+        }
+        Some(usage)
     }
 
     /// Where this prompt stops starting with the one the chat sent last,

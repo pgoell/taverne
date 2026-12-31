@@ -290,7 +290,7 @@ pub enum Finish {
 }
 
 /// A piece of a reply as it arrives.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// Text for the person to read.
     Text(String),
@@ -303,14 +303,16 @@ pub enum Event {
     ToolCalls(Vec<ToolCall>),
 }
 
-/// The tokens one reply was billed for.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// The tokens and USD cost one reply was billed for.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Usage {
     /// Every token of the prompt, cached or not.
     pub prompt: u64,
     /// The tokens of the prompt read from the provider's cache.
     pub cached: u64,
     pub completion: u64,
+    /// Total USD billed for the reply, when reported or computed.
+    pub cost: Option<f64>,
 }
 
 impl Usage {
@@ -345,6 +347,23 @@ impl Stream for Events {
 pub struct Price {
     pub prompt: f64,
     pub completion: f64,
+    /// Discounted rate per prompt token read from the provider's cache, when advertised.
+    pub cache_read: Option<f64>,
+}
+
+impl Price {
+    /// Estimates the USD cost of `usage` from per-token prices, or `None` when
+    /// the model has no known non-zero pricing.
+    pub fn cost(self, usage: Usage) -> Option<f64> {
+        if self.prompt <= 0.0 && self.completion <= 0.0 {
+            return None;
+        }
+        let cached_rate = self.cache_read.unwrap_or(self.prompt);
+        let total = usage.uncached() as f64 * self.prompt
+            + usage.cached as f64 * cached_rate
+            + usage.completion as f64 * self.completion;
+        (total.is_finite() && total >= 0.0).then_some(total)
+    }
 }
 
 /// A model a provider offers.

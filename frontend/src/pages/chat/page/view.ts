@@ -280,6 +280,7 @@ const lookOf = (h: ViewH) => {
     look: settings?.look ?? ("theme" as const),
     showThinking: settings?.show_thinking ?? true,
     showInternalStates: settings?.show_internal_states ?? true,
+    showCost: settings?.show_cost ?? false,
   };
 };
 
@@ -310,7 +311,8 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
     who.portrait === undefined ? streaming(model.reply) && model.reply?.auto === true : null;
   const display = displayOf(h, who, persona);
   const unallowed = orUndefined(h.queries.display)?.unallowed ?? [];
-  const { look, showThinking, showInternalStates } = lookOf(h);
+  const { look, showThinking, showInternalStates, showCost } = lookOf(h);
+  const totalCost = typeof page?.total_cost === "number" ? page.total_cost : undefined;
   const controls = controlsOf(model, page, card, chat);
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
     ...(card === undefined
@@ -337,6 +339,8 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
           chats,
           parentChat: parentChatOf(page?.header),
           total,
+          totalCost,
+          showCost,
           history: model.history,
           searching: model.searching,
           inspecting: model.inspecting,
@@ -363,6 +367,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
           display,
           showThinking,
           showInternalStates,
+          showCost,
           at: h.props.at,
           older,
           loadingEarlier: model.loadingEarlier,
@@ -404,6 +409,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
           look,
           showThinking,
           showInternalStates,
+          showCost,
         }),
       ),
     SidePanel(h, {

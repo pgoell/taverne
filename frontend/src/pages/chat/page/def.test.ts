@@ -8,10 +8,16 @@ import { describe, expect, it } from "vitest";
 import { Taverne } from "../../../api/Taverne.ts";
 import { type Character, ReadCharacter } from "../../../queries/characters/ReadCharacter.ts";
 import { AppRoute } from "../../../routes.ts";
-import { ChatPageMessage, PickSwipe } from "../actions.ts";
+import { ChatPageMessage, PickSwipe, SwitchMessageLook } from "../actions.ts";
 import { ChatPageNoDeps } from "../ChatPage.ts";
 import type { Picture } from "../extensions/caption/PictureRow.ts";
-import { type ChatPage, type Message, parentChatOf, usageBadge } from "../messages/Message.ts";
+import {
+  type ChatPage,
+  formatCost,
+  type Message,
+  parentChatOf,
+  usageBadge,
+} from "../messages/Message.ts";
 import { prependEarlier, shownMessages } from "../messages/reply/Pending.ts";
 import { StreamReply } from "../messages/reply/Stream.ts";
 import { restored, sending } from "./def.ts";
@@ -161,6 +167,28 @@ describe("usageBadge", () => {
     const badge = usageBadge({ name: "Mira", mes: "hi", extra: { token_count: 42 } });
     expect(badge).toEqual({ label: "42t", title: "42 completion tokens", cached: false });
   });
+
+  it("formats message costs cleanly across ranges", () => {
+    expect(formatCost(0)).toBe("$0.00");
+    expect(formatCost(0.00003)).toBe("<$0.0001");
+    expect(formatCost(0.0004)).toBe("$0.0004");
+    expect(formatCost(0.0042)).toBe("$0.0042");
+    expect(formatCost(0.0348)).toBe("$0.035");
+    expect(formatCost(0.142)).toBe("$0.14");
+    expect(formatCost(1.256)).toBe("$1.26");
+
+    const badge = usageBadge({
+      name: "Mira",
+      mes: "hi",
+      extra: {
+        token_count: 80,
+        model: "anthropic/claude-sonnet-4",
+        usage: { prompt: 1000, cached: 900, completion: 80, cost: 0.0042 },
+      },
+    });
+    expect(badge?.costLabel).toBe("$0.0042");
+    expect(badge?.title).toContain("$0.0042");
+  });
 });
 
 describe("rewind and parentChatOf", () => {
@@ -191,7 +219,11 @@ const collectMounts = (node: View.Node<unknown, unknown>, found: Array<Mount.Any
   return found;
 };
 
-const opened = (named: Pick<Character, "name" | "chatName">, message: Message) =>
+const opened = (
+  named: Pick<Character, "name" | "chatName">,
+  message: Message,
+  options?: { readonly showCost?: boolean; readonly totalCost?: number },
+) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ChatPageNoDeps, {
       owner: { card: named.name },
@@ -212,6 +244,7 @@ const opened = (named: Pick<Character, "name" | "chatName">, message: Message) =
         start: 0,
         messages: [message],
         note: { prompt: "", interval: 0, position: 1, depth: 4, role: 0 },
+        ...(options?.totalCost === undefined ? {} : { total_cost: options.totalCost }),
       })
       .loaded("character", {
         ...named,
@@ -223,7 +256,12 @@ const opened = (named: Pick<Character, "name" | "chatName">, message: Message) =
       })
       .loaded("personas", { personas: [], active: null })
       .loaded("media", { forbid: false, allowed: [], forbidden: [] })
-      .loaded("look", { look: "theme", show_thinking: true, show_internal_states: true })
+      .loaded("look", {
+        look: "theme",
+        show_thinking: true,
+        show_internal_states: true,
+        show_cost: options?.showCost ?? false,
+      })
       .loaded("display", { scripts: [], unallowed: [] })
       .loaded("captioning", { auto_mode: false, source: "multimodal", prompt: "", template: "" })
       .loaded("commands", [])
@@ -343,6 +381,37 @@ describe("the name a character goes by in a chat", () => {
       ).toHaveCount(0);
       s.expectHas(StreamReply).resolve(StreamReply, ChatPageMessage.LostReply());
       for (const mount of collectMounts(s.view)) s.expectMount(mount);
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+
+  it("hides message and chat costs until toggled on", () => {
+    Effect.gen(function* () {
+      const priced: Message = {
+        name: "Alice",
+        mes: "Hi.",
+        extra: { usage: { prompt: 1000, cached: 500, completion: 50, cost: 0.0042 } },
+      };
+      const s = yield* opened({ name: "Alice", chatName: "Alice" }, priced, {
+        showCost: false,
+        totalCost: 0.142,
+      });
+
+      s.expect(Locator.text("$0.0042", { exact: true })).toHaveCount(0);
+      s.expect(Locator.text("$0.14", { exact: true })).toHaveCount(0);
+
+      s.click(Locator.attr("aria-label", "Chat menu"));
+      s.click(Locator.text("Costs", { exact: true }))
+        .expectHas(SwitchMessageLook)
+        .resolve(SwitchMessageLook, ChatPageMessage.ChangedChat());
+
+      s.loaded("look", {
+        look: "theme",
+        show_thinking: true,
+        show_internal_states: true,
+        show_cost: true,
+      });
+      s.expect(Locator.text("$0.0042", { exact: true })).toHaveCount(1);
+      s.expect(Locator.text("$0.14", { exact: true })).toHaveCount(1);
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });

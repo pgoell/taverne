@@ -25,6 +25,7 @@ import { DrawPicture } from "../extensions/images/Drawing.ts";
 import { Microphone } from "../extensions/speech/Dictation.ts";
 import { AutoNarration, arrived } from "../extensions/speech/Narrator.ts";
 import { FocusAtEnd } from "../messages/Controls.ts";
+import { formatCost } from "../messages/Message.ts";
 import { type Reply, streaming } from "../messages/reply/Pending.ts";
 import { PersonaPicker } from "../persona/Persona.ts";
 import { CommandBar } from "../script/CommandBar.ts";
@@ -142,6 +143,8 @@ export const Header = (
     readonly chats: ReadonlyArray<Chats_Summary>;
     readonly parentChat: string | undefined;
     readonly total: number;
+    readonly totalCost: number | undefined;
+    readonly showCost: boolean;
     readonly history: boolean;
     readonly searching: boolean;
     readonly inspecting: boolean;
@@ -268,6 +271,16 @@ export const Header = (
           ),
         )
         .children(`${options.total} ${options.total === 1 ? "message" : "messages"}`),
+      options.showCost &&
+        options.totalCost !== undefined &&
+        h.span
+          .class(
+            cn(
+              "shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:px-2.5 sm:py-1",
+            ),
+          )
+          .attr("title", `Total cost of this chat: ${formatCost(options.totalCost)}`)
+          .children(formatCost(options.totalCost)),
       options.chats.length > 0 && ChatMenuButton(h, options.menu),
     );
 

@@ -2,6 +2,7 @@ import type { Html } from "@effect/ui/html";
 import {
   BookOpenText,
   Brain,
+  DollarSign,
   EllipsisVertical,
   FileJson,
   FileText,
@@ -207,6 +208,7 @@ type Options = {
   readonly look: MessageLook;
   readonly showThinking: boolean;
   readonly showInternalStates: boolean;
+  readonly showCost: boolean;
 };
 
 /**
@@ -248,6 +250,13 @@ export const ChatMenu = (h: H, options: Options) => {
           }),
           on: options.showInternalStates,
           state: options.showInternalStates ? "On" : "Off",
+        }),
+        Row(h, {
+          icon: DollarSign,
+          label: "Costs",
+          message: ChatPageMessage.ClickedToggleCost({ show: !options.showCost }),
+          on: options.showCost,
+          state: options.showCost ? "On" : "Off",
         }),
         Row(h, {
           icon: Palette,

@@ -11,7 +11,7 @@ use crate::extensions::script::quick_replies::Automatic;
 use crate::extensions::script::run::Budget as ScriptBudget;
 use crate::extensions::script::tools::Registered;
 use crate::prompt::injection::vectors::settings::Source;
-use crate::provider::backend::{Backend, Effort, Inputs, Model, Request};
+use crate::provider::backend::{Backend, Effort, Inputs, Model, Price, Request};
 use crate::provider::chat::compatible::Dialect;
 use crate::provider::chat::connect::{Api, Client};
 use crate::provider::chat::openrouter::embeddings::Embeddings;
@@ -59,9 +59,17 @@ pub struct Shared {
     key_env: Option<Arc<HashMap<String, Key>>>,
 }
 
+/// Cached capabilities and pricing of one model from the last model list read.
+#[derive(Clone, Copy, Debug, Default)]
+struct CachedModel {
+    inputs: Inputs,
+    reasoning: bool,
+    price: Price,
+}
+
 /// What the models of the provider whose list was read last take besides
-/// text, and whether the provider advertised reasoning support for each.
-type Kept = (Option<Service>, HashMap<String, (Inputs, bool)>);
+/// text, whether the provider advertised reasoning support, and their prices.
+type Kept = (Option<Service>, HashMap<String, CachedModel>);
 
 /// A client for the provider the settings connect to.
 pub(crate) struct Connected {
@@ -319,17 +327,22 @@ impl Shared {
         let mut kept = self.inputs.lock().unwrap_or_else(PoisonError::into_inner);
         kept.0 = Some(connected.service);
         kept.1.clear();
-        kept.1.extend(
-            found
-                .iter()
-                .map(|model| (model.id.clone(), (model.inputs, model.reasoning))),
-        );
+        kept.1.extend(found.iter().map(|model| {
+            (
+                model.id.clone(),
+                CachedModel {
+                    inputs: model.inputs,
+                    reasoning: model.reasoning,
+                    price: model.price,
+                },
+            )
+        }));
         Ok(found)
     }
 
     /// What the cached model list for the connected provider knows of `model`,
     /// or `None` when no list has been read for the connected provider yet.
-    fn cached_model(&self, settings: &Settings, model: &str) -> Option<(Inputs, bool)> {
+    fn cached_model(&self, settings: &Settings, model: &str) -> Option<CachedModel> {
         let service = Connection::read(settings).ok().map(|source| source.service);
         let kept = self.inputs.lock().unwrap_or_else(PoisonError::into_inner);
         (kept.0.is_some() && kept.0 == service)
@@ -341,8 +354,8 @@ impl Shared {
     /// none. A model the list does not name takes text alone.
     pub(crate) async fn inputs(&self, model: &str) -> Result<Inputs, Error> {
         let settings = self.settings()?;
-        if let Some((inputs, _)) = self.cached_model(&settings, model) {
-            return Ok(inputs);
+        if let Some(cached) = self.cached_model(&settings, model) {
+            return Ok(cached.inputs);
         }
         let found = self.fetch_models().await?;
         Ok(found
@@ -350,6 +363,14 @@ impl Shared {
             .find(|found| found.id == model)
             .map(|found| found.inputs)
             .unwrap_or_default())
+    }
+
+    /// Cached per-token pricing for `model` on the connected provider, when
+    /// known from the last model list read.
+    pub(crate) fn cached_price(&self, settings: &Settings, model: &str) -> Option<Price> {
+        self.cached_model(settings, model)
+            .map(|cached| cached.price)
+            .filter(|price| price.prompt > 0.0 || price.completion > 0.0)
     }
 
     /// Whether reasoning is active for `request` on `client`, combining the
@@ -364,7 +385,7 @@ impl Shared {
         self.settings()
             .ok()
             .and_then(|settings| self.cached_model(&settings, &request.model))
-            .is_some_and(|(_, reasoning)| reasoning)
+            .is_some_and(|cached| cached.reasoning)
     }
 
     /// The replies under way, and the prompt each chat sent last.

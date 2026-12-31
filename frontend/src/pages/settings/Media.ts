@@ -32,6 +32,7 @@ const MediaMessage = UiSchema.TaggedEnum({
   ChoseLook: { look: MessageLook },
   ToggledThinking: { show: Schema.Boolean },
   ToggledInternalStates: { show: Schema.Boolean },
+  ToggledCost: { show: Schema.Boolean },
   ToggledScript: { id: Schema.String, disabled: Schema.Boolean },
   ToggledAllowed: {
     kind: Display_SourceKind,
@@ -342,6 +343,24 @@ const RegexPanel = (h: H, overview: Display_Overview | undefined) => {
   );
 };
 
+const DisplayToggle = (
+  h: H,
+  label: string,
+  description: string,
+  on: boolean,
+  message: MediaMessage,
+  border = false,
+) =>
+  h.div
+    .class(cn("flex items-center gap-4", border && "border-t border-border pt-3"))
+    .children(
+      Switch(h, on, label, message),
+      h.div.children(
+        h.div.class(cn("text-sm font-medium")).children(label),
+        h.p.class(cn("text-sm text-muted-foreground")).children(description),
+      ),
+    );
+
 const view = MediaDef.fragment((h, model: typeof MediaModel.Type) => {
   const external = AsyncResult.getOrElse(h.queries.external, () => undefined);
   const overview = AsyncResult.getOrElse(h.queries.regex, () => undefined);
@@ -354,10 +373,12 @@ const view = MediaDef.fragment((h, model: typeof MediaModel.Type) => {
     look: "theme" as const,
     show_thinking: true,
     show_internal_states: true,
+    show_cost: false,
   }));
   const written = lookSettings.look === "written";
   const showThinking = lookSettings.show_thinking;
   const showInternalStates = lookSettings.show_internal_states;
+  const showCost = lookSettings.show_cost;
   return h.div
     .class(cn("flex flex-col gap-4"))
     .children(
@@ -367,46 +388,35 @@ const view = MediaDef.fragment((h, model: typeof MediaModel.Type) => {
         "Reply display",
         "Control which auxiliary sections appear alongside roleplay prose.",
       ).children(
-        h.div
-          .class(cn("flex items-center gap-4"))
-          .children(
-            Switch(
-              h,
-              showThinking,
-              "Show thinking blocks",
-              MediaMessage.ToggledThinking({ show: !showThinking }),
-            ),
-            h.div.children(
-              h.div.class(cn("text-sm font-medium")).children("Show thinking blocks"),
-              h.p
-                .class(cn("text-sm text-muted-foreground"))
-                .children(
-                  showThinking
-                    ? "Reasoning appears as a quiet collapsible line above replies."
-                    : "Reasoning stays hidden on replies; only a brief live status shows while waiting for story text.",
-                ),
-            ),
-          ),
-        h.div
-          .class(cn("flex items-center gap-4 border-t border-border pt-3"))
-          .children(
-            Switch(
-              h,
-              showInternalStates,
-              "Show internal states",
-              MediaMessage.ToggledInternalStates({ show: !showInternalStates }),
-            ),
-            h.div.children(
-              h.div.class(cn("text-sm font-medium")).children("Show internal states"),
-              h.p
-                .class(cn("text-sm text-muted-foreground"))
-                .children(
-                  showInternalStates
-                    ? "Tracker blocks appear closed by default below replies and stream immediately."
-                    : "Internal states and folded tracker sections are hidden from replies.",
-                ),
-            ),
-          ),
+        DisplayToggle(
+          h,
+          "Show thinking blocks",
+          showThinking
+            ? "Reasoning appears as a quiet collapsible line above replies."
+            : "Reasoning stays hidden on replies; only a brief live status shows while waiting for story text.",
+          showThinking,
+          MediaMessage.ToggledThinking({ show: !showThinking }),
+        ),
+        DisplayToggle(
+          h,
+          "Show internal states",
+          showInternalStates
+            ? "Tracker blocks appear closed by default below replies and stream immediately."
+            : "Internal states and folded tracker sections are hidden from replies.",
+          showInternalStates,
+          MediaMessage.ToggledInternalStates({ show: !showInternalStates }),
+          true,
+        ),
+        DisplayToggle(
+          h,
+          "Show costs",
+          showCost
+            ? "Each message and the chat header show their USD cost when available."
+            : "Message and chat costs stay hidden.",
+          showCost,
+          MediaMessage.ToggledCost({ show: !showCost }),
+          true,
+        ),
       ),
       Panel(
         h,
@@ -490,6 +500,8 @@ export const MediaNoDeps = MediaDef.make({
       $.evolve({ error: "" }).run(ChangeMessageLook.make({ showThinking: show })),
     ToggledInternalStates: ($, { show }) =>
       $.evolve({ error: "" }).run(ChangeMessageLook.make({ showInternalStates: show })),
+    ToggledCost: ($, { show }) =>
+      $.evolve({ error: "" }).run(ChangeMessageLook.make({ showCost: show })),
     ToggledScript: ($, { id, disabled }) =>
       $.evolve({ error: "" }).run(ToggleGlobalScript.make({ id, disabled })),
     ToggledAllowed: ($, { kind, api, name, allowed }) =>

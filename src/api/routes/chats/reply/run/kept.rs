@@ -176,6 +176,7 @@ impl Reply {
                     self.turn.builder.continue_postfix.as_str()
                 };
                 let continued = self.repair(&format!("{before}{postfix}{text}"), complete);
+                let extra = merge_continued_usage(chat.lines().get(index), extra);
                 if !chat.edit(index, &continued) || !chat.set_extra(index, extra) {
                     return Err(ChatError::NoMessage(index));
                 }
@@ -278,6 +279,47 @@ impl Reply {
         }
         extra
     }
+}
+
+/// Accumulates previous token counts and USD cost onto a continued message so
+/// continuing a reply keeps the full cost of all requests that built it.
+fn merge_continued_usage(
+    previous: Option<&Value>,
+    mut extra: Map<String, Value>,
+) -> Map<String, Value> {
+    let Some(prior) = previous
+        .and_then(|line| line.get("extra"))
+        .and_then(|extra| extra.get("usage"))
+        .and_then(Value::as_object)
+    else {
+        return extra;
+    };
+    let Some(Value::Object(current)) = extra.get_mut("usage") else {
+        return extra;
+    };
+    let sum_u64 = |key: &str| {
+        prior.get(key).and_then(Value::as_u64).unwrap_or_default()
+            + current.get(key).and_then(Value::as_u64).unwrap_or_default()
+    };
+    let prompt = sum_u64("prompt");
+    let cached = sum_u64("cached");
+    let completion = sum_u64("completion");
+    current.insert("prompt".to_owned(), prompt.into());
+    current.insert("cached".to_owned(), cached.into());
+    current.insert("completion".to_owned(), completion.into());
+    let valid = |map: &Map<String, Value>| {
+        map.get("cost")
+            .and_then(Value::as_f64)
+            .filter(|n| n.is_finite() && *n >= 0.0)
+    };
+    if let Some(cost) = match (valid(prior), valid(current)) {
+        (Some(a), Some(b)) => Some(a + b),
+        (a, b) => a.or(b),
+    } {
+        current.insert("cost".to_owned(), cost.into());
+    }
+    extra.insert("token_count".to_owned(), completion.into());
+    extra
 }
 
 fn has_timers(timers: &Value) -> bool {
