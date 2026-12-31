@@ -177,7 +177,7 @@ describe("usageBadge", () => {
     expect(formatCost(0.142)).toBe("$0.14");
     expect(formatCost(1.256)).toBe("$1.26");
 
-    const badge = usageBadge({
+    const priced: Message = {
       name: "Mira",
       mes: "hi",
       extra: {
@@ -185,9 +185,14 @@ describe("usageBadge", () => {
         model: "anthropic/claude-sonnet-4",
         usage: { prompt: 1000, cached: 900, completion: 80, cost: 0.0042 },
       },
-    });
-    expect(badge?.costLabel).toBe("$0.0042");
-    expect(badge?.title).toContain("$0.0042");
+    };
+    const hidden = usageBadge(priced, false);
+    expect(hidden?.costLabel).toBeUndefined();
+    expect(hidden?.title).not.toContain("$0.0042");
+
+    const shown = usageBadge(priced, true);
+    expect(shown?.costLabel).toBe("$0.0042");
+    expect(shown?.title).toContain("$0.0042");
   });
 });
 

@@ -432,3 +432,89 @@ async fn a_closure_that_writes_the_chat_keeps_its_write_and_the_round() {
     let kept = scene.file().header().and_then(Header::variables).cloned();
     assert_eq!(kept.map(Value::Object), Some(json!({"n": "1"})));
 }
+
+#[tokio::test]
+async fn tool_call_rounds_do_not_double_count_cost_in_chat_total() {
+    let tool_round = |text: Option<&str>, cost: f64| {
+        let mut pieces = Vec::new();
+        if let Some(text) = text {
+            pieces.push(data(&json!({"choices": [{"delta": {"content": text}}]})));
+        }
+        pieces.push(data(&json!({
+            "choices": [{"delta": {"tool_calls": [{
+                "index": 0,
+                "id": "call_1",
+                "type": "function",
+                "function": {"name": "roll_dice", "arguments": r#"{"formula":"1d6"}"#},
+            }]}}]
+        })));
+        pieces.push(data(&json!({
+            "choices": [{"delta": {}, "finish_reason": "tool_calls"}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 10, "cost": cost},
+        })));
+        pieces.push("data: [DONE]\n\n".to_owned());
+        Answer::Stream {
+            pieces,
+            pause: std::time::Duration::ZERO,
+        }
+    };
+    let final_round = |text: &str, cost: f64| Answer::Stream {
+        pieces: vec![
+            data(&json!({"choices": [{"delta": {"content": text}}]})),
+            data(&json!({
+                "choices": [{"delta": {}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 120, "completion_tokens": 9, "cost": cost},
+            })),
+            "data: [DONE]\n\n".to_owned(),
+        ],
+        pause: std::time::Duration::ZERO,
+    };
+
+    let (scene, revision) = Scene::new(
+        "reply-tools-cost",
+        vec![
+            tool_round(Some("Let me check."), 0.01),
+            final_round("Rolled.", 0.02),
+            tool_round(None, 0.01),
+            final_round("Silent roll.", 0.02),
+        ],
+    )
+    .await;
+    offer_tools(&scene);
+
+    let first = scene
+        .reply(json!({"revision": revision, "text": "Roll.", "model": MODEL}))
+        .await;
+    let first_done = done(&first);
+    assert!((first_done["usage"]["cost"].as_f64().unwrap() - 0.03).abs() < 1e-9);
+    assert!(
+        (first_done["message"]["extra"]["usage"]["cost"]
+            .as_f64()
+            .unwrap()
+            - 0.02)
+            .abs()
+            < 1e-9
+    );
+
+    let (status, page) = crate::ask(scene.app.clone(), "GET", &scene.path(""), None).await;
+    assert_eq!(status, axum::http::StatusCode::OK);
+    let total = page["total_cost"].as_f64().expect("total_cost");
+    assert!((total - 0.03).abs() < 1e-9, "got {total}");
+
+    let second = scene
+        .reply(json!({"revision": first_done["revision"], "text": "Again.", "model": MODEL}))
+        .await;
+    let second_done = done(&second);
+    assert!(
+        (second_done["message"]["extra"]["usage"]["cost"]
+            .as_f64()
+            .unwrap()
+            - 0.03)
+            .abs()
+            < 1e-9
+    );
+
+    let (_, page) = crate::ask(scene.app.clone(), "GET", &scene.path(""), None).await;
+    let total = page["total_cost"].as_f64().expect("total_cost");
+    assert!((total - 0.06).abs() < 1e-9, "got {total}");
+}

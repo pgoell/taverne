@@ -17,6 +17,7 @@ use super::{CARD, CHAT, now};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
 use crate::extensions::script::quick_replies::triggers;
+use crate::provider::backend::Usage;
 use crate::store::characters::Characters;
 use crate::store::chats::{ChatInfo, Opened, Revision, Start, humanized};
 use crate::store::index::{Hit, Owner, Recent};
@@ -443,13 +444,7 @@ pub(crate) fn paged(opened: &Opened, paging: &Paging, note: Note) -> Page {
 
 /// Sums recorded USD costs across every message and non-active swipe in a chat.
 fn chat_cost(lines: &[Value]) -> Option<f64> {
-    let cost_of = |extra: &Value| {
-        extra
-            .get("usage")
-            .and_then(|usage| usage.get("cost"))
-            .and_then(Value::as_f64)
-            .filter(|cost| cost.is_finite() && *cost >= 0.0)
-    };
+    let cost_of = |extra: &Value| Usage::from_extra(extra).and_then(|usage| usage.cost);
     let mut total = 0.0;
     let mut any = false;
     for line in lines {

@@ -21,7 +21,7 @@ use crate::format::chat::{Chat, NewMessage, Speaker};
 use crate::prompt::build::reasoning::stored::Reasoning;
 use crate::prompt::macros::context::variables::Store;
 use crate::prompt::regex::script::Placement;
-use crate::provider::backend::Finish;
+use crate::provider::backend::{Finish, Usage};
 use crate::store::chats::ChatError;
 use crate::store::settings::file::Settings;
 
@@ -289,36 +289,18 @@ fn merge_continued_usage(
 ) -> Map<String, Value> {
     let Some(prior) = previous
         .and_then(|line| line.get("extra"))
-        .and_then(|extra| extra.get("usage"))
-        .and_then(Value::as_object)
+        .and_then(Usage::from_extra)
     else {
         return extra;
     };
-    let Some(Value::Object(current)) = extra.get_mut("usage") else {
+    let Some(current) = Usage::from_extra(&Value::Object(extra.clone())) else {
         return extra;
     };
-    let sum_u64 = |key: &str| {
-        prior.get(key).and_then(Value::as_u64).unwrap_or_default()
-            + current.get(key).and_then(Value::as_u64).unwrap_or_default()
-    };
-    let prompt = sum_u64("prompt");
-    let cached = sum_u64("cached");
-    let completion = sum_u64("completion");
-    current.insert("prompt".to_owned(), prompt.into());
-    current.insert("cached".to_owned(), cached.into());
-    current.insert("completion".to_owned(), completion.into());
-    let valid = |map: &Map<String, Value>| {
-        map.get("cost")
-            .and_then(Value::as_f64)
-            .filter(|n| n.is_finite() && *n >= 0.0)
-    };
-    if let Some(cost) = match (valid(prior), valid(current)) {
-        (Some(a), Some(b)) => Some(a + b),
-        (a, b) => a.or(b),
-    } {
-        current.insert("cost".to_owned(), cost.into());
+    let combined = prior + current;
+    extra.insert("token_count".to_owned(), combined.completion.into());
+    if let Ok(used) = serde_json::to_value(Used::of(combined)) {
+        extra.insert("usage".to_owned(), used);
     }
-    extra.insert("token_count".to_owned(), completion.into());
     extra
 }
 

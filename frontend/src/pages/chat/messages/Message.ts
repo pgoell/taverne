@@ -121,7 +121,8 @@ export const formatCost = (cost: number): string => {
   return `$${cost.toFixed(2)}`;
 };
 
-const costOf = (message: Message): string | undefined => {
+const costOf = (message: Message, showCost: boolean): string | undefined => {
+  if (!showCost) return undefined;
   const cost = message.extra?.usage?.cost;
   return typeof cost === "number" && Number.isFinite(cost) && cost >= 0
     ? formatCost(cost)
@@ -134,6 +135,7 @@ const joined = (parts: ReadonlyArray<string | undefined>): string =>
 /** Summary of a message's token, prompt-cache, and cost metadata for its header. */
 export const usageBadge = (
   message: Message,
+  showCost = false,
 ):
   | {
       readonly label: string;
@@ -144,7 +146,7 @@ export const usageBadge = (
     }
   | undefined => {
   const usage = message.extra?.usage;
-  const costLabel = costOf(message);
+  const costLabel = costOf(message, showCost);
   const tokens = message.extra?.token_count ?? usage?.completion;
   if (tokens === undefined && costLabel === undefined) return undefined;
   const model = message.extra?.model;

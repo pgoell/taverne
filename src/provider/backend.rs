@@ -303,6 +303,11 @@ pub enum Event {
     ToolCalls(Vec<ToolCall>),
 }
 
+/// Filters a USD cost to finite, non-negative numbers.
+pub fn valid_cost(cost: f64) -> Option<f64> {
+    (cost.is_finite() && cost >= 0.0).then_some(cost)
+}
+
 /// The tokens and USD cost one reply was billed for.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Usage {
@@ -319,6 +324,50 @@ impl Usage {
     /// The tokens of the prompt the provider read afresh.
     pub fn uncached(&self) -> u64 {
         self.prompt.saturating_sub(self.cached)
+    }
+
+    /// Combines two optional USD costs, keeping whichever side is known.
+    pub fn sum_cost(one: Option<f64>, other: Option<f64>) -> Option<f64> {
+        match (one, other) {
+            (Some(a), Some(b)) => valid_cost(a + b),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// Reads stored usage from a chat message's `extra` object.
+    pub fn from_extra(extra: &serde_json::Value) -> Option<Self> {
+        let usage = extra.get("usage")?.as_object()?;
+        Some(Self {
+            prompt: usage
+                .get("prompt")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or_default(),
+            cached: usage
+                .get("cached")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or_default(),
+            completion: usage
+                .get("completion")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or_default(),
+            cost: usage
+                .get("cost")
+                .and_then(serde_json::Value::as_f64)
+                .and_then(valid_cost),
+        })
+    }
+}
+
+impl std::ops::Add for Usage {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            prompt: self.prompt + other.prompt,
+            cached: self.cached + other.cached,
+            completion: self.completion + other.completion,
+            cost: Self::sum_cost(self.cost, other.cost),
+        }
     }
 }
 
@@ -362,7 +411,7 @@ impl Price {
         let total = usage.uncached() as f64 * self.prompt
             + usage.cached as f64 * cached_rate
             + usage.completion as f64 * self.completion;
-        (total.is_finite() && total >= 0.0).then_some(total)
+        valid_cost(total)
     }
 }
 

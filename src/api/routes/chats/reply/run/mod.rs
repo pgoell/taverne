@@ -93,20 +93,14 @@ impl Reply {
         let mut cache_break = None;
         let mut round = 0;
         let mut billed: Option<Usage> = None;
+        let mut unkept_cost: Option<f64> = None;
         let mut done = loop {
             let mut arrived = self
                 .receive(self.turn.split.clone(), round == 0, &mut cache_break)
                 .await;
+            arrived.usage = self.priced(arrived.usage);
             billed = match (billed, arrived.usage) {
-                (Some(earlier), Some(now)) => Some(Usage {
-                    prompt: earlier.prompt + now.prompt,
-                    cached: earlier.cached + now.cached,
-                    completion: earlier.completion + now.completion,
-                    cost: match (earlier.cost, now.cost) {
-                        (Some(a), Some(b)) => Some(a + b),
-                        (a, b) => a.or(b),
-                    },
-                }),
+                (Some(earlier), Some(now)) => Some(earlier + now),
                 (earlier, now) => now.or(earlier),
             };
             arrived.text = self.turn.cleaned(&arrived.text);
@@ -114,17 +108,21 @@ impl Reply {
             if !arrived.reasoning.is_empty() {
                 arrived.reasoning = self.turn.received(&arrived.reasoning, Placement::Reasoning);
             }
+            if let Some(usage) = &mut arrived.usage {
+                usage.cost = Usage::sum_cost(unkept_cost, usage.cost);
+            }
             let offered = matches!(&self.turn.outgoing, Outgoing::Chat(chat) if chat.may_call());
             if !arrived.calls_tools(offered) {
-                billed = self.priced(billed);
-                if let Some(usage) = &mut arrived.usage {
-                    usage.cost = billed.and_then(|total| total.cost);
-                }
                 break self.save(arrived, cache_break.take());
             }
+            let saved_round = !arrived.text.is_empty() || !arrived.reasoning.is_empty();
+            unkept_cost = if saved_round {
+                None
+            } else {
+                arrived.usage.and_then(|usage| usage.cost).or(unkept_cost)
+            };
             round += 1;
             if let Err(failed) = self.call_tools(&arrived, round).await {
-                billed = self.priced(billed);
                 let mut done = self.save(Arrived::default(), cache_break.take());
                 done.error = Some(failed);
                 break done;

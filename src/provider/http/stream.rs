@@ -4,7 +4,7 @@ use std::pin::Pin;
 use futures_util::{Stream, StreamExt};
 use serde_json::{Map, Value};
 
-use crate::provider::backend::{Event, Finish, ToolCall, Usage};
+use crate::provider::backend::{Event, Finish, ToolCall, Usage, valid_cost};
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
 
@@ -250,12 +250,12 @@ fn usage(field: &Value) -> Option<Usage> {
 /// platform fee.
 /// <https://openrouter.ai/docs/use-cases/usage-accounting>
 fn usage_cost(field: &Value) -> Option<f64> {
-    let valid = |value: &Value| value.as_f64().filter(|n| n.is_finite() && *n >= 0.0);
+    let valid = |value: &Value| value.as_f64().and_then(valid_cost);
     let direct = valid(&field["cost"]);
     if field["is_byok"].as_bool() == Some(true)
         && let Some(upstream) = valid(&field["cost_details"]["upstream_inference_cost"])
     {
-        return Some(direct.unwrap_or(0.0) + upstream);
+        return valid_cost(direct.unwrap_or(0.0) + upstream);
     }
     direct
 }

@@ -1,4 +1,4 @@
-use crate::provider::backend::{Inputs, Model, Price};
+use crate::provider::backend::{Inputs, Model, Price, valid_cost};
 use crate::provider::error::ProviderError;
 
 #[derive(serde::Deserialize)]
@@ -74,5 +74,5 @@ fn dollars(price: Option<&str>) -> f64 {
 fn optional_dollars(price: Option<&str>) -> Option<f64> {
     price
         .and_then(|price| price.parse::<f64>().ok())
-        .filter(|price| price.is_finite() && *price >= 0.0)
+        .and_then(valid_cost)
 }

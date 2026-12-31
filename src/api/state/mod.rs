@@ -370,7 +370,6 @@ impl Shared {
     pub(crate) fn cached_price(&self, settings: &Settings, model: &str) -> Option<Price> {
         self.cached_model(settings, model)
             .map(|cached| cached.price)
-            .filter(|price| price.prompt > 0.0 || price.completion > 0.0)
     }
 
     /// Whether reasoning is active for `request` on `client`, combining the

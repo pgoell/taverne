@@ -240,7 +240,7 @@ const CharacterHeader = (
 ) => {
   const { message } = shown;
   const hidden = message.is_system === true;
-  const badge = usageBadge(message);
+  const badge = usageBadge(message, showCost);
   const time = sentAt(message);
   return h.header.class(cn("mb-1.5 flex items-center gap-2.5 sm:mb-2")).children(
     card === undefined ? Initials(h, message.name, "bg-muted") : Avatar(h, card, message.name),
