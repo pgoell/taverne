@@ -271,6 +271,7 @@ export const SwipeCardBody = <M>(
         h.div
           .class(cn("flex flex-col gap-4"))
           .children(
+            DetailSection(h, "Creator notes", details.creatorNotes, media, "discover-notes"),
             DetailSection(h, "Description", details.description, media, "discover-desc"),
             DetailSection(h, "Personality", details.personality, media, "discover-pers"),
             DetailSection(h, "Scenario", details.scenario, media, "discover-scen"),
@@ -295,7 +296,6 @@ export const SwipeCardBody = <M>(
                       ),
                     ),
                 ),
-            DetailSection(h, "Creator notes", details.creatorNotes, media, "discover-notes"),
             !hasDetails &&
               h.p
                 .class(cn("text-xs text-muted-foreground"))
