@@ -29,6 +29,7 @@ export const Message = Schema.Struct({
           prompt: Schema.Number,
           cached: Schema.Number,
           completion: Schema.Number,
+          cost: Schema.optionalKey(Schema.NullOr(Schema.Number)),
         }),
       ),
       type: Schema.optionalKey(Schema.String),
@@ -74,6 +75,7 @@ export const ChatPage = Schema.Struct({
   /** The chat's first line, which carries `chat_metadata`. */
   header: Schema.optionalKey(Schema.Json),
   note: Note,
+  total_cost: Schema.optionalKey(Schema.NullOr(Schema.Number)),
 });
 export type ChatPage = typeof ChatPage.Type;
 
@@ -110,38 +112,70 @@ export const parentChatOf = (header: unknown): string | undefined => {
   return typeof main === "string" && main !== "" ? main : undefined;
 };
 
-/** Summary of a message's token and prompt-cache usage for its header metadata. */
+/** Formats a USD cost cleanly for message metadata and chat totals. */
+export const formatCost = (cost: number): string => {
+  if (cost <= 0) return "$0.00";
+  if (cost < 0.0001) return "<$0.0001";
+  if (cost < 0.01) return `$${cost.toFixed(4)}`;
+  if (cost < 0.1) return `$${cost.toFixed(3)}`;
+  return `$${cost.toFixed(2)}`;
+};
+
+const costOf = (message: Message, showCost: boolean): string | undefined => {
+  if (!showCost) return undefined;
+  const cost = message.extra?.usage?.cost;
+  return typeof cost === "number" && Number.isFinite(cost) && cost >= 0
+    ? formatCost(cost)
+    : undefined;
+};
+
+const joined = (parts: ReadonlyArray<string | undefined>): string =>
+  parts.filter((part): part is string => part !== undefined).join(" - ");
+
+/** Summary of a message's token, prompt-cache, and cost metadata for its header. */
 export const usageBadge = (
   message: Message,
+  showCost = false,
 ):
   | {
       readonly label: string;
       readonly title: string;
       readonly cached: boolean;
       readonly cacheLabel?: string;
+      readonly costLabel?: string;
     }
   | undefined => {
   const usage = message.extra?.usage;
+  const costLabel = costOf(message, showCost);
   const tokens = message.extra?.token_count ?? usage?.completion;
-  if (tokens === undefined) return undefined;
+  if (tokens === undefined && costLabel === undefined) return undefined;
   const model = message.extra?.model;
+  const costExtra = costLabel === undefined ? {} : { costLabel };
   if (usage === undefined || usage.prompt <= 0) {
+    const tokenNote =
+      tokens === undefined
+        ? undefined
+        : model === undefined
+          ? `${tokens} completion tokens`
+          : `${tokens} tokens`;
     return {
-      label: `${tokens}t`,
-      title: model === undefined ? `${tokens} completion tokens` : `${tokens} tokens - ${model}`,
+      label: tokens !== undefined ? `${tokens}t` : (costLabel ?? ""),
+      title: joined([tokenNote, costLabel, model]),
       cached: false,
+      ...costExtra,
     };
   }
   const pct = Math.min(100, Math.round((usage.cached / usage.prompt) * 100));
-  const detail = [
-    `${usage.prompt.toLocaleString()} prompt (${usage.cached.toLocaleString()} cached, ${pct}%)`,
-    `${usage.completion.toLocaleString()} completion`,
-    ...(model === undefined ? [] : [model]),
-  ].join(" - ");
   return {
     label: usage.cached > 0 ? `${tokens}t - ${pct}% cached` : `${tokens}t`,
-    title: detail,
+    title: joined([
+      `${usage.prompt.toLocaleString()} prompt (${usage.cached.toLocaleString()} cached, ${pct}%)`,
+      `${usage.completion.toLocaleString()} completion`,
+      costLabel,
+      model,
+    ]),
     cached: usage.cached > 0,
     cacheLabel: `${pct}% cached`,
+    ...costExtra,
   };
 };

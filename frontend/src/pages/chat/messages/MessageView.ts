@@ -49,6 +49,7 @@ interface Drawn {
   readonly display: Display;
   readonly showThinking: boolean;
   readonly showInternalStates: boolean;
+  readonly showCost: boolean;
   /**
    * How many shown messages are newer than this one, as SillyTavern counts
    * the depth display scripts read: hidden ones left out, and none for a
@@ -235,10 +236,11 @@ const CharacterHeader = (
   controls: Controls,
   card: string | undefined,
   actionsInHeader: boolean,
+  showCost: boolean,
 ) => {
   const { message } = shown;
   const hidden = message.is_system === true;
-  const badge = usageBadge(message);
+  const badge = usageBadge(message, showCost);
   const time = sentAt(message);
   return h.header.class(cn("mb-1.5 flex items-center gap-2.5 sm:mb-2")).children(
     card === undefined ? Initials(h, message.name, "bg-muted") : Avatar(h, card, message.name),
@@ -263,6 +265,12 @@ const CharacterHeader = (
             h.span
               .class(cn(badge.cached ? "font-medium text-positive/85" : "text-muted-foreground"))
               .children(badge.cacheLabel),
+          showCost &&
+            badge?.costLabel !== undefined &&
+            h.span.attr("aria-hidden", "true").children("-"),
+          showCost &&
+            badge?.costLabel !== undefined &&
+            h.span.class(cn("text-muted-foreground")).children(badge.costLabel),
         ),
     ),
     actionsInHeader && Toolbar(h, shown, controls, "shrink-0 justify-end", true),
@@ -284,7 +292,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
     .class(characterRowClass(streaming))
     .attr(messageAttribute, String(shown.index))
     .children(
-      CharacterHeader(h, shown, controls, card, actionsInHeader),
+      CharacterHeader(h, shown, controls, card, actionsInHeader, options.showCost),
       h.div
         .class(
           cn(
@@ -491,6 +499,7 @@ const Rows = (h: H, shown: ReadonlyArray<Shown>, options: Drawn) => {
     display: options.display,
     showThinking: options.showThinking,
     showInternalStates: options.showInternalStates,
+    showCost: options.showCost,
   });
   const depths = depthsOf(
     shown.map((row) => row.message.is_system === true),

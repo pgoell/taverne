@@ -74,6 +74,7 @@ impl Reader for Candidate {
                 prompt: count("promptTokenCount"),
                 cached: count("cachedContentTokenCount"),
                 completion: count("candidatesTokenCount") + count("thoughtsTokenCount"),
+                cost: None,
             });
         }
         Ok(())

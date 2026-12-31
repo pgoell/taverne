@@ -4,7 +4,7 @@ use std::pin::Pin;
 use futures_util::{Stream, StreamExt};
 use serde_json::{Map, Value};
 
-use crate::provider::backend::{Event, Finish, ToolCall, Usage};
+use crate::provider::backend::{Event, Finish, ToolCall, Usage, valid_cost};
 use crate::provider::error::ProviderError;
 use crate::provider::key::Key;
 
@@ -230,7 +230,7 @@ fn call(built: Value) -> ToolCall {
 
 /// The `usage` object the last chunk carries, with the cached part of the
 /// prompt under `prompt_tokens_details`, or under `prompt_cache_hit_tokens`
-/// from DeepSeek.
+/// from DeepSeek, and the billed USD cost when OpenRouter reports it.
 /// <https://openrouter.ai/docs/use-cases/usage-accounting>
 /// <https://api-docs.deepseek.com/guides/kv_cache>
 fn usage(field: &Value) -> Option<Usage> {
@@ -241,7 +241,23 @@ fn usage(field: &Value) -> Option<Usage> {
             .or_else(|| field["prompt_cache_hit_tokens"].as_u64())
             .unwrap_or_default(),
         completion: field["completion_tokens"].as_u64().unwrap_or_default(),
+        cost: usage_cost(field),
     })
+}
+
+/// USD billed for one request: OpenRouter's `cost`, plus `upstream_inference_cost`
+/// when `is_byok` is true so BYOK requests report total spend rather than only the
+/// platform fee.
+/// <https://openrouter.ai/docs/use-cases/usage-accounting>
+fn usage_cost(field: &Value) -> Option<f64> {
+    let valid = |value: &Value| value.as_f64().and_then(valid_cost);
+    let direct = valid(&field["cost"]);
+    if field["is_byok"].as_bool() == Some(true)
+        && let Some(upstream) = valid(&field["cost_details"]["upstream_inference_cost"])
+    {
+        return valid_cost(direct.unwrap_or(0.0) + upstream);
+    }
+    direct
 }
 
 fn finish(reason: &str) -> Finish {
@@ -335,6 +351,7 @@ mod tests {
                 prompt: 12,
                 cached: 0,
                 completion: 5,
+                cost: None,
             })]
         );
         let own = json!({"prompt_tokens": 7, "completion_tokens": 3});
@@ -344,6 +361,44 @@ mod tests {
                 prompt: 7,
                 cached: 0,
                 completion: 3,
+                cost: None,
+            })]
+        );
+    }
+
+    #[test]
+    fn usage_reads_direct_and_byok_costs() {
+        let standard = json!({
+            "choices": [],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.0042}
+        });
+        assert_eq!(
+            read(&standard),
+            [Event::Usage(Usage {
+                prompt: 100,
+                cached: 0,
+                completion: 20,
+                cost: Some(0.0042),
+            })]
+        );
+
+        let byok = json!({
+            "choices": [],
+            "usage": {
+                "prompt_tokens": 100,
+                "completion_tokens": 20,
+                "cost": 0.0005,
+                "is_byok": true,
+                "cost_details": {"upstream_inference_cost": 0.01}
+            }
+        });
+        assert_eq!(
+            read(&byok),
+            [Event::Usage(Usage {
+                prompt: 100,
+                cached: 0,
+                completion: 20,
+                cost: Some(0.0105),
             })]
         );
     }

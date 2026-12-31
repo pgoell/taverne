@@ -177,6 +177,47 @@ async fn sends_a_message_and_saves_the_streamed_reply_with_its_tokens() {
 }
 
 #[tokio::test]
+async fn records_provider_cost_on_messages_continues_and_chat_total() {
+    let priced = |text: &str, cost: f64| Answer::Stream {
+        pieces: vec![
+            fake::data(&json!({"choices": [{"delta": {"content": text}}]})),
+            fake::data(&json!({
+                "choices": [{"delta": {}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 10, "cost": cost},
+            })),
+            "data: [DONE]\n\n".to_owned(),
+        ],
+        pause: Duration::ZERO,
+    };
+    let (scene, revision) = Scene::new(
+        "reply-cost",
+        vec![priced("First.", 0.0042), priced("More.", 0.0018)],
+    )
+    .await;
+
+    let first = scene
+        .reply(json!({"revision": revision, "text": "Hi.", "model": MODEL}))
+        .await;
+    let first_done = done(&first);
+    assert_eq!(first_done["usage"]["cost"], 0.0042);
+    assert_eq!(first_done["message"]["extra"]["usage"]["cost"], 0.0042);
+
+    let continued = scene
+        .reply(json!({"revision": first_done["revision"], "kind": "continue", "model": MODEL}))
+        .await;
+    let continued_done = done(&continued);
+    let saved_cost = continued_done["message"]["extra"]["usage"]["cost"]
+        .as_f64()
+        .expect("saved cost");
+    assert!((saved_cost - 0.006).abs() < 1e-9, "got {saved_cost}");
+
+    let (status, page) = ask(scene.app.clone(), "GET", &scene.path(""), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let total = page["total_cost"].as_f64().expect("chat total_cost");
+    assert!((total - 0.006).abs() < 1e-9, "got {total}");
+}
+
+#[tokio::test]
 async fn regenerates_swipes_and_continues_the_last_reply() {
     let answers = vec![
         quick(&["First."], 0),

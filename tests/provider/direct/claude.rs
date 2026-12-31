@@ -75,7 +75,8 @@ async fn streams_text_thinking_and_the_cached_part_of_the_prompt() {
             Event::Usage(Usage {
                 prompt: 95,
                 cached: 80,
-                completion: 3
+                completion: 3,
+                cost: None,
             }),
         ]
     );

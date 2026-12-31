@@ -187,6 +187,7 @@ async fn reports_the_cached_and_the_uncached_prompt_tokens() {
         prompt: 5000,
         cached: 4800,
         completion: 12,
+        cost: None,
     };
     assert_eq!(
         events,

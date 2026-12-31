@@ -136,7 +136,8 @@ async fn deepseek_streams_reasoning_and_counts_its_cache_hits() {
             Event::Usage(Usage {
                 prompt: 900,
                 cached: 640,
-                completion: 12
+                completion: 12,
+                cost: None,
             }),
         ]
     );

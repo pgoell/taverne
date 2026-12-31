@@ -290,7 +290,7 @@ pub enum Finish {
 }
 
 /// A piece of a reply as it arrives.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// Text for the person to read.
     Text(String),
@@ -303,20 +303,71 @@ pub enum Event {
     ToolCalls(Vec<ToolCall>),
 }
 
-/// The tokens one reply was billed for.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Filters a USD cost to finite, non-negative numbers.
+pub fn valid_cost(cost: f64) -> Option<f64> {
+    (cost.is_finite() && cost >= 0.0).then_some(cost)
+}
+
+/// The tokens and USD cost one reply was billed for.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Usage {
     /// Every token of the prompt, cached or not.
     pub prompt: u64,
     /// The tokens of the prompt read from the provider's cache.
     pub cached: u64,
     pub completion: u64,
+    /// Total USD billed for the reply, when reported or computed.
+    pub cost: Option<f64>,
 }
 
 impl Usage {
     /// The tokens of the prompt the provider read afresh.
     pub fn uncached(&self) -> u64 {
         self.prompt.saturating_sub(self.cached)
+    }
+
+    /// Combines two optional USD costs, keeping whichever side is known.
+    pub fn sum_cost(one: Option<f64>, other: Option<f64>) -> Option<f64> {
+        match (one, other) {
+            (Some(a), Some(b)) => valid_cost(a + b),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// Reads stored usage from a chat message's `extra` object.
+    pub fn from_extra(extra: &serde_json::Value) -> Option<Self> {
+        let usage = extra.get("usage")?.as_object()?;
+        Some(Self {
+            prompt: usage
+                .get("prompt")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or_default(),
+            cached: usage
+                .get("cached")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or_default(),
+            completion: usage
+                .get("completion")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or_default(),
+            cost: usage
+                .get("cost")
+                .and_then(serde_json::Value::as_f64)
+                .and_then(valid_cost),
+        })
+    }
+}
+
+impl std::ops::Add for Usage {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            prompt: self.prompt + other.prompt,
+            cached: self.cached + other.cached,
+            completion: self.completion + other.completion,
+            cost: Self::sum_cost(self.cost, other.cost),
+        }
     }
 }
 
@@ -345,6 +396,23 @@ impl Stream for Events {
 pub struct Price {
     pub prompt: f64,
     pub completion: f64,
+    /// Discounted rate per prompt token read from the provider's cache, when advertised.
+    pub cache_read: Option<f64>,
+}
+
+impl Price {
+    /// Estimates the USD cost of `usage` from per-token prices, or `None` when
+    /// the model has no known non-zero pricing.
+    pub fn cost(self, usage: Usage) -> Option<f64> {
+        if self.prompt <= 0.0 && self.completion <= 0.0 {
+            return None;
+        }
+        let cached_rate = self.cache_read.unwrap_or(self.prompt);
+        let total = usage.uncached() as f64 * self.prompt
+            + usage.cached as f64 * cached_rate
+            + usage.completion as f64 * self.completion;
+        valid_cost(total)
+    }
 }
 
 /// A model a provider offers.

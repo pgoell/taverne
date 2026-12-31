@@ -93,6 +93,7 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ClickedToggleLook: { look: MessageLook },
   ClickedToggleThinking: { show: Schema.Boolean },
   ClickedToggleInternalStates: { show: Schema.Boolean },
+  ClickedToggleCost: { show: Schema.Boolean },
   ClickedDelete: { index: Schema.Number, from: Schema.Boolean },
   ClickedAllowMedia: {},
   ClickedUndo: {},

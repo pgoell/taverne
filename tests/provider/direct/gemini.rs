@@ -59,7 +59,8 @@ async fn streams_thoughts_text_and_the_implicitly_cached_tokens() {
             Event::Usage(Usage {
                 prompt: 1200,
                 cached: 1024,
-                completion: 10
+                completion: 10,
+                cost: None,
             }),
         ]
     );

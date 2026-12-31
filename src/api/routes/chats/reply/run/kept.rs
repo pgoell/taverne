@@ -21,7 +21,7 @@ use crate::format::chat::{Chat, NewMessage, Speaker};
 use crate::prompt::build::reasoning::stored::Reasoning;
 use crate::prompt::macros::context::variables::Store;
 use crate::prompt::regex::script::Placement;
-use crate::provider::backend::Finish;
+use crate::provider::backend::{Finish, Usage};
 use crate::store::chats::ChatError;
 use crate::store::settings::file::Settings;
 
@@ -176,6 +176,7 @@ impl Reply {
                     self.turn.builder.continue_postfix.as_str()
                 };
                 let continued = self.repair(&format!("{before}{postfix}{text}"), complete);
+                let extra = merge_continued_usage(chat.lines().get(index), extra);
                 if !chat.edit(index, &continued) || !chat.set_extra(index, extra) {
                     return Err(ChatError::NoMessage(index));
                 }
@@ -278,6 +279,29 @@ impl Reply {
         }
         extra
     }
+}
+
+/// Accumulates previous token counts and USD cost onto a continued message so
+/// continuing a reply keeps the full cost of all requests that built it.
+fn merge_continued_usage(
+    previous: Option<&Value>,
+    mut extra: Map<String, Value>,
+) -> Map<String, Value> {
+    let Some(prior) = previous
+        .and_then(|line| line.get("extra"))
+        .and_then(Usage::from_extra)
+    else {
+        return extra;
+    };
+    let Some(current) = Usage::from_extra(&Value::Object(extra.clone())) else {
+        return extra;
+    };
+    let combined = prior + current;
+    extra.insert("token_count".to_owned(), combined.completion.into());
+    if let Ok(used) = serde_json::to_value(Used::of(combined)) {
+        extra.insert("usage".to_owned(), used);
+    }
+    extra
 }
 
 fn has_timers(timers: &Value) -> bool {

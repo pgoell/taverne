@@ -139,7 +139,7 @@ pub enum Ended {
     Failed,
 }
 
-/// The tokens a reply was billed for.
+/// The tokens and USD cost a reply was billed for.
 #[derive(Clone, Copy, Debug, Serialize, ToSchema)]
 #[schema(as = reply::Used)]
 pub struct Used {
@@ -148,6 +148,9 @@ pub struct Used {
     /// The tokens of the prompt read from the provider's cache.
     pub cached: u64,
     pub completion: u64,
+    /// Total USD billed for the reply, when reported or known from model pricing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<f64>,
 }
 
 impl Used {
@@ -156,6 +159,7 @@ impl Used {
             prompt: usage.prompt,
             cached: usage.cached,
             completion: usage.completion,
+            cost: usage.cost,
         }
     }
 }
