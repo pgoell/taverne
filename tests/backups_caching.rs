@@ -188,6 +188,7 @@ async fn caching_settings_round_trip_with_defaults() {
             "cachingAtDepth": 2,
             "enableSystemPromptCache": true,
             "extendedTTL": false,
+            "stabilizePrefix": true,
         })
     );
 
@@ -196,7 +197,7 @@ async fn caching_settings_round_trip_with_defaults() {
         json_req(
             "PUT",
             "/api/caching/settings",
-            &json!({ "cachingAtDepth": -1, "extendedTTL": true }),
+            &json!({ "cachingAtDepth": -1, "extendedTTL": true, "stabilizePrefix": false }),
         ),
     )
     .await;
@@ -207,6 +208,7 @@ async fn caching_settings_round_trip_with_defaults() {
             "cachingAtDepth": -1,
             "enableSystemPromptCache": true,
             "extendedTTL": true,
+            "stabilizePrefix": false,
         })
     );
 }

@@ -7,6 +7,7 @@
 use serde_json::{Map, Value};
 
 use crate::prompt::build::context::Kind;
+use crate::prompt::macros::context::Clock;
 use crate::store::presets::chat_completion::Preset;
 
 const NEW_CHAT: &str = "[Start a new Chat]";
@@ -177,6 +178,12 @@ pub struct Settings {
     /// `function_calling`: whether the model is offered tools, and the chat's
     /// tool calls go back to it.
     pub function_calling: bool,
+    /// Keeps the cached prefix stable across turns by clamping absolute
+    /// preset injections to depth 0 and pinning examples ahead of history.
+    pub stabilize_prefix: bool,
+    /// Pinned clock and random seed used for prompts before `chatHistory`
+    /// while a provider cache entry stays warm.
+    pub prefix_seed: Option<(Clock, u64)>,
 }
 
 impl Default for Settings {
@@ -213,6 +220,8 @@ impl Default for Settings {
             pin_examples: false,
             history_step: HISTORY_STEP,
             function_calling: false,
+            stabilize_prefix: false,
+            prefix_seed: None,
         }
     }
 }

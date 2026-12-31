@@ -251,6 +251,18 @@ impl Entry {
         out.retain(|name| !name.is_empty());
         out
     }
+
+    /// Whether this entry activates unconditionally on every turn of a chat, so
+    /// placing it inside the cached system prompt cannot cause prefix misses.
+    pub fn is_static(&self) -> bool {
+        self.constant
+            && self.delay == 0
+            && self.cooldown == 0
+            && self.delay_until_recursion == 0
+            && (!self.use_probability || self.probability >= CERTAIN)
+            && self.triggers.is_empty()
+            && self.group.is_empty()
+    }
 }
 
 /// A lorebook: a name the result reports entries under, where it came from,

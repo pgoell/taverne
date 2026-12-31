@@ -193,6 +193,26 @@ impl Prompts {
         depths
     }
 
+    /// Moves moving in-chat injections (`depth > 0`) and volatile prompt-head
+    /// injections (summaries, vector recall, and interval-gated author's notes)
+    /// to depth 0 in the uncached tail so the cached prefix stays unchanged.
+    pub fn stabilize(&mut self, authors_note_dynamic: bool) {
+        use crate::prompt::injection::summary::MEMORY;
+        use crate::prompt::injection::vectors::recall::{CHAT, DATA_BANK};
+        for prompt in &mut self.raised {
+            if prompt.place == Place::InChat && prompt.depth > 0 {
+                prompt.depth = 0;
+                continue;
+            }
+            let volatile = matches!(prompt.key.as_str(), MEMORY | CHAT | DATA_BANK)
+                || (authors_note_dynamic && prompt.key == AUTHORS_NOTE);
+            if volatile && matches!(prompt.place, Place::BeforePrompt | Place::InPrompt) {
+                prompt.place = Place::InChat;
+                prompt.depth = 0;
+            }
+        }
+    }
+
     fn joined(
         &self,
         wanted: impl Fn(&Prompt) -> bool,

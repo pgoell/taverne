@@ -95,27 +95,42 @@ impl Collection {
     /// SillyTavern's `getCharacterCardFields` hands the whole turn.
     pub(super) fn prepare(
         request: &Request<'_>,
+        prefix_fields: &Context,
         fields: &Context,
         variables: &mut Variables,
     ) -> Self {
         let preset = request.preset;
+        let history_at = preset
+            .order()
+            .iter()
+            .position(|entry| entry.identifier == super::CHAT_HISTORY);
         let mut entries = Vec::new();
-        for ordered in preset.order() {
+        for (position, ordered) in preset.order().iter().enumerate() {
             let Some(prompt) = preset.prompt(&ordered.identifier) else {
                 continue;
             };
+            let before_history =
+                history_at.is_none_or(|at| position < at) && prompt.injection_position != 1;
+            let eval_fields = if before_history {
+                prefix_fields
+            } else {
+                fields
+            };
             if ordered.enabled {
-                entries.push(Entry::of(prompt, &prompt.content, fields, variables));
+                entries.push(Entry::of(prompt, &prompt.content, eval_fields, variables));
             } else if ordered.identifier == MAIN {
                 entries.push(Entry {
                     disabled: true,
-                    ..Entry::of(prompt, "", fields, variables)
+                    ..Entry::of(prompt, "", eval_fields, variables)
                 });
             }
         }
-        for (identifier, role, text, beside) in markers(request, fields, variables) {
+        for (identifier, role, text, beside, in_prefix) in
+            markers(request, prefix_fields, fields, variables)
+        {
+            let eval_fields = if in_prefix { prefix_fields } else { fields };
             let prepared = Entry {
-                text: evaluate(&text, fields, variables),
+                text: evaluate(&text, eval_fields, variables),
                 beside_main: beside,
                 ..Entry::marker(identifier, role, request)
             };
@@ -127,15 +142,29 @@ impl Collection {
                 None => entries.push(prepared),
             }
         }
+        if request.settings.stabilize_prefix {
+            for entry in &mut entries {
+                if entry.absolute && entry.depth > 0 {
+                    entry.depth = 0;
+                }
+            }
+        }
         let mut collection = Self { entries };
         let settings = request.settings;
         if settings.prefer_character_prompt {
-            collection.override_with(MAIN, &fields.char_prompt, fields, variables);
+            collection.override_with(MAIN, &prefix_fields.char_prompt, prefix_fields, variables);
         }
         if settings.prefer_character_jailbreak {
             collection.override_with(JAILBREAK, &fields.char_instruction, fields, variables);
         }
         collection
+    }
+
+    /// Whether dialogue examples sit before chat history in this preset.
+    pub(super) fn examples_before_history(&self) -> bool {
+        self.index(super::DIALOGUE_EXAMPLES)
+            .zip(self.index(super::CHAT_HISTORY))
+            .is_some_and(|(examples, history)| examples < history)
     }
 
     /// Where `identifier` stands, or `None` when the request sends no such
@@ -249,6 +278,28 @@ impl Entry {
     }
 }
 
+/// Returns `(prefix_fields, live_fields)`, pinning clock and random seed on
+/// `prefix_fields` when `prefix_seed` is set.
+pub(super) fn resolved_pair(
+    request: &Request<'_>,
+    variables: &mut Variables,
+) -> (Context, Context) {
+    let collapse = request.settings.collapse_newlines;
+    let Some((clock, random_seed)) = request.settings.prefix_seed else {
+        let fields = resolved_fields(request.context, collapse, variables);
+        return (fields.clone(), fields);
+    };
+    let pinned = Context {
+        clock,
+        random_seed,
+        ..request.context.clone()
+    };
+    (
+        resolved_fields(&pinned, collapse, variables),
+        resolved_fields(request.context, collapse, variables),
+    )
+}
+
 /// The context with every card field resolved as `baseChatReplace` resolves
 /// it: its macros run, its newlines collapsed when the settings ask, and every
 /// `\r` dropped. SillyTavern resolves these once per turn and every prompt
@@ -310,9 +361,10 @@ fn collapse(text: &str) -> String {
 /// does not carry them.
 fn markers(
     request: &Request<'_>,
+    prefix_fields: &Context,
     fields: &Context,
     variables: &mut Variables,
-) -> Vec<(&'static str, Role, String, Option<Beside>)> {
+) -> Vec<(&'static str, Role, String, Option<Beside>, bool)> {
     let settings = request.settings;
     let found = request.world_info;
     let mut out = vec![
@@ -324,40 +376,45 @@ fn markers(
                 settings,
             ),
             None,
+            true,
         ),
         (
             "worldInfoAfter",
             Role::System,
             world_info(&joined(found.map(|found| found.after.as_slice())), settings),
             None,
+            true,
         ),
         (
             "charDescription",
             Role::System,
-            fields.description.clone(),
+            prefix_fields.description.clone(),
             None,
+            true,
         ),
         (
             "charPersonality",
             Role::System,
             formatted(
-                &fields.personality,
+                &prefix_fields.personality,
                 &settings.personality_format,
-                fields,
+                prefix_fields,
                 variables,
             ),
             None,
+            true,
         ),
         (
             "scenario",
             Role::System,
             formatted(
-                &fields.scenario,
+                &prefix_fields.scenario,
                 &settings.scenario_format,
-                fields,
+                prefix_fields,
                 variables,
             ),
             None,
+            true,
         ),
     ];
     out.push((
@@ -365,12 +422,14 @@ fn markers(
         Role::System,
         evaluate(&settings.impersonation_prompt, fields, variables),
         None,
+        false,
     ));
     out.push((
         GROUP_NUDGE,
         Role::System,
         evaluate(&settings.group_nudge_prompt, fields, variables),
         None,
+        false,
     ));
     if let Some(memory) = request.injections.get(MEMORY) {
         out.push((
@@ -378,14 +437,17 @@ fn markers(
             Role::of_injected(memory.role),
             memory.text.clone(),
             beside_main(memory.place),
+            false,
         ));
     }
     if let Some(note) = request.injections.get(AUTHORS_NOTE) {
+        let beside = beside_main(note.place);
         out.push((
             AUTHORS_NOTE_PROMPT,
             Role::of_injected(note.role),
             note.text.clone(),
-            beside_main(note.place),
+            beside,
+            beside.is_some(),
         ));
     }
     for (identifier, key) in recall::PROMPTS {
@@ -395,12 +457,19 @@ fn markers(
                 Role::of_injected(prompt.role),
                 prompt.text.clone(),
                 beside_main(prompt.place),
+                false,
             ));
         }
     }
     let persona = &request.context.persona;
     if request.persona_at == Position::InPrompt && !persona.is_empty() {
-        out.push(("personaDescription", Role::System, persona.clone(), None));
+        out.push((
+            "personaDescription",
+            Role::System,
+            persona.clone(),
+            None,
+            true,
+        ));
     }
     out
 }

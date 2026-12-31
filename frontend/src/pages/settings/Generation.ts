@@ -34,6 +34,7 @@ const GenerationMessage = UiSchema.TaggedEnum({
     cachingAtDepth: Schema.optional(Schema.Number),
     enableSystemPromptCache: Schema.optional(Schema.Boolean),
     extendedTTL: Schema.optional(Schema.Boolean),
+    stabilizePrefix: Schema.optional(Schema.Boolean),
   },
   ClickedSave: {},
   ClickedDiscard: {},
@@ -48,6 +49,7 @@ class ChangeCaching extends Command.Service<ChangeCaching>()("settings/ChangeCac
     cachingAtDepth: Schema.optional(Schema.Number),
     enableSystemPromptCache: Schema.optional(Schema.Boolean),
     extendedTTL: Schema.optional(Schema.Boolean),
+    stabilizePrefix: Schema.optional(Schema.Boolean),
   },
   success: GenerationMessage,
   invalidates: () => [SettingsTag],
@@ -55,13 +57,14 @@ class ChangeCaching extends Command.Service<ChangeCaching>()("settings/ChangeCac
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ cachingAtDepth, enableSystemPromptCache, extendedTTL }) =>
+      return ({ cachingAtDepth, enableSystemPromptCache, extendedTTL, stabilizePrefix }) =>
         withReason(
           taverne.changeCachingSettings({
             payload: {
               ...(cachingAtDepth === undefined ? {} : { cachingAtDepth }),
               ...(enableSystemPromptCache === undefined ? {} : { enableSystemPromptCache }),
               ...(extendedTTL === undefined ? {} : { extendedTTL }),
+              ...(stabilizePrefix === undefined ? {} : { stabilizePrefix }),
             },
           }),
         ).pipe(
@@ -266,6 +269,7 @@ const CachingPanel = (h: H, caching: Caching_Settings | undefined) => {
   const depth = caching?.cachingAtDepth ?? 2;
   const system = caching?.enableSystemPromptCache ?? true;
   const ttl = caching?.extendedTTL ?? false;
+  const stabilize = caching?.stabilizePrefix ?? true;
   return Panel(
     h,
     "Prompt caching",
@@ -305,6 +309,26 @@ const CachingPanel = (h: H, caching: Caching_Settings | undefined) => {
             h.p
               .class(cn("text-xs text-muted-foreground"))
               .children("Keeps cached prefixes warm for an hour on providers that support it."),
+          ),
+      ),
+    h.div
+      .class(cn("flex items-center gap-3"))
+      .children(
+        Switch(
+          h,
+          stabilize,
+          "Stabilize cached prefix",
+          GenerationMessage.ChangedCaching({ stabilizePrefix: !stabilize }),
+        ),
+        h.div
+          .class(cn("min-w-0 flex-1"))
+          .children(
+            h.div.class(cn("text-sm font-medium")).children("Stabilize cached prefix"),
+            h.p
+              .class(cn("text-xs text-muted-foreground"))
+              .children(
+                "Keeps dynamic lorebook entries, depth injections, volatile macros, reasoning windows, and prompt regexes from invalidating the cached prefix.",
+              ),
           ),
       ),
     h.label.class(cn("flex flex-col gap-1.5 sm:max-w-xs")).children(
@@ -376,12 +400,16 @@ const GenerationNoDepsInner = GenerationDef.make({
       $.evolve({ draft: {}, status: "", error: "" }).run(PickPreset.make({ name })),
     UpdatedSetting: ($, { key, value }) =>
       $.evolve({ draft: (draft) => ({ ...draft, [key]: value }), status: "" }),
-    ChangedCaching: ($, { cachingAtDepth, enableSystemPromptCache, extendedTTL }) =>
+    ChangedCaching: (
+      $,
+      { cachingAtDepth, enableSystemPromptCache, extendedTTL, stabilizePrefix },
+    ) =>
       $.evolve({ status: "", error: "" }).run(
         ChangeCaching.make({
           ...(cachingAtDepth === undefined ? {} : { cachingAtDepth }),
           ...(enableSystemPromptCache === undefined ? {} : { enableSystemPromptCache }),
           ...(extendedTTL === undefined ? {} : { extendedTTL }),
+          ...(stabilizePrefix === undefined ? {} : { stabilizePrefix }),
         }),
       ),
     ClickedSave: ($) => {

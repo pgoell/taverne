@@ -12405,6 +12405,12 @@
               "boolean",
               "null"
             ]
+          },
+          "stabilizePrefix": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -12415,7 +12421,8 @@
         "required": [
           "cachingAtDepth",
           "enableSystemPromptCache",
-          "extendedTTL"
+          "extendedTTL",
+          "stabilizePrefix"
         ],
         "properties": {
           "cachingAtDepth": {
@@ -12430,6 +12437,10 @@
           "extendedTTL": {
             "type": "boolean",
             "description": "Whether to ask for an extended one-hour cache TTL where supported."
+          },
+          "stabilizePrefix": {
+            "type": "boolean",
+            "description": "Whether to keep the cached prompt prefix stable across turns by\nmoving dynamic lorebook entries and depth injections to the uncached\ntail, pinning pre-history macros for the cache TTL, and capping\nreasoning and prompt regex depth windows."
           }
         }
       },

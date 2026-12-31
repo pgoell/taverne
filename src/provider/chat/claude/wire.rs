@@ -5,6 +5,8 @@
 //! and `sendClaudeRequest` of `src/endpoints/backends/chat-completions.js`.
 //! <https://docs.claude.com/en/api/messages>
 
+use std::collections::BTreeSet;
+
 use serde_json::{Map, Value, json};
 
 use crate::prompt::build::chat_completion::examples::{EXAMPLE_ASSISTANT, EXAMPLE_USER};
@@ -289,6 +291,44 @@ fn tools(request: &Request) -> Vec<Value> {
         .collect()
 }
 
+/// The indices in `messages` where this wire format places cache breakpoints:
+/// the last non-blank leading system message and the last source message of
+/// each merged turn selected by `caching.at_depth`.
+pub(crate) fn breakpoints(messages: &[Message], caching: &Caching) -> BTreeSet<usize> {
+    let mut out = BTreeSet::new();
+    let leading = messages
+        .iter()
+        .take_while(|message| message.role == Role::System)
+        .count();
+    if caching.system_prompt
+        && let Some(last) = (0..leading)
+            .rev()
+            .find(|&index| !messages[index].content.trim().is_empty())
+    {
+        out.insert(last);
+    }
+    if let Some(depth) = caching.at_depth {
+        let mut merged: Vec<(Role, usize)> = Vec::new();
+        for (offset, message) in messages[leading..].iter().enumerate() {
+            let index = leading + offset;
+            let role = if message.role == Role::Assistant {
+                Role::Assistant
+            } else {
+                Role::User
+            };
+            match merged.last_mut() {
+                Some((last_role, last_index)) if *last_role == role => *last_index = index,
+                _ => merged.push((role, index)),
+            }
+        }
+        let roles: Vec<Role> = merged.iter().map(|(role, _)| *role).collect();
+        for turn_index in cache::at_depth(&roles, depth) {
+            out.insert(merged[turn_index].1);
+        }
+    }
+    out
+}
+
 /// The system blocks the prompt opens with, and the messages after them with
 /// one role to a run.
 fn convert(messages: &[Message], offered: bool) -> (Vec<Value>, Vec<Value>) {
@@ -298,6 +338,7 @@ fn convert(messages: &[Message], offered: bool) -> (Vec<Value>, Vec<Value>) {
         .count();
     let system = messages[..leading]
         .iter()
+        .filter(|message| !message.content.trim().is_empty())
         .map(|message| json!({ "type": "text", "text": message.content }))
         .collect();
     let mut turns: Vec<(&'static str, Vec<Value>)> = messages[leading..]
@@ -323,7 +364,11 @@ fn convert(messages: &[Message], offered: bool) -> (Vec<Value>, Vec<Value>) {
 }
 
 fn text(text: &str) -> Value {
-    let text = if text.is_empty() { ZERO_WIDTH } else { text };
+    let text = if text.trim().is_empty() {
+        ZERO_WIDTH
+    } else {
+        text
+    };
     json!({ "type": "text", "text": text })
 }
 

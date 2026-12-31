@@ -117,6 +117,47 @@ async fn leaves_the_marks_out_for_a_model_that_does_not_take_them() {
     );
 }
 
+#[tokio::test]
+async fn falls_back_from_empty_or_bare_tool_call_messages_when_marking() {
+    let fake = Fake::start(Answer::Stream(vec![DONE.to_owned()])).await;
+    let mut call_msg = message(Role::Assistant, "");
+    call_msg
+        .tool_calls
+        .push(taverne::provider::backend::ToolCall {
+            id: "call_1".to_owned(),
+            name: "roll".to_owned(),
+            arguments: "{}".to_owned(),
+        });
+    let mut result_msg = message(Role::Tool, "   ");
+    result_msg.tool_call_id = Some("call_1".to_owned());
+    let mut request = Request::new(
+        "anthropic/claude-sonnet-4.5",
+        vec![
+            message(Role::System, "You are Zoe."),
+            message(Role::System, "   "),
+            message(Role::User, "Roll."),
+            call_msg,
+            result_msg,
+            message(Role::User, "Again."),
+        ],
+    );
+    request.caching = Caching {
+        at_depth: Some(1),
+        system_prompt: true,
+        lifetime: Lifetime::FiveMinutes,
+    };
+
+    drain(&fake.client(), &request).await.expect("a reply");
+    let body: Value = serde_json::from_str(&fake.body()).expect("a JSON body");
+    let messages = body["messages"].as_array().expect("messages");
+
+    assert_eq!(messages[0]["content"], marked("You are Zoe.", "5m"));
+    assert_eq!(messages[1]["content"], json!("   "));
+    assert_eq!(messages[2]["content"], marked("Roll.", "5m"));
+    assert!(messages[3].get("content").is_none(), "{messages:?}");
+    assert_eq!(messages[4]["content"], json!("   "));
+}
+
 /// The last chunk carries the usage, the cached part of the prompt apart.
 #[tokio::test]
 async fn reports_the_cached_and_the_uncached_prompt_tokens() {

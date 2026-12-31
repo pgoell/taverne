@@ -267,23 +267,11 @@ impl Scripts {
         context: &Context,
         variables: &mut Variables,
     ) -> String {
-        let mut out = text.to_owned();
-        if out.is_empty() {
-            return out;
-        }
-        for script in self.scripts.iter().filter(|script| runs(script, at)) {
-            out = self.run(script, &out, at.character, context, variables);
-        }
-        out
+        self.apply_with(text, at, context, variables, None)
     }
 
-    /// `chat` as a prompt reads it: every message the prompt takes, which is
-    /// one that is not hidden, through the prompt-only scripts at its depth.
-    /// `continuing` marks a turn that continues the newest message, which
-    /// SillyTavern counts from one deeper.
-    ///
-    /// The chat itself is left alone; what comes back is a copy to build the
-    /// prompt from, or the chat itself when no script changed a message.
+    /// `chat` as a prompt reads it, clamping depth bounds to `cache_depth`
+    /// when set so messages never mutate once inside the cached prefix.
     #[must_use]
     pub fn prompt_chat<'a>(
         &self,
@@ -291,6 +279,30 @@ impl Scripts {
         continuing: bool,
         context: &Context,
         variables: &mut Variables,
+    ) -> Cow<'a, Chat> {
+        self.prompt_chat_with(chat, continuing, context, variables, None)
+    }
+
+    /// Same as [`Self::prompt_chat`], clamping depth bounds to `cache_depth`.
+    #[must_use]
+    pub fn prompt_chat_stabilized<'a>(
+        &self,
+        chat: &'a Chat,
+        continuing: bool,
+        context: &Context,
+        variables: &mut Variables,
+        cache_depth: usize,
+    ) -> Cow<'a, Chat> {
+        self.prompt_chat_with(chat, continuing, context, variables, Some(cache_depth))
+    }
+
+    fn prompt_chat_with<'a>(
+        &self,
+        chat: &'a Chat,
+        continuing: bool,
+        context: &Context,
+        variables: &mut Variables,
+        cache_depth: Option<usize>,
     ) -> Cow<'a, Chat> {
         if !self.scripts.iter().any(|script| script.prompt_only) {
             return Cow::Borrowed(chat);
@@ -319,12 +331,34 @@ impl Scripts {
                 edit: false,
                 character: None,
             };
-            let text = self.apply(message.text(), &at, context, variables);
+            let text = self.apply_with(message.text(), &at, context, variables, cache_depth);
             if text != message.text() {
                 let _ = copy.get_or_insert_with(|| chat.clone()).edit(index, &text);
             }
         }
         copy.map_or(Cow::Borrowed(chat), Cow::Owned)
+    }
+
+    fn apply_with(
+        &self,
+        text: &str,
+        at: &At<'_>,
+        context: &Context,
+        variables: &mut Variables,
+        cache_depth: Option<usize>,
+    ) -> String {
+        let mut out = text.to_owned();
+        if out.is_empty() {
+            return out;
+        }
+        for script in self
+            .scripts
+            .iter()
+            .filter(|script| runs_with(script, at, cache_depth))
+        {
+            out = self.run(script, &out, at.character, context, variables);
+        }
+        out
     }
 
     /// `activated` as the prompt takes it: each entry's content through the
@@ -469,9 +503,9 @@ fn replace_matches(
     Some(out)
 }
 
-/// Whether `script` runs `at` a text, as `getRegexedString` decides, leaving
-/// out the display-only stage the frontend runs.
-fn runs(script: &Script, at: &At<'_>) -> bool {
+/// Whether `script` runs `at` a text, clamping depth bounds to `cache_depth`
+/// when set so messages do not change once inside the cached prefix.
+fn runs_with(script: &Script, at: &At<'_>, cache_depth: Option<usize>) -> bool {
     let staged = match at.stage {
         Stage::Prompt => script.prompt_only,
         Stage::Stored => !script.markdown_only && !script.prompt_only,
@@ -481,16 +515,21 @@ fn runs(script: &Script, at: &At<'_>) -> bool {
     }
     if let Some(depth) = at.depth {
         let depth = depth as f64;
-        if script
+        let min_depth = script
             .min_depth
-            .is_some_and(|min| min >= -1.0 && depth < min)
+            .filter(|&min| min >= -1.0)
+            .map(|min| cache_depth.map_or(min, |limit| min.min(limit as f64)));
+        let max_depth = match (script.max_depth.filter(|&max| max >= 0.0), cache_depth) {
+            (Some(_), Some(0)) => return false,
+            (Some(max), Some(limit)) => Some(max.min((limit - 1) as f64)),
+            (max, _) => max,
+        };
+        if let (Some(min), Some(max)) = (min_depth, max_depth)
+            && min > max
         {
             return false;
         }
-        if script
-            .max_depth
-            .is_some_and(|max| max >= 0.0 && depth > max)
-        {
+        if min_depth.is_some_and(|min| depth < min) || max_depth.is_some_and(|max| depth > max) {
             return false;
         }
     }

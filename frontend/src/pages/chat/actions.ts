@@ -59,7 +59,11 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
     cacheBreak: Schema.NullOr(Schema.String),
   },
   ReceivedSpeaker: { member: Schema.String, name: Schema.String },
-  FinishedTurn: { revision: Schema.String, error: Schema.NullOr(Schema.String) },
+  FinishedTurn: {
+    revision: Schema.String,
+    error: Schema.NullOr(Schema.String),
+    cacheBreak: Schema.NullOr(Schema.String),
+  },
   EndedReply: { error: Schema.NullOr(Schema.String) },
   FailedReply: { reason: Schema.String },
   /** The reply's stream dropped while the server still writes the reply into the chat. */

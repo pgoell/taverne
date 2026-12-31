@@ -40,7 +40,9 @@ pub(crate) use run::raw::{Bare, bare, connected};
 pub(crate) use summary::summarize_card;
 pub(crate) use turn::COUNTER;
 use turn::cast::{Cast, Home};
-pub(crate) use turn::chat::caching::{PATH as CACHING_PATH, read as read_caching};
+pub(crate) use turn::chat::caching::{
+    PATH as CACHING_PATH, read as read_caching, stabilize_prefix as read_stabilize_prefix,
+};
 use turn::shown::{Origin, Prompt};
 use turn::tools::Called;
 

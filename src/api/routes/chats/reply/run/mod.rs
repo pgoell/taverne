@@ -25,12 +25,13 @@ use super::turn::cast::Home;
 use super::turn::{Outgoing, Turn};
 use super::{CacheBreak, Done, Piece, Shared, Streamed, Used};
 use crate::api::error::Error;
+use crate::api::state::SentPrompt;
 use crate::extensions::script::quick_replies::triggers;
 use crate::prompt::build::chat_completion::request::prefix::broken;
 use crate::prompt::build::reasoning::split::{Piece as Part, Split};
 use crate::prompt::build::reasoning::stored::Kind;
 use crate::prompt::regex::script::Placement;
-use crate::provider::backend::{Event, Finish, ToolCall, Usage};
+use crate::provider::backend::{Event, Finish, Lifetime, ToolCall, Usage};
 use crate::store::chats::Revision;
 use crate::store::data_dir::changes::Change;
 
@@ -89,11 +90,13 @@ impl Reply {
     /// A reply that calls tools has them run and asks again with their
     /// results, up to [`super::turn::tools::ROUNDS`] times.
     pub async fn run(mut self) -> Done {
-        let mut cache_break = self.cache_break();
+        let mut cache_break = None;
         let mut round = 0;
         let mut billed: Option<Usage> = None;
         let mut done = loop {
-            let mut arrived = self.receive(self.turn.split.clone()).await;
+            let mut arrived = self
+                .receive(self.turn.split.clone(), round == 0, &mut cache_break)
+                .await;
             billed = match (billed, arrived.usage) {
                 (Some(earlier), Some(now)) => Some(Usage {
                     prompt: earlier.prompt + now.prompt,
@@ -133,9 +136,9 @@ impl Reply {
     }
 
     /// Where this prompt stops starting with the one the chat sent last,
-    /// when that is before the deepest cache breakpoint, which is the prefix
-    /// the provider could have read back. A turn run aside is no part of that
-    /// chain, so it neither reads the prefix nor writes it.
+    /// ahead of the previous turn's deepest cache breakpoint, which is the
+    /// prefix the provider could have read back. A turn run aside or sent to
+    /// another model or provider is no part of that chain.
     fn cache_break(&self) -> Option<CacheBreak> {
         if self.aside {
             return None;
@@ -145,8 +148,13 @@ impl Reply {
         let Outgoing::Chat(chat) = &self.turn.outgoing else {
             return None;
         };
-        let deepest = chat.deepest_breakpoint()?;
-        let found = broken(&previous, &chat.prompt).filter(|found| found.at <= deepest)?;
+        if previous.model != chat.request.model || previous.source != chat.source {
+            return None;
+        }
+        let previous_cached = previous.cached_until?;
+        chat.deepest_breakpoint()?;
+        let found =
+            broken(&previous.messages, &chat.prompt).filter(|found| found.at <= previous_cached)?;
         warn!(chat = %key, at = found.at, was = ?found.was, now = ?found.now, "the cached prefix broke");
         Some(CacheBreak::of(found))
     }
@@ -155,18 +163,40 @@ impl Reply {
     /// is compared against. A turn run aside is no part of that chain and
     /// leaves it as it is.
     fn keep_sent(&self) {
-        if !self.aside {
-            self.shared
-                .replies()
-                .keep_sent(&self.slot, self.turn.prompt().to_vec());
+        if self.aside {
+            return;
         }
+        let Outgoing::Chat(chat) = &self.turn.outgoing else {
+            return;
+        };
+        let ttl = match chat.request.caching.lifetime {
+            Lifetime::FiveMinutes => Duration::from_secs(5 * 60),
+            Lifetime::OneHour => Duration::from_secs(60 * 60),
+        };
+        self.shared.replies().keep_sent(
+            &self.slot,
+            SentPrompt {
+                model: chat.request.model.clone(),
+                source: chat.source.clone(),
+                messages: chat.prompt.clone(),
+                cached_until: chat.deepest_breakpoint(),
+                prefix_seed: self.turn.prefix_seed,
+                sent_at: Instant::now(),
+                ttl,
+            },
+        );
     }
 
     /// The reply's events, its text through `split` when there is one. A
     /// model that sends reasoning of its own before any text has passed ends
     /// the split, as SillyTavern parses no reply that brought its reasoning
     /// apart.
-    async fn receive(&self, mut split: Option<Split>) -> Arrived {
+    async fn receive(
+        &self,
+        mut split: Option<Split>,
+        check_cache: bool,
+        cache_break: &mut Option<CacheBreak>,
+    ) -> Arrived {
         let mut arrived = Arrived::default();
         let asked = tokio::select! {
             asked = self.turn.ask(&self.shared) => asked,
@@ -177,6 +207,9 @@ impl Reply {
         };
         let mut events = match asked {
             Ok(events) => {
+                if check_cache {
+                    *cache_break = self.cache_break();
+                }
                 self.keep_sent();
                 events
             }

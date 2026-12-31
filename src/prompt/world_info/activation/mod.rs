@@ -16,8 +16,8 @@ pub(crate) use timed::{kept as kept_timer, set_kept as set_kept_timer};
 use serde_json::Value;
 
 use super::book::{Book, Place, Role};
-use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
+use crate::prompt::macros::context::{Clock, Context};
 use crate::prompt::tokens::TokenCounter;
 
 /// How character and global books are ordered relative to each other,
@@ -97,6 +97,12 @@ pub struct Settings {
     pub max_context: usize,
     /// The model whose tokenizer counts the budget.
     pub model: String,
+    /// Weigh static entries ahead of dynamic ones so dynamic activations cannot
+    /// evict static entries from the cached prefix under a tight token budget.
+    pub prioritize_static: bool,
+    /// Pinned clock and random seed for evaluating macros inside static entries
+    /// while a provider cache entry stays warm.
+    pub prefix_seed: Option<(Clock, u64)>,
 }
 
 impl Default for Settings {
@@ -116,6 +122,8 @@ impl Default for Settings {
             strategy: Strategy::CharacterFirst,
             max_context: 4096,
             model: String::new(),
+            prioritize_static: false,
+            prefix_seed: None,
         }
     }
 }

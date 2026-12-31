@@ -35,13 +35,16 @@ const toMessage =
       case "reasoning":
         return ChatPageMessage.ReceivedReasoning({ text: data.text });
       case "done": {
-        const ended = { revision: data.revision, error: data.error?.message ?? null };
+        const ended = {
+          revision: data.revision,
+          error: data.error?.message ?? null,
+          cacheBreak: formatCacheBreak(data.cache_break),
+        };
         return group
           ? ChatPageMessage.FinishedTurn(ended)
           : ChatPageMessage.FinishedReply({
               ...ended,
               text: data.text ?? null,
-              cacheBreak: formatCacheBreak(data.cache_break),
             });
       }
       case "speaker":

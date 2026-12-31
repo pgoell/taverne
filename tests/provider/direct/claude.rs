@@ -162,6 +162,36 @@ async fn caching_marks_the_system_prompt_the_tools_and_two_depths() {
 }
 
 #[tokio::test]
+async fn skips_blank_leading_system_messages_when_marking_system_prompt() {
+    let mut request = Request::new(
+        MODEL,
+        vec![
+            Message::text(Role::System, "You are Bea."),
+            Message::text(Role::System, "   "),
+            Message::text(Role::User, "Hi."),
+        ],
+    );
+    request.caching = Caching {
+        at_depth: None,
+        system_prompt: true,
+        lifetime: Lifetime::FiveMinutes,
+    };
+
+    let (body, _) = sent(&request).await;
+
+    assert_eq!(
+        body["system"],
+        json!([
+            {
+                "type": "text",
+                "text": "You are Bea.",
+                "cache_control": {"type": "ephemeral", "ttl": "5m"}
+            }
+        ])
+    );
+}
+
+#[tokio::test]
 async fn a_thinking_budget_drops_the_samplers_and_a_prefill_turns_user() {
     let mut request = Request::new(
         "claude-sonnet-4-20250514",
