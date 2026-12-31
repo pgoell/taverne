@@ -1,8 +1,8 @@
 import { type Cause, Clock, Deferred, Duration, Effect, Fiber, Queue, Stream } from "effect";
 import { trackerStartOffset } from "../prose/scripts/sections.ts";
 
-/** Comfortable reading-plus pace so fast models stay easy to follow without making readers wait. */
-export const DEFAULT_CHARS_PER_SECOND = 85;
+/** Brisk, readable pace so fast models feel snappy without dumping walls of text at once. */
+export const DEFAULT_CHARS_PER_SECOND = 140;
 
 export const DEFAULT_TICK_MS = 32;
 

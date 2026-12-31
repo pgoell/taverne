@@ -357,4 +357,32 @@ describe("ScrollToEnd mount", () => {
 
     scroller.dispose();
   });
+
+  it("stays pinned when a new local reply starts after a layout shift lowered scrollTop", () => {
+    const rafCallbacks: Array<FrameRequestCallback> = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+
+    const { node, setScrollHeight } = makeScrollBox(1000, 400);
+    const scroller = createAutoScroller(node, { first: 0, streaming: false, replyKey: null });
+    scroller.start();
+    expect(node.scrollTop).toBe(600);
+
+    node.scrollTop = 550;
+    setScrollHeight(1300);
+    scroller.update({ first: 0, streaming: true, replyKey: "r1:2" });
+    expect(rafCallbacks.length).toBe(1);
+
+    let now = 16;
+    for (let step = 0; step < 80 && rafCallbacks.length > 0; step++) {
+      now += 16;
+      rafCallbacks.shift()?.(now);
+    }
+    expect(node.scrollTop).toBe(900);
+
+    scroller.dispose();
+  });
 });

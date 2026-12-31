@@ -207,7 +207,7 @@ const Footer = (h: H, shown: Shown, controls: Controls, inHeader: boolean) => {
     .class(
       cn(
         "mt-1.5 flex items-center gap-2",
-        swipes === undefined && !actionable(shown, controls) && "hidden",
+        swipes === undefined && !actionable(shown, controls) && "invisible",
       ),
     )
     .children(
@@ -227,7 +227,7 @@ const swipeMount = (shown: Shown, controls: Controls) =>
   });
 
 const characterRowClass = (streaming: boolean) =>
-  cn("group flex flex-col", streaming ? "[overflow-anchor:none]" : "message-cv");
+  cn("group flex flex-col", streaming && "[overflow-anchor:none]");
 
 const CharacterHeader = (
   h: H,
@@ -347,7 +347,7 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
   return h.article
     .class(
       cn(
-        "message-cv group flex flex-row-reverse flex-wrap items-start gap-x-3 gap-y-1 self-end",
+        "group flex flex-row-reverse flex-wrap items-start gap-x-3 gap-y-1 self-end",
         edited === undefined ? "max-w-[88%] sm:max-w-[75%]" : "w-[94%] sm:w-[75%]",
       ),
     )
@@ -391,7 +391,7 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
           .class(
             cn(
               "flex w-full justify-end sm:w-auto sm:self-center",
-              !actionable(shown, controls) && "hidden",
+              !actionable(shown, controls) && "invisible",
             ),
           )
           .children(Toolbar(h, shown, controls, "justify-end", true)),

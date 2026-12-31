@@ -337,6 +337,7 @@ export const createAutoScroller = (
       if (next.replyKey !== null && next.replyKey !== lastReplyKey) {
         pinned = true;
         upwardGestureUntil = 0;
+        expectedTop = node.scrollTop;
       }
       isStreaming = next.streaming;
       follow(isStreaming);

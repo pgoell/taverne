@@ -91,12 +91,6 @@
   contain-intrinsic-size: auto 46px;
 }
 
-@utility message-cv {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 240px;
-  overflow-clip-margin: 8px;
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;

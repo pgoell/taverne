@@ -205,7 +205,7 @@ export const Toolbar = (
       cn(
         "flex items-center gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
         live && controls.more === index && "pointer-fine:opacity-100",
-        !live && "hidden",
+        !live && "invisible",
         className,
       ),
     )
