@@ -1,5 +1,6 @@
-import { Mount } from "@effect/ui";
+import { Component, Mount } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
+import { Effect } from "effect";
 import { ChevronDown, ChevronUp, Pencil, Sparkles, Star } from "lucide";
 import type { Characters_Entry, Discover_DeckFilter } from "../../../api/generated.ts";
 import { portraitUrl } from "../../../api/Taverne.ts";
@@ -255,6 +256,13 @@ export const SwipeCardBody = <M>(
           .children(
             DetailSection(
               h,
+              "Creator notes",
+              details.creatorNotes,
+              media,
+              proseScope(card.stem, "notes"),
+            ),
+            DetailSection(
+              h,
               "Description",
               details.description,
               media,
@@ -289,13 +297,6 @@ export const SwipeCardBody = <M>(
                       ),
                     ),
                 ),
-            DetailSection(
-              h,
-              "Creator notes",
-              details.creatorNotes,
-              media,
-              proseScope(card.stem, "notes"),
-            ),
             !hasDetails &&
               h.p
                 .class(cn("text-xs text-muted-foreground"))
@@ -326,22 +327,34 @@ export const SwipeCardBody = <M>(
   );
 };
 
-const DeckCard = <M>(
-  h: Html.H<M>,
-  options: {
-    readonly slot: CardSlot;
-    readonly role: "active" | "peek";
-    readonly promoting: boolean;
-    readonly drag: DragState;
-    readonly exiting: SwipeExit | null;
-    readonly enteringUndo: boolean;
-    readonly onScroll: M;
-    readonly onGesture: (event: CardGestureEvent) => M;
-    readonly onInspectImage: M;
-  },
-) => {
-  const { slot, role, promoting } = options;
-  const isPeek = role === "peek";
+const ResetPeekScroll = Mount.make("ResetPeekScroll", {}, (node: HTMLElement) =>
+  Effect.sync(() => {
+    node.scrollTop = 0;
+    return Component.noop;
+  }),
+);
+
+type DeckCardOptions<M> =
+  | {
+      readonly slot: CardSlot;
+      readonly role: "peek";
+      readonly promoting: boolean;
+      readonly onInspectImage: M;
+    }
+  | {
+      readonly slot: CardSlot;
+      readonly role: "active";
+      readonly drag: DragState;
+      readonly exiting: SwipeExit | null;
+      readonly enteringUndo: boolean;
+      readonly onScroll: M;
+      readonly onGesture: (event: CardGestureEvent) => M;
+      readonly onInspectImage: M;
+    };
+
+const DeckCard = <M>(h: Html.H<M>, options: DeckCardOptions<M>) => {
+  const { slot } = options;
+  const isPeek = options.role === "peek";
   const base = h.article
     .key(slot.card.stem)
     .class(
@@ -353,10 +366,12 @@ const DeckCard = <M>(
         !isPeek && options.enteringUndo && "discover-undo-in",
       ),
     )
-    .style(isPeek ? peekMotionStyle(promoting) : cardMotionStyle(options.drag, options.exiting));
+    .style(
+      isPeek ? peekMotionStyle(options.promoting) : cardMotionStyle(options.drag, options.exiting),
+    );
 
   const article = isPeek
-    ? base.attrs({ "aria-hidden": "true", inert: "" })
+    ? base.attrs({ "aria-hidden": "true", inert: "" }).onMount(ResetPeekScroll())
     : base
         .on("scroll", options.onScroll)
         .onMount(CardGestures().pipe(Mount.map(options.onGesture)));
@@ -380,7 +395,7 @@ const DeckCard = <M>(
       h.div.class(
         cn(
           "pointer-events-none absolute inset-0 z-20 bg-background/45 transition-opacity duration-200",
-          promoting && "opacity-0",
+          options.promoting && "opacity-0",
         ),
       ),
   );
@@ -440,17 +455,11 @@ export const CardStage = <M>(
         slot: next,
         role: "peek",
         promoting: activeExit !== null,
-        drag: zeroDrag,
-        exiting: null,
-        enteringUndo: false,
-        onScroll: options.onScroll,
-        onGesture: options.onGesture,
         onInspectImage: options.onInspectImage,
       }),
     DeckCard(h, {
       slot: active,
       role: "active",
-      promoting: false,
       drag: options.drag,
       exiting: activeExit,
       enteringUndo: options.enteringUndo,

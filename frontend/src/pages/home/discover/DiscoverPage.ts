@@ -386,7 +386,10 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
           error: "",
         });
       },
-      FailedLoadDeck: ({ reason }) => $.evolve({ deckFailed: !$.model.deckLoaded, error: reason }),
+      FailedLoadDeck: ({ generation, reason }) =>
+        generation !== $.model.generation
+          ? $.model
+          : $.evolve({ deckFailed: !$.model.deckLoaded, error: reason }),
       ScrolledCard: () => ($.model.scrolledCard ? $.model : $.evolve({ scrolledCard: true })),
       ClickedPass: () => startSwipe("pass"),
       ClickedUndo: () => {

@@ -1,13 +1,19 @@
+/** @vitest-environment jsdom */
+import { Story } from "@effect/ui/testing";
+import { Effect } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it } from "vitest";
 import type { Characters_Entry, Chats_RecentChat } from "../../../api/generated.ts";
+import { DiscoverPageNoDeps } from "./DiscoverPage.ts";
 import {
   buildDeck,
   cardFields,
   cardMotionStyle,
   classifySwipe,
+  DiscoverMessage,
   dragPreview,
   initialDiscoverModel,
+  LoadDeck,
   mergeQueueTail,
   peekMotionStyle,
   type QueueItem,
@@ -160,6 +166,35 @@ describe("discover deck helpers", () => {
     });
     expect(server.items.map((item) => item.card.stem)).toEqual(["delta", "beta"]);
     expect(server.total).toBe(4);
+  });
+
+  it("ignores stale LoadDeck failures from an earlier generation after a filter change", () => {
+    Effect.gen(function* () {
+      const s = yield* Story.make(DiscoverPageNoDeps, {});
+      s.given(
+        { ...initialDiscoverModel(), generation: 2, deckLoaded: true },
+        {
+          characters: cards,
+          recent,
+          tags: [],
+          media: { forbid: false, allowed: [], forbidden: [] },
+        },
+      );
+      s.send(DiscoverMessage.PickedFilter({ filter: "favourites" })).keepPending(LoadDeck);
+      expect(s.model.generation).toBe(3);
+      expect(s.model.deckLoaded).toBe(false);
+
+      s.send(DiscoverMessage.FailedLoadDeck({ generation: 2, reason: "stale refill" }));
+      expect(s.model.deckFailed).toBe(false);
+      expect(s.model.error).toBe("");
+
+      s.resolve(
+        LoadDeck,
+        DiscoverMessage.FailedLoadDeck({ generation: 3, reason: "server down" }),
+      ).keepPending("cards");
+      expect(s.model.deckFailed).toBe(true);
+      expect(s.model.error).toBe("server down");
+    }).pipe(Effect.scoped, Effect.runSync);
   });
 
   it("computes resting, dragging, peek, and directional exit card motion styles", () => {

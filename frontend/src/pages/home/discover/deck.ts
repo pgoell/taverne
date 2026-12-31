@@ -181,7 +181,7 @@ export const DiscoverMessage = UiSchema.TaggedEnum({
     replaceAll: Schema.Boolean,
     nowMs: Schema.Number,
   },
-  FailedLoadDeck: { reason: Schema.String },
+  FailedLoadDeck: { generation: Schema.Number, reason: Schema.String },
   ScrolledCard: {},
   ClickedPass: {},
   ClickedUndo: {},
@@ -279,7 +279,7 @@ export class LoadDeck extends Command.Service<LoadDeck>()("discover/LoadDeck", {
                 replaceAll,
                 nowMs: Date.now(),
               }),
-            onFailure: (reason) => DiscoverMessage.FailedLoadDeck({ reason }),
+            onFailure: (reason) => DiscoverMessage.FailedLoadDeck({ generation, reason }),
           }),
         );
     }),
