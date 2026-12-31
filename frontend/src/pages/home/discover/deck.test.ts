@@ -1,3 +1,4 @@
+import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it } from "vitest";
 import type { Characters_Entry, Chats_RecentChat } from "../../../api/generated.ts";
 import {
@@ -6,8 +7,11 @@ import {
   cardMotionStyle,
   classifySwipe,
   dragPreview,
+  initialDiscoverModel,
   mergeQueueTail,
+  peekMotionStyle,
   type QueueItem,
+  resolvedDeck,
   withoutStem,
   zeroDrag,
 } from "./deck.ts";
@@ -133,25 +137,56 @@ describe("discover deck helpers", () => {
     expect(formatUsd(2.356)).toBe("$2.36");
   });
 
-  it("computes resting, dragging, and directional exit card motion styles", () => {
-    expect(cardMotionStyle(zeroDrag, null)).toEqual({
-      transform: "translate3d(0px, 0px, 0) rotate(0deg)",
+  it("waits for the server deck before rendering and falls back only on failure", () => {
+    const base = initialDiscoverModel();
+    const chars = AsyncResult.success(cards);
+    const chats = AsyncResult.success(recent);
+
+    expect(resolvedDeck(chars, chats, base).items).toEqual([]);
+
+    const fallback = resolvedDeck(chars, chats, { ...base, deckFailed: true });
+    expect(fallback.items).toHaveLength(cards.length);
+    expect(fallback.total).toBe(cards.length);
+
+    const queue: ReadonlyArray<QueueItem> = [
+      { stem: "delta", score: 1, reason: "", ai_tags: [], summary: "" },
+      { stem: "beta", score: 0.9, reason: "", ai_tags: [], summary: "" },
+    ];
+    const server = resolvedDeck(chars, chats, {
+      ...base,
+      deckLoaded: true,
+      deckTotal: 4,
+      queue,
+    });
+    expect(server.items.map((item) => item.card.stem)).toEqual(["delta", "beta"]);
+    expect(server.total).toBe(4);
+  });
+
+  it("computes resting, dragging, peek, and directional exit card motion styles", () => {
+    const resting = cardMotionStyle(zeroDrag, null);
+    expect(resting).toEqual({
+      transform: "translate3d(0px, 0px, 0) scale(1) rotate(0deg)",
       opacity: "1",
     });
+    expect(peekMotionStyle(true)).toEqual(resting);
+    expect(peekMotionStyle(false)).toEqual({
+      transform: "translate3d(0px, 10px, 0) scale(0.95) rotate(0deg)",
+      opacity: "0.6",
+    });
     expect(cardMotionStyle(zeroDrag, { stem: "a", outcome: "pass", id: 1 })).toEqual({
-      transform: "translate3d(-125%, 24px, 0) rotate(-18deg)",
+      transform: "translate3d(-125%, 24px, 0) scale(1) rotate(-18deg)",
       opacity: "0",
     });
     expect(cardMotionStyle(zeroDrag, { stem: "a", outcome: "chat", id: 2 })).toEqual({
-      transform: "translate3d(125%, 24px, 0) rotate(18deg)",
+      transform: "translate3d(125%, 24px, 0) scale(1) rotate(18deg)",
       opacity: "0",
     });
     expect(cardMotionStyle(zeroDrag, { stem: "a", outcome: "fav", id: 3 })).toEqual({
-      transform: "translate3d(0, -120%, 0) scale(0.95)",
+      transform: "translate3d(0px, -120%, 0) scale(0.95) rotate(0deg)",
       opacity: "0",
     });
     expect(cardMotionStyle({ dx: 100, dy: 0, allowUp: false, active: true }, null)).toEqual({
-      transform: "translate3d(100.0px, 0.0px, 0) rotate(4.50deg)",
+      transform: "translate3d(100.0px, 0.0px, 0) scale(1) rotate(4.50deg)",
       opacity: "1",
     });
   });

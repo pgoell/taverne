@@ -16,9 +16,11 @@ import {
   cardMotionStyle,
   type DragState,
   dragPreview,
+  peekMotionStyle,
   type QueueItem,
   type SwipeExit,
   type SwipeOutcome,
+  zeroDrag,
 } from "./deck.ts";
 import { type CardGestureEvent, CardGestures } from "./gestures.ts";
 
@@ -115,41 +117,21 @@ const TagList = <M>(
   );
 };
 
-/** Subtle card peeking underneath the active card so the deck feels stacked. */
-export const NextCardPeek = <M>(h: Html.H<M>, next: Characters_Entry, promoting: boolean) =>
-  h.div
-    .class(
-      cn(
-        "pointer-events-none absolute inset-0 overflow-hidden rounded-2xl border border-border/70 bg-muted/80 shadow-xl transition-[transform,opacity] duration-200 ease-out",
-        promoting
-          ? "translate-y-0 scale-100 opacity-100"
-          : "translate-y-2.5 scale-[0.95] opacity-60",
-      ),
-    )
-    .attr("aria-hidden", "true")
-    .children(
-      h.img
-        .class(
-          cn(
-            "size-full object-cover object-top transition-opacity duration-200",
-            promoting ? "opacity-100" : "opacity-70",
-          ),
-        )
-        .attrs({
-          loading: "eager",
-          decoding: "async",
-          src: portraitUrl(next.stem, next.modified),
-          alt: "",
-        }),
-      h.div.class(
-        cn(
-          "absolute inset-0 bg-background/45 transition-opacity duration-200",
-          promoting && "opacity-0",
-        ),
-      ),
-    );
+const proseScope = (stem: string, section: string): string =>
+  `discover-${section}-${stem.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
 
-/** Scrollable portrait + details card for the active character on top of the deck. */
+/** Resolved data needed to render a card slot (either active on top or peeking underneath). */
+export interface CardSlot {
+  readonly card: Characters_Entry;
+  readonly meta: QueueItem;
+  readonly chips: ReadonlyArray<Chip>;
+  readonly details: CardDetails | undefined;
+  readonly loadingDetails: boolean;
+  readonly media: MediaPolicy;
+  readonly lastChatTime: number | null | undefined;
+}
+
+/** Scrollable portrait + details card for a character in the Discover stack. */
 export const SwipeCardBody = <M>(
   h: Html.H<M>,
   options: {
@@ -198,13 +180,13 @@ export const SwipeCardBody = <M>(
       details.creatorNotes !== "");
 
   return h.div.class(cn("relative flex min-h-full flex-col")).children(
-    Stamp(h, preview.outcome, preview.strength),
     h.div
       .class(
         cn("relative aspect-[3/4] w-full shrink-0 overflow-hidden bg-black/30 sm:aspect-[4/5]"),
       )
       .children(
         h.img.class(cn("size-full select-none object-cover object-top")).attrs({
+          loading: "eager",
           decoding: "async",
           src: portraitUrl(card.stem, card.modified),
           alt: card.name,
@@ -271,9 +253,21 @@ export const SwipeCardBody = <M>(
         h.div
           .class(cn("flex flex-col gap-4"))
           .children(
-            DetailSection(h, "Description", details.description, media, "discover-desc"),
-            DetailSection(h, "Personality", details.personality, media, "discover-pers"),
-            DetailSection(h, "Scenario", details.scenario, media, "discover-scen"),
+            DetailSection(
+              h,
+              "Description",
+              details.description,
+              media,
+              proseScope(card.stem, "desc"),
+            ),
+            DetailSection(
+              h,
+              "Personality",
+              details.personality,
+              media,
+              proseScope(card.stem, "pers"),
+            ),
+            DetailSection(h, "Scenario", details.scenario, media, proseScope(card.stem, "scen")),
             details.firstMes !== "" &&
               h.section
                 .class(cn("space-y-1"))
@@ -290,12 +284,18 @@ export const SwipeCardBody = <M>(
                     .children(
                       Prose(
                         h,
-                        render(details.firstMes, media, "discover-first"),
+                        render(details.firstMes, media, proseScope(card.stem, "first")),
                         "min-w-0 text-sm leading-relaxed text-foreground/90",
                       ),
                     ),
                 ),
-            DetailSection(h, "Creator notes", details.creatorNotes, media, "discover-notes"),
+            DetailSection(
+              h,
+              "Creator notes",
+              details.creatorNotes,
+              media,
+              proseScope(card.stem, "notes"),
+            ),
             !hasDetails &&
               h.p
                 .class(cn("text-xs text-muted-foreground"))
@@ -322,6 +322,67 @@ export const SwipeCardBody = <M>(
             .children(Icon(h, ChevronUp, "size-3"), "Swipe up to favourite"),
         ),
     ),
+    Stamp(h, preview.outcome, preview.strength),
+  );
+};
+
+const DeckCard = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly slot: CardSlot;
+    readonly role: "active" | "peek";
+    readonly promoting: boolean;
+    readonly drag: DragState;
+    readonly exiting: SwipeExit | null;
+    readonly enteringUndo: boolean;
+    readonly onScroll: M;
+    readonly onGesture: (event: CardGestureEvent) => M;
+    readonly onInspectImage: M;
+  },
+) => {
+  const { slot, role, promoting } = options;
+  const isPeek = role === "peek";
+  const base = h.article
+    .key(slot.card.stem)
+    .class(
+      cn(
+        "absolute inset-0 touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background shadow-2xl shadow-black/50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        isPeek ? "pointer-events-none z-0 select-none" : "z-10",
+        (isPeek || !options.drag.active) && "transition-[transform,opacity] duration-200 ease-out",
+        !isPeek && options.exiting !== null && "pointer-events-none",
+        !isPeek && options.enteringUndo && "discover-undo-in",
+      ),
+    )
+    .style(isPeek ? peekMotionStyle(promoting) : cardMotionStyle(options.drag, options.exiting));
+
+  const article = isPeek
+    ? base.attrs({ "aria-hidden": "true", inert: "" })
+    : base
+        .on("scroll", options.onScroll)
+        .onMount(CardGestures().pipe(Mount.map(options.onGesture)));
+
+  return article.children(
+    SwipeCardBody(h, {
+      card: slot.card,
+      chips: slot.chips,
+      reason: slot.meta.reason,
+      aiTags: slot.meta.ai_tags,
+      aiSummary: slot.meta.summary,
+      details: slot.details,
+      loadingDetails: slot.loadingDetails,
+      media: slot.media,
+      lastChatTime: slot.lastChatTime,
+      drag: isPeek ? zeroDrag : options.drag,
+      exiting: isPeek ? null : options.exiting,
+      onInspectImage: options.onInspectImage,
+    }),
+    isPeek &&
+      h.div.class(
+        cn(
+          "pointer-events-none absolute inset-0 z-20 bg-background/45 transition-opacity duration-200",
+          promoting && "opacity-0",
+        ),
+      ),
   );
 };
 
@@ -333,13 +394,9 @@ export const CardStage = <M>(
     readonly failed: boolean;
     readonly total: number;
     readonly filter: Discover_DeckFilter;
-    readonly active: { readonly card: Characters_Entry; readonly meta: QueueItem } | undefined;
-    readonly next: { readonly card: Characters_Entry; readonly meta: QueueItem } | undefined;
-    readonly chips: ReadonlyArray<Chip>;
-    readonly details: CardDetails | undefined;
-    readonly loadingDetails: boolean;
-    readonly media: MediaPolicy;
-    readonly lastChatTime: number | null | undefined;
+    readonly active: CardSlot | undefined;
+    readonly next: CardSlot | undefined;
+    readonly third: Characters_Entry | undefined;
     readonly drag: DragState;
     readonly exiting: SwipeExit | null;
     readonly enteringUndo: boolean;
@@ -363,39 +420,43 @@ export const CardStage = <M>(
       onShowAll: options.onShowAll,
     });
   }
-  const { active, next } = options;
+  const { active, next, third } = options;
   const activeExit =
     options.exiting !== null && options.exiting.stem === active.card.stem ? options.exiting : null;
   return h.div.class(cn("relative min-h-0 flex-1")).children(
-    next !== undefined && NextCardPeek(h, next.card, activeExit !== null),
-    h.article
-      .key(active.card.stem)
-      .class(
-        cn(
-          "relative z-10 h-full touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background shadow-2xl shadow-black/50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-          !options.drag.active && "transition-[transform,opacity] duration-200 ease-out",
-          activeExit !== null && "pointer-events-none",
-          options.enteringUndo && "discover-undo-in",
-        ),
-      )
-      .style(cardMotionStyle(options.drag, activeExit))
-      .on("scroll", options.onScroll)
-      .onMount(CardGestures().pipe(Mount.map(options.onGesture)))
-      .children(
-        SwipeCardBody(h, {
-          card: active.card,
-          chips: options.chips,
-          reason: active.meta.reason,
-          aiTags: active.meta.ai_tags,
-          aiSummary: active.meta.summary,
-          details: options.details,
-          loadingDetails: options.loadingDetails,
-          media: options.media,
-          lastChatTime: options.lastChatTime,
-          drag: options.drag,
-          exiting: activeExit,
-          onInspectImage: options.onInspectImage,
+    third !== undefined &&
+      h.img
+        .key(`preload:${third.stem}`)
+        .class(cn("pointer-events-none absolute top-0 left-0 size-px opacity-0"))
+        .attrs({
+          loading: "eager",
+          decoding: "async",
+          src: portraitUrl(third.stem, third.modified),
+          alt: "",
+          "aria-hidden": "true",
         }),
-      ),
+    next !== undefined &&
+      DeckCard(h, {
+        slot: next,
+        role: "peek",
+        promoting: activeExit !== null,
+        drag: zeroDrag,
+        exiting: null,
+        enteringUndo: false,
+        onScroll: options.onScroll,
+        onGesture: options.onGesture,
+        onInspectImage: options.onInspectImage,
+      }),
+    DeckCard(h, {
+      slot: active,
+      role: "active",
+      promoting: false,
+      drag: options.drag,
+      exiting: activeExit,
+      enteringUndo: options.enteringUndo,
+      onScroll: options.onScroll,
+      onGesture: options.onGesture,
+      onInspectImage: options.onInspectImage,
+    }),
   );
 };

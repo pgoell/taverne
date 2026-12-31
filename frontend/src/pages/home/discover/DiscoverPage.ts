@@ -14,7 +14,7 @@ import { RecentChats } from "../../../queries/chats/RecentChats.ts";
 import { policyOf, ReadExternalMedia } from "../../../queries/settings/media/ReadExternalMedia.ts";
 import { AppRoute } from "../../../routes.ts";
 import { chatStats, chipsOf, tagsOn } from "../tagChips.ts";
-import { CardStage } from "./CardView.ts";
+import { type CardSlot, CardStage } from "./CardView.ts";
 import { ActionBar, DeckHeader, DeleteConfirmBar } from "./DeckControls.ts";
 import {
   cardFields,
@@ -69,12 +69,12 @@ const DiscoverDef = Html.component({
     recent: { query: RecentChats, args: () => ({}) },
     tags: { query: ListTags, args: () => ({}) },
     media: { query: ReadExternalMedia, args: () => ({}) },
-    card: {
-      query: ReadCard,
-      args: ({ model, queries }) => {
-        const top = resolvedDeck(queries.characters, queries.recent, model).items[0];
-        return top === undefined ? undefined : { card: top.card.stem };
-      },
+    cards: {
+      queryMany: ReadCard,
+      args: ({ model, queries }) =>
+        resolvedDeck(queries.characters, queries.recent, model)
+          .items.slice(0, 3)
+          .map((item) => ({ card: item.card.stem })),
     },
   },
 });
@@ -111,6 +111,7 @@ const view = DiscoverDef.fragment((h, model: DiscoverModel) => {
   const loaded = Option.getOrUndefined(AsyncResult.value(h.queries.characters));
   const recent = AsyncResult.getOrElse(h.queries.recent, () => []);
   const tags = AsyncResult.getOrElse(h.queries.tags, () => []);
+  const externalMedia = AsyncResult.getOrElse(h.queries.media, () => undefined);
   const stats = chatStats(recent);
   const { total, remainingCount, items } = resolvedDeck(
     h.queries.characters,
@@ -118,16 +119,26 @@ const view = DiscoverDef.fragment((h, model: DiscoverModel) => {
     model,
   );
   const active = items[0];
-  const next = items[1];
   const chips = loaded === undefined ? [] : chipsOf(loaded, tags);
-  const rawDetails = cardDataOf(h.queries.card);
-  const details = rawDetails === undefined ? undefined : cardFields(rawDetails);
-  const loadingDetails =
-    active !== undefined && rawDetails === undefined && AsyncResult.isWaiting(h.queries.card);
-  const media = policyOf(
-    AsyncResult.getOrElse(h.queries.media, () => undefined),
-    active?.card.stem,
-  );
+  const cardResults = new Map<string, AsyncResult.AsyncResult<CardData, string>>();
+  for (const { args, result } of h.queries.cards) {
+    cardResults.set(args.card, result);
+  }
+  const slotOf = (item: (typeof items)[number] | undefined): CardSlot | undefined => {
+    if (item === undefined) return undefined;
+    const result = cardResults.get(item.card.stem);
+    const raw = result === undefined ? undefined : cardDataOf(result);
+    return {
+      card: item.card,
+      meta: item.meta,
+      chips: tagsOn(item.card.stem, chips, tags),
+      details: raw === undefined ? undefined : cardFields(raw),
+      loadingDetails: raw === undefined && (result === undefined || AsyncResult.isWaiting(result)),
+      media: policyOf(externalMedia, item.card.stem),
+      lastChatTime: stats.get(item.card.stem)?.time,
+    };
+  };
+  const deckReady = loaded !== undefined && (model.deckLoaded || model.deckFailed);
 
   return h.main
     .class(cn(glass, "flex min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:gap-4 sm:p-5"))
@@ -168,17 +179,13 @@ const view = DiscoverDef.fragment((h, model: DiscoverModel) => {
           .children(model.error),
       h.div.class(cn("relative mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col")).children(
         CardStage(h, {
-          loaded: loaded !== undefined,
+          loaded: deckReady,
           failed: AsyncResult.isFailure(h.queries.characters),
           total,
           filter: model.filter,
-          active,
-          next,
-          chips: active === undefined ? [] : tagsOn(active.card.stem, chips, tags),
-          details,
-          loadingDetails,
-          media,
-          lastChatTime: active === undefined ? undefined : stats.get(active.card.stem)?.time,
+          active: slotOf(items[0]),
+          next: slotOf(items[1]),
+          third: items[2]?.card,
           drag: model.drag,
           exiting: model.exiting,
           enteringUndo: active !== undefined && model.undoStem === active.card.stem,
@@ -359,6 +366,7 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
           generation: $.model.generation + 1,
           queue: [],
           deckLoaded: false,
+          deckFailed: false,
         };
         return $.set(next).run(fetchDeckCmd(next, true));
       },
@@ -371,13 +379,14 @@ export const DiscoverPageNoDeps = DiscoverDef.make({
         return $.evolve({
           queue: nextQueue,
           deckLoaded: true,
+          deckFailed: false,
           deckTotal: total,
           swipesSinceSync: 0,
           cardShownAt: $.model.cardShownAt === 0 ? nowMs : $.model.cardShownAt,
           error: "",
         });
       },
-      FailedLoadDeck: ({ reason }) => $.evolve({ error: reason }),
+      FailedLoadDeck: ({ reason }) => $.evolve({ deckFailed: !$.model.deckLoaded, error: reason }),
       ScrolledCard: () => ($.model.scrolledCard ? $.model : $.evolve({ scrolledCard: true })),
       ClickedPass: () => startSwipe("pass"),
       ClickedUndo: () => {
