@@ -129,8 +129,8 @@ impl Policy {
 
     /// Promotes a moving in-chat persona description (`AtDepth`, `depth > 0`)
     /// into the static `personaDescription` system prompt marker when the
-    /// preset keeps that marker enabled, so it stays cached and never trails
-    /// behind the user's latest message.
+    /// preset includes that marker enabled ahead of `chatHistory`, so it stays
+    /// cached and never trails behind the user's latest message.
     pub fn stabilize_persona(&self, persona: &mut Option<Persona>, preset: &Preset) {
         if !self.stabilize {
             return;
@@ -138,31 +138,18 @@ impl Policy {
         let Some(persona) = persona.as_mut() else {
             return;
         };
+        let order = preset.order();
+        let persona_at = order
+            .iter()
+            .position(|entry| entry.identifier == "personaDescription" && entry.enabled);
+        let history_at = order
+            .iter()
+            .position(|entry| entry.identifier == "chatHistory");
         if persona.position == Position::AtDepth
             && persona.depth > 0
-            && preset
-                .order()
-                .iter()
-                .find(|entry| entry.identifier == "personaDescription")
-                .is_none_or(|entry| entry.enabled)
+            && persona_at.is_some_and(|at| history_at.is_none_or(|history| at < history))
         {
             persona.position = Position::InPrompt;
-        }
-    }
-
-    pub fn prompt_chat<'a>(
-        &self,
-        scripts: &crate::prompt::regex::scripts::Scripts,
-        chat: &'a crate::format::chat::Chat,
-        continuing: bool,
-        context: &crate::prompt::macros::context::Context,
-        variables: &mut crate::prompt::macros::context::variables::Variables,
-    ) -> std::borrow::Cow<'a, crate::format::chat::Chat> {
-        match self.cache_depth {
-            Some(depth) => {
-                scripts.prompt_chat_stabilized(chat, continuing, context, variables, depth)
-            }
-            None => scripts.prompt_chat(chat, continuing, context, variables),
         }
     }
 }

@@ -278,8 +278,9 @@ impl Entry {
     }
 }
 
-/// Returns `(prefix_fields, live_fields)`, pinning clock and random seed on
-/// `prefix_fields` when `prefix_seed` is set.
+/// Returns `(prefix_fields, live_fields)`, resolving pre-history card fields
+/// once with the pinned seed (when set) and `char_instruction` once with the
+/// live context so macro side effects run only once per turn.
 pub(super) fn resolved_pair(
     request: &Request<'_>,
     variables: &mut Variables,
@@ -294,10 +295,35 @@ pub(super) fn resolved_pair(
         random_seed,
         ..request.context.clone()
     };
-    (
-        resolved_fields(&pinned, collapse, variables),
-        resolved_fields(request.context, collapse, variables),
-    )
+    let mut pre = |text: &str| base_chat_replace(text, &pinned, collapse, variables);
+    let persona = pre(&pinned.persona);
+    let char_prompt = pre(&pinned.char_prompt);
+    let description = pre(&pinned.description);
+    let personality = pre(&pinned.personality);
+    let scenario = pre(&pinned.scenario);
+    let mes_examples = pre(&pinned.mes_examples);
+    let char_instruction = base_chat_replace(
+        &request.context.char_instruction,
+        request.context,
+        collapse,
+        variables,
+    );
+    let prefix_fields = Context {
+        persona,
+        char_prompt,
+        char_instruction,
+        description,
+        personality,
+        scenario,
+        mes_examples,
+        ..pinned
+    };
+    let live_fields = Context {
+        clock: request.context.clock,
+        random_seed: request.context.random_seed,
+        ..prefix_fields.clone()
+    };
+    (prefix_fields, live_fields)
 }
 
 /// The context with every card field resolved as `baseChatReplace` resolves

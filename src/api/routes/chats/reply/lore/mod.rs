@@ -204,9 +204,10 @@ pub(in crate::api::routes::chats::reply) async fn prepare(
     })
 }
 
-/// Moves non-static entries out of `before`, `after`, `an_top`, and `an_bottom`
-/// into `AtDepth(0, System)`, and clamps any `at_depth` groups with `depth > 0`
-/// to depth 0 so activations and depth shifts leave the cached prefix intact.
+/// Moves non-static entries out of `before`, `after`, `an_top`, `an_bottom`,
+/// `em_top`, and `em_bottom` into `AtDepth(0, System)`, and clamps any
+/// `at_depth` groups with `depth > 0` to depth 0 so activations and depth
+/// shifts leave the cached prefix intact.
 fn defer_dynamic(books: &[Book], found: &mut Activated) {
     let is_static = |active: &Active| {
         books
@@ -222,6 +223,8 @@ fn defer_dynamic(books: &[Book], found: &mut Activated) {
         &mut found.after,
         &mut found.an_top,
         &mut found.an_bottom,
+        &mut found.em_top,
+        &mut found.em_bottom,
     ] {
         let mut kept = Vec::with_capacity(bucket.len());
         for active in std::mem::take(bucket) {

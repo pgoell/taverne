@@ -352,3 +352,124 @@ async fn stabilize_prefix_pins_dialogue_examples_ahead_of_chat_history() {
         plain(&bodies[1])
     );
 }
+
+#[tokio::test]
+async fn stabilize_prefix_runs_card_macro_side_effects_only_once() {
+    let answers = vec![quick(&["One."], 0), quick(&["Two."], 80)];
+    let (scene, revision) = Scene::new("reply-stabilize-macro-once", answers).await;
+    let data = scene.fixture.data();
+
+    let characters = taverne::store::characters::Characters::new(data.clone());
+    let mut card = characters.read(BEA).unwrap();
+    card.card.description = "Visit {{incvar::visits}}.".to_owned();
+    characters.edit(BEA, &card.card).unwrap();
+
+    let rev = lock_in_prompt_persona(&scene, revision).await;
+    let first = scene
+        .reply(json!({"revision": rev, "text": "Hello.", "model": CLAUDE}))
+        .await;
+    assert_eq!(
+        scene.file().header().unwrap().variables().unwrap()["visits"],
+        json!(1)
+    );
+    let rev2 = done(&first)["revision"].as_str().unwrap().to_owned();
+    scene
+        .reply(json!({"revision": rev2, "text": "Again.", "model": CLAUDE}))
+        .await;
+    assert_eq!(
+        scene.file().header().unwrap().variables().unwrap()["visits"],
+        json!(2)
+    );
+}
+
+#[tokio::test]
+async fn stabilize_prefix_defers_dynamic_example_lore_out_of_cached_prefix() {
+    let answers = vec![quick(&["One."], 0), quick(&["Two."], 80)];
+    let (scene, revision) = Scene::new("reply-stabilize-em-lore", answers).await;
+    let data = scene.fixture.data();
+
+    let characters = taverne::store::characters::Characters::new(data.clone());
+    let mut card = characters.read(BEA).unwrap();
+    card.card.mes_example = "<START>\n{{user}}: Hi?\n{{char}}: Welcome.".to_owned();
+    characters.edit(BEA, &card.card).unwrap();
+
+    taverne::store::worlds::Worlds::new(&data)
+        .save(
+            "ExampleLore",
+            &json!({"entries": {
+                "0": {
+                    "uid": 0,
+                    "comment": "Before examples",
+                    "key": ["lantern"],
+                    "content": "Lantern lore near examples.",
+                    "position": 5
+                }
+            }}),
+        )
+        .unwrap();
+    let mut settings = taverne::store::settings::file::Settings::read(&data).unwrap();
+    taverne::store::worlds::set_global(&mut settings, &["ExampleLore".to_owned()]);
+    settings.save(&data).unwrap();
+
+    let rev = lock_in_prompt_persona(&scene, revision).await;
+    let first = scene
+        .reply(json!({"revision": rev, "text": "Evening.", "model": CLAUDE}))
+        .await;
+    let rev2 = done(&first)["revision"].as_str().unwrap().to_owned();
+    let second = scene
+        .reply(json!({"revision": rev2, "text": "Light the lantern.", "model": CLAUDE}))
+        .await;
+
+    assert_eq!(done(&second)["cache_break"], Value::Null);
+    let bodies = scene.fake.bodies();
+    assert!(
+        plain(&bodies[1]).last().unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .contains("Lantern lore near examples."),
+        "dynamic em_top lore lands in the uncached tail: {:?}",
+        plain(&bodies[1])
+    );
+}
+
+#[tokio::test]
+async fn stabilize_prefix_does_not_promote_persona_when_preset_omits_marker() {
+    let (scene, revision) = Scene::new("reply-stabilize-missing-persona-marker", vec![]).await;
+    let data = scene.fixture.data();
+
+    let path = data.file(Kind::OpenAiSettings, &["Default.json"]).unwrap();
+    let mut preset: Value = serde_json::from_str(&scene.fixture.text(&path)).unwrap();
+    for group in preset["prompt_order"].as_array_mut().unwrap() {
+        group["order"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|entry| entry["identifier"] != "personaDescription");
+    }
+    for prompt in preset["prompts"].as_array_mut().unwrap() {
+        if prompt["identifier"] == "jailbreak" {
+            prompt["content"] = json!("Stay in character.");
+        }
+    }
+    std::fs::write(&path, preset.to_string()).unwrap();
+
+    let (status, prompt) = ask(
+        scene.app.clone(),
+        "POST",
+        &scene.path("/reply/prompt"),
+        Some(json!({"revision": revision, "text": "Hello.", "model": CLAUDE})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{prompt}");
+    let shown = prompt["messages"].as_array().unwrap();
+    assert!(
+        shown
+            .iter()
+            .all(|msg| msg["source"]
+                != json!({"kind": "prompt", "identifier": "personaDescription"})),
+        "omitted personaDescription marker must not be appended after history: {shown:?}"
+    );
+    assert_eq!(
+        shown.last().unwrap()["source"],
+        json!({"kind": "prompt", "identifier": "jailbreak"})
+    );
+}

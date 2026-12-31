@@ -105,7 +105,7 @@ fn prompt_only_scripts_change_the_prompt_and_leave_the_chat_file_alone() {
         }),
         preset: None,
     });
-    let prompt_chat = scripts.prompt_chat(&chat, false, &context, &mut variables);
+    let prompt_chat = scripts.prompt_chat(&chat, false, &context, &mut variables, None);
     let prompt_lore = scripts.prompt_world_info(&activated, &context, &mut variables);
     let built = build(Request {
         preset: &preset(),

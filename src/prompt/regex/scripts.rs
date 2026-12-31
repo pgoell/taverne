@@ -279,29 +279,6 @@ impl Scripts {
         continuing: bool,
         context: &Context,
         variables: &mut Variables,
-    ) -> Cow<'a, Chat> {
-        self.prompt_chat_with(chat, continuing, context, variables, None)
-    }
-
-    /// Same as [`Self::prompt_chat`], clamping depth bounds to `cache_depth`.
-    #[must_use]
-    pub fn prompt_chat_stabilized<'a>(
-        &self,
-        chat: &'a Chat,
-        continuing: bool,
-        context: &Context,
-        variables: &mut Variables,
-        cache_depth: usize,
-    ) -> Cow<'a, Chat> {
-        self.prompt_chat_with(chat, continuing, context, variables, Some(cache_depth))
-    }
-
-    fn prompt_chat_with<'a>(
-        &self,
-        chat: &'a Chat,
-        continuing: bool,
-        context: &Context,
-        variables: &mut Variables,
         cache_depth: Option<usize>,
     ) -> Cow<'a, Chat> {
         if !self.scripts.iter().any(|script| script.prompt_only) {

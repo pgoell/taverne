@@ -366,7 +366,13 @@ pub(super) async fn prepare(
         over_budget: lore_over_budget,
     } = prepared;
     let continuing = matches!(plan, Some(Plan::Continue(_)));
-    let rewritten = policy.prompt_chat(&scripts, &prompted, continuing, &context, &mut variables);
+    let rewritten = scripts.prompt_chat(
+        &prompted,
+        continuing,
+        &context,
+        &mut variables,
+        policy.cache_depth,
+    );
     let mut left_out = Vec::new();
     let rewritten = media::with_files(shared, &rewritten, &mut left_out);
     let reasoned = Reasoned {
