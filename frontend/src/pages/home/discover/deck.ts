@@ -60,6 +60,7 @@ export const DiscoverModelSchema = Schema.Struct({
   generation: Schema.Number,
   queue: Schema.Array(QueueItemSchema),
   deckLoaded: Schema.Boolean,
+  deckFailed: Schema.Boolean,
   deckTotal: Schema.Number,
   passed: Schema.Array(PassedEntrySchema),
   deleted: Schema.Array(Schema.String),
@@ -87,6 +88,7 @@ export const initialDiscoverModel = (): DiscoverModel => ({
   generation: 1,
   queue: [],
   deckLoaded: false,
+  deckFailed: false,
   deckTotal: 0,
   passed: [],
   deleted: [],
@@ -118,6 +120,7 @@ export const resetDeckFields = (model: DiscoverModel): DiscoverModel => ({
   generation: model.generation + 1,
   queue: [],
   deckLoaded: false,
+  deckFailed: false,
   passed: [],
   swipesSinceSync: 0,
   scrolledCard: false,
@@ -178,7 +181,7 @@ export const DiscoverMessage = UiSchema.TaggedEnum({
     replaceAll: Schema.Boolean,
     nowMs: Schema.Number,
   },
-  FailedLoadDeck: { reason: Schema.String },
+  FailedLoadDeck: { generation: Schema.Number, reason: Schema.String },
   ScrolledCard: {},
   ClickedPass: {},
   ClickedUndo: {},
@@ -276,7 +279,7 @@ export class LoadDeck extends Command.Service<LoadDeck>()("discover/LoadDeck", {
                 replaceAll,
                 nowMs: Date.now(),
               }),
-            onFailure: (reason) => DiscoverMessage.FailedLoadDeck({ reason }),
+            onFailure: (reason) => DiscoverMessage.FailedLoadDeck({ generation, reason }),
           }),
         );
     }),
@@ -442,6 +445,7 @@ export const resolvedDeck = (
     readonly seed: number;
     readonly queue: ReadonlyArray<QueueItem>;
     readonly deckLoaded: boolean;
+    readonly deckFailed: boolean;
     readonly deckTotal: number;
     readonly passed: ReadonlyArray<PassedEntry>;
     readonly deleted: ReadonlyArray<string>;
@@ -463,6 +467,10 @@ export const resolvedDeck = (
       remainingCount: Math.max(items.length, state.deckTotal - excluded.size),
       items,
     };
+  }
+
+  if (!state.deckFailed) {
+    return { total: 0, remainingCount: 0, items: [] };
   }
 
   const chats = AsyncResult.getOrElse(recent, () => []);
@@ -524,27 +532,32 @@ export const cardFields = (data: CardData | undefined): CardDetails => ({
 export const withoutStem = (stems: ReadonlyArray<string>, stem: string): ReadonlyArray<string> =>
   stems.filter((item) => item !== stem);
 
+export const peekMotionStyle = (promoting: boolean): Record<string, string> =>
+  promoting
+    ? { transform: "translate3d(0px, 0px, 0) scale(1) rotate(0deg)", opacity: "1" }
+    : { transform: "translate3d(0px, 10px, 0) scale(0.95) rotate(0deg)", opacity: "0.6" };
+
 export const cardMotionStyle = (
   drag: DragState,
   exiting: SwipeExit | null,
 ): Record<string, string> => {
   if (exiting !== null) {
     if (exiting.outcome === "pass") {
-      return { transform: "translate3d(-125%, 24px, 0) rotate(-18deg)", opacity: "0" };
+      return { transform: "translate3d(-125%, 24px, 0) scale(1) rotate(-18deg)", opacity: "0" };
     }
     if (exiting.outcome === "chat") {
-      return { transform: "translate3d(125%, 24px, 0) rotate(18deg)", opacity: "0" };
+      return { transform: "translate3d(125%, 24px, 0) scale(1) rotate(18deg)", opacity: "0" };
     }
-    return { transform: "translate3d(0, -120%, 0) scale(0.95)", opacity: "0" };
+    return { transform: "translate3d(0px, -120%, 0) scale(0.95) rotate(0deg)", opacity: "0" };
   }
   if (!drag.active) {
-    return { transform: "translate3d(0px, 0px, 0) rotate(0deg)", opacity: "1" };
+    return { transform: "translate3d(0px, 0px, 0) scale(1) rotate(0deg)", opacity: "1" };
   }
   const x = drag.allowUp ? drag.dx * 0.2 : drag.dx;
   const y = drag.allowUp ? Math.min(0, drag.dy) : drag.dy * 0.14;
   const angle = drag.allowUp ? 0 : Math.max(-16, Math.min(16, drag.dx * 0.045));
   return {
-    transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${angle.toFixed(2)}deg)`,
+    transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(1) rotate(${angle.toFixed(2)}deg)`,
     opacity: "1",
   };
 };
