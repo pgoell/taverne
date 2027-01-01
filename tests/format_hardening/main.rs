@@ -74,14 +74,16 @@ pub fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
     writer.finish().expect("zip finish").into_inner()
 }
 
-pub fn signature_and_iend() -> Vec<u8> {
-    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
-    bytes.extend_from_slice(&0u32.to_be_bytes());
-    bytes.extend_from_slice(b"IEND");
-    let mut hasher = crc32fast::Hasher::new();
-    hasher.update(b"IEND");
-    bytes.extend_from_slice(&hasher.finalize().to_be_bytes());
+pub fn chunk(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut bytes = u32::try_from(data.len()).unwrap().to_be_bytes().to_vec();
+    bytes.extend_from_slice(&kind);
+    bytes.extend_from_slice(data);
+    bytes.extend_from_slice(&crc32fast::hash(&bytes[4..]).to_be_bytes());
     bytes
+}
+
+pub fn signature_and_iend() -> Vec<u8> {
+    [&b"\x89PNG\r\n\x1a\n"[..], &chunk(*b"IEND", b"")].concat()
 }
 
 pub async fn send_json(

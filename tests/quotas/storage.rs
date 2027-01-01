@@ -1,5 +1,5 @@
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::Path;
 
 use axum::body::Body;
@@ -382,4 +382,59 @@ fn a_reader_pinning_an_oversized_wal_prevents_even_an_in_place_write() {
         })
         .unwrap();
     assert_eq!(name, "old");
+}
+
+/// Fills the stores' share of the quota to `left` bytes while `reader` holds
+/// a read of the store open.
+fn pinned_with_room(
+    scratch: &Scratch,
+    data: &DataDir,
+    discover: &DiscoverStore,
+    left: u64,
+) -> rusqlite::Connection {
+    discover.set_meta("name", "old").unwrap();
+    let reader = rusqlite::Connection::open(data.discover()).unwrap();
+    reader.execute_batch("BEGIN; SELECT * FROM meta;").unwrap();
+    let file = data.file(Kind::UserFiles, &["fill"]).unwrap();
+    let room = CAP - CAP / 10 - bytes_under(&scratch.root) - left;
+    data.write(&file, &mut io::repeat(0).take(room)).unwrap();
+    reader
+}
+
+#[test]
+fn a_write_refused_for_wal_growth_leaves_no_row() {
+    for left in [0, 6000] {
+        let scratch = Scratch::new(&format!("refused-wal-{left}"));
+        let data = scratch.data().with_max_disk_bytes(CAP);
+        let discover = DiscoverStore::new(&data);
+        let reader = pinned_with_room(&scratch, &data, &discover, left);
+
+        let error = discover.set_meta("new", "value").unwrap_err();
+
+        assert!(
+            matches!(
+                error,
+                IndexError::Data(DataDirError::QuotaExceeded { limit: CAP })
+            ),
+            "{error:?}"
+        );
+        reader.execute_batch("ROLLBACK").unwrap();
+        assert_eq!(discover.get_meta("new").unwrap(), None);
+        discover
+            .set_meta("name", "new")
+            .expect("the store is written in place once the reader is gone");
+    }
+}
+
+#[test]
+fn a_write_whose_log_fits_beside_a_reader_is_kept() {
+    let scratch = Scratch::new("fitting-wal");
+    let data = scratch.data().with_max_disk_bytes(CAP);
+    let discover = DiscoverStore::new(&data);
+    let _reader = pinned_with_room(&scratch, &data, &discover, 100_000);
+
+    discover.set_meta("new", "value").unwrap();
+
+    assert_eq!(discover.get_meta("new").unwrap().as_deref(), Some("value"));
+    assert!(bytes_under(&scratch.root) <= CAP - CAP / 10);
 }

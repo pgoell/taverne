@@ -6,7 +6,7 @@ use taverne::format::lorebook::{self, LorebookError};
 use taverne::format::picture::{self, Crop, PictureError};
 use taverne::format::quick_reply::Set;
 
-use crate::{NOW, PIXEL, png_solid, signature_and_iend, zip_of};
+use crate::{NOW, PIXEL, chunk, png_solid, signature_and_iend, zip_of};
 
 #[test]
 fn card_preserves_unknown_depth_prompt_keys_top_level_extensions_and_fallbacks() {
@@ -209,4 +209,30 @@ fn kobold_bounds_quick_reply_float_version_lorebook_and_archive_limits() {
         charx::read(&oversized_zip),
         Err(CardError::Invalid(_))
     ));
+}
+
+#[test]
+fn a_card_write_wants_a_header_with_a_size_and_image_data() {
+    let empty = signature_and_iend();
+    let end = &empty[8..];
+    let with = |header: &[u8], data: &[u8]| {
+        let mut png = empty[..8].to_vec();
+        png.extend(chunk(*b"IHDR", header));
+        png.extend(chunk(*b"IDAT", data));
+        png.extend_from_slice(end);
+        card::write(&png, &Card::default())
+    };
+    let sized = |width: u32, height: u32| {
+        let mut header = [width.to_be_bytes(), height.to_be_bytes()].concat();
+        header.extend([8, 2, 0, 0, 0]);
+        header
+    };
+
+    assert!(with(&sized(1, 1), b"data").is_ok());
+    assert!(card::write(&empty, &Card::default()).is_err());
+    assert!(card::write(&[&PIXEL[..33], end].concat(), &Card::default()).is_err());
+    assert!(with(&sized(1, 1), b"").is_err());
+    assert!(with(&sized(0, 1), b"data").is_err());
+    assert!(with(&sized(1, 0), b"data").is_err());
+    assert!(with(&sized(1, 1)[..12], b"data").is_err());
 }

@@ -5,13 +5,14 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use serde_json::json;
-use taverne::format::card::Card;
+use taverne::format::card::{self, Card};
+use taverne::format::picture;
 use taverne::store::characters::Characters;
 use taverne::store::chats::{ChatError, Chats, Overwrite};
 use taverne::store::data_dir::Kind;
 use taverne::store::worlds::Worlds;
 
-use crate::{NOW, Scratch, png_solid, send_bytes, send_json, signature_and_iend, zip_of};
+use crate::{NOW, Scratch, chunk, png_solid, send_bytes, send_json, signature_and_iend, zip_of};
 
 #[test]
 fn chat_mutations_refuse_corrupt_lines_invalid_utf8_and_malformed_headers() {
@@ -183,6 +184,37 @@ async fn invalid_png_replacement_leaves_working_character_picture_intact() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(cards.png("Ada").unwrap(), before);
+}
+
+#[test]
+fn a_card_in_a_picture_past_the_decode_limits_is_still_edited_renamed_and_exported() {
+    for (width, height) in [(picture::MAX_IMAGE_DIMENSION + 1, 1_u32), (8193, 8193)] {
+        let scratch = Scratch::new("oversized-card");
+        let cards = Characters::new(scratch.data.clone());
+        let mut header = [width.to_be_bytes(), height.to_be_bytes()].concat();
+        header.extend([8, 2, 0, 0, 0]);
+        let end = signature_and_iend();
+        let pixels = [
+            &end[..8],
+            &chunk(*b"IHDR", &header),
+            &chunk(*b"IDAT", b"pixels"),
+        ]
+        .concat();
+        let png = card::write(&[&pixels, &end[8..]].concat(), &Card::default()).unwrap();
+        let path = scratch.data.file(Kind::Characters, &["Big.png"]).unwrap();
+        scratch.data.write(&path, &mut &png[..]).unwrap();
+
+        cards
+            .change("Big", |card| "Edited.".clone_into(&mut card.description))
+            .unwrap();
+        let stem = cards.rename("Big", "Vast").unwrap().stem;
+
+        assert_eq!(cards.read(&stem).unwrap().card.description, "Edited.");
+        assert!(cards.export(&stem).unwrap().starts_with(&pixels));
+        assert!(cards.set_picture(&stem, &png).is_err());
+        assert!(picture::as_png(&png, None).is_err());
+        assert!(picture::thumbnail(&png, picture::Shape::Card).is_err());
+    }
 }
 
 #[test]

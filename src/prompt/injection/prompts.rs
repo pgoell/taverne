@@ -16,6 +16,8 @@
 //! trims off at one end only. [`Prompts::text`] and [`Prompts::at_depth`] trim
 //! both ends, so such a prompt leaves nothing behind at all.
 
+use std::ops::Range;
+
 use crate::prompt::macros::context::Context;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::engine::evaluate;
@@ -92,14 +94,40 @@ pub struct Prompt {
     /// The key it is raised under, which decides its order against the other
     /// prompts of the same place.
     pub key: String,
-    /// Its text, with the macros in it still unresolved: SillyTavern resolves
-    /// them when it reads the prompt back, not when it raises it.
+    /// World info has already run its macros. The rest resolves on read.
     pub text: String,
+    literals: Vec<Range<usize>>,
     pub place: Place,
     /// How many messages from the end of the chat it goes in at, for
     /// [`Place::InChat`].
     pub depth: i64,
     pub role: Role,
+}
+
+pub(super) enum Part<'a> {
+    Template(&'a str),
+    Lore(&'a str),
+}
+
+impl Prompt {
+    pub(crate) fn resolve(&self, context: &Context, variables: &mut Variables) -> String {
+        if self.literals.is_empty() {
+            return evaluate(&self.text, context, variables);
+        }
+        let mut out = String::new();
+        let mut start = 0;
+        for range in &self.literals {
+            out.push_str(&evaluate(
+                &self.text[start..range.start],
+                context,
+                variables,
+            ));
+            out.push_str(&self.text[range.clone()]);
+            start = range.end;
+        }
+        out.push_str(&evaluate(&self.text[start..], context, variables));
+        out
+    }
 }
 
 /// Every extension prompt a turn raises, by key.
@@ -113,13 +141,40 @@ impl Prompts {
     /// `setExtensionPrompt` does. A prompt with no text is dropped instead,
     /// which is what `getExtensionPrompt`'s filter on the value comes to.
     pub fn set(&mut self, key: &str, text: &str, place: Place, depth: i64, role: Role) {
+        self.set_parts(key, &[Part::Template(text)], place, depth, role);
+    }
+
+    pub(super) fn set_parts(
+        &mut self,
+        key: &str,
+        parts: &[Part<'_>],
+        place: Place,
+        depth: i64,
+        role: Role,
+    ) {
         self.raised.retain(|prompt| prompt.key != key);
+        let mut text = String::new();
+        let mut literals = Vec::new();
+        for (index, part) in parts.iter().enumerate() {
+            if index > 0 {
+                text.push_str(SEPARATOR);
+            }
+            match part {
+                Part::Template(raw) => text.push_str(raw),
+                Part::Lore(resolved) => {
+                    let start = text.len();
+                    text.push_str(resolved);
+                    literals.push(start..text.len());
+                }
+            }
+        }
         if text.is_empty() {
             return;
         }
         let prompt = Prompt {
             key: key.to_owned(),
-            text: text.to_owned(),
+            text,
+            literals,
             place,
             depth,
             role,
@@ -219,14 +274,23 @@ impl Prompts {
         context: &Context,
         variables: &mut Variables,
     ) -> String {
-        let joined = self
-            .raised
-            .iter()
-            .filter(|prompt| wanted(prompt))
-            .map(|prompt| prompt.text.trim())
-            .collect::<Vec<_>>()
-            .join(SEPARATOR);
-        evaluate(joined.trim(), context, variables)
+        let mut joined = String::new();
+        let mut raw = Vec::new();
+        for prompt in self.raised.iter().filter(|prompt| wanted(prompt)) {
+            if prompt.literals.is_empty() {
+                raw.push(prompt.text.trim());
+                continue;
+            }
+            if !raw.is_empty() {
+                joined.push_str(&evaluate(&raw.join(SEPARATOR), context, variables));
+                joined.push_str(SEPARATOR);
+                raw.clear();
+            }
+            joined.push_str(prompt.resolve(context, variables).trim());
+            joined.push_str(SEPARATOR);
+        }
+        joined.push_str(&evaluate(raw.join(SEPARATOR).trim(), context, variables));
+        joined.trim().to_owned()
     }
 }
 

@@ -127,3 +127,50 @@ async fn entries_around_the_note_go_in_only_when_the_note_does() {
         }
     }
 }
+
+async fn lore_macros_once(position: u8, note_position: u8) {
+    let (scene, revision) = lantern(
+        "lore-macros-once",
+        json!({"position":position, "constant":true, "depth":0,
+            "content": r"Count {{incvar::n}} \{\{incvar::n\}\}"}),
+    )
+    .await;
+    let (status, noted) = ask(
+        scene.app.clone(),
+        "PUT",
+        &scene.path("/note"),
+        Some(
+            json!({"revision":revision, "prompt":"Note {{incvar::note}}", "interval":1,
+            "position":note_position, "depth":0, "role":0}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{noted}");
+    scene
+        .reply(json!({"revision":noted["revision"], "text":"lantern", "model":CLAUDE}))
+        .await;
+    let sent = plain(&scene.fake.bodies()[0]);
+    let file = scene.file();
+    let vars = file.header().unwrap().variables().unwrap();
+    assert_eq!(vars["n"], 1, "{sent:?}");
+    assert_eq!(vars["note"], 1);
+    assert!(
+        sent.iter()
+            .any(|message| holds(message, "Count 1 {{incvar::n}}")),
+        "{sent:?}"
+    );
+}
+
+#[tokio::test]
+async fn lore_at_depth_runs_macros_once() {
+    lore_macros_once(4, 1).await;
+}
+
+#[tokio::test]
+async fn lore_around_the_authors_note_runs_macros_once() {
+    for position in [2, 3] {
+        for note_position in [0, 1, 2] {
+            lore_macros_once(position, note_position).await;
+        }
+    }
+}

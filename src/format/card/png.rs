@@ -84,18 +84,42 @@ fn text_chunk(keyword: &str, card: &Value) -> Vec<u8> {
     data
 }
 
+/// Checks that `chunks` are a whole picture's, whatever its size: a card's own
+/// picture is copied, never decoded, so no pixel limit applies to it
+/// (<https://www.w3.org/TR/png-3/#5ChunkOrdering>).
+fn check_structure(chunks: &[Chunk<'_>]) -> Result<(), CardError> {
+    let [header, body @ .., end] = chunks else {
+        return Err(CardError::Truncated);
+    };
+    let framed = &header.kind == b"IHDR"
+        && &end.kind == b"IEND"
+        && !body
+            .iter()
+            .any(|chunk| matches!(&chunk.kind, b"IHDR" | b"IEND"));
+    let pictured = body
+        .iter()
+        .any(|chunk| &chunk.kind == b"IDAT" && !chunk.data.is_empty());
+    if !framed || !pictured {
+        return Err(CardError::Truncated);
+    }
+    match header.data {
+        [a, b, c, d, e, f, g, h, _, _, _, _, _]
+            if [*a, *b, *c, *d] != [0; 4] && [*e, *f, *g, *h] != [0; 4] =>
+        {
+            Ok(())
+        }
+        _ => Err(CardError::Invalid(
+            "the PNG header or dimensions are invalid",
+        )),
+    }
+}
+
 /// Returns the PNG with `card` in place of any card it held. Writes a `chara`
 /// chunk holding the V2 card and a `ccv3` chunk marked as a V3 card, as
 /// SillyTavern does. Every other chunk stays as it is.
 pub fn write(png: &[u8], card: &Card) -> Result<Vec<u8>, CardError> {
     let mut kept = chunks(png)?;
-    if kept.first().map(|chunk| &chunk.kind) != Some(b"IHDR")
-        || kept.last().map(|chunk| &chunk.kind) != Some(b"IEND")
-    {
-        return Err(CardError::Truncated);
-    }
-    crate::format::picture::check_dimensions(png, Some(image::ImageFormat::Png))
-        .map_err(|_| CardError::Invalid("the PNG header or dimensions are invalid"))?;
+    check_structure(&kept)?;
     kept.retain(|chunk| chunk.card_keyword().is_none());
     let end = kept.pop().ok_or(CardError::Truncated)?;
 
