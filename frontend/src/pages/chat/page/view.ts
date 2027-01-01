@@ -24,7 +24,14 @@ import { CacheBreakBanner, UndoBar } from "../messages/UndoBar.ts";
 import { lockedPersona, personaFor, userNameOf } from "../persona/Persona.ts";
 import { offering, Running } from "../script/composing.ts";
 import { Composer, Header, NoChats } from "./ChatFrame.ts";
-import { ChatPageDef, type ChatPageModel, chatName } from "./def.ts";
+import {
+  activeDeleting,
+  activeEditing,
+  ChatPageDef,
+  type ChatPageModel,
+  chatName,
+  swipingNow,
+} from "./def.ts";
 import { ChatBackground } from "./menu/BackgroundPicker.ts";
 import { BackupPicker } from "./menu/BackupPicker.ts";
 import { lockedBackground } from "./menu/background.ts";
@@ -37,10 +44,12 @@ const controlsOf = (
   page: Page | undefined,
   card: string | undefined,
   chat: string | undefined,
+  deleting: ChatPageModel["deleting"],
+  swiping: boolean,
 ): Controls => ({
-  busy: replying(model.reply, page) || model.deleting !== null,
+  busy: replying(model.reply, page) || deleting !== null || swiping,
   last: (page?.total ?? 0) - 1,
-  editing: model.editing,
+  editing: activeEditing(model.editing, chat),
   forks: card !== undefined,
   more: model.more,
   source: model.source,
@@ -250,8 +259,8 @@ const olderCount = (page: Page | undefined, earlier: ChatPageModel["earlier"]) =
   return Math.min(page.start, freshStart);
 };
 
-const Notices = (h: ViewH, model: ChatPageModel) => [
-  model.deleting !== null && UndoBar(h, model.deleting.from),
+const Notices = (h: ViewH, model: ChatPageModel, deleting: ChatPageModel["deleting"]) => [
+  deleting !== null && UndoBar(h, deleting.from),
   model.cacheBreak !== null && CacheBreakBanner(h, model.cacheBreak),
   model.notice !== "" &&
     h.p
@@ -290,15 +299,13 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const page = orUndefined(h.queries.page);
   const who = whoOf(h);
   const total = page?.total ?? 0;
+  const deleting = activeDeleting(model.deleting, chat);
+  const swiping = swipingNow(model.swiping, chat, page);
   const busy = replying(model.reply, page);
   const remote = busy ? null : (orUndefined(h.queries.remote) ?? null);
-  const shown = withRemote(
-    shownMessages(page, model.reply, model.deleting, model.earlier),
-    page,
-    remote,
-  );
+  const shown = withRemote(shownMessages(page, model.reply, deleting, model.earlier), page, remote);
   const older = olderCount(page, model.earlier);
-  const ready = page !== undefined && model.deleting === null;
+  const ready = page !== undefined && deleting === null && !swiping;
   const locked = lockedPersona(page?.header);
   const persona = personaFor(orUndefined(h.queries.personas), locked);
   const background = lockedBackground(page?.header);
@@ -313,7 +320,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
   const unallowed = orUndefined(h.queries.display)?.unallowed ?? [];
   const { look, showThinking, showInternalStates, showCost } = lookOf(h);
   const totalCost = typeof page?.total_cost === "number" ? page.total_cost : undefined;
-  const controls = controlsOf(model, page, card, chat);
+  const controls = controlsOf(model, page, card, chat, deleting, swiping);
   return h.div.class(cn("flex min-w-0 flex-1 gap-3")).children(
     ...(card === undefined
       ? []
@@ -376,7 +383,7 @@ export const view = ChatPageDef.fragment((h, model: ChatPageModel) => {
               ? `${model.reply.from}:${model.reply.base}`
               : null,
         }),
-        ...Notices(h, model),
+        ...Notices(h, model, deleting),
         Expression(h, who, chat, page),
         who.group !== undefined && MemberStrip(h, who.cast, ready && !busy),
         QuickReplies(h, who, chat, model.draft),

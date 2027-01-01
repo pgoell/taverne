@@ -260,6 +260,22 @@ describe("connectionLost", () => {
           }),
       );
       assert.isFalse(connectionLost(refused));
+
+      const malformedJson = yield* Effect.gen(function* () {
+        const taverne = yield* Taverne;
+        return yield* taverne.health(undefined).pipe(Effect.flip);
+      }).pipe(
+        Effect.provide(
+          answering(
+            () =>
+              new Response("{not json", {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              }),
+          ),
+        ),
+      );
+      assert.isFalse(connectionLost(malformedJson));
     }),
   );
 });

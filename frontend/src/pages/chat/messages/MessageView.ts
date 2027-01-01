@@ -184,9 +184,9 @@ const HiddenPill = (h: H) =>
     .attr("title", "Kept out of the prompt")
     .children(Icon(h, EyeOff, "size-3"), "hidden");
 
-const editingText = (shown: Shown, controls: Controls) =>
+const editingAt = (shown: Shown, controls: Controls) =>
   controls.editing !== null && controls.editing.index === shown.index
-    ? controls.editing.text
+    ? controls.editing
     : undefined;
 
 const Initials = (h: H, name: string, className: string) =>
@@ -284,7 +284,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
   const text = shownText(message);
   const formatted = formattedCharacter(text, options, message.name, streaming);
   const prose = render(formatted, media.policy, `m-${shown.index}`, streaming);
-  const edited = editingText(shown, controls);
+  const edited = editingAt(shown, controls);
   const hidden = message.is_system === true;
   const rich = prose.rich;
   const actionsInHeader = shown.index < controls.last && shown.stored;
@@ -333,7 +333,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
               ),
               prose.blocked && edited === undefined && BlockedMedia(h, media.card),
               streaming && text === "" && Caret(h),
-              edited !== undefined && Editor(h, edited),
+              edited !== undefined && Editor(h, edited.text, edited.saving),
               controls.source === shown.index &&
                 edited === undefined &&
                 SourceView(h, shown.index, message.mes, formatted),
@@ -347,7 +347,7 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
 
 const UserMessage = (h: H, shown: Shown, options: Drawn) => {
   const { controls, persona, media } = options;
-  const edited = editingText(shown, controls);
+  const edited = editingAt(shown, controls);
   const formatted = shownAs(shownText(shown.message), options, 1);
   const prose = render(formatted, media.policy, `m-${shown.index}`);
   const hidden = shown.message.is_system === true;
@@ -391,7 +391,7 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
             ),
           Prose(h, prose, cn("text-[15px] sm:text-[15.5px]", edited !== undefined && "hidden")),
           prose.blocked && edited === undefined && BlockedMedia(h, media.card),
-          edited !== undefined && Editor(h, edited),
+          edited !== undefined && Editor(h, edited.text, edited.saving),
           controls.source === shown.index &&
             edited === undefined &&
             SourceView(h, shown.index, shown.message.mes, formatted),
@@ -423,7 +423,7 @@ const MessageView = (h: H, shown: Shown, options: Drawn) =>
       ? UserMessage(h, shown, options)
       : CharacterMessage(h, shown, options);
 
-const elsewhere = { index: -1, text: "" };
+const elsewhere = { index: -1, text: "", saving: false };
 
 /**
  * The edit one message sees: its own, or that some other message is being

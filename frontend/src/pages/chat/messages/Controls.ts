@@ -40,7 +40,11 @@ export interface Shown {
 export interface Controls {
   readonly busy: boolean;
   readonly last: number;
-  readonly editing: { readonly index: number; readonly text: string } | null;
+  readonly editing: {
+    readonly index: number;
+    readonly text: string;
+    readonly saving: boolean;
+  } | null;
   /**
    * Whether a message can be forked from, as a branch or a checkpoint. Only a
    * character's chat can: the server's fork routes take a card, not a group.
@@ -256,12 +260,12 @@ const textButton = cn(
 );
 
 /** A message's text in a box to change it: Ctrl+Enter saves, Escape leaves it as it was. */
-export const Editor = (h: H, text: string) =>
+export const Editor = (h: H, text: string, saving = false) =>
   h.div.class(cn("flex flex-col gap-2")).children(
     h.textarea
       .class(
         cn(
-          "min-h-24 w-full resize-y rounded-md border border-border bg-input px-3 py-2 text-base leading-6 outline-none focus:border-primary/50 sm:text-[15px]",
+          "min-h-24 w-full resize-y rounded-md border border-border bg-input px-3 py-2 text-base leading-6 outline-none focus:border-primary/50 disabled:opacity-60 sm:text-[15px]",
         ),
       )
       .attrs({
@@ -270,33 +274,41 @@ export const Editor = (h: H, text: string) =>
           Math.min(18, Math.max(3, text.split("\n").length + Math.ceil(text.length / 90))),
         ),
       })
+      .disabled(saving)
       .value(text)
       .onMount(FocusAtEnd({}))
       .on("input", ({ value }) => ChatPageMessage.UpdatedEdit({ text: value }))
       .on(
         "keydown",
         ({ key, ctrl, meta }) =>
-          key === "Escape"
-            ? ChatPageMessage.CancelledEdit()
-            : key === "Enter" && (ctrl || meta)
-              ? ChatPageMessage.SubmittedEdit()
-              : undefined,
+          saving
+            ? undefined
+            : key === "Escape"
+              ? ChatPageMessage.CancelledEdit()
+              : key === "Enter" && (ctrl || meta)
+                ? ChatPageMessage.SubmittedEdit()
+                : undefined,
         { preventDefault: true },
       ),
-    h.div
-      .class(cn("flex justify-end gap-2"))
-      .children(
-        h.button
-          .class(cn(textButton, "text-muted-foreground"))
-          .attr("type", "button")
-          .on("click", ChatPageMessage.CancelledEdit())
-          .children("Cancel"),
-        h.button
-          .class(cn(textButton, "bg-primary text-primary-foreground hover:bg-primary/90"))
-          .attr("type", "button")
-          .on("click", ChatPageMessage.SubmittedEdit())
-          .children("Save"),
-      ),
+    h.div.class(cn("flex justify-end gap-2")).children(
+      h.button
+        .class(cn(textButton, "text-muted-foreground disabled:opacity-40"))
+        .attr("type", "button")
+        .disabled(saving)
+        .on("click", ChatPageMessage.CancelledEdit())
+        .children("Cancel"),
+      h.button
+        .class(
+          cn(
+            textButton,
+            "bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40",
+          ),
+        )
+        .attr("type", "button")
+        .disabled(saving)
+        .on("click", ChatPageMessage.SubmittedEdit())
+        .children(saving ? "Saving…" : "Save"),
+    ),
   );
 
 const swipeButton = cn(

@@ -211,3 +211,55 @@ describe("a URL in a style", () => {
     expect(blocked).toBe(false);
   });
 });
+
+describe("SVG paint and non-anchor href attributes", () => {
+  it("blocks external url() in SVG fill and stroke attributes when media is blocked", () => {
+    const fillResult = render(
+      '<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="url(https://example.com/p.svg#g)"/></svg>',
+      "blocked",
+    );
+    expect(fillResult.blocked).toBe(true);
+    expect(fillResult.html).not.toContain("example.com");
+    expect(fillResult.html).not.toContain("fill=");
+
+    const strokeResult = render(
+      '<svg viewBox="0 0 10 10"><rect width="10" height="10" stroke="url(https://example.com/p.svg#g)"/></svg>',
+      "blocked",
+    );
+    expect(strokeResult.blocked).toBe(true);
+    expect(strokeResult.html).not.toContain("example.com");
+    expect(strokeResult.html).not.toContain("stroke=");
+  });
+
+  it("strips external href on non-anchor SVG elements and marks blocked under blocked policy", () => {
+    const blockedResult = render(
+      '<svg viewBox="0 0 10 10"><defs><linearGradient href="https://example.com/defs.svg#g"/></defs></svg>',
+      "blocked",
+    );
+    expect(blockedResult.blocked).toBe(true);
+    expect(blockedResult.html).not.toContain("example.com");
+    expect(blockedResult.html).not.toContain("href=");
+
+    const allowedResult = render(
+      '<svg viewBox="0 0 10 10"><defs><linearGradient href="https://example.com/defs.svg#g"/></defs></svg>',
+      "allowed",
+    );
+    expect(allowedResult.blocked).toBe(false);
+    expect(allowedResult.html).not.toContain("example.com");
+    expect(allowedResult.html).not.toContain("href=");
+  });
+
+  it("keeps local fragment refs on SVG elements and external href on anchors when blocked", () => {
+    const localResult = render(
+      '<svg viewBox="0 0 10 10"><defs><linearGradient id="g"/><linearGradient href="#g"/></defs>' +
+        '<rect fill="url(#g)" stroke="url(#g)"/></svg><a href="https://example.com">link</a>',
+      "blocked",
+      "m-2",
+    );
+    expect(localResult.blocked).toBe(false);
+    expect(localResult.html).toContain('href="#custom-m-2-g"');
+    expect(localResult.html).toContain('fill="url(#custom-m-2-g)"');
+    expect(localResult.html).toContain('stroke="url(#custom-m-2-g)"');
+    expect(localResult.html).toContain('href="https://example.com"');
+  });
+});

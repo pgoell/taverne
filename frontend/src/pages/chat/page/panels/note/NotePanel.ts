@@ -15,7 +15,7 @@ import { Note } from "../../../messages/Message.ts";
 const NoteNumber = Schema.Literals(["interval", "position", "depth", "role"]);
 export type NoteNumber = typeof NoteNumber.Type;
 
-const NotePanelMessage = UiSchema.TaggedEnum({
+export const NotePanelMessage = UiSchema.TaggedEnum({
   UpdatedPrompt: { text: Schema.String },
   UpdatedNumber: { field: NoteNumber, value: Schema.Number },
   ClickedSave: {},
@@ -24,11 +24,11 @@ const NotePanelMessage = UiSchema.TaggedEnum({
   SucceededSave: {},
   FailedSave: { reason: Schema.String },
 });
-type NotePanelMessage = typeof NotePanelMessage.Type;
+export type NotePanelMessage = typeof NotePanelMessage.Type;
 
 export const NotePanelEvents = UiSchema.TaggedEnum({ RequestedClose: {} });
 
-class SaveNote extends Command.Service<SaveNote>()("chat/SaveNote", {
+export class SaveNote extends Command.Service<SaveNote>()("chat/SaveNote", {
   args: {
     owner: Owner,
     chat: Schema.String,
@@ -111,13 +111,22 @@ export const summary = (note: Note): string => {
   return `It goes in ${every}, ${where}.`;
 };
 
+const NoteDraft = Schema.Struct({
+  note: Note,
+  chat: Schema.String,
+  revision: Schema.String,
+});
+
 const NotePanelModel = Schema.Struct({
-  /** The note being written, or nothing while the saved one is on screen. */
-  draft: Schema.NullOr(Note),
+  /** The note being written, pinned to the chat and revision editing started from. */
+  draft: Schema.NullOr(NoteDraft),
   status: Schema.String,
   error: Schema.String,
 });
 type NotePanelModel = typeof NotePanelModel.Type;
+
+const activeDraft = (model: NotePanelModel, chat: string) =>
+  model.draft !== null && model.draft.chat === chat ? model.draft : null;
 
 const NotePanelDef = Html.component({
   name: "NotePanel",
@@ -199,8 +208,9 @@ const Count = (
   );
 
 const view = NotePanelDef.fragment((h, model: NotePanelModel) => {
-  const note = model.draft ?? h.props.note;
-  const dirty = model.draft !== null;
+  const draft = activeDraft(model, h.props.chat);
+  const note = draft?.note ?? h.props.note;
+  const dirty = draft !== null;
   return h.aside
     .class(sideSheet("sm:w-[26rem] lg:w-[26rem]"))
     .attr("aria-label", "Author's note")
@@ -307,30 +317,45 @@ const view = NotePanelDef.fragment((h, model: NotePanelModel) => {
 
 export const NotePanelNoDeps = NotePanelDef.make({
   init: () => ({ draft: null, status: "", error: "" }),
-  subscriptions: ({ model }) =>
-    closeOnEscape(model.draft === null, NotePanelMessage.ClickedClose()),
+  subscriptions: ({ model, props }) =>
+    closeOnEscape(activeDraft(model, props.chat) === null, NotePanelMessage.ClickedClose()),
   update: {
-    UpdatedPrompt: ($, { text }) =>
-      $.evolve({
-        draft: { ...($.model.draft ?? $.props.note), prompt: text },
+    UpdatedPrompt: ($, { text }) => {
+      const current = activeDraft($.model, $.props.chat);
+      return $.evolve({
+        draft: {
+          note: { ...(current?.note ?? $.props.note), prompt: text },
+          chat: current?.chat ?? $.props.chat,
+          revision: current?.revision ?? $.props.revision,
+        },
         status: "",
-      }),
-    UpdatedNumber: ($, { field: name, value }) =>
-      $.evolve({
-        draft: withNumber($.model.draft ?? $.props.note, name, value),
+      });
+    },
+    UpdatedNumber: ($, { field: name, value }) => {
+      const current = activeDraft($.model, $.props.chat);
+      return $.evolve({
+        draft: {
+          note: withNumber(current?.note ?? $.props.note, name, value),
+          chat: current?.chat ?? $.props.chat,
+          revision: current?.revision ?? $.props.revision,
+        },
         status: "",
-      }),
+      });
+    },
     ClickedDiscard: ($) => $.evolve({ draft: null, status: "", error: "" }),
     ClickedClose: ($) => $.emit(NotePanelEvents.RequestedClose()),
     ClickedSave: ($) => {
       const draft = $.model.draft;
       if (draft === null) return $.model;
+      if (draft.chat !== $.props.chat) {
+        return $.evolve({ draft: null, status: "", error: "" });
+      }
       return $.evolve({ status: "Saving…", error: "" }).run(
         SaveNote.make({
           owner: $.props.owner,
-          chat: $.props.chat,
-          revision: $.props.revision,
-          ...draft,
+          chat: draft.chat,
+          revision: draft.revision,
+          ...draft.note,
         }),
       );
     },

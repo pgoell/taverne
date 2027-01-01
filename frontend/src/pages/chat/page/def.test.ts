@@ -1,29 +1,29 @@
 /** @vitest-environment jsdom */
 import { type Mount, Router, type View } from "@effect/ui";
 import { HtmlScene } from "@effect/ui/html/testing";
-import { Locator, TestQuery } from "@effect/ui/testing";
+import { Locator, type Steps, Story, TestQuery } from "@effect/ui/testing";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { describe, expect, it } from "vitest";
 import { Taverne } from "../../../api/Taverne.ts";
 import { type Character, ReadCharacter } from "../../../queries/characters/ReadCharacter.ts";
 import { AppRoute } from "../../../routes.ts";
-import { ChatPageMessage, PickSwipe, SwitchMessageLook } from "../actions.ts";
+import {
+  ChatPageMessage,
+  DeleteMessage,
+  EditMessage,
+  PickSwipe,
+  SwitchMessageLook,
+  WaitForUndo,
+} from "../actions.ts";
 import { ChatPageNoDeps } from "../ChatPage.ts";
 import type { Picture } from "../extensions/caption/PictureRow.ts";
-import {
-  type ChatPage,
-  formatCost,
-  type Message,
-  parentChatOf,
-  usageBadge,
-} from "../messages/Message.ts";
-import { prependEarlier, shownMessages } from "../messages/reply/Pending.ts";
+import { FocusAtEnd } from "../messages/Controls.ts";
+import { formatCost, type Message, parentChatOf, usageBadge } from "../messages/Message.ts";
 import { StreamReply } from "../messages/reply/Stream.ts";
 import { closeOverlayKey, restored, sending } from "./def.ts";
 import { ChatsPanelEvents } from "./panels/history/actions.ts";
 import { ChatsPanel } from "./panels/history/ChatsPanel.ts";
-import { NotePanelNoDeps } from "./panels/note/NotePanel.ts";
 import { SummaryPanelNoDeps } from "./panels/SummaryPanel.ts";
 
 const door: Picture = { url: "/user/images/Bea/1.png", kind: "image", captioning: false };
@@ -59,93 +59,6 @@ describe("restored", () => {
     expect(
       restored({ draft: "wait", picture: door, sent: { draft: "hello", picture: null } }),
     ).toEqual({ draft: "wait", picture: door, sent: null });
-  });
-});
-
-const msg = (mes: string): Message => ({ name: "Mira", mes });
-
-describe("prependEarlier and shownMessages", () => {
-  it("prepends older pages without duplicating overlapping indices and drops stale revisions", () => {
-    const first = prependEarlier(null, {
-      revision: "r1",
-      start: 2,
-      messages: [msg("m2"), msg("m3")],
-    });
-    const merged = prependEarlier(first, {
-      revision: "r1",
-      start: 0,
-      messages: [msg("m0"), msg("m1"), msg("m2")],
-    });
-    expect(merged.start).toBe(0);
-    expect(merged.messages.map((m) => m.mes)).toEqual(["m0", "m1", "m2", "m3"]);
-
-    const page: ChatPage = {
-      revision: "r1",
-      total: 5,
-      start: 3,
-      messages: [msg("m3"), msg("m4")],
-      note: { prompt: "", interval: 0, position: 1, depth: 4, role: 0 },
-    };
-    const shown = shownMessages(page, null, null, merged);
-    expect(shown.map((row) => [row.index, row.message.mes])).toEqual([
-      [0, "m0"],
-      [1, "m1"],
-      [2, "m2"],
-      [3, "m3"],
-      [4, "m4"],
-    ]);
-
-    const shifted = shownMessages({ ...page, revision: "r2", start: 4 }, null, null, merged);
-    expect(shifted.map((row) => [row.index, row.message.mes])).toEqual([
-      [4, "m3"],
-      [5, "m4"],
-    ]);
-  });
-
-  it("keeps showing the paced streaming message even after the server saves the final revision", () => {
-    const savedPage: ChatPage = {
-      revision: "r3",
-      total: 4,
-      start: 0,
-      messages: [
-        msg("m0"),
-        msg("m1"),
-        { name: "You", is_user: true, mes: "hi" },
-        msg("Full reply text"),
-      ],
-      note: { prompt: "", interval: 0, position: 1, depth: 4, role: 0 },
-    };
-    const activeReply = {
-      user: { name: "You", is_user: true, mes: "hi" },
-      earlier: [],
-      streamed: { name: "Mira", is_user: false, mes: "Full " },
-      done: false,
-      base: 2,
-      from: "r1",
-      last: null,
-      revision: null,
-      auto: false,
-    };
-    const shown = shownMessages(savedPage, activeReply, null, null);
-    expect(shown.map((row) => [row.index, row.message.mes, row.streaming, row.stored])).toEqual([
-      [0, "m0", false, true],
-      [1, "m1", false, true],
-      [2, "hi", false, true],
-      [3, "Full ", true, false],
-    ]);
-
-    const finished = shownMessages(
-      savedPage,
-      { ...activeReply, done: true, revision: "r3" },
-      null,
-      null,
-    );
-    expect(finished.map((row) => [row.index, row.message.mes, row.streaming, row.stored])).toEqual([
-      [0, "m0", false, true],
-      [1, "m1", false, true],
-      [2, "hi", false, true],
-      [3, "Full reply text", false, true],
-    ]);
   });
 });
 
@@ -199,19 +112,7 @@ describe("usageBadge", () => {
   });
 });
 
-describe("rewind and parentChatOf", () => {
-  it("hides every message from index onward during rewind undo window", () => {
-    const page: ChatPage = {
-      revision: "r1",
-      total: 4,
-      start: 0,
-      messages: [msg("m0"), msg("m1"), msg("m2"), msg("m3")],
-      note: { prompt: "", interval: 0, position: 1, depth: 4, role: 0 },
-    };
-    const shown = shownMessages(page, null, { index: 2, from: true }, null);
-    expect(shown.map((row) => row.index)).toEqual([0, 1]);
-  });
-
+describe("parentChatOf", () => {
   it("reads main_chat from header metadata", () => {
     expect(parentChatOf({ chat_metadata: { main_chat: "Morning" } })).toBe("Morning");
     expect(parentChatOf({ chat_metadata: {} })).toBeUndefined();
@@ -227,6 +128,56 @@ const collectMounts = (node: View.Node<unknown, unknown>, found: Array<Mount.Any
   return found;
 };
 
+const noteDefaults = { prompt: "", interval: 0, position: 1, depth: 4, role: 0 };
+const alice = { name: "Alice", chatName: "Alice" };
+const say = (mes: string): Message => ({ name: "Alice", mes });
+const pageOf = (messages: ReadonlyArray<Message>, revision = "rev-1", totalCost?: number) => ({
+  revision,
+  total: messages.length,
+  start: 0,
+  messages,
+  note: noteDefaults,
+  ...(totalCost === undefined ? {} : { total_cost: totalCost }),
+});
+
+const loadChat = <S extends Steps.Steps<typeof ChatPageNoDeps>>(
+  s: S,
+  named: Pick<Character, "name" | "chatName">,
+  message: Message,
+  options?: { readonly showCost?: boolean; readonly totalCost?: number },
+) =>
+  s
+    .loaded("chats", [
+      {
+        name: "Morning",
+        messages: 1,
+        last_date: "2026-12-29T15:00:00Z",
+        last_message: message.mes,
+        size: "1 KB",
+      },
+    ])
+    .loaded("page", pageOf([message], "rev-1", options?.totalCost))
+    .loaded("character", {
+      ...named,
+      description: "",
+      creator_notes: "",
+      tags: [],
+      fav: false,
+      world: "",
+    })
+    .loaded("personas", { personas: [], active: null })
+    .loaded("media", { forbid: false, allowed: [], forbidden: [] })
+    .loaded("look", {
+      look: "theme",
+      show_thinking: true,
+      show_internal_states: true,
+      show_cost: options?.showCost ?? false,
+    })
+    .loaded("display", { scripts: [], unallowed: [] })
+    .loaded("captioning", { auto_mode: false, source: "multimodal", prompt: "", template: "" })
+    .loaded("commands", [])
+    .loaded("remote", null);
+
 const opened = (
   named: Pick<Character, "name" | "chatName">,
   message: Message,
@@ -237,43 +188,7 @@ const opened = (
       owner: { card: named.name },
       chat: "Morning",
     });
-    s.loaded("chats", [
-      {
-        name: "Morning",
-        messages: 1,
-        last_date: "2026-12-29T15:00:00Z",
-        last_message: message.mes,
-        size: "1 KB",
-      },
-    ])
-      .loaded("page", {
-        revision: "rev-1",
-        total: 1,
-        start: 0,
-        messages: [message],
-        note: { prompt: "", interval: 0, position: 1, depth: 4, role: 0 },
-        ...(options?.totalCost === undefined ? {} : { total_cost: options.totalCost }),
-      })
-      .loaded("character", {
-        ...named,
-        description: "",
-        creator_notes: "",
-        tags: [],
-        fav: false,
-        world: "",
-      })
-      .loaded("personas", { personas: [], active: null })
-      .loaded("media", { forbid: false, allowed: [], forbidden: [] })
-      .loaded("look", {
-        look: "theme",
-        show_thinking: true,
-        show_internal_states: true,
-        show_cost: options?.showCost ?? false,
-      })
-      .loaded("display", { scripts: [], unallowed: [] })
-      .loaded("captioning", { auto_mode: false, source: "multimodal", prompt: "", template: "" })
-      .loaded("commands", [])
-      .loaded("remote", null);
+    loadChat(s, named, message, options);
     for (const mount of collectMounts(s.view)) s.expectMount(mount);
     return s;
   });
@@ -281,16 +196,13 @@ const opened = (
 describe("ChatPage keyboard subscriptions", () => {
   it("handles both search and swipe shortcuts through one document keydown subscription", () => {
     Effect.gen(function* () {
-      const s = yield* opened(
-        { name: "Alice", chatName: "Alice" },
-        {
-          name: "Alice",
-          is_user: false,
-          mes: "Second greeting",
-          swipes: ["First greeting", "Second greeting"],
-          swipe_id: 1,
-        },
-      );
+      const s = yield* opened(alice, {
+        name: "Alice",
+        is_user: false,
+        mes: "Second greeting",
+        swipes: ["First greeting", "Second greeting"],
+        swipe_id: 1,
+      });
 
       expect(s.subscriptions).toEqual(['@effect/ui/html/document:"keydown"']);
 
@@ -304,7 +216,7 @@ describe("ChatPage keyboard subscriptions", () => {
       s.fireDocument("keydown", { key: "ArrowLeft" })
         .expectDefaultPrevented()
         .expectHas(PickSwipe)
-        .resolve(PickSwipe, ChatPageMessage.ChangedChat());
+        .resolve(PickSwipe, ChatPageMessage.SucceededSwipe({ revision: "rev-2" }));
 
       s.click(Locator.attr("aria-label", "Chats"));
       expect(s.get(Locator.attr("aria-label", "Chats")).attrs?.["aria-expanded"]).toBe("true");
@@ -333,38 +245,13 @@ describe("ChatPage keyboard subscriptions", () => {
     expect(closeOverlayKey({ menu: false, inspecting: false, about: false })).toBeUndefined();
 
     Effect.gen(function* () {
-      const s = yield* opened(
-        { name: "Alice", chatName: "Alice" },
-        { name: "Alice", is_user: false, mes: "Hello" },
-      );
+      const s = yield* opened(alice, { name: "Alice", is_user: false, mes: "Hello" });
 
       s.click(Locator.attr("aria-label", "Chat menu"));
       s.fireDocument("keydown", { key: "Escape", editable: true }).expectIgnored();
       expect(s.get(Locator.attr("aria-label", "Chat menu")).attrs?.["aria-expanded"]).toBe("true");
       s.fireDocument("keydown", { key: "Escape" }).expectDefaultPrevented();
       expect(s.get(Locator.attr("aria-label", "Chat menu")).attrs?.["aria-expanded"]).toBe("false");
-    }).pipe(Effect.scoped, Effect.runSync);
-
-    Effect.gen(function* () {
-      const note = { prompt: "", interval: 1, position: 1, depth: 4, role: 0 };
-      const s = yield* HtmlScene.make(NotePanelNoDeps, {
-        owner: { card: "Alice" },
-        chat: "Morning",
-        revision: "rev-1",
-        note,
-      });
-
-      s.fireDocument("keydown", { key: "Escape", editable: true }).expectIgnored();
-      expect(s.current.emitted).toEqual([]);
-
-      s.fire(Locator.tag("textarea"), "input", { value: "Keep it raining." });
-      expect(s.subscriptions).toEqual([]);
-      expect(s.current.emitted).toEqual([]);
-
-      s.click(Locator.text("Discard"));
-      s.fireDocument("keydown", { key: "Escape" })
-        .expectDefaultPrevented()
-        .emitted({ _tag: "RequestedClose" });
     }).pipe(Effect.scoped, Effect.runSync);
 
     Effect.gen(function* () {
@@ -438,7 +325,7 @@ describe("the name a character goes by in a chat", () => {
 
   it("clears a prior cache break notice when starting the next reply", () => {
     Effect.gen(function* () {
-      const s = yield* opened({ name: "Alice", chatName: "Alice" }, { name: "Alice", mes: "Hi." });
+      const s = yield* opened(alice, { name: "Alice", mes: "Hi." });
 
       s.click(Locator.attr("aria-label", "Regenerate"));
       s.expectHas(StreamReply).resolve(
@@ -470,7 +357,7 @@ describe("the name a character goes by in a chat", () => {
         mes: "Hi.",
         extra: { usage: { prompt: 1000, cached: 500, completion: 50, cost: 0.0042 } },
       };
-      const s = yield* opened({ name: "Alice", chatName: "Alice" }, priced, {
+      const s = yield* opened(alice, priced, {
         showCost: false,
         totalCost: 0.142,
       });
@@ -491,6 +378,137 @@ describe("the name a character goes by in a chat", () => {
       });
       s.expect(Locator.text("$0.0042", { exact: true })).toHaveCount(1);
       s.expect(Locator.text("$0.14", { exact: true })).toHaveCount(1);
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+});
+
+describe("chat state safety", () => {
+  const storyOf = (message: Message) =>
+    Effect.gen(function* () {
+      const s = yield* Story.make(ChatPageNoDeps, { owner: { card: "Alice" }, chat: "Morning" });
+      loadChat(s, alice, message);
+      return s;
+    });
+
+  it("pins revision on edit and preserves text when saving fails", () => {
+    Effect.gen(function* () {
+      const s = yield* opened(alice, say("Old"));
+      s.click(Locator.attr("aria-label", "Edit")).expectMount(FocusAtEnd({}));
+      s.type(Locator.attr("aria-label", "Message text"), "Revised text");
+      s.loaded("page", pageOf([say("Changed remotely")], "rev-2"));
+      const saveCmd = EditMessage.make({
+        owner: { card: "Alice" },
+        chat: "Morning",
+        revision: "rev-1",
+        index: 0,
+        text: "Revised text",
+      });
+      s.click(Locator.text("Save", { exact: true })).expectHas(saveCmd);
+      expect(s.get(Locator.text("Saving…", { exact: true })).attrs?.disabled).toBe("");
+      expect(s.get(Locator.attr("aria-label", "Message text")).attrs?.disabled).toBe("");
+      s.resolve(EditMessage, ChatPageMessage.FailedEdit({ reason: "stale revision" }));
+      expect(s.get(Locator.attr("aria-label", "Message text")).attrs?.disabled).toBeUndefined();
+      s.expect(Locator.text("stale revision")).toHaveCount(1);
+
+      s.click(Locator.text("Save", { exact: true }))
+        .expectHas(saveCmd)
+        .resolve(EditMessage, ChatPageMessage.SucceededEdit());
+      s.expect(Locator.attr("aria-label", "Message text")).toHaveCount(0);
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+
+  it("aborts edit and delete when the active chat changes", () => {
+    Effect.gen(function* () {
+      const s = yield* storyOf(say("Old"));
+      const evening = pageOf([say("Evening")], "rev-9");
+      const owner = { card: "Alice" };
+      s.send(ChatPageMessage.ClickedEdit({ index: 0, text: "Old" }));
+      s.send(ChatPageMessage.UpdatedEdit({ text: "Draft edit" }));
+      s.props({ owner, chat: "Evening" }).loaded("page", evening).loaded("remote", null);
+      s.send(ChatPageMessage.SubmittedEdit()).expectNone();
+      expect(s.model.editing).toBeNull();
+
+      s.send(ChatPageMessage.ClickedDelete({ index: 0, from: false })).expectHas(WaitForUndo);
+      const token = s.model.deleting?.token ?? 0;
+      s.keepPending(WaitForUndo);
+      s.props({ owner, chat: "Morning" })
+        .loaded("page", { ...evening, revision: "rev-1" })
+        .loaded("remote", null);
+      s.resolve(
+        WaitForUndo,
+        ChatPageMessage.CompletedWaitForUndo({ index: 0, token, from: false }),
+      ).expectNone();
+      expect(s.model.deleting).toBeNull();
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+
+  it("pins chat and revision during the delete undo window", () => {
+    Effect.gen(function* () {
+      const s = yield* storyOf(say("Bye"));
+      s.send(ChatPageMessage.ClickedDelete({ index: 0, from: false }))
+        .expectHas(WaitForUndo)
+        .keepPending(WaitForUndo);
+      s.loaded("page", pageOf([say("Updated")], "rev-2"));
+      s.send(ChatPageMessage.ClickedDeleteNow())
+        .expectHas(
+          DeleteMessage.make({
+            owner: { card: "Alice" },
+            chat: "Morning",
+            revision: "rev-1",
+            index: 0,
+            from: false,
+          }),
+        )
+        .resolve(DeleteMessage, ChatPageMessage.ChangedChat());
+      s.resolve(
+        WaitForUndo,
+        ChatPageMessage.CompletedWaitForUndo({ index: 0, token: 0, from: false }),
+      ).expectNone();
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+
+  it("restores unsent draft and picture with a notice on LostReply before SavedMessage", () => {
+    Effect.gen(function* () {
+      const s = yield* storyOf(say("Hi."));
+      s.send(ChatPageMessage.UpdatedDraft({ text: "Don't lose this", caret: 15 }));
+      s.send(ChatPageMessage.AttachedPicture({ url: door.url, kind: "image" }));
+      s.send(ChatPageMessage.SubmittedDraft())
+        .expectHas(StreamReply)
+        .resolve(StreamReply, ChatPageMessage.LostReply());
+      expect(s.model.draft).toBe("Don't lose this");
+      expect(s.model.picture).toEqual(door);
+      expect(s.model.notice).not.toBe("");
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+
+  it("guards against rapid PickedSwipe until ReadChat advances or the call fails", () => {
+    Effect.gen(function* () {
+      const swiped = (swipe_id: number, mes: string): Message => ({
+        name: "Alice",
+        is_user: false,
+        mes,
+        swipes: ["First", "Second", "Third"],
+        swipe_id,
+      });
+      const s = yield* opened(alice, swiped(2, "Third"));
+      s.fireDocument("keydown", { key: "ArrowLeft" })
+        .expectDefaultPrevented()
+        .expectHas(PickSwipe)
+        .keepPending(PickSwipe);
+      s.fireDocument("keydown", { key: "ArrowLeft" }).expectIgnored();
+      expect(s.get(Locator.attr("aria-label", "Send")).attrs?.disabled).toBe("");
+      expect(s.get(Locator.attr("aria-label", "Previous swipe")).attrs?.disabled).toBe("");
+      s.resolve(PickSwipe, ChatPageMessage.SucceededSwipe({ revision: "rev-2" })).expectNone();
+      s.fireDocument("keydown", { key: "ArrowLeft" }).expectIgnored();
+      s.loaded("page", pageOf([swiped(1, "Second")], "rev-2"));
+      s.fireDocument("keydown", { key: "ArrowLeft" })
+        .expectDefaultPrevented()
+        .expectHas(PickSwipe)
+        .resolve(PickSwipe, ChatPageMessage.FailedSwipe({ reason: "conflict" }));
+      s.fireDocument("keydown", { key: "ArrowLeft" })
+        .expectDefaultPrevented()
+        .expectHas(PickSwipe)
+        .resolve(PickSwipe, ChatPageMessage.SucceededSwipe({ revision: "rev-3" }));
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });

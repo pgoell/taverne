@@ -50,22 +50,37 @@ import {
   replying,
   spokenBy,
   streaming,
+  toolsCalled,
   turnEnded,
 } from "./messages/reply/Pending.ts";
 import { StopReply, StreamReply } from "./messages/reply/Stream.ts";
 import {
   asked,
   ChatPageDef,
+  cancelledEdit,
   cardOf,
+  clickedDelete,
+  clickedDeleteNow,
+  clickedEdit,
   clickedImpersonate,
   closed,
   closeOverlayKey,
+  completedWaitForUndo,
+  failedEdit,
+  failedSwipe,
   growStreamed,
   lastOf,
+  loadedPage,
+  occupied,
   openChat,
+  pickedSwipe,
   restored,
   sending,
+  submittedEdit,
+  succeededEdit,
+  succeededSwipe,
   target,
+  updatedEdit,
 } from "./page/def.ts";
 import { ImportChatFile } from "./page/menu/BackupPicker.ts";
 import { view } from "./page/view.ts";
@@ -90,6 +105,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     notice: "",
     editing: null,
     deleting: null,
+    swiping: null,
     searching: false,
     history: false,
     inspecting: false,
@@ -181,6 +197,10 @@ export const ChatPageNoDeps = ChatPageDef.make({
     PickedChat: ($, { chat }) =>
       $.evolve({ confirmingChatDelete: false }).run(openChat($.props.owner, chat)),
     SavedMessage: ($) => $.evolve({ sent: null }),
+    CalledTools: ($, { revision, index }) =>
+      $.evolve({
+        reply: (reply) => (reply === null ? null : toolsCalled(reply, index, revision)),
+      }),
     ReceivedText: ($, { text }) =>
       $.model.impersonating
         ? $.evolve({ draft: (draft) => draft + text })
@@ -223,22 +243,21 @@ export const ChatPageNoDeps = ChatPageDef.make({
       }),
     FailedReply: ($, { reason }) =>
       $.evolve({ ...restored($.model), reply: null, impersonating: false, notice: reason }),
-    LostReply: ($) => $.evolve({ reply: null, impersonating: false, sent: null }),
-    ClickedEdit: ($, { index, text }) =>
-      replying($.model.reply, orUndefined($.queries.page)) || $.model.deleting !== null
-        ? $.model
-        : $.evolve({ editing: { index, text } }),
-    UpdatedEdit: ($, { text }) =>
-      $.evolve({ editing: (editing) => (editing === null ? null : { ...editing, text }) }),
-    SubmittedEdit: ($) => {
-      const open = target($);
-      const editing = $.model.editing;
-      if (open === undefined || editing === null) return $.model;
-      return $.evolve({ editing: null, notice: "" }).run(
-        EditMessage.make({ ...open, index: editing.index, text: editing.text }),
-      );
-    },
-    CancelledEdit: ($) => $.evolve({ editing: null }),
+    LostReply: ($) =>
+      $.model.sent !== null
+        ? $.evolve({
+            ...restored($.model),
+            reply: null,
+            impersonating: false,
+            notice: "Connection lost before the message could be sent.",
+          })
+        : $.evolve({ reply: null, impersonating: false, sent: null }),
+    ClickedEdit: clickedEdit,
+    UpdatedEdit: updatedEdit,
+    SubmittedEdit: submittedEdit,
+    CancelledEdit: cancelledEdit,
+    SucceededEdit: succeededEdit,
+    FailedEdit: failedEdit,
     ClickedCopy: ($, { text }) => $.evolve({ more: null }).run(CopyText.make({ text })),
     ClickedBranch: ($, { index }) => {
       const open = target($);
@@ -322,38 +341,16 @@ export const ChatPageNoDeps = ChatPageDef.make({
     ClickedToggleInternalStates: ($, { show }) =>
       $.run(SwitchMessageLook.make({ showInternalStates: show })),
     ClickedToggleCost: ($, { show }) => $.run(SwitchMessageLook.make({ showCost: show })),
-    ClickedDelete: ($, { index, from }) => {
-      const open = target($);
-      if (open === undefined || replying($.model.reply, open.page) || $.model.deleting !== null)
-        return $.evolve({ more: null });
-      const token = Date.now();
-      return $.evolve({ deleting: { index, token, from }, more: null }).run(
-        WaitForUndo.make({ index, token, from }),
-      );
-    },
+    ClickedDelete: clickedDelete,
     ClickedUndo: ($) => $.evolve({ deleting: null }),
-    ClickedDeleteNow: ($) => {
-      const open = target($);
-      const pending = $.model.deleting;
-      return open === undefined || pending === null
-        ? $.model
-        : $.evolve({ deleting: null }).run(
-            DeleteMessage.make({ ...open, index: pending.index, from: pending.from }),
-          );
-    },
-    CompletedWaitForUndo: ($, { index, token, from }) => {
-      const open = target($);
-      if (open === undefined || $.model.deleting?.token !== token) return $.model;
-      return $.evolve({ deleting: null }).run(DeleteMessage.make({ ...open, index, from }));
-    },
+    ClickedDeleteNow: clickedDeleteNow,
+    CompletedWaitForUndo: completedWaitForUndo,
     ClickedSearch: ($) => $.evolve({ searching: (open) => !open, menu: false }),
     ClosedSearch: ($) => $.evolve({ searching: false }),
-    PickedSwipe: ($, { index, swipe }) => {
-      const open = target($);
-      return open === undefined || replying($.model.reply, open.page)
-        ? $.model
-        : $.run(PickSwipe.make({ ...open, index, swipe }));
-    },
+    PickedSwipe: pickedSwipe,
+    SucceededSwipe: succeededSwipe,
+    FailedSwipe: failedSwipe,
+    LoadedPage: loadedPage,
     ChangedChat: ($) => $.model,
     OpenedChat: ($, { chat }) =>
       $.evolve({ confirmingChatDelete: false, history: false }).run(openChat($.props.owner, chat)),
@@ -427,9 +424,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     const canSwipe =
       last !== undefined &&
       last.is_user !== true &&
-      !replying($.model.reply, open.page) &&
-      $.model.editing === null &&
-      $.model.deleting === null &&
+      !occupied($, open.page) &&
       $.model.lightbox === null &&
       !$.model.picking;
     return [

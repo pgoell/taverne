@@ -90,6 +90,18 @@ const note = () => {
   return span;
 };
 
+const stripNonAnchorHrefs = (fragment: DocumentFragment, policy: MediaPolicy): boolean => {
+  let blocked = false;
+  for (const element of fragment.querySelectorAll("[href]")) {
+    if (element.localName === "a") continue;
+    const href = element.getAttribute("href")?.trim() ?? "";
+    if (href.startsWith("#")) continue;
+    if (judge(href, policy) === "hold") blocked = true;
+    element.removeAttribute("href");
+  }
+  return blocked;
+};
+
 /**
  * Puts a note where each piece of media the policy keeps out was, so that a
  * reader sees it was held back rather than that the message was short. A `src`
@@ -97,6 +109,7 @@ const note = () => {
  */
 export const hold = (fragment: DocumentFragment, policy: MediaPolicy): boolean => {
   const held = new Set<Element>();
+  const blockedHref = stripNonAnchorHrefs(fragment, policy);
   for (const element of fragment.querySelectorAll("[src]")) {
     if (!element.matches(media)) element.removeAttribute("src");
   }
@@ -113,5 +126,5 @@ export const hold = (fragment: DocumentFragment, policy: MediaPolicy): boolean =
     }
   }
   for (const element of held) element.replaceWith(note());
-  return held.size > 0;
+  return held.size > 0 || blockedHref;
 };

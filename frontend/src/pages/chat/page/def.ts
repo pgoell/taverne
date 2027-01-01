@@ -19,7 +19,14 @@ import { ReadMessageLook } from "../../../queries/settings/media/ReadMessageLook
 import { orUndefined } from "../../../queries/tags.ts";
 import { AppRoute, chatRoute } from "../../../routes.ts";
 import { ReadCaptionSettings } from "../../settings/extensions/caption/queries.ts";
-import { type AskedKind, ChatPageMessage } from "../actions.ts";
+import {
+  type AskedKind,
+  ChatPageMessage,
+  DeleteMessage,
+  EditMessage,
+  PickSwipe,
+  WaitForUndo,
+} from "../actions.ts";
 import { Picture } from "../extensions/caption/PictureRow.ts";
 import type { Message, ChatPage as Page } from "../messages/Message.ts";
 import { Earlier, Reply, replying, started } from "../messages/reply/Pending.ts";
@@ -40,10 +47,25 @@ export const ChatPageModel = Schema.Struct({
   ...Composing.fields,
   reply: Schema.NullOr(Reply),
   notice: Schema.String,
-  editing: Schema.NullOr(Schema.Struct({ index: Schema.Number, text: Schema.String })),
-  deleting: Schema.NullOr(
-    Schema.Struct({ index: Schema.Number, token: Schema.Number, from: Schema.Boolean }),
+  editing: Schema.NullOr(
+    Schema.Struct({
+      index: Schema.Number,
+      text: Schema.String,
+      chat: Schema.String,
+      revision: Schema.String,
+      saving: Schema.Boolean,
+    }),
   ),
+  deleting: Schema.NullOr(
+    Schema.Struct({
+      index: Schema.Number,
+      token: Schema.Number,
+      from: Schema.Boolean,
+      chat: Schema.String,
+      revision: Schema.String,
+    }),
+  ),
+  swiping: Schema.NullOr(Schema.Struct({ chat: Schema.String, from: Schema.String })),
   searching: Schema.Boolean,
   history: Schema.Boolean,
   inspecting: Schema.Boolean,
@@ -165,6 +187,7 @@ export const ChatPageDef = Html.component({
           ? undefined
           : { ...open, ...(props.at === undefined ? {} : { limit: reach }) };
       },
+      onChange: () => ChatPageMessage.LoadedPage(),
     },
     remote: {
       query: RemoteReply,
@@ -198,6 +221,7 @@ export const ChatPageDef = Html.component({
     sent: null,
     editing: null,
     deleting: null,
+    swiping: null,
     searching: false,
     impersonating: false,
     renaming: null,
@@ -233,15 +257,36 @@ export const target = ($: State) => {
     : { ...open, page, revision: page.revision };
 };
 
+export const activeEditing = (editing: ChatPageModel["editing"], chat: string | undefined) =>
+  editing !== null && editing.chat === chat ? editing : null;
+
+export const activeDeleting = (deleting: ChatPageModel["deleting"], chat: string | undefined) =>
+  deleting !== null && deleting.chat === chat ? deleting : null;
+
+export const swipingNow = (
+  swiping: ChatPageModel["swiping"],
+  chat: string | undefined,
+  page: Page | undefined,
+): boolean =>
+  swiping !== null &&
+  chat !== undefined &&
+  swiping.chat === chat &&
+  (page === undefined || page.revision === swiping.from);
+
 /**
  * Whether the page takes no new reply now: one is on screen or going into the
- * draft, or a message is being changed.
+ * draft, or a message is being changed or swiped.
  */
-export const occupied = ($: State, page: Page) =>
-  replying($.model.reply, page) ||
-  $.model.impersonating ||
-  $.model.editing !== null ||
-  $.model.deleting !== null;
+export const occupied = ($: State, page: Page) => {
+  const chat = openArgs($)?.chat;
+  return (
+    replying($.model.reply, page) ||
+    $.model.impersonating ||
+    activeEditing($.model.editing, chat) !== null ||
+    activeDeleting($.model.deleting, chat) !== null ||
+    swipingNow($.model.swiping, chat, page)
+  );
+};
 
 /** The persona the user writes this chat as, whose name and face their messages carry. */
 export const writerOf = ($: State) =>
@@ -257,6 +302,10 @@ export const asked = (
 ) => {
   const open = target($);
   if (open === undefined || occupied($, open.page)) return undefined;
+  const media =
+    kind === "send" && $.model.picture !== null
+      ? [{ url: $.model.picture.url, type: $.model.picture.kind }]
+      : [];
   const reply = started({
     kind,
     text: options.text,
@@ -267,6 +316,7 @@ export const asked = (
     }),
     user: userNameOf(writerOf($)),
     auto: options.auto,
+    media,
   });
   if (reply === undefined) return undefined;
   const stream = StreamReply.make({
@@ -277,10 +327,7 @@ export const asked = (
     text: kind === "send" ? options.text.trim() : "",
     member: options.member,
     auto: options.auto,
-    media:
-      kind === "send" && $.model.picture !== null
-        ? [{ url: $.model.picture.url, type: $.model.picture.kind }]
-        : [],
+    media,
   });
   return { reply, stream };
 };
@@ -323,6 +370,131 @@ export const cardOf = (owner: Owner) =>
 
 export const openChat = (owner: Owner, chat: string, at?: number) =>
   Router.push(AppRoute, chatRoute(owner, chat, at)).pipe(Command.asNoop);
+
+export const clickedEdit = ChatPageDef.update("ClickedEdit", ($, { index, text }) => {
+  const open = target($);
+  return open === undefined || occupied($, open.page)
+    ? $.model
+    : $.evolve({
+        editing: { index, text, chat: open.chat, revision: open.revision, saving: false },
+      });
+});
+
+export const updatedEdit = ChatPageDef.update("UpdatedEdit", ($, { text }) =>
+  $.evolve({
+    editing: (editing) => (editing === null || editing.saving ? editing : { ...editing, text }),
+  }),
+);
+
+export const submittedEdit = ChatPageDef.update("SubmittedEdit", ($) => {
+  const open = target($);
+  const editing = $.model.editing;
+  if (open === undefined || editing === null || editing.saving) return $.model;
+  if (open.chat !== editing.chat) return $.evolve({ editing: null });
+  return $.evolve({ editing: { ...editing, saving: true }, notice: "" }).run(
+    EditMessage.make({
+      owner: open.owner,
+      chat: editing.chat,
+      revision: editing.revision,
+      index: editing.index,
+      text: editing.text,
+    }),
+  );
+});
+
+export const cancelledEdit = ChatPageDef.update("CancelledEdit", ($) =>
+  $.evolve({ editing: (editing) => (editing?.saving ? editing : null) }),
+);
+
+export const succeededEdit = ChatPageDef.update("SucceededEdit", ($) =>
+  $.evolve({ editing: null }),
+);
+
+export const failedEdit = ChatPageDef.update("FailedEdit", ($, { reason }) =>
+  $.evolve({
+    editing: (editing) => (editing === null ? null : { ...editing, saving: false }),
+    notice: reason,
+  }),
+);
+
+export const clickedDelete = ChatPageDef.update("ClickedDelete", ($, { index, from }) => {
+  const open = target($);
+  if (open === undefined || occupied($, open.page)) return $.evolve({ more: null });
+  const token = Date.now();
+  return $.evolve({
+    deleting: { index, token, from, chat: open.chat, revision: open.revision },
+    more: null,
+  }).run(WaitForUndo.make({ index, token, from }));
+});
+
+export const clickedDeleteNow = ChatPageDef.update("ClickedDeleteNow", ($) => {
+  const open = target($);
+  const pending = $.model.deleting;
+  if (open === undefined || pending === null) return $.model;
+  if (open.chat !== pending.chat) return $.evolve({ deleting: null });
+  return $.evolve({ deleting: null }).run(
+    DeleteMessage.make({
+      owner: open.owner,
+      chat: pending.chat,
+      revision: pending.revision,
+      index: pending.index,
+      from: pending.from,
+    }),
+  );
+});
+
+export const completedWaitForUndo = ChatPageDef.update(
+  "CompletedWaitForUndo",
+  ($, { index, token, from }) => {
+    const open = target($);
+    const pending = $.model.deleting;
+    if (open === undefined || pending?.token !== token) return $.model;
+    if (open.chat !== pending.chat) return $.evolve({ deleting: null });
+    return $.evolve({ deleting: null }).run(
+      DeleteMessage.make({
+        owner: open.owner,
+        chat: pending.chat,
+        revision: pending.revision,
+        index,
+        from,
+      }),
+    );
+  },
+);
+
+export const pickedSwipe = ChatPageDef.update("PickedSwipe", ($, { index, swipe }) => {
+  const open = target($);
+  if (open === undefined || occupied($, open.page)) return $.model;
+  return $.evolve({
+    swiping: { chat: open.chat, from: open.revision },
+    notice: "",
+  }).run(PickSwipe.make({ ...open, index, swipe }));
+});
+
+export const succeededSwipe = ChatPageDef.update("SucceededSwipe", ($, { revision }) => {
+  const swiping = $.model.swiping;
+  if (swiping === null) return $.model;
+  const open = target($);
+  return revision === swiping.from ||
+    open === undefined ||
+    open.chat !== swiping.chat ||
+    open.revision !== swiping.from
+    ? $.evolve({ swiping: null })
+    : $.model;
+});
+
+export const failedSwipe = ChatPageDef.update("FailedSwipe", ($, { reason }) =>
+  $.evolve({ swiping: null, notice: reason }),
+);
+
+export const loadedPage = ChatPageDef.update("LoadedPage", ($) => {
+  const swiping = $.model.swiping;
+  if (swiping === null) return $.model;
+  const open = target($);
+  return open !== undefined && (open.chat !== swiping.chat || open.revision !== swiping.from)
+    ? $.evolve({ swiping: null })
+    : $.model;
+});
 
 /** Every side panel and the chat's menu shut, which opening one of the panels starts from. */
 export const closed = {

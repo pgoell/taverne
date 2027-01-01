@@ -48,6 +48,7 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   DeletedChat: {},
   PickedChat: { chat: Schema.String },
   SavedMessage: { revision: Schema.String },
+  CalledTools: { revision: Schema.String, index: Schema.Number },
   ReceivedText: { text: Schema.String },
   ReceivedReasoning: { text: Schema.String },
   FinishedReply: {
@@ -74,6 +75,8 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   UpdatedEdit: { text: Schema.String },
   SubmittedEdit: {},
   CancelledEdit: {},
+  SucceededEdit: {},
+  FailedEdit: { reason: Schema.String },
   ClickedCopy: { text: Schema.String },
   ClickedBranch: { index: Schema.Number },
   ClickedCheckpoint: { index: Schema.Number },
@@ -102,6 +105,9 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   ClickedSearch: {},
   ClosedSearch: {},
   PickedSwipe: { index: Schema.Number, swipe: Schema.Number },
+  SucceededSwipe: { revision: Schema.String },
+  FailedSwipe: { reason: Schema.String },
+  LoadedPage: {},
   ChangedChat: {},
   OpenedChat: { chat: Schema.String },
   FailedChange: { reason: Schema.String },
@@ -206,10 +212,15 @@ export class EditMessage extends Command.Service<EditMessage>()("chat/EditMessag
       const taverne = yield* Taverne;
       return ({ owner, chat, revision, index, text }) => {
         const options = { payload: { revision, text } };
-        return changed(
+        return withReason(
           byOwner<Effect.Effect<unknown, unknown>>(owner, {
             card: (card) => taverne.editMessage(card, chat, index, options),
             group: (group) => taverne.editGroupMessage(group, chat, index, options),
+          }),
+        ).pipe(
+          Effect.match({
+            onSuccess: () => ChatPageMessage.SucceededEdit(),
+            onFailure: (reason) => ChatPageMessage.FailedEdit({ reason }),
           }),
         );
       };
@@ -269,10 +280,15 @@ export class PickSwipe extends Command.Service<PickSwipe>()("chat/PickSwipe", {
       const taverne = yield* Taverne;
       return ({ owner, chat, revision, index, swipe }) => {
         const options = { payload: { revision, swipe } };
-        return changed(
-          byOwner<Effect.Effect<unknown, unknown>>(owner, {
+        return withReason(
+          byOwner<Effect.Effect<{ readonly revision: string }, unknown>>(owner, {
             card: (card) => taverne.pickSwipe(card, chat, index, options),
             group: (group) => taverne.pickGroupSwipe(group, chat, index, options),
+          }),
+        ).pipe(
+          Effect.match({
+            onSuccess: ({ revision: next }) => ChatPageMessage.SucceededSwipe({ revision: next }),
+            onFailure: (reason) => ChatPageMessage.FailedSwipe({ reason }),
           }),
         );
       };
