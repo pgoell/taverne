@@ -360,12 +360,10 @@ async fn remove_chat(
     Path((card, chat)): Path<(String, String)>,
     Query(named): Query<Named>,
 ) -> Result<StatusCode, Error> {
-    let mut found = false;
-    shared
+    let found = shared
         .chats()
         .update_metadata(card.as_str(), &chat, CHAT_KEY, |list| {
             let (left, held) = removed(list, &named.url);
-            found = held;
             if held { Some(left) } else { list.cloned() }
         })?;
     if !found {

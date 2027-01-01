@@ -277,3 +277,19 @@ fn urls(entries: &[Value]) -> Vec<&str> {
         .map(|entry| entry["url"].as_str().unwrap())
         .collect()
 }
+
+#[tokio::test]
+async fn removing_a_missing_data_bank_file_from_an_empty_chat_returns_404() {
+    let fixture = Fixture::new("empty-chat-data-bank");
+    fixture.put(&fixture.chat(), "");
+    let path = route(
+        crate::CARD,
+        crate::CHAT_NAME,
+        "/data-bank?url=/user/files/missing.txt",
+    );
+
+    let (status, body) = delete(fixture.app(), &path).await;
+
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(fixture.text(&fixture.chat()), "");
+}

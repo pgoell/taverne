@@ -525,6 +525,7 @@ impl Proxied {
             command.env_remove(ambient);
         }
         let mut child = command
+            .env("RUST_LOG", "info")
             .env("HTTP_PROXY", proxy)
             .env(http::BLOCK_PRIVATE_NET, block)
             .env("TAVERNE_DATA", &scratch.root)

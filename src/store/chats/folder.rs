@@ -325,15 +325,15 @@ impl Chats {
 
     /// Sets one `chat_metadata` key to what `edit` makes of the value the file
     /// holds now, under the same lock as every other write, so a change made
-    /// between reading the chat and writing it is not lost. A value `edit`
-    /// leaves as it was writes nothing.
+    /// between reading the chat and writing it is not lost. Returns `false`
+    /// without writing if `edit` leaves the value unchanged.
     pub fn update_metadata<'a>(
         &self,
         folder: impl Into<Folder<'a>>,
         chat: &str,
         key: &str,
         edit: impl FnOnce(Option<&Value>) -> Option<Value>,
-    ) -> Result<(), ChatError> {
+    ) -> Result<bool, ChatError> {
         let _writing = self.writing();
         let folder = folder.into();
         let mut held = self.read(folder, chat)?;
@@ -342,16 +342,15 @@ impl Chats {
             .and_then(|header| header.metadata())
             .and_then(|metadata| metadata.get(key));
         let value = edit(now);
-        let same = now == value.as_ref();
+        if now == value.as_ref() {
+            return Ok(false);
+        }
         if !held.set_metadata(key, value) {
             return Err(ChatError::NoHeader(chat.to_owned()));
         }
-        if same {
-            return Ok(());
-        }
         let path = self.path(folder, chat)?;
         self.data.write(&path, &mut held.render().as_bytes())?;
-        Ok(())
+        Ok(true)
     }
 
     /// The chat as plain text, as SillyTavern's `/api/chats/export` writes it

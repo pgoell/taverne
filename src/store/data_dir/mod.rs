@@ -25,6 +25,7 @@ pub use self::layout::Kind;
 pub(crate) use self::layout::safe_name;
 use crate::store::chats::Revision;
 use crate::store::settings::secrets::{self, SecretsCipher};
+pub(crate) use quota::Held;
 use quota::{DiskQuota, Reservation};
 
 const DATA_ENV: &str = "TAVERNE_DATA";
@@ -301,11 +302,14 @@ impl DataDir {
     pub fn rename(&self, from: &Path, to: &Path) -> Result<(), DataDirError> {
         self.folder_of(from)?;
         self.folder_of(to)?;
-        self.release(to, || fs::rename(from, to))
-            .map_err(|source| DataDirError::Io {
-                path: from.to_path_buf(),
-                source,
-            })?;
+        self.release(to, || self.rename_held(from, to))
+    }
+
+    fn rename_held(&self, from: &Path, to: &Path) -> Result<(), DataDirError> {
+        fs::rename(from, to).map_err(|source| DataDirError::Io {
+            path: from.to_path_buf(),
+            source,
+        })?;
         let old = watch::classify(&self.user, from);
         let new = watch::classify(&self.user, to);
         self.tracker.record_rename(old, new, || watch::revision(to));
@@ -386,7 +390,7 @@ impl DataDir {
         list(&self.file(Kind::Chats, &[card])?, "jsonl")
     }
 
-    fn release(&self, path: &Path, remove: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+    fn release<E>(&self, path: &Path, remove: impl FnOnce() -> Result<(), E>) -> Result<(), E> {
         match self.disk_quota.as_deref() {
             Some(quota) => quota.release(path, remove),
             None => remove(),

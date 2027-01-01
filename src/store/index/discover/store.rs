@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -10,10 +9,9 @@ use utoipa::ToSchema;
 
 use crate::store::data_dir::DataDir;
 use crate::store::index::IndexError;
-use crate::store::index::capped::capped;
+use crate::store::index::capped::{capped, open};
 
 const VERSION: i64 = 3;
-const BUSY: Duration = Duration::from_secs(5);
 
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS event (
@@ -290,7 +288,7 @@ impl DiscoverStore {
         &self,
         work: impl FnOnce(&mut Connection) -> Result<T, IndexError>,
     ) -> Result<T, IndexError> {
-        self.with(|db| capped(&self.data, db, work))
+        self.with(|db| capped(self.data.hold_quota(), db, work))
     }
 
     fn with<T>(
@@ -323,7 +321,7 @@ impl DiscoverStore {
                 source,
             })?;
         }
-        let db = open_migrated(&self.path)?;
+        let db = open(&self.data, &self.path, migrate)?;
         Ok(Open {
             db,
             file: file_identity(&self.path),
@@ -346,15 +344,10 @@ fn identity(_file: &fs::Metadata) -> (u64, u64) {
     (0, 0)
 }
 
-fn open_migrated(path: &Path) -> Result<Connection, rusqlite::Error> {
-    let db = Connection::open(path)?;
-    db.busy_timeout(BUSY)?;
-    db.pragma_update(None, "journal_mode", "WAL")?;
-    db.pragma_update(None, "synchronous", "NORMAL")?;
-    let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+fn migrate(db: &Connection, version: i64) -> rusqlite::Result<()> {
     if version < VERSION {
         db.execute_batch(SCHEMA)?;
         db.pragma_update(None, "user_version", VERSION)?;
     }
-    Ok(db)
+    Ok(())
 }

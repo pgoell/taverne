@@ -125,3 +125,25 @@ async fn an_import_that_fails_after_a_live_write_still_announces_resync() {
     assert_eq!(live_chat(&folder.data()), b"replaced");
     assert_eq!(events.next_kind("resync").await, json!({"kind": "resync"}));
 }
+
+#[test]
+fn a_failed_import_cannot_spend_space_a_later_replacement_would_free() {
+    let folder = Folder::new("quota-partway");
+    folder.write(Kind::Worlds, &["Z.json"], &[b'z'; 900]);
+    let data = folder.data().with_max_disk_bytes(1000);
+    let worlds = data.path(Kind::Worlds);
+    fs::create_dir(worlds.join("B.json")).unwrap();
+    let zip = build_zip(&[
+        ("worlds/A.json", &[b'a'; 800]),
+        ("worlds/B.json", b"{}"),
+        ("worlds/Z.json", b"{}"),
+    ]);
+
+    assert!(matches!(
+        import_zip(&data, &zip),
+        Err(ArchiveError::HalfPlaced(_))
+    ));
+
+    let chat = data.file(Kind::Chats, &["Ada", "First.jsonl"]).unwrap();
+    data.write(&chat, &mut [b'c'; 100].as_slice()).unwrap();
+}

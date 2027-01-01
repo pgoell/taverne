@@ -3,12 +3,11 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use rusqlite::{Connection, TransactionBehavior, params, params_from_iter};
 
 use super::IndexError;
-use super::capped::capped;
+use super::capped::{capped, open};
 use crate::store::data_dir::DataDir;
 
 /// Bumped whenever [`SCHEMA`] changes; a store of another version is emptied,
@@ -27,9 +26,6 @@ const SCHEMA: &str = "
     CREATE INDEX IF NOT EXISTS item_hash ON item (model, collection, hash);
     CREATE INDEX IF NOT EXISTS item_collection ON item (collection);
 ";
-
-/// How long a write waits for another one to finish before it gives up.
-const BUSY: Duration = Duration::from_secs(5);
 
 /// One piece of text a collection holds: a message, a chunk of one, a chunk
 /// of a file or a lorebook entry.
@@ -261,7 +257,7 @@ impl Vectors {
         &self,
         work: impl FnOnce(&mut Connection) -> Result<T, IndexError>,
     ) -> Result<T, IndexError> {
-        self.with(|db| capped(&self.data, db, work))
+        self.with(|db| capped(self.data.hold_quota(), db, work))
     }
 
     fn with<T>(
@@ -298,33 +294,28 @@ impl Vectors {
                 source,
             })?;
         }
-        match ready(&self.path) {
-            Err(rusqlite::Error::SqliteFailure(failure, _))
+        match open(&self.data, &self.path, migrate) {
+            Err(IndexError::Sqlite(rusqlite::Error::SqliteFailure(failure, _)))
                 if failure.code == rusqlite::ErrorCode::NotADatabase =>
             {
                 fs::remove_file(&self.path).map_err(|source| IndexError::Io {
                     path: self.path.clone(),
                     source,
                 })?;
-                Ok(ready(&self.path)?)
+                open(&self.data, &self.path, migrate)
             }
-            opened => Ok(opened?),
+            opened => opened,
         }
     }
 }
 
-fn ready(path: &std::path::Path) -> Result<Connection, rusqlite::Error> {
-    let db = Connection::open(path)?;
-    db.busy_timeout(BUSY)?;
-    db.pragma_update(None, "journal_mode", "WAL")?;
-    db.pragma_update(None, "synchronous", "NORMAL")?;
-    let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+fn migrate(db: &Connection, version: i64) -> rusqlite::Result<()> {
     if version != VERSION {
         db.execute_batch("DROP TABLE IF EXISTS item;")?;
         db.pragma_update(None, "user_version", VERSION)?;
     }
     db.execute_batch(SCHEMA)?;
-    Ok(db)
+    Ok(())
 }
 
 #[cfg(unix)]

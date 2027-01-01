@@ -205,28 +205,32 @@ fn write_staged(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// Moves the staged `files` over the user folder's own, once the disk quota
 /// has room for the outcome and every folder they go in is there.
 fn place(data: &DataDir, staging: &Path, files: &BTreeSet<PathBuf>) -> Result<(), ArchiveError> {
-    let user = data.user();
-    if let Some(mut quota) = data.hold_quota() {
-        let replaced = files.iter().map(|file| quota::file_bytes(&user.join(file)));
-        quota.admit_staged(replaced.sum())?;
-    }
-    let folders: BTreeSet<PathBuf> = files
+    let mut moves: Vec<_> = files
         .iter()
-        .filter_map(|file| user.join(file).parent().map(Path::to_path_buf))
+        .map(|file| (staging.join(file), data.user().join(file)))
         .collect();
+    let mut held = data.hold_quota();
+    if let Some(quota) = &mut held {
+        let replaced = moves.iter().map(|(_, to)| quota::file_bytes(to)).sum();
+        quota.admit_staged(replaced)?;
+        moves.sort_by_cached_key(|(from, to)| quota::file_bytes(from) > quota::file_bytes(to));
+        quota.forget();
+    }
+    let folders: BTreeSet<_> = moves.iter().filter_map(|(_, to)| to.parent()).collect();
     for folder in &folders {
         fs::create_dir_all(folder).map_err(|source| ArchiveError::Io {
-            path: folder.clone(),
+            path: folder.to_path_buf(),
             source,
         })?;
     }
-    let moved = files
+    let moved = moves
         .iter()
-        .try_for_each(|file| data.rename(&staging.join(file), &user.join(file)))
+        .try_for_each(|(from, to)| data.rename_held(from, to))
         .map_err(ArchiveError::from);
+    drop(held);
     let synced = folders.iter().try_for_each(|folder| {
         sync_folder(folder).map_err(|source| ArchiveError::Io {
-            path: folder.clone(),
+            path: folder.to_path_buf(),
             source,
         })
     });

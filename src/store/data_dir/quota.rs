@@ -149,21 +149,21 @@ impl DataDir {
 }
 
 impl Held<'_> {
-    pub(crate) fn limit(&self) -> u64 {
-        self.limit
+    pub(crate) fn exceeded(&self) -> DataDirError {
+        DataDirError::QuotaExceeded { limit: self.limit }
     }
 
-    /// The bytes a store under `_taverne` may still grow by.
-    pub(crate) fn room_for_store(&mut self) -> Result<u64, DataDirError> {
+    /// Bytes left for store growth, or `None` if the stores are over budget.
+    pub(crate) fn room_for_store(&mut self) -> Result<Option<u64>, DataDirError> {
         let share = self.limit - self.limit / KEPT_FROM_STORES;
-        Ok(share.saturating_sub(self.measure()?))
+        Ok(share.checked_sub(self.measure()?))
     }
 
     /// Checks that the files staged under the user folder fit once they have
     /// taken the place of files of `replaced` bytes.
     pub(super) fn admit_staged(&mut self, replaced: u64) -> Result<(), DataDirError> {
         if self.measure()?.saturating_sub(replaced) > self.limit {
-            return Err(DataDirError::QuotaExceeded { limit: self.limit });
+            return Err(self.exceeded());
         }
         Ok(())
     }

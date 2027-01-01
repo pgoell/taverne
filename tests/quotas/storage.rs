@@ -332,3 +332,54 @@ fn discover_events_stop_at_the_disk_quota_and_chats_still_save() {
 
     assert!(discover.active_events().unwrap().len() > 20);
 }
+
+#[test]
+fn opening_a_store_cannot_spend_the_chat_reserve_on_its_schema() {
+    for limit in [1024, 40_000] {
+        let scratch = Scratch::new("schema");
+        let data = scratch.data().with_max_disk_bytes(limit);
+        for error in [
+            Vectors::new(&data).hashes("model", "col").unwrap_err(),
+            DiscoverStore::new(&data).active_events().unwrap_err(),
+        ] {
+            assert!(
+                matches!(error, IndexError::Data(DataDirError::QuotaExceeded { .. })),
+                "{error:?}"
+            );
+        }
+        assert!(bytes_under(&scratch.root) <= limit - limit / 10);
+        let chat = data.file(Kind::Chats, &["Ada", "First.jsonl"]).unwrap();
+        data.write(&chat, &mut [b'c'; 100].as_slice()).unwrap();
+    }
+}
+
+#[test]
+fn a_reader_pinning_an_oversized_wal_prevents_even_an_in_place_write() {
+    let scratch = Scratch::new("pinned-wal");
+    let data = scratch.data().with_max_disk_bytes(CAP);
+    let discover = DiscoverStore::new(&data);
+    discover.set_meta("name", "old").unwrap();
+    let reader = rusqlite::Connection::open(data.discover()).unwrap();
+    reader.execute_batch("BEGIN; SELECT * FROM meta;").unwrap();
+    let writer = rusqlite::Connection::open(data.discover()).unwrap();
+    writer
+        .execute("INSERT INTO meta VALUES ('large', zeroblob(950000))", [])
+        .unwrap();
+    assert!(bytes_under(&scratch.root) > CAP - CAP / 10);
+
+    let error = discover.set_meta("name", "new").unwrap_err();
+
+    assert!(
+        matches!(
+            error,
+            IndexError::Data(DataDirError::QuotaExceeded { limit: CAP })
+        ),
+        "{error:?}"
+    );
+    let name: String = writer
+        .query_row("SELECT value FROM meta WHERE key = 'name'", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(name, "old");
+}
