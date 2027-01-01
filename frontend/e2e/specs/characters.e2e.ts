@@ -56,11 +56,11 @@ test.fail(
   async ({ page, taverne }) => {
     await page.goto(`/characters/${await seedCharacter(taverne, "Mira")}`);
     await description(page).fill("Mira sold the inn.");
-    await page.getByRole("button", { name: "Delete character" }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
     const deleted = page.waitForResponse(
       (answer) => answer.request().method() === "DELETE" && answer.ok(),
     );
-    await page.getByRole("button", { name: "Click again to delete" }).click();
+    await page.getByRole("button", { name: "Confirm" }).click();
     await deleted;
     await expect(page).toHaveURL("/", { timeout: 3_000 });
   },
