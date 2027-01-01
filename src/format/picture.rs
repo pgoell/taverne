@@ -120,10 +120,7 @@ fn decode_bounded(bytes: &[u8], format: Option<ImageFormat>) -> Result<DynamicIm
     Ok(reader_for(bytes, format)?.decode()?)
 }
 
-pub(crate) fn check_dimensions(
-    bytes: &[u8],
-    format: Option<ImageFormat>,
-) -> Result<(), PictureError> {
+fn check_dimensions(bytes: &[u8], format: Option<ImageFormat>) -> Result<(), PictureError> {
     let (width, height) = reader_for(bytes, format)?.into_dimensions()?;
     if width == 0
         || height == 0
