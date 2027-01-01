@@ -70,6 +70,6 @@ pub(super) fn resolved(
 /// A fresh seed, so that every `{{random}}` of a prefix draws afresh.
 fn seed() -> u64 {
     let mut bytes = [0u8; 8];
-    getrandom::getrandom(&mut bytes).expect("the system has a random source");
+    getrandom::fill(&mut bytes).expect("the system has a random source");
     u64::from_le_bytes(bytes)
 }

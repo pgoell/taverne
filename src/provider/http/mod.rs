@@ -9,7 +9,7 @@
 //! every redirect hop.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::{Arc, Once, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use reqwest::Url;
@@ -25,16 +25,6 @@ pub const BLOCK_PRIVATE_NET: &str = "TAVERNE_BLOCK_PRIVATE_NET";
 
 /// The maximum number of HTTP redirects an outbound client follows.
 pub const MAX_REDIRECTS: usize = 5;
-
-static RUSTLS: Once = Once::new();
-
-/// Hands the process rustls' `ring` provider once: reqwest is built without a
-/// default crypto provider so `aws-lc` stays out of the dependency tree.
-fn install_rustls() {
-    RUSTLS.call_once(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    });
-}
 
 /// Whether outbound HTTP requests may reach private, loopback and link-local
 /// networks.
@@ -248,12 +238,10 @@ pub struct Builder {
 }
 
 impl Builder {
-    /// Starts a builder enforcing `policy`, installing rustls' `ring` provider
-    /// once. Under [`Policy::PublicOnly`] it attaches the safe DNS resolver and
-    /// ignores `HTTP_PROXY` and its kin: a proxy resolves the host itself, so
-    /// the resolver would never see the address.
+    /// Starts a builder enforcing `policy`. Under [`Policy::PublicOnly`] it
+    /// attaches the safe DNS resolver and ignores `HTTP_PROXY` and its kin
+    /// because a proxy would resolve the host itself and bypass the resolver.
     pub fn new(policy: Policy) -> Self {
-        install_rustls();
         let mut inner = reqwest::Client::builder();
         if policy == Policy::PublicOnly {
             inner = inner.no_proxy().dns_resolver(Arc::new(SafeResolver));

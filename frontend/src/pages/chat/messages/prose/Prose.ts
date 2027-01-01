@@ -441,6 +441,9 @@ const renderAnew = (
     FORCE_BODY: true,
   });
   activeScope = "";
+  if (fragment === null) {
+    return { html: "", blocked: false, rich: false, scope };
+  }
   const blocked = [hold(fragment, policy), tidyStyles(fragment, policy, scope)].includes(true);
   renderHtmlBlockMarkdown(fragment);
   colourMadeUpTags(fragment);
