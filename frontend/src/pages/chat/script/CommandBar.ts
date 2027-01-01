@@ -15,7 +15,7 @@ export const CommandBar = <M>(
   h.ul
     .class(
       cn(
-        "mx-2 mb-1 max-h-64 overflow-y-auto rounded-xl border border-border bg-glass-strong p-1 shadow-lg backdrop-blur-xl backdrop-saturate-150 sm:mx-5",
+        "mx-2 mb-1 max-h-[min(16rem,38dvh)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-glass-strong p-1 shadow-lg backdrop-blur-xl backdrop-saturate-150 sm:mx-5 sm:max-h-64",
       ),
     )
     .attrs({ role: "listbox", "aria-label": "Commands" })

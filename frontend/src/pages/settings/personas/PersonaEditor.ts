@@ -1,6 +1,6 @@
 import type { Html } from "@effect/ui/html";
 import { Schema } from "effect";
-import { ImageUp, Trash2, X } from "lucide";
+import { ChevronDown, ImageUp, Trash2, X } from "lucide";
 import { personaPictureUrl, personaThumbnailUrl } from "../../../api/Taverne.ts";
 import type { LightboxState } from "../../../components/lightbox/Lightbox.ts";
 import { cn } from "../../../components/ui/cn.ts";
@@ -96,26 +96,34 @@ const PictureRow = <M>(
             "--picture": `url("${personaThumbnailUrl(editing.avatar, version)}")`,
           }),
         ),
-    h.label.class(cn(quietButton, "h-8 cursor-pointer border border-border px-3 text-xs")).children(
-      Icon(h, ImageUp, "size-3.5"),
-      editing.avatar === null
-        ? editing.file === null
-          ? "Add picture (optional)"
-          : `Selected: ${editing.file.name}`
-        : "Change picture",
-      h.input
-        .class(cn("sr-only"))
-        .attrs({
-          type: "file",
-          accept: "image/png,image/jpeg,image/webp,image/gif",
-        })
-        .value("")
-        .on("change", ({ files }) =>
-          editing.avatar === null
-            ? handlers.onNewPicture(files)
-            : handlers.onReplacePicture(editing.avatar, files),
-        ),
-    ),
+    h.label
+      .class(
+        cn(quietButton, "h-9 max-w-full cursor-pointer border border-border px-3 text-xs sm:h-8"),
+      )
+      .children(
+        Icon(h, ImageUp, "size-3.5 shrink-0"),
+        h.span
+          .class(cn("truncate"))
+          .children(
+            editing.avatar === null
+              ? editing.file === null
+                ? "Add picture (optional)"
+                : `Selected: ${editing.file.name}`
+              : "Change picture",
+          ),
+        h.input
+          .class(cn("sr-only"))
+          .attrs({
+            type: "file",
+            accept: "image/png,image/jpeg,image/webp,image/gif",
+          })
+          .value("")
+          .on("change", ({ files }) =>
+            editing.avatar === null
+              ? handlers.onNewPicture(files)
+              : handlers.onReplacePicture(editing.avatar, files),
+          ),
+      ),
   );
 
 const AdvancedFields = <M>(
@@ -124,15 +132,22 @@ const AdvancedFields = <M>(
   worlds: ReadonlyArray<string>,
   handlers: EditorHandlers<M>,
 ) =>
-  h.details.class(cn("rounded-lg border border-border bg-black/15 px-3 py-2")).children(
+  h.details.class(cn("group/adv rounded-lg border border-border bg-black/15 px-3 py-2")).children(
     h.summary
-      .class(cn("cursor-pointer text-xs font-medium text-muted-foreground select-none"))
-      .children("Prompt placement & lorebook"),
+      .class(
+        cn(
+          "flex min-h-9 cursor-pointer list-none items-center justify-between text-xs font-medium text-muted-foreground select-none sm:min-h-0 [&::-webkit-details-marker]:hidden",
+        ),
+      )
+      .children(
+        "Prompt placement & lorebook",
+        Icon(h, ChevronDown, "size-4 transition-transform group-open/adv:rotate-180"),
+      ),
     h.div.class(cn("mt-3 grid gap-3 sm:grid-cols-2")).children(
       h.label.class(cn("flex flex-col gap-1")).children(
         h.span.class(cn("text-xs text-muted-foreground")).children("Description placement"),
         h.select
-          .class(cn(input, "h-8 px-2 text-xs"))
+          .class(cn(input, "px-2 sm:h-8 sm:text-xs"))
           .value(String(editing.position))
           .on("change", ({ value }) => handlers.onNumber("position", Number(value)))
           .children(
@@ -144,7 +159,7 @@ const AdvancedFields = <M>(
       h.label.class(cn("flex flex-col gap-1")).children(
         h.span.class(cn("text-xs text-muted-foreground")).children("Persona lorebook"),
         h.select
-          .class(cn(input, "h-8 px-2 text-xs"))
+          .class(cn(input, "px-2 sm:h-8 sm:text-xs"))
           .value(editing.lorebook)
           .on("change", ({ value }) => handlers.onField("lorebook", value))
           .children(
@@ -159,8 +174,8 @@ const AdvancedFields = <M>(
         h.label.class(cn("flex flex-col gap-1")).children(
           h.span.class(cn("text-xs text-muted-foreground")).children("Depth"),
           h.input
-            .class(cn(input, "h-8 text-xs"))
-            .attrs({ type: "number", min: "0", max: "999" })
+            .class(cn(input, "sm:h-8 sm:text-xs"))
+            .attrs({ type: "number", inputmode: "numeric", min: "0", max: "999" })
             .value(String(editing.depth))
             .on("input", ({ value }) =>
               handlers.onNumber("depth", Number.isNaN(Number(value)) ? 2 : Number(value)),
@@ -170,7 +185,7 @@ const AdvancedFields = <M>(
         h.label.class(cn("flex flex-col gap-1")).children(
           h.span.class(cn("text-xs text-muted-foreground")).children("Role"),
           h.select
-            .class(cn(input, "h-8 px-2 text-xs"))
+            .class(cn(input, "px-2 sm:h-8 sm:text-xs"))
             .value(String(editing.role))
             .on("change", ({ value }) => handlers.onNumber("role", Number(value)))
             .children(
@@ -200,12 +215,12 @@ export const PersonaEditor = <M>(
     .children(
       h.div.class(cn("flex items-center justify-between gap-2")).children(
         h.h3
-          .class(cn("font-semibold"))
+          .class(cn("min-w-0 truncate font-semibold"))
           .children(
             editing.avatar === null ? "New persona" : `Edit ${editing.name || editing.avatar}`,
           ),
         h.button
-          .class(cn(quietButton, "size-8 justify-center p-0"))
+          .class(cn(quietButton, "size-9 justify-center p-0 sm:size-8"))
           .attrs({ type: "button", "aria-label": "Close editor" })
           .on("click", handlers.onCancel)
           .children(Icon(h, X, "size-4")),
@@ -263,17 +278,18 @@ export const PersonaEditor = <M>(
               Icon(h, Trash2, "size-4"),
               confirmDelete ? "Click again to delete" : "Delete",
             ),
-        h.span.class(cn("flex-1")),
-        h.button
-          .class(quietButton)
-          .attr("type", "button")
-          .on("click", handlers.onCancel)
-          .children("Cancel"),
-        h.button
-          .class(saveButton)
-          .attr("type", "submit")
-          .disabled(editing.name.trim() === "")
-          .children("Save persona"),
+        h.div.class(cn("ml-auto flex items-center gap-2")).children(
+          h.button
+            .class(quietButton)
+            .attr("type", "button")
+            .on("click", handlers.onCancel)
+            .children("Cancel"),
+          h.button
+            .class(saveButton)
+            .attr("type", "submit")
+            .disabled(editing.name.trim() === "")
+            .children("Save persona"),
+        ),
       ),
     );
 };

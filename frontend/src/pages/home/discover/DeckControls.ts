@@ -20,6 +20,13 @@ const filterOptions: ReadonlyArray<{ readonly id: Discover_DeckFilter; readonly 
   { id: "favourites", label: "Favourites" },
 ];
 
+const modeBtn = cn(
+  "inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 py-1 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground sm:min-h-0 sm:py-0.5",
+);
+const toolBtn = cn(
+  "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-muted/70 px-3 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:px-2.5",
+);
+
 /** Top header bar with mode toggle, filter pills, remaining counter, AI tuning, and refresh. */
 export const DeckHeader = <M>(
   h: Html.H<M>,
@@ -35,75 +42,75 @@ export const DeckHeader = <M>(
     readonly onShuffle: M;
   },
 ) =>
-  h.header.class(cn("flex flex-wrap items-center gap-2")).children(
-    h.h1.class(cn("font-serif text-xl font-semibold sm:text-2xl")).children("Discover"),
-    h.span
-      .class(cn("text-xs text-muted-foreground"))
-      .children(options.total === 0 ? "0 cards" : `${options.remaining} / ${options.total} left`),
-    h.div.class(cn("ml-auto flex flex-wrap items-center gap-1.5")).children(
-      h.div
-        .class(cn("inline-flex items-center rounded-full border border-border bg-muted/70 p-0.5"))
-        .children(
-          h.button
-            .class(
-              cn(
-                "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground",
-                options.mode === "for_you" && "bg-primary/20 text-foreground",
-              ),
-            )
-            .attrs({ type: "button", "aria-pressed": String(options.mode === "for_you") })
-            .on("click", options.onMode("for_you"))
-            .children(Icon(h, Sparkles, "size-3"), "For you"),
-          h.button
-            .class(
-              cn(
-                "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground",
-                options.mode === "shuffle" && "bg-primary/20 text-foreground",
-              ),
-            )
-            .attrs({ type: "button", "aria-pressed": String(options.mode === "shuffle") })
-            .on("click", options.onMode("shuffle"))
-            .children(Icon(h, Shuffle, "size-3"), "Shuffle"),
-        ),
-      ...filterOptions.map((item) =>
+  h.header.class(cn("flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center")).children(
+    h.div.class(cn("flex items-center gap-2 sm:contents")).children(
+      h.h1.class(cn("font-serif text-xl font-semibold sm:text-2xl")).children("Discover"),
+      h.span
+        .class(cn("text-xs text-muted-foreground tabular-nums"))
+        .children(options.total === 0 ? "0 cards" : `${options.remaining} / ${options.total} left`),
+      h.div.class(cn("ml-auto flex items-center gap-1.5 sm:order-3 sm:ml-0")).children(
         h.button
           .class(
+            cn(toolBtn, options.tuningOpen && "border-primary/40 bg-primary/15 text-foreground"),
+          )
+          .attrs({
+            type: "button",
+            title: "Recommender embeddings & AI retagging",
+            "aria-expanded": String(options.tuningOpen),
+          })
+          .on("click", options.onToggleTuning)
+          .children(Icon(h, SlidersHorizontal, "size-3.5"), "AI"),
+        h.button
+          .class(toolBtn)
+          .attrs({
+            type: "button",
+            title: options.mode === "for_you" ? "Refresh picks" : "Reshuffle deck",
+          })
+          .on("click", options.onShuffle)
+          .children(
+            Icon(h, Shuffle, "size-3.5"),
+            options.mode === "for_you" ? "Refresh" : "Reshuffle",
+          ),
+      ),
+    ),
+    h.div
+      .class(
+        cn(
+          "flex w-full items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none sm:order-2 sm:ml-auto sm:w-auto sm:overflow-visible sm:pb-0",
+        ),
+      )
+      .children(
+        h.div
+          .class(
             cn(
-              "rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground",
-              options.filter === item.id && "bg-primary/20 text-foreground",
+              "inline-flex shrink-0 items-center rounded-full border border-border bg-muted/70 p-0.5",
             ),
           )
-          .attrs({ type: "button", "aria-pressed": String(options.filter === item.id) })
-          .on("click", options.onFilter(item.id))
-          .children(item.label),
+          .children(
+            h.button
+              .class(cn(modeBtn, options.mode === "for_you" && "bg-primary/20 text-foreground"))
+              .attrs({ type: "button", "aria-pressed": String(options.mode === "for_you") })
+              .on("click", options.onMode("for_you"))
+              .children(Icon(h, Sparkles, "size-3"), "For you"),
+            h.button
+              .class(cn(modeBtn, options.mode === "shuffle" && "bg-primary/20 text-foreground"))
+              .attrs({ type: "button", "aria-pressed": String(options.mode === "shuffle") })
+              .on("click", options.onMode("shuffle"))
+              .children(Icon(h, Shuffle, "size-3"), "Shuffle"),
+          ),
+        ...filterOptions.map((item) =>
+          h.button
+            .class(
+              cn(
+                "min-h-9 shrink-0 rounded-full bg-muted px-3 py-1 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground sm:min-h-0 sm:px-2.5",
+                options.filter === item.id && "bg-primary/20 text-foreground",
+              ),
+            )
+            .attrs({ type: "button", "aria-pressed": String(options.filter === item.id) })
+            .on("click", options.onFilter(item.id))
+            .children(item.label),
+        ),
       ),
-      h.button
-        .class(
-          cn(
-            "inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-muted/70 px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-            options.tuningOpen && "border-primary/40 bg-primary/15 text-foreground",
-          ),
-        )
-        .attrs({
-          type: "button",
-          title: "Recommender embeddings & AI retagging",
-          "aria-expanded": String(options.tuningOpen),
-        })
-        .on("click", options.onToggleTuning)
-        .children(Icon(h, SlidersHorizontal, "size-3.5"), "AI"),
-      h.button
-        .class(
-          cn(
-            "inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-muted/70 px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-          ),
-        )
-        .attrs({
-          type: "button",
-          title: options.mode === "for_you" ? "Refresh picks" : "Shuffle deck",
-        })
-        .on("click", options.onShuffle)
-        .children(Icon(h, Shuffle, "size-3.5"), options.mode === "for_you" ? "Refresh" : "Shuffle"),
-    ),
   );
 
 /** Inline delete confirmation bar shown before permanently removing a character card. */
@@ -131,7 +138,7 @@ export const DeleteConfirmBar = <M>(
         h.button
           .class(
             cn(
-              "rounded-md bg-destructive px-2.5 py-1 font-semibold text-primary-foreground transition-colors hover:bg-destructive/90 disabled:opacity-50",
+              "inline-flex h-9 items-center rounded-md bg-destructive px-3 font-semibold text-primary-foreground transition-colors hover:bg-destructive/90 disabled:opacity-50 sm:h-7 sm:px-2.5",
             ),
           )
           .attr("type", "button")
@@ -141,7 +148,7 @@ export const DeleteConfirmBar = <M>(
         h.button
           .class(
             cn(
-              "rounded-md border border-border bg-muted px-2.5 py-1 text-foreground transition-colors hover:bg-accent",
+              "inline-flex h-9 items-center rounded-md border border-border bg-muted px-3 text-foreground transition-colors hover:bg-accent sm:h-7 sm:px-2.5",
             ),
           )
           .attr("type", "button")
@@ -170,7 +177,7 @@ export const ActionBar = <M>(
     h.button
       .class(
         cn(
-          "flex size-10 items-center justify-center rounded-full border border-border bg-muted/80 text-muted-foreground shadow-md transition hover:scale-105 hover:text-foreground disabled:pointer-events-none disabled:opacity-35",
+          "flex size-10 items-center justify-center rounded-full border border-border bg-muted/80 text-muted-foreground shadow-md transition hover:scale-105 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-95 disabled:pointer-events-none disabled:opacity-35",
         ),
       )
       .attrs({ type: "button", "aria-label": "Undo pass", title: "Undo (Z)" })
@@ -180,7 +187,7 @@ export const ActionBar = <M>(
     h.button
       .class(
         cn(
-          "flex size-14 items-center justify-center rounded-full border border-destructive/40 bg-destructive/15 text-destructive shadow-lg transition hover:scale-105 hover:bg-destructive/25 disabled:pointer-events-none disabled:opacity-35",
+          "flex size-14 items-center justify-center rounded-full border border-destructive/40 bg-destructive/15 text-destructive shadow-lg transition hover:scale-105 hover:bg-destructive/25 focus-visible:ring-2 focus-visible:ring-ring active:scale-95 disabled:pointer-events-none disabled:opacity-35",
         ),
       )
       .attrs({ type: "button", "aria-label": "Pass (swipe left)", title: "Pass (←)" })
@@ -190,17 +197,7 @@ export const ActionBar = <M>(
     h.button
       .class(
         cn(
-          "flex size-11 items-center justify-center rounded-full border border-destructive/35 bg-destructive/10 text-destructive shadow-md transition hover:scale-105 hover:bg-destructive/20 disabled:pointer-events-none disabled:opacity-35",
-        ),
-      )
-      .attrs({ type: "button", "aria-label": "Delete character", title: "Delete character" })
-      .disabled(!options.hasCard || options.busy)
-      .on("click", options.onDelete)
-      .children(Icon(h, Trash2, "size-4")),
-    h.button
-      .class(
-        cn(
-          "flex size-12 items-center justify-center rounded-full border border-dialogue/40 bg-dialogue/15 text-dialogue shadow-lg transition hover:scale-105 hover:bg-dialogue/25 disabled:pointer-events-none disabled:opacity-35",
+          "flex size-12 items-center justify-center rounded-full border border-dialogue/40 bg-dialogue/15 text-dialogue shadow-lg transition hover:scale-105 hover:bg-dialogue/25 focus-visible:ring-2 focus-visible:ring-ring active:scale-95 disabled:pointer-events-none disabled:opacity-35",
         ),
       )
       .attrs({ type: "button", "aria-label": "Favourite (swipe up)", title: "Favourite (↑)" })
@@ -210,13 +207,23 @@ export const ActionBar = <M>(
     h.button
       .class(
         cn(
-          "flex size-14 items-center justify-center rounded-full border border-positive/45 bg-positive/20 text-positive shadow-lg transition hover:scale-105 hover:bg-positive/30 disabled:pointer-events-none disabled:opacity-35",
+          "flex size-14 items-center justify-center rounded-full border border-positive/45 bg-positive/20 text-positive shadow-lg transition hover:scale-105 hover:bg-positive/30 focus-visible:ring-2 focus-visible:ring-ring active:scale-95 disabled:pointer-events-none disabled:opacity-35",
         ),
       )
       .attrs({ type: "button", "aria-label": "Chat (swipe right)", title: "Start chat (→)" })
       .disabled(!options.hasCard || options.busy)
       .on("click", options.onChat)
       .children(Icon(h, MessageCircle, "size-6")),
+    h.button
+      .class(
+        cn(
+          "flex size-10 items-center justify-center rounded-full border border-border bg-muted/80 text-muted-foreground shadow-md transition hover:scale-105 hover:border-destructive/40 hover:bg-destructive/15 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring active:scale-95 disabled:pointer-events-none disabled:opacity-35",
+        ),
+      )
+      .attrs({ type: "button", "aria-label": "Delete character", title: "Delete character" })
+      .disabled(!options.hasCard || options.busy)
+      .on("click", options.onDelete)
+      .children(Icon(h, Trash2, "size-4")),
   );
 
 /** Shown when the deck has no cards left to swipe. */

@@ -48,7 +48,7 @@ const FieldHeader = (
   },
 ) =>
   h.div.class(cn("flex flex-wrap items-center justify-between gap-2")).children(
-    h.label.class(cn("flex items-center gap-2 text-sm font-medium")).children(
+    h.label.class(cn("flex min-h-8 items-center gap-2 text-sm font-medium")).children(
       h.input
         .class(cn("size-4 accent-primary"))
         .attrs({ type: "checkbox" })
@@ -72,7 +72,7 @@ const FieldHeader = (
         h.button
           .class(
             cn(
-              "rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              "inline-flex min-h-8 items-center rounded-md border border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:min-h-7 sm:px-2 sm:py-0.5",
             ),
           )
           .attr("type", "button")
@@ -82,7 +82,7 @@ const FieldHeader = (
         h.button
           .class(
             cn(
-              "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              "inline-flex min-h-8 items-center gap-1 rounded-md px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:min-h-7 sm:px-2 sm:py-0.5",
             ),
           )
           .attr("type", "button")
@@ -167,7 +167,9 @@ const FieldRow = (h: H, choice: Choice, field: ProposedField, ui: ProposalViewSt
           }),
       f.clampable &&
         h.button
-          .class(cn("self-start text-xs text-primary underline underline-offset-2"))
+          .class(
+            cn("self-start py-1.5 text-xs text-primary underline underline-offset-2 sm:py-0.5"),
+          )
           .attr("type", "button")
           .on("click", AssistantMessage.ToggledFieldExpand({ id: f.id, key: field.key }))
           .children(f.expanded ? "Show less" : "Show full field"),
@@ -184,7 +186,7 @@ const appliedNameOf = (choice: Choice): string | undefined => {
 
 const ExpandToggle = (h: H, id: string, expanded: boolean) =>
   h.button
-    .class(cn(quietButton, "h-7 px-2 text-xs"))
+    .class(cn(quietButton, "h-9 px-2.5 text-xs sm:h-7 sm:px-2"))
     .attr("type", "button")
     .on("click", AssistantMessage.ToggledProposalExpand({ id }))
     .children(
@@ -214,7 +216,7 @@ const AppliedOutcome = (h: H, choice: Choice, expanded: boolean) => {
       remaining.length > 0 &&
         !isNew(target) &&
         h.button
-          .class(cn(quietButton, "h-7 px-2 text-xs"))
+          .class(cn(quietButton, "h-9 px-2.5 text-xs sm:h-7 sm:px-2"))
           .attr("type", "button")
           .on("click", AssistantMessage.ClickedReopen({ id: choice.proposal.id }))
           .children(`Apply remaining (${remaining.length})`),
@@ -228,7 +230,7 @@ const DismissedOutcome = (h: H, id: string, expanded: boolean) =>
     h.p.class(cn("text-sm text-muted-foreground")).children("Dismissed."),
     h.div.class(cn("flex items-center gap-1.5")).children(
       h.button
-        .class(cn(quietButton, "h-7 px-2 text-xs"))
+        .class(cn(quietButton, "h-9 px-2.5 text-xs sm:h-7 sm:px-2"))
         .attr("type", "button")
         .on("click", AssistantMessage.ClickedReopen({ id }))
         .children(Icon(h, RotateCcw, "size-3"), "Undo"),
@@ -283,7 +285,7 @@ export const ProposalCard = (h: H, choice: Choice, ui: ProposalViewState) => {
     .attr("aria-label", heading)
     .children(
       h.header.children(
-        h.h3.class(cn("font-serif text-base")).children(heading),
+        h.h3.class(cn("min-w-0 break-words font-serif text-base")).children(heading),
         proposal.summary !== "" &&
           h.p.class(cn("mt-0.5 text-sm text-muted-foreground")).children(proposal.summary),
       ),

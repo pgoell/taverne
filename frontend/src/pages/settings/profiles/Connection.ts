@@ -200,7 +200,7 @@ const ProviderPanel = (h: H, model: ConnectionModel, connection: Connection_Show
       ),
     connection?.provider === "custom" &&
       h.form
-        .class(cn("flex gap-2"))
+        .class(cn("flex flex-col gap-2 sm:flex-row"))
         .on("submit", ConnectionMessage.SubmittedUrl())
         .children(
           h.input
@@ -214,7 +214,7 @@ const ProviderPanel = (h: H, model: ConnectionModel, connection: Connection_Show
             .value(model.url ?? connection.url ?? "")
             .on("input", ({ value }) => ConnectionMessage.UpdatedUrl({ text: value })),
           h.button
-            .class(saveButton)
+            .class(cn(saveButton, "justify-center"))
             .attr("type", "submit")
             .disabled((model.url ?? "").trim() === "")
             .children(Icon(h, Server, "size-4"), "Save URL"),
@@ -230,12 +230,15 @@ const KeyPanel = (
 ) =>
   Panel(h, `${name} key`, `Replies from ${name} are asked with this key.`).children(
     h.p
-      .class(cn("flex items-center gap-2 text-sm"))
-      .children(Icon(h, KeyRound, "size-4 text-muted-foreground"), keyStatus(provider, keys)),
+      .class(cn("flex items-start gap-2 text-sm sm:items-center"))
+      .children(
+        Icon(h, KeyRound, "mt-0.5 size-4 shrink-0 text-muted-foreground sm:mt-0"),
+        keyStatus(provider, keys),
+      ),
     provider === "openrouter" &&
       h.div.class(cn("flex flex-wrap items-center gap-3")).children(
         h.button
-          .class(saveButton)
+          .class(cn(saveButton, "w-full justify-center sm:w-auto"))
           .attr("type", "button")
           .disabled(model.connecting)
           .on("click", ConnectionMessage.ClickedConnectOpenRouter())
@@ -248,7 +251,7 @@ const KeyPanel = (
           .children("Signs in on openrouter.ai and saves the key on the server."),
       ),
     h.form
-      .class(cn("flex gap-2"))
+      .class(cn("flex flex-col gap-2 sm:flex-row"))
       .on("submit", ConnectionMessage.SubmittedKey())
       .children(
         h.input
@@ -262,7 +265,11 @@ const KeyPanel = (
           .value(model.key)
           .on("input", ({ value }) => ConnectionMessage.UpdatedKey({ text: value })),
         h.button
-          .class(provider === "openrouter" ? cn(quietButton, "border border-border") : saveButton)
+          .class(
+            provider === "openrouter"
+              ? cn(quietButton, "justify-center border border-border")
+              : cn(saveButton, "justify-center"),
+          )
           .attr("type", "submit")
           .disabled(model.key.trim() === "")
           .children("Save key"),
@@ -289,8 +296,9 @@ const detailsOf = (model: Models_Shown) => {
   return [contextOf(model.context_length), prices].filter((part) => part !== "").join(" - ");
 };
 
-const ModelRow = (h: H, model: Models_Shown, chosen: boolean) =>
-  h.button
+const ModelRow = (h: H, model: Models_Shown, chosen: boolean) => {
+  const details = detailsOf(model);
+  return h.button
     .class(
       cn(
         "flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent",
@@ -301,18 +309,26 @@ const ModelRow = (h: H, model: Models_Shown, chosen: boolean) =>
     .on("click", ConnectionMessage.PickedModel({ id: model.id }))
     .children(
       h.span
-        .class(cn("flex min-w-0 flex-1 flex-col"))
+        .class(cn("flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3"))
         .children(
-          h.span.class(cn("truncate text-sm font-medium")).children(model.name),
-          h.span.class(cn("truncate font-mono text-xs text-muted-foreground")).children(model.id),
+          h.span
+            .class(cn("flex min-w-0 flex-1 flex-col"))
+            .children(
+              h.span.class(cn("truncate text-sm font-medium")).children(model.name),
+              h.span
+                .class(cn("truncate font-mono text-xs text-muted-foreground"))
+                .children(model.id),
+            ),
+          details !== "" &&
+            h.span
+              .class(cn("shrink-0 text-xs text-muted-foreground tabular-nums sm:text-right"))
+              .children(details),
         ),
-      h.span
-        .class(cn("shrink-0 text-right text-xs text-muted-foreground tabular-nums"))
-        .children(detailsOf(model)),
       h.span
         .class(cn("flex size-5 shrink-0 items-center justify-center text-primary"))
         .children(chosen && Icon(h, Check, "size-4")),
     );
+};
 
 const matches = (filter: string) => {
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
@@ -329,7 +345,8 @@ const ModelPanel = (
   withKey: boolean,
 ) => {
   const all = AsyncResult.getOrElse(models, () => []);
-  const shown = all.filter(matches(filter)).slice(0, 80);
+  const matched = all.filter(matches(filter));
+  const shown = matched.slice(0, 80);
   const typed = filter.trim();
   const offerTyped = typed !== "" && !all.some((model) => model.id === typed);
   return Panel(
@@ -362,8 +379,16 @@ const ModelPanel = (
         .on("click", ConnectionMessage.PickedModel({ id: typed }))
         .children(`Use ${typed}`),
     h.div
-      .class(cn("-mx-2 flex max-h-[26rem] flex-col gap-0.5 overflow-y-auto px-2"))
-      .children(...shown.map((model) => ModelRow(h, model, model.id === current))),
+      .class(cn("-mx-2 flex max-h-[55dvh] flex-col gap-0.5 overflow-y-auto px-2 sm:max-h-[26rem]"))
+      .children(
+        ...shown.map((model) => ModelRow(h, model, model.id === current)),
+        matched.length > shown.length &&
+          h.p
+            .class(cn("px-3 py-2 text-xs text-muted-foreground"))
+            .children(
+              `Showing ${shown.length} of ${matched.length} matching models. Filter to narrow down.`,
+            ),
+      ),
   );
 };
 

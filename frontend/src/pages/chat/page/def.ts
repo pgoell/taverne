@@ -84,6 +84,7 @@ type Composed = Pick<ChatPageModel, "draft" | "picture">;
 export const sending = (model: Composed) => ({
   draft: "",
   notice: "",
+  tray: false,
   picture: null,
   sent: { draft: model.draft, picture: model.picture },
 });
@@ -294,6 +295,7 @@ export const clickedImpersonate = ChatPageDef.update("ClickedImpersonate", ($) =
   return $.evolve({
     draft: "",
     notice: "",
+    tray: false,
     impersonating: true,
     sent: { draft: $.model.draft, picture: null },
   }).run(
@@ -331,3 +333,15 @@ export const closed = {
   about: () => false,
   menu: () => false,
 };
+
+/** The Escape message that shuts whichever read-only menu or side panel is open. */
+export const closeOverlayKey = (
+  m: Pick<ChatPageModel, "menu" | "inspecting" | "about">,
+): ChatPageMessage | undefined =>
+  m.menu
+    ? ChatPageMessage.ClosedMenu()
+    : m.inspecting
+      ? ChatPageMessage.ClickedInspect()
+      : m.about
+        ? ChatPageMessage.ClickedAbout()
+        : undefined;

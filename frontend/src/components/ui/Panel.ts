@@ -1,24 +1,37 @@
-import type { Html } from "@effect/ui/html";
+import { type Html, HtmlSubscription } from "@effect/ui/html";
 import { cn } from "../../components/ui/cn.ts";
+
+/** Closes a panel or dialog on Escape when enabled and focus is not inside an editable control. */
+export const closeOnEscape = <M>(enabled: boolean, message: M) =>
+  enabled
+    ? [
+        HtmlSubscription.onDocument(
+          "keydown",
+          ({ key, editable, defaultPrevented }) =>
+            key === "Escape" && !editable && !defaultPrevented ? message : undefined,
+          { preventDefault: true },
+        ),
+      ]
+    : [];
 
 /** The look of a text box on the settings page. */
 export const input = cn(
-  "h-9 w-full rounded-md border border-border bg-input px-3 text-sm outline-none placeholder:text-muted-foreground focus:border-primary/50",
+  "h-10 w-full rounded-md border border-border bg-input px-3 text-sm outline-none placeholder:text-muted-foreground focus:border-primary/50 max-sm:text-base",
 );
 
 /** The look of the button that saves a section. */
 export const saveButton = cn(
-  "inline-flex h-9 shrink-0 items-center gap-2 rounded-md bg-primary whitespace-nowrap px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
+  "inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-primary whitespace-nowrap px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
 );
 
 /** The look of a quiet button beside the save button. */
 export const quietButton = cn(
-  "inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
+  "inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
 );
 
 /** The look of a small button that shows an icon alone, as in a message's toolbar. */
 export const iconButton = cn(
-  "flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40",
+  "flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 sm:size-8",
 );
 
 /** One block of a settings tab: a title, a line on what it does, and its controls. */
@@ -37,7 +50,7 @@ export const Switch = <M>(h: Html.H<M>, on: boolean, label: string, message: M) 
   h.button
     .class(
       cn(
-        "relative h-6 w-10 shrink-0 rounded-full border border-border bg-input transition-colors",
+        "relative h-6 w-10 shrink-0 cursor-pointer rounded-full border border-border bg-input transition-colors focus-visible:ring-2 focus-visible:ring-ring after:absolute after:-inset-2",
         on && "border-primary/60 bg-primary/70",
       ),
     )

@@ -126,7 +126,11 @@ export const RenameRow = <M>(
     .on("submit", options.onSubmit)
     .children(
       h.input
-        .class(cn("h-8 min-w-0 flex-1 bg-transparent px-1.5 text-sm text-foreground outline-none"))
+        .class(
+          cn(
+            "h-9 min-w-0 flex-1 bg-transparent px-1.5 text-base text-foreground outline-none sm:h-8 sm:text-sm",
+          ),
+        )
         .attrs({ "aria-label": "Chat name", placeholder: "Chat name" })
         .disabled(options.saving)
         .onMount(FocusAtEnd({}))
@@ -181,7 +185,7 @@ export const DeleteConfirmRow = <M>(
         h.button
           .class(
             cn(
-              "inline-flex h-7 items-center rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              "inline-flex h-9 items-center rounded-md px-3 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:px-2.5",
             ),
           )
           .attr("type", "button")
@@ -191,7 +195,7 @@ export const DeleteConfirmRow = <M>(
         h.button
           .class(
             cn(
-              "inline-flex h-7 items-center gap-1 rounded-md bg-destructive px-2.5 text-xs font-semibold text-foreground transition-opacity hover:opacity-90 disabled:opacity-40",
+              "inline-flex h-9 items-center gap-1 rounded-md bg-destructive px-3 text-xs font-semibold text-foreground transition-opacity hover:opacity-90 disabled:opacity-40 sm:h-7 sm:px-2.5",
             ),
           )
           .attrs({ type: "button", "aria-label": "Confirm delete" })
@@ -265,9 +269,13 @@ export const ChatCard = <M>(
                 .class(cn("line-clamp-2 text-xs leading-relaxed text-muted-foreground"))
                 .children(...Snippet(h, preview)),
           h.div
-            .class(cn("flex w-full items-center gap-2 pr-14 text-[11px] text-muted-foreground/80"))
+            .class(
+              cn(
+                "flex w-full items-center gap-2 pr-22 text-[11px] text-muted-foreground/80 sm:pr-14",
+              ),
+            )
             .children(
-              h.span.class(cn("tabular-nums")).children(`${count} - ${chat.size}`),
+              h.span.class(cn("tabular-nums")).children(`${count} · ${chat.size}`),
               active &&
                 h.span
                   .class(cn("rounded-full bg-primary/15 px-1.5 py-px text-[10px] text-primary"))
@@ -277,7 +285,7 @@ export const ChatCard = <M>(
       h.div
         .class(
           cn(
-            "absolute right-2 bottom-1.5 flex items-center gap-0.5 transition-opacity",
+            "absolute right-1.5 bottom-1 flex items-center gap-1 transition-opacity sm:right-2 sm:bottom-1.5 sm:gap-0.5",
             "pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100",
           ),
         )
@@ -285,7 +293,7 @@ export const ChatCard = <M>(
           h.button
             .class(
               cn(
-                "flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
+                "flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40 sm:size-7",
               ),
             )
             .attrs({ type: "button", "aria-label": `Rename ${parsed.title}`, title: "Rename" })
@@ -295,7 +303,7 @@ export const ChatCard = <M>(
           h.button
             .class(
               cn(
-                "flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive disabled:opacity-40",
+                "flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive disabled:opacity-40 sm:size-7",
               ),
             )
             .attrs({ type: "button", "aria-label": `Delete ${parsed.title}`, title: "Delete" })
@@ -373,7 +381,11 @@ export const NewChatDrawer = <M>(
             .class(cn("text-xs font-semibold tracking-wide text-muted-foreground uppercase"))
             .children("New chat options"),
           h.button
-            .class(cn("text-xs text-muted-foreground hover:text-foreground"))
+            .class(
+              cn(
+                "rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground",
+              ),
+            )
             .attr("type", "button")
             .on("click", options.onCancel)
             .children("Cancel"),
@@ -381,7 +393,7 @@ export const NewChatDrawer = <M>(
       h.input
         .class(
           cn(
-            "h-8 w-full rounded-md border border-border bg-input px-2.5 text-xs text-foreground outline-none placeholder:text-muted-foreground/70 focus:border-primary/50",
+            "h-10 w-full rounded-md border border-border bg-input px-2.5 text-base text-foreground outline-none placeholder:text-muted-foreground/70 focus:border-primary/50 sm:h-8 sm:text-xs",
           ),
         )
         .attrs({

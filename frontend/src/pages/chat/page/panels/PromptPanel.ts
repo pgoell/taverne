@@ -10,7 +10,7 @@ import {
   type Reply_ShownLore,
 } from "../../../../api/generated.ts";
 import { cn } from "../../../../components/ui/cn.ts";
-import { glass } from "../../../../components/ui/glass.ts";
+import { sideSheet } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import { AppRoute } from "../../../../routes.ts";
 
@@ -205,7 +205,7 @@ const ShownRow = (h: H, shown: Reply_Shown, total: number, expanded: boolean, ca
         .class(cn("flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm select-none"))
         .children(
           h.span
-            .class(cn("w-16 shrink-0 text-xs uppercase tracking-wide", roleTone[shown.role]))
+            .class(cn("w-20 shrink-0 text-xs uppercase tracking-wide", roleTone[shown.role]))
             .children(shown.role),
           h.span.class(cn("min-w-0 flex-1 truncate")).attr("title", label).children(label),
           cached &&
@@ -223,7 +223,7 @@ const ShownRow = (h: H, shown: Reply_Shown, total: number, expanded: boolean, ca
         h.button
           .class(
             cn(
-              "absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded bg-background/80 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              "absolute top-1.5 right-1.5 flex size-8 items-center justify-center rounded bg-background/80 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-6",
             ),
           )
           .attrs({ type: "button", "aria-label": `Copy ${label}`, title: "Copy section" })
@@ -265,12 +265,12 @@ const TextPromptBody = (h: H, text: string, stops: ReadonlyArray<string>) => [
 
 const Toolbar = (h: H, prompt: Reply_Prompt, model: PromptPanelModel, total: number) => {
   const isText = typeof prompt.text === "string";
-  return h.div.class(cn("flex items-center gap-1.5")).children(
+  return h.div.class(cn("flex flex-wrap items-center gap-1.5")).children(
     !isText &&
       h.input
         .class(
           cn(
-            "h-8 min-w-0 flex-1 rounded-md border border-border bg-input px-2.5 text-xs outline-none focus:border-primary/50 placeholder:text-muted-foreground",
+            "h-9 min-w-36 flex-1 rounded-md border border-border bg-input px-2.5 text-base outline-none focus:border-primary/50 placeholder:text-muted-foreground sm:h-8 sm:text-xs",
           ),
         )
         .attrs({ type: "search", placeholder: "Filter sections…", "aria-label": "Filter prompt" })
@@ -280,7 +280,7 @@ const Toolbar = (h: H, prompt: Reply_Prompt, model: PromptPanelModel, total: num
       h.button
         .class(
           cn(
-            "flex h-8 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            "flex h-9 shrink-0 items-center gap-1 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-8 sm:px-2",
           ),
         )
         .attrs({
@@ -295,7 +295,7 @@ const Toolbar = (h: H, prompt: Reply_Prompt, model: PromptPanelModel, total: num
     h.button
       .class(
         cn(
-          "flex h-8 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+          "flex h-9 shrink-0 items-center gap-1 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-8 sm:px-2",
           isText && "ml-auto",
         ),
       )
@@ -417,23 +417,20 @@ const PromptPanelInner = PromptPanelDef.make({
   view: (h, model) => {
     const { prompt, error, total } = h.props;
     return h.aside
-      .class(
-        cn(
-          glass,
-          "fixed inset-2 z-20 flex flex-col overflow-hidden max-md:bg-background md:static md:inset-auto md:w-[28rem] md:shrink-0",
-        ),
-      )
+      .class(sideSheet("sm:w-[28rem] lg:w-[28rem]"))
       .attr("aria-label", "Prompt")
       .children(
         h.header
           .class(cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-4"))
           .children(
-            h.h2.class(cn("font-serif text-lg")).children("Next prompt"),
-            h.span.class(cn("text-xs text-muted-foreground")).children("with your draft, not sent"),
+            h.h2.class(cn("truncate font-serif text-lg")).children("Next prompt"),
+            h.span
+              .class(cn("hidden text-xs text-muted-foreground sm:inline"))
+              .children("with your draft, not sent"),
             h.a
               .class(
                 cn(
-                  "ml-auto flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                  "ml-auto flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-8",
                 ),
               )
               .attrs({
@@ -445,7 +442,7 @@ const PromptPanelInner = PromptPanelDef.make({
             h.button
               .class(
                 cn(
-                  "flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                  "flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-8",
                 ),
               )
               .attrs({ type: "button", "aria-label": "Close prompt" })

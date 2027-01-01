@@ -6,7 +6,13 @@ import { ChevronDown, ChevronUp, GripVertical, Pencil, Plus, Trash2, WandSparkle
 import { Taverne } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
-import { input, Note, Panel, quietButton } from "../../../components/ui/Panel.ts";
+import {
+  input,
+  Note,
+  Panel,
+  quietButton,
+  Switch as ToggleSwitch,
+} from "../../../components/ui/Panel.ts";
 import { Unsaved } from "../../../components/unsaved/Unsaved.ts";
 import { ListPresets } from "../../../queries/settings/presets/ListPresets.ts";
 import { type Preset, ReadPreset } from "../../../queries/settings/presets/ReadPreset.ts";
@@ -97,29 +103,13 @@ const iconButton = cn(
   "flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-30 sm:size-8",
 );
 
-const Switch = (h: H, prompt: Prompt, enabled: boolean) =>
-  h.button
-    .class(
-      cn(
-        "relative h-6 w-10 shrink-0 rounded-full border border-border bg-input transition-colors",
-        enabled && "border-primary/60 bg-primary/70",
-      ),
-    )
-    .attrs({
-      type: "button",
-      role: "switch",
-      "aria-checked": enabled ? "true" : "false",
-      "aria-label": `Send ${prompt.name}`,
-    })
-    .on("click", PromptsMessage.ToggledPrompt({ identifier: prompt.identifier, enabled: !enabled }))
-    .children(
-      h.span.class(
-        cn(
-          "absolute top-0.5 left-0.5 size-4.5 rounded-full bg-foreground/80 transition-transform",
-          enabled && "translate-x-4 bg-primary-foreground",
-        ),
-      ),
-    );
+const PromptSwitch = (h: H, prompt: Prompt, enabled: boolean) =>
+  ToggleSwitch(
+    h,
+    enabled,
+    `Send ${prompt.name}`,
+    PromptsMessage.ToggledPrompt({ identifier: prompt.identifier, enabled: !enabled }),
+  );
 
 const Row = (
   h: H,
@@ -156,9 +146,9 @@ const Row = (
           .class(cn("hidden cursor-grab text-muted-foreground/60 sm:inline-flex"))
           .attr("aria-hidden", "true")
           .children(Icon(h, GripVertical, "size-4")),
-      Switch(h, prompt, place.enabled),
+      PromptSwitch(h, prompt, place.enabled),
       h.div
-        .class(cn("ml-1 flex min-w-0 flex-1 flex-col sm:ml-0"))
+        .class(cn("ml-1.5 flex min-w-0 flex-1 flex-col sm:ml-0"))
         .children(
           h.div
             .class(cn("flex items-center gap-2"))
@@ -175,7 +165,7 @@ const Row = (
             ),
           h.span
             .class(cn("truncate text-xs text-muted-foreground"))
-            .children([prompt.role, where(prompt)].filter((part) => part !== "").join(" - ")),
+            .children([prompt.role, where(prompt)].filter((part) => part !== "").join(" · ")),
         ),
       h.button
         .class(iconButton)
@@ -221,7 +211,7 @@ const filterButton = (h: H, active: boolean, label: string, filter: FilterKind) 
   h.button
     .class(
       cn(
-        "h-8 rounded-md px-2.5 text-xs transition-colors hover:bg-accent",
+        "h-10 rounded-md px-3 text-xs transition-colors hover:bg-accent sm:h-8 sm:px-2.5",
         active ? "bg-accent font-medium text-foreground" : "text-muted-foreground",
       ),
     )
@@ -264,11 +254,11 @@ const view = PromptsDef.fragment((h, model: PromptsModel) => {
       "Prompt order",
       name === ""
         ? "The prompts of the preset in use."
-        : `${on} of ${all.length} prompts are enabled in ${name}. Drag rows or use arrows to reorder.`,
+        : `${on} of ${all.length} prompts are enabled in ${name}. Use arrows or drag rows to reorder.`,
     ).children(
-      h.div.class(cn("flex flex-wrap items-center gap-2")).children(
+      h.div.class(cn("flex flex-col gap-2 sm:flex-row sm:items-center")).children(
         h.select
-          .class(cn(input, "w-auto min-w-44 flex-1 px-2"))
+          .class(cn(input, "w-full px-2 sm:w-auto sm:min-w-44 sm:flex-1"))
           .attr("aria-label", "Preset")
           .value(name)
           .on("change", ({ value }) => PromptsMessage.PickedPreset({ name: value }))
@@ -277,20 +267,32 @@ const view = PromptsDef.fragment((h, model: PromptsModel) => {
               h.option.attr("value", presetName).children(presetName),
             ),
           ),
-        h.button
-          .class(cn(quietButton, "inline-flex items-center gap-1.5"))
-          .attr("type", "button")
-          .disabled(name === "")
-          .on("click", PromptsMessage.ClickedAdd())
-          .children(Icon(h, Plus, "size-4"), "Add prompt"),
-        h.a
-          .class(cn(quietButton, "inline-flex items-center gap-1.5"))
-          .attr("href", assistantUrl())
-          .children(Icon(h, WandSparkles, "size-3.5 text-primary"), "Assistant"),
+        h.div.class(cn("flex items-center gap-2")).children(
+          h.button
+            .class(
+              cn(
+                quietButton,
+                "flex-1 justify-center border border-border bg-black/15 sm:flex-none sm:border-0 sm:bg-transparent",
+              ),
+            )
+            .attr("type", "button")
+            .disabled(name === "")
+            .on("click", PromptsMessage.ClickedAdd())
+            .children(Icon(h, Plus, "size-4"), "Add prompt"),
+          h.a
+            .class(
+              cn(
+                quietButton,
+                "flex-1 justify-center border border-border bg-black/15 sm:flex-none sm:border-0 sm:bg-transparent",
+              ),
+            )
+            .attr("href", assistantUrl())
+            .children(Icon(h, WandSparkles, "size-3.5 text-primary"), "Assistant"),
+        ),
       ),
       h.div.class(cn("flex flex-wrap items-center gap-2")).children(
         h.input
-          .class(cn(input, "h-8 min-w-40 flex-1 text-xs"))
+          .class(cn(input, "min-w-40 flex-1 sm:h-8 sm:text-xs"))
           .attrs({
             type: "search",
             placeholder: "Search prompts…",

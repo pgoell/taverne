@@ -187,9 +187,13 @@ const previewSample = `<div style="max-width: 340px; background: #111; border-ra
 
 const CardRow = (h: H, card: string, choice: "allowed" | "forbidden") =>
   h.div
-    .class(cn("flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-accent/50"))
+    .class(
+      cn(
+        "flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-1.5 text-sm hover:bg-accent/50",
+      ),
+    )
     .children(
-      h.span.class(cn("min-w-0 flex-1 truncate")).children(card),
+      h.span.class(cn("min-w-0 flex-1 basis-36 truncate")).children(card),
       h.span
         .class(
           cn(
@@ -203,7 +207,7 @@ const CardRow = (h: H, card: string, choice: "allowed" | "forbidden") =>
       h.button
         .class(
           cn(
-            "shrink-0 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            "inline-flex h-9 shrink-0 items-center rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:px-2",
           ),
         )
         .attrs({ type: "button", "aria-label": `Follow the switch for ${card}` })
@@ -249,6 +253,7 @@ const ScriptRow = (h: H, script: Display_ManagedScript) => {
         h.code
           .class(cn("truncate font-mono text-xs text-muted-foreground"))
           .children(script.find || "(empty pattern)"),
+        issue !== undefined && h.p.class(cn("text-xs text-destructive")).children(issue),
       ),
     );
 };
@@ -301,7 +306,7 @@ const RegexPanel = (h: H, overview: Display_Overview | undefined) => {
       h.a
         .class(
           cn(
-            "inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            "inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-8 sm:px-2.5",
           ),
         )
         .attr("href", assistantUrl())
@@ -323,7 +328,7 @@ const RegexPanel = (h: H, overview: Display_Overview | undefined) => {
               h.button
                 .class(
                   cn(
-                    "shrink-0 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                    "inline-flex h-9 shrink-0 items-center rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:px-2",
                   ),
                 )
                 .attr("type", "button")
@@ -444,7 +449,7 @@ const view = MediaDef.fragment((h, model: typeof MediaModel.Type) => {
             ),
           ),
         h.div
-          .class(cn("rounded-lg border border-border bg-black/15 p-3"))
+          .class(cn("overflow-x-auto rounded-lg border border-border bg-black/15 p-3"))
           .children(Prose(h, render(previewSample, "allowed", "settings-preview"))),
       ),
       RegexPanel(h, overview),

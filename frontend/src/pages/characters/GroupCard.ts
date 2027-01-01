@@ -15,7 +15,7 @@ export const GroupCard = <M>(h: Html.H<M>, group: Group) =>
   h.div
     .class(
       cn(
-        "group relative aspect-[2/3] overflow-hidden rounded-xl border border-border bg-muted transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-xl hover:shadow-black/40",
+        "group relative aspect-[2/3] overflow-hidden rounded-xl border border-border bg-muted transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring hover:border-primary/50 hover:shadow-xl hover:shadow-black/40 pointer-fine:hover:-translate-y-0.5",
       ),
     )
     .children(
@@ -43,7 +43,7 @@ export const GroupCard = <M>(h: Html.H<M>, group: Group) =>
       h.a
         .class(
           cn(
-            "absolute top-2.5 left-2.5 flex size-7 items-center justify-center rounded-full bg-black/45 text-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/70",
+            "absolute top-2 left-2 flex size-8 items-center justify-center rounded-full bg-black/50 text-foreground backdrop-blur-xs transition-opacity sm:top-2.5 sm:left-2.5 sm:size-7 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/75",
           ),
         )
         .attrs({

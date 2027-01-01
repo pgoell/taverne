@@ -2,20 +2,11 @@ import { Command, Component, Head, Router } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Option, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import {
-  Copy,
-  Download,
-  ImageUp,
-  Maximize2,
-  MessageCircle,
-  Star,
-  Trash2,
-  WandSparkles,
-} from "lucide";
+import { ChevronDown } from "lucide";
 import { pictureUrl, portraitUrl, Taverne } from "../../api/Taverne.ts";
 import { Lightbox } from "../../components/lightbox/Lightbox.ts";
 import { cn } from "../../components/ui/cn.ts";
-import { glass } from "../../components/ui/glass.ts";
+import { pageSurface } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../../components/ui/Panel.ts";
 import { Unsaved } from "../../components/unsaved/Unsaved.ts";
@@ -27,7 +18,7 @@ import {
 } from "../../queries/settings/media/ReadExternalMedia.ts";
 import { ListCharacterWorlds } from "../../queries/worlds/ListCharacterWorlds.ts";
 import { ListWorlds } from "../../queries/worlds/ListWorlds.ts";
-import { AppRoute, assistantUrl, chatUrl } from "../../routes.ts";
+import { AppRoute, chatUrl } from "../../routes.ts";
 import { Sprites } from "../chat/extensions/expressions/SpritesPanel.ts";
 import { Prose, render } from "../chat/messages/prose/Prose.ts";
 import {
@@ -43,6 +34,7 @@ import {
 import {
   advanced,
   CharacterLorebooks,
+  CharacterSide,
   embeddedBookCount,
   Field,
   fieldOf,
@@ -54,7 +46,6 @@ import {
   WorldPicker,
   worldOf,
 } from "./Fields.ts";
-import { TagPicker } from "./TagPicker.ts";
 
 const CharacterModel = Schema.Struct({
   draft: Schema.Record(Schema.String, Schema.Json),
@@ -99,110 +90,6 @@ export const CreatorNotes = (h: H, text: string, media: MediaPolicy) =>
     Field(h, { ...notes, label: "Source" }, text),
   );
 
-const sideButton = cn(quietButton, "w-full justify-start");
-
-const Portrait = (h: H, card: string | null, name: string, picture: number) => {
-  const version = picture === 0 ? undefined : picture;
-  return h.div
-    .class(
-      cn(
-        "group/portrait relative mx-auto aspect-[2/3] w-48 overflow-hidden rounded-xl border border-border bg-black/30 shadow-2xl md:w-full",
-      ),
-    )
-    .children(
-      card !== null &&
-        h.button
-          .class(cn("absolute inset-0 cursor-zoom-in bg-cover bg-top bg-(image:--picture)"))
-          .style({ "--picture": `url("${pictureUrl(card, version)}")` })
-          .attrs({
-            type: "button",
-            "aria-label": `View full image of ${name || card}`,
-            title: "View full image",
-          })
-          .on("click", CharacterMessage.ClickedPortrait()),
-      card !== null &&
-        h.span
-          .class(
-            cn(
-              "pointer-events-none absolute top-3 right-3 flex size-8 items-center justify-center rounded-full bg-black/55 text-foreground opacity-0 transition-opacity group-hover/portrait:opacity-100",
-            ),
-          )
-          .children(Icon(h, Maximize2, "size-4")),
-      card === null
-        ? h.p
-            .class(
-              cn(
-                "absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted-foreground",
-              ),
-            )
-            .children("Add a picture once the character is created.")
-        : h.label
-            .class(
-              cn(
-                "absolute inset-x-3 bottom-3 flex cursor-pointer items-center justify-center gap-2 rounded-md bg-black/60 py-2 text-sm backdrop-blur transition-colors hover:bg-black/75",
-              ),
-            )
-            .children(
-              Icon(h, ImageUp, "size-4"),
-              "Change picture",
-              h.input
-                .class(cn("sr-only"))
-                .attrs({ type: "file", accept: "image/png,image/jpeg,image/webp,image/gif" })
-                .value("")
-                .on("change", ({ files }) => CharacterMessage.ChosePicture({ files })),
-            ),
-    );
-};
-
-const Side = (h: H, card: string | null, name: string, data: CardData, model: CharacterModel) => {
-  const fav = (data.extensions as { fav?: unknown } | undefined)?.fav === true;
-  return h.aside.class(cn("flex w-full shrink-0 flex-col gap-3 md:w-72")).children(
-    Portrait(h, card, name, model.picture),
-    card !== null &&
-      h.div.class(cn("flex flex-col gap-0.5")).children(
-        h.button
-          .class(cn(sideButton, fav && "text-dialogue"))
-          .attr("type", "button")
-          .on("click", CharacterMessage.ClickedFavourite())
-          .children(
-            Icon(h, Star, cn("size-4", fav && "fill-current")),
-            fav ? "Favourite" : "Add to favourites",
-          ),
-        h.a
-          .class(sideButton)
-          .attr("href", chatUrl(card))
-          .children(Icon(h, MessageCircle, "size-4"), "Chat"),
-        h.a
-          .class(sideButton)
-          .attr("href", assistantUrl(card))
-          .children(Icon(h, WandSparkles, "size-4"), "Edit with the assistant"),
-        h.a
-          .class(sideButton)
-          .attrs({
-            href: `/api/characters/${encodeURIComponent(card)}/export`,
-            download: `${card}.png`,
-          })
-          .children(Icon(h, Download, "size-4"), "Export card"),
-        h.button
-          .class(sideButton)
-          .attr("type", "button")
-          .on("click", CharacterMessage.ClickedDuplicate())
-          .children(Icon(h, Copy, "size-4"), "Duplicate"),
-        h.button
-          .class(
-            cn(sideButton, "hover:text-destructive", model.confirmingDelete && "text-destructive"),
-          )
-          .attr("type", "button")
-          .on("click", CharacterMessage.ClickedDelete())
-          .children(
-            Icon(h, Trash2, "size-4"),
-            model.confirmingDelete ? "Click again to delete" : "Delete character",
-          ),
-      ),
-    card !== null && TagPicker(h, { key: card, props: { card } }),
-  );
-};
-
 const tagsText = (value: unknown) => textsOf(value).join(", ");
 
 const view = CharacterDef.fragment((h, model: CharacterModel) => {
@@ -211,7 +98,8 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
   const value = (key: string) => textOf(fieldOf(data, model.draft, key));
   const dirty = Object.keys(model.draft).length > 0;
   const name = value("name");
-  return h.main.class(cn(glass, "flex min-w-0 flex-1 flex-col overflow-hidden")).children(
+  const worlds = AsyncResult.getOrElse(h.queries.worlds, () => undefined)?.names;
+  return h.main.class(cn(pageSurface, "flex min-w-0 flex-1 flex-col overflow-hidden")).children(
     h.header
       .class(
         cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:gap-3 sm:px-5"),
@@ -221,8 +109,6 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
           .class(cn("min-w-0 truncate font-serif text-lg"))
           .children(card === null ? "New character" : name || card),
         h.span.class(cn("flex-1")),
-        Note(h, model.error, "error"),
-        Note(h, model.status),
         dirty &&
           h.button
             .class(quietButton)
@@ -242,75 +128,92 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
           .attr("role", "alert")
           .children("This card could not be read.")
       : h.div.class(cn("flex-1 overflow-y-auto")).children(
-          h.div.class(cn("mx-auto flex max-w-6xl flex-col gap-6 p-3 md:flex-row md:p-6")).children(
-            Side(h, card, name, data, model),
-            h.div.class(cn("flex min-w-0 flex-1 flex-col gap-4")).children(
-              Panel(
-                h,
-                "Character",
-                "The card's name, the name in chats and the tags the gallery filters by.",
-              ).children(
-                Field(h, { key: "name", label: "Name", hint: "", rows: 1 }, name),
-                Field(
+          h.div
+            .class(cn("mx-auto flex max-w-6xl flex-col gap-4 p-3 md:flex-row md:gap-6 md:p-6"))
+            .children(
+              CharacterSide(h, {
+                card,
+                name,
+                data,
+                picture: model.picture,
+                confirmingDelete: model.confirmingDelete,
+              }),
+              h.div.class(cn("flex min-w-0 flex-1 flex-col gap-4")).children(
+                Note(h, model.error, "error"),
+                Note(h, model.status),
+                Panel(
                   h,
-                  {
-                    key: "nickname",
-                    label: "Name in chat",
-                    hint: "What {{char}} becomes. Empty uses the name.",
-                    rows: 1,
-                  },
-                  value("nickname"),
+                  "Character",
+                  "The card's name, the name in chats and the tags the gallery filters by.",
+                ).children(
+                  Field(h, { key: "name", label: "Name", hint: "", rows: 1 }, name),
+                  Field(
+                    h,
+                    {
+                      key: "nickname",
+                      label: "Name in chat",
+                      hint: "What {{char}} becomes. Empty uses the name.",
+                      rows: 1,
+                    },
+                    value("nickname"),
+                  ),
+                  h.label.class(cn("flex flex-col gap-1.5")).children(
+                    h.span.class(cn("text-sm font-medium")).children("Tags"),
+                    h.input
+                      .class(input)
+                      .attr("placeholder", "fantasy, slow burn, …")
+                      .value(tagsText(fieldOf(data, model.draft, "tags")))
+                      .on("input", ({ value }) => CharacterMessage.UpdatedTags({ text: value })),
+                  ),
+                  WorldPicker(h, worlds, worldOf(data, model.draft)),
+                  card !== null &&
+                    CharacterLorebooks(h, {
+                      names: worlds,
+                      extra: AsyncResult.getOrElse(h.queries.extraWorlds, () => ({ names: [] }))
+                        .names,
+                      embeddedCount: embeddedBookCount(data),
+                    }),
                 ),
-                h.label.class(cn("flex flex-col gap-1.5")).children(
-                  h.span.class(cn("text-sm font-medium")).children("Tags"),
-                  h.input
-                    .class(input)
-                    .attr("placeholder", "fantasy, slow burn, …")
-                    .value(tagsText(fieldOf(data, model.draft, "tags")))
-                    .on("input", ({ value }) => CharacterMessage.UpdatedTags({ text: value })),
-                ),
-                WorldPicker(
+                CreatorNotes(
                   h,
-                  AsyncResult.getOrElse(h.queries.worlds, () => undefined)?.names,
-                  worldOf(data, model.draft),
+                  value("creator_notes"),
+                  policyOf(
+                    AsyncResult.getOrElse(h.queries.media, () => undefined),
+                    card ?? undefined,
+                  ),
                 ),
-                card !== null &&
-                  CharacterLorebooks(h, {
-                    names: AsyncResult.getOrElse(h.queries.worlds, () => undefined)?.names,
-                    extra: AsyncResult.getOrElse(h.queries.extraWorlds, () => ({ names: [] }))
-                      .names,
-                    embeddedCount: embeddedBookCount(data),
-                  }),
-              ),
-              CreatorNotes(
-                h,
-                value("creator_notes"),
-                policyOf(
-                  AsyncResult.getOrElse(h.queries.media, () => undefined),
-                  card ?? undefined,
+                Panel(h, "Story", "What the model reads about them on every reply.").children(
+                  ...story.map((field) => Field(h, field, value(field.key))),
                 ),
-              ),
-              Panel(h, "Story", "What the model reads about them on every reply.").children(
-                ...story.map((field) => Field(h, field, value(field.key))),
-              ),
-              Greetings(
-                h,
-                value("first_mes"),
-                textsOf(fieldOf(data, model.draft, "alternate_greetings")),
-              ),
-              card !== null && Sprites(h, { key: "sprites", props: { card } }),
-              h.details
-                .class(cn("group rounded-xl border border-border bg-glass-strong"))
-                .children(
-                  h.summary
-                    .class(cn("cursor-pointer list-none px-5 py-4 font-semibold select-none"))
-                    .children("Advanced"),
-                  h.div
-                    .class(cn("flex flex-col gap-4 px-5 pb-5"))
-                    .children(...advanced.map((field) => Field(h, field, value(field.key)))),
+                Greetings(
+                  h,
+                  value("first_mes"),
+                  textsOf(fieldOf(data, model.draft, "alternate_greetings")),
                 ),
+                card !== null && Sprites(h, { key: "sprites", props: { card } }),
+                h.details
+                  .class(cn("group rounded-xl border border-border bg-glass-strong"))
+                  .children(
+                    h.summary
+                      .class(
+                        cn(
+                          "flex cursor-pointer list-none items-center justify-between px-4 py-4 font-semibold select-none sm:px-5 [&::-webkit-details-marker]:hidden",
+                        ),
+                      )
+                      .children(
+                        "Advanced",
+                        Icon(
+                          h,
+                          ChevronDown,
+                          "size-4 text-muted-foreground transition-transform group-open:rotate-180",
+                        ),
+                      ),
+                    h.div
+                      .class(cn("flex flex-col gap-4 px-4 pb-4 sm:px-5 sm:pb-5"))
+                      .children(...advanced.map((field) => Field(h, field, value(field.key)))),
+                  ),
+              ),
             ),
-          ),
         ),
     Unsaved(h, { props: { dirty } }),
     model.viewing &&

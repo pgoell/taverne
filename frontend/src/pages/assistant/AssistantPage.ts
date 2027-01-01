@@ -5,7 +5,7 @@ import { AsyncResult } from "effect/reactivity";
 import { Check, CheckCheck, CircleAlert } from "lucide";
 import { Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
-import { glass } from "../../components/ui/glass.ts";
+import { pageSurface } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { saveButton } from "../../components/ui/Panel.ts";
 import { ReadCard } from "../../queries/characters/ReadCard.ts";
@@ -123,12 +123,17 @@ const CallChip = (h: H, call: Call) =>
   h.li
     .class(
       cn(
-        "inline-flex items-center gap-1.5 rounded-full border border-border bg-black/20 px-2.5 py-1 text-xs text-muted-foreground",
+        "inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-black/20 px-2.5 py-1 text-xs text-muted-foreground",
         call.error !== null && "border-destructive/40 text-destructive",
       ),
     )
     .attr("title", call.error ?? call.shown)
-    .children(Icon(h, call.error === null ? Check : CircleAlert, "size-3.5"), call.shown);
+    .children(
+      Icon(h, call.error === null ? Check : CircleAlert, "size-3.5 shrink-0"),
+      h.span
+        .class(cn("truncate"))
+        .children(call.error === null ? call.shown : `${call.shown}: ${call.error}`),
+    );
 
 const Waiting = (h: H, thinking: boolean) =>
   h.p
@@ -170,7 +175,7 @@ const TurnView = (h: H, turn: Turn, last: boolean, model: AssistantModel) => {
     openIds.length >= 2 &&
       h.div.class(cn("flex items-center justify-end")).children(
         h.button
-          .class(cn(saveButton, "h-8 px-3 text-xs"))
+          .class(cn(saveButton, "h-9 px-3 text-xs sm:h-8"))
           .attr("type", "button")
           .on("click", AssistantMessage.ClickedApplyAll({ ids: openIds }))
           .children(Icon(h, CheckCheck, "size-3.5"), `Apply all (${openIds.length})`),
@@ -205,7 +210,7 @@ const view = AssistantDef.fragment((h, model: AssistantModel) => {
   const name = displayNameOf(h.props.card, data?.name);
   const groupName = displayNameOf(h.props.group, groupData?.name);
   const ready = readyOf(model, h.queries.stored);
-  return h.main.class(cn(glass, "flex min-w-0 flex-1 flex-col overflow-hidden")).children(
+  return h.main.class(cn(pageSurface, "flex min-w-0 flex-1 flex-col overflow-hidden")).children(
     AssistantHeader(h, {
       scope: h.props,
       name,

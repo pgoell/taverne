@@ -148,16 +148,16 @@ const KeysDef = Html.component({
 
 type H = Html.H<KeysMessage>;
 
-const tiny = cn(quietButton, "h-8 px-2.5 text-xs");
+const tiny = cn(quietButton, "h-9 px-2.5 text-xs sm:h-8");
 
 const KeyRow = (h: H, provider: string, key: Keys_Listed, removing: boolean) =>
   h.div
     .class(
-      cn("flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1.5 hover:bg-accent/50"),
+      cn("flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md px-2 py-1.5 hover:bg-accent/50"),
     )
     .children(
       h.span
-        .class(cn("flex min-w-0 flex-1 flex-col"))
+        .class(cn("flex min-w-0 flex-1 basis-40 flex-col"))
         .children(
           h.span
             .class(cn("truncate text-sm"))
@@ -202,7 +202,7 @@ const ProviderBlock = (h: H, provider: Keys_Provider, removing: string) =>
     .class(cn("flex flex-col gap-1 rounded-lg border border-border bg-black/15 p-2"))
     .children(
       h.p
-        .class(cn("flex items-center gap-2 px-2 pt-1 text-sm font-semibold"))
+        .class(cn("flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2 pt-1 text-sm font-semibold"))
         .children(
           Icon(h, KeyRound, "size-4 text-muted-foreground"),
           nameOf(provider.provider),

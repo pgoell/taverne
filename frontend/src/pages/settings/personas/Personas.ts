@@ -255,9 +255,14 @@ const PersonaCard = (
           h.span
             .class(cn("inline-flex items-center gap-1 text-xs text-muted-foreground/85"))
             .children(Icon(h, BookOpen, "size-3"), persona.lorebook),
-        h.div.class(cn("mt-1 flex flex-wrap items-center gap-1")).children(
+        h.div.class(cn("mt-1.5 flex flex-wrap items-center gap-1.5 sm:mt-1 sm:gap-1")).children(
           h.button
-            .class(cn(quietButton, "h-7 px-2 text-xs"))
+            .class(
+              cn(
+                quietButton,
+                "h-9 border border-border bg-black/15 px-2.5 text-xs sm:h-7 sm:border-0 sm:bg-transparent sm:px-2",
+              ),
+            )
             .attr("type", "button")
             .on(
               "click",
@@ -275,12 +280,22 @@ const PersonaCard = (
             .children("Edit"),
           !isDefault &&
             h.button
-              .class(cn(quietButton, "h-7 px-2 text-xs"))
+              .class(
+                cn(
+                  quietButton,
+                  "h-9 border border-border bg-black/15 px-2.5 text-xs sm:h-7 sm:border-0 sm:bg-transparent sm:px-2",
+                ),
+              )
               .attr("type", "button")
               .on("click", PersonasMessage.ClickedDefault({ avatar: persona.avatar }))
               .children("Make default"),
           h.label
-            .class(cn(quietButton, "h-7 cursor-pointer px-2 text-xs"))
+            .class(
+              cn(
+                quietButton,
+                "h-9 cursor-pointer border border-border bg-black/15 px-2.5 text-xs sm:h-7 sm:border-0 sm:bg-transparent sm:px-2",
+              ),
+            )
             .attr("title", "Change picture")
             .children(
               Icon(h, ImageUp, "size-3.5"),

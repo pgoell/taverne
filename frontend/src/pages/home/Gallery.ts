@@ -34,20 +34,26 @@ import {
 
 /** Responsive card grid shared by characters and groups on the home page. */
 export const grid = cn(
-  "grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:gap-4",
+  "grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:gap-4",
 );
 
 export const button = cn(
-  "inline-flex h-9 items-center gap-2 rounded-md px-4 text-sm font-semibold transition-colors",
+  "inline-flex h-10 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:h-9",
 );
+
+const primaryCta = cn(button, "bg-primary text-primary-foreground hover:bg-primary/90");
 
 export const smallButton = cn(
-  "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+  "inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:h-7",
 );
 
-const picture = (card: string, version?: number) => ({
-  "--picture": `url("${portraitUrl(card, version)}")`,
-});
+const cardAction = cn(
+  "flex size-8 items-center justify-center rounded-full bg-black/50 text-foreground backdrop-blur-xs transition-colors hover:bg-black/80 sm:size-7",
+);
+
+const chipButton = cn(
+  "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground sm:min-h-0 sm:py-1",
+);
 
 /** Full-resolution image viewer entry for one character card. */
 export const lightboxItemOf = (
@@ -69,6 +75,7 @@ export const lightboxItemOf = (
 export const Hero = <M>(
   h: Html.H<M>,
   chat: Chats_RecentChat,
+  displayName: string,
   modified: number | undefined,
   preview: PreviewOptions,
   inspect: M,
@@ -76,7 +83,7 @@ export const Hero = <M>(
   h.section
     .class(
       cn(
-        "flex shrink-0 items-start gap-4 overflow-hidden rounded-xl border border-border bg-glass-strong p-4 sm:items-center sm:gap-6 sm:p-6",
+        "flex shrink-0 items-start gap-3.5 overflow-hidden rounded-xl border border-border bg-glass-strong p-3.5 sm:items-center sm:gap-6 sm:p-6",
       ),
     )
     .children(
@@ -86,10 +93,10 @@ export const Hero = <M>(
             "group/hero relative aspect-[2/3] w-24 shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-cover bg-top bg-(image:--picture) shadow-2xl shadow-black/50 sm:w-36",
           ),
         )
-        .style(picture(chat.card, modified))
+        .style({ "--picture": `url("${portraitUrl(chat.card, modified)}")` })
         .attrs({
           type: "button",
-          "aria-label": `View image of ${chat.card}`,
+          "aria-label": `View image of ${displayName}`,
           title: "View full image",
         })
         .on("click", inspect)
@@ -97,7 +104,7 @@ export const Hero = <M>(
           h.span
             .class(
               cn(
-                "absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-black/55 text-foreground opacity-0 transition-opacity group-hover/hero:opacity-100",
+                "absolute right-1.5 bottom-1.5 flex size-7 items-center justify-center rounded-full bg-black/55 text-foreground opacity-75 backdrop-blur-xs transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover/hero:opacity-100",
               ),
             )
             .children(Icon(h, Maximize2, "size-3.5")),
@@ -113,12 +120,18 @@ export const Hero = <M>(
                 `${chat.messages} ${chat.messages === 1 ? "message" : "messages"}`,
               ]
                 .filter((part) => part !== "")
-                .join(" - "),
+                .join(" · "),
             ),
-          h.h1.class(cn("mt-1 mb-2 font-serif text-2xl sm:text-4xl")).children(chat.card),
+          h.h1
+            .class(
+              cn(
+                "mt-0.5 mb-1.5 line-clamp-2 break-words font-serif text-xl sm:mt-1 sm:mb-2 sm:text-4xl",
+              ),
+            )
+            .children(displayName),
           MessagePreview(h, chat.last_message, preview),
           h.a
-            .class(cn(button, "mt-1 bg-primary text-primary-foreground hover:bg-primary/90"))
+            .class(cn(primaryCta, "mt-1 w-full sm:w-auto"))
             .attr("href", chatUrl(chat.card, chat.name))
             .children("Continue chat"),
         ),
@@ -135,7 +148,7 @@ export const CharacterCard = <M>(
   h.div
     .class(
       cn(
-        "card-cv group relative aspect-[2/3] overflow-hidden rounded-xl border border-border bg-muted transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-xl hover:shadow-black/40",
+        "card-cv group relative aspect-[2/3] overflow-hidden rounded-xl border border-border bg-muted transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring hover:border-primary/50 hover:shadow-xl hover:shadow-black/40 pointer-fine:hover:-translate-y-0.5",
       ),
     )
     .children(
@@ -152,16 +165,12 @@ export const CharacterCard = <M>(
       h.div
         .class(
           cn(
-            "absolute top-2.5 left-2.5 flex items-center gap-1.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-within:opacity-100",
+            "absolute top-2 left-2 flex items-center gap-1.5 transition-opacity sm:top-2.5 sm:left-2.5 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-within:opacity-100",
           ),
         )
         .children(
           h.a
-            .class(
-              cn(
-                "flex size-7 items-center justify-center rounded-full bg-black/55 text-foreground transition-colors hover:bg-black/80",
-              ),
-            )
+            .class(cardAction)
             .attrs({
               href: AppRoute.print(AppRoute.Character({ params: { card: character.stem } })),
               "aria-label": `Edit ${character.name}`,
@@ -169,11 +178,7 @@ export const CharacterCard = <M>(
             })
             .children(Icon(h, Pencil, "size-3.5")),
           h.button
-            .class(
-              cn(
-                "flex size-7 items-center justify-center rounded-full bg-black/55 text-foreground transition-colors hover:bg-black/80",
-              ),
-            )
+            .class(cardAction)
             .attrs({
               type: "button",
               "aria-label": `View image of ${character.name}`,
@@ -186,7 +191,7 @@ export const CharacterCard = <M>(
         h.span
           .class(
             cn(
-              "pointer-events-none absolute top-2.5 right-2.5 flex size-7 items-center justify-center rounded-full bg-black/45 text-dialogue",
+              "pointer-events-none absolute top-2 right-2 flex size-7 items-center justify-center rounded-full bg-black/45 text-dialogue backdrop-blur-xs sm:top-2.5 sm:right-2.5",
             ),
           )
           .attr("aria-label", "Favourite")
@@ -194,28 +199,27 @@ export const CharacterCard = <M>(
       h.div
         .class(
           cn(
-            "pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-b from-transparent to-background/95 px-3 pt-12 pb-3",
+            "pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-b from-transparent to-background/95 px-2.5 pt-12 pb-2.5 sm:px-3 sm:pb-3",
           ),
         )
         .children(
-          h.span.class(cn("block truncate font-serif text-lg")).children(character.name),
+          h.span
+            .class(cn("block truncate font-serif text-base sm:text-lg"))
+            .children(character.name),
           chips.length > 0 &&
-            h.span
-              .class(cn("mt-1 flex gap-1 overflow-hidden"))
-              .children(
-                ...chips
-                  .slice(0, 3)
-                  .map((chip) =>
-                    h.span
-                      .class(
-                        cn(
-                          "truncate rounded-full bg-black/50 px-1.5 py-px text-[10px] leading-4 text-foreground/90",
-                        ),
-                      )
-                      .style(chipStyle(chip))
-                      .children(chip.name),
-                  ),
+            h.span.class(cn("mt-1 flex gap-1 overflow-hidden")).children(
+              ...chips.slice(0, 3).map((chip, index) =>
+                h.span
+                  .class(
+                    cn(
+                      "truncate rounded-full bg-black/50 px-1.5 py-px text-[10px] leading-4 text-foreground/90",
+                      index === 2 && "hidden sm:inline",
+                    ),
+                  )
+                  .style(chipStyle(chip))
+                  .children(chip.name),
               ),
+            ),
           recent.time !== "" &&
             h.span
               .class(cn("mt-0.5 block truncate text-xs text-muted-foreground"))
@@ -261,25 +265,28 @@ export const LibraryControls = <M>(
   const { ordered, visible, hiddenCount } = partitionChips(options.chips, options.selectedTags);
   const shownChips = options.tagsExpanded ? ordered : visible;
   return h.div.class(cn("mb-3 flex flex-col gap-2.5")).children(
-    h.div.class(cn("flex flex-wrap items-center gap-2")).children(
-      h.div.class(cn("relative min-w-0 flex-1 basis-52")).children(
+    h.div.class(cn("flex items-center gap-2")).children(
+      h.div.class(cn("relative min-w-0 flex-1")).children(
         h.span
           .class(
             cn(
-              "pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground",
+              "pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground sm:left-2.5",
             ),
           )
-          .children(Icon(h, Search, "size-3.5")),
+          .children(Icon(h, Search, "size-4 sm:size-3.5")),
         h.input
           .class(
             cn(
-              "h-8 w-full rounded-md border border-border bg-input pr-7 pl-8 text-xs outline-none placeholder:text-muted-foreground/70 focus:border-primary/50",
+              "h-10 w-full rounded-lg border border-border bg-input pr-9 pl-9 text-base outline-none placeholder:text-muted-foreground/70 focus:border-primary/50 sm:h-8 sm:rounded-md sm:pr-7 sm:pl-8 sm:text-xs",
             ),
           )
           .attrs({
-            type: "search",
+            type: "text",
+            inputmode: "search",
+            role: "searchbox",
+            enterkeyhint: "search",
             "aria-label": "Filter characters",
-            placeholder: "Filter by name or tag…",
+            placeholder: "Filter characters…",
           })
           .value(options.query)
           .on("input", ({ value }) => options.onQuery(value)),
@@ -287,23 +294,27 @@ export const LibraryControls = <M>(
           h.button
             .class(
               cn(
-                "absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground",
+                "absolute top-1/2 right-1 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:right-1.5 sm:size-5",
               ),
             )
             .attrs({ type: "button", "aria-label": "Clear search" })
             .on("click", options.onQuery(""))
-            .children(Icon(h, X, "size-3")),
+            .children(Icon(h, X, "size-3.5 sm:size-3")),
       ),
       h.label
         .class(
           cn(
-            "inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-input px-2 text-xs text-muted-foreground",
+            "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-input px-2.5 text-sm text-muted-foreground sm:h-8 sm:rounded-md sm:px-2 sm:text-xs",
           ),
         )
         .children(
           Icon(h, ArrowUpDown, "size-3.5 shrink-0"),
           h.select
-            .class(cn("bg-transparent text-xs text-foreground outline-none"))
+            .class(
+              cn(
+                "h-full max-w-28 bg-transparent text-base text-foreground outline-none sm:max-w-none sm:text-xs",
+              ),
+            )
             .attr("aria-label", "Sort characters")
             .value(options.sort)
             .on("change", ({ value }) => options.onSort(value as SortOrder))
@@ -318,40 +329,25 @@ export const LibraryControls = <M>(
       .class(
         cn(
           options.tagsExpanded
-            ? "flex max-h-44 flex-wrap gap-1.5 overflow-y-auto pr-1"
-            : "-mx-4 flex w-[calc(100%+2rem)] gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:w-auto sm:max-w-full sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0",
+            ? "flex flex-wrap gap-1.5 sm:max-h-44 sm:overflow-y-auto sm:pr-1"
+            : "-mx-3.5 flex w-[calc(100%+1.75rem)] gap-1.5 overflow-x-auto px-3.5 pb-1 scrollbar-none sm:mx-0 sm:w-auto sm:max-w-full sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0",
         ),
       )
       .children(
         h.button
-          .class(
-            cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
-              !anyActive && "bg-primary/20 text-foreground",
-            ),
-          )
+          .class(cn(chipButton, !anyActive && "bg-primary/20 text-foreground"))
           .attrs({ type: "button", "aria-pressed": String(!anyActive) })
           .on("click", options.onClear)
           .children("All"),
         h.button
-          .class(
-            cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
-              options.favourites && "bg-primary/20 text-foreground",
-            ),
-          )
+          .class(cn(chipButton, options.favourites && "bg-primary/20 text-foreground"))
           .attrs({ type: "button", "aria-pressed": String(options.favourites) })
           .on("click", options.onToggleFavourites)
           .children(Icon(h, Star, "size-3"), "Favourites"),
         ...shownChips.map((chip) => {
           const active = hasTag(options.selectedTags, chip.name);
           return h.button
-            .class(
-              cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground",
-                active && "bg-primary/20 text-foreground ring-1 ring-primary/40",
-              ),
-            )
+            .class(cn(chipButton, active && "bg-primary/20 text-foreground ring-1 ring-primary/40"))
             .attrs({ type: "button", "aria-pressed": String(active) })
             .on("click", options.onToggleTag(chip.name))
             .children(
@@ -361,11 +357,7 @@ export const LibraryControls = <M>(
         }),
         hiddenCount > 0 &&
           h.button
-            .class(
-              cn(
-                "inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-transparent px-3 py-1 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-              ),
-            )
+            .class(cn(chipButton, "border border-border bg-transparent hover:bg-accent"))
             .attrs({ type: "button", "aria-expanded": String(options.tagsExpanded) })
             .on("click", options.onToggleMoreTags)
             .children(options.tagsExpanded ? "Show less" : `+${hiddenCount} more`),
@@ -426,7 +418,7 @@ export const UrlForm = <M>(
       h.input
         .class(
           cn(
-            "h-8 min-w-0 flex-1 basis-64 rounded-md border border-border bg-input px-3 text-sm outline-none focus:border-primary/50",
+            "h-10 min-w-0 flex-1 basis-64 rounded-md border border-border bg-input px-3 text-base outline-none focus:border-primary/50 sm:h-8 sm:text-sm",
           ),
         )
         .attrs({
@@ -438,12 +430,12 @@ export const UrlForm = <M>(
         .on("input", ({ value }) => options.onInput(value))
         .on("keydown", ({ key }) => (key === "Escape" ? options.onCancel : undefined)),
       h.button
-        .class(cn(button, "h-8 bg-primary text-primary-foreground hover:bg-primary/90"))
+        .class(cn(primaryCta, "h-10 sm:h-8"))
         .attr("type", "submit")
         .disabled(options.importing || options.url.trim() === "" || manual !== null)
         .children(options.importing ? "Importing…" : "Import link"),
       h.button
-        .class(smallButton)
+        .class(cn(smallButton, "h-10 sm:h-8"))
         .attr("type", "button")
         .on("click", options.onCancel)
         .children("Cancel"),
@@ -474,22 +466,28 @@ export const KeyBanner = <M>(h: Html.H<M>, provider: string) =>
   h.section
     .class(
       cn(
-        "flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3",
+        "flex flex-col gap-3 rounded-xl border border-primary/30 bg-primary/10 px-3.5 py-3 sm:flex-row sm:items-center sm:px-4",
       ),
     )
     .attr("role", "status")
     .children(
-      Icon(h, KeyRound, "size-5 shrink-0 text-primary"),
-      h.p
-        .class(cn("min-w-0 flex-1 text-sm"))
+      h.div
+        .class(cn("flex min-w-0 flex-1 items-start gap-2.5 sm:items-center sm:gap-3"))
         .children(
-          h.span.class(cn("font-semibold")).children(`Add a ${provider} key to start chatting. `),
-          h.span
-            .class(cn("text-muted-foreground"))
-            .children("Characters only answer once taverne can reach a model."),
+          Icon(h, KeyRound, "mt-0.5 size-5 shrink-0 text-primary sm:mt-0"),
+          h.p
+            .class(cn("min-w-0 flex-1 text-sm leading-snug"))
+            .children(
+              h.span
+                .class(cn("font-semibold"))
+                .children(`Add a ${provider} key to start chatting. `),
+              h.span
+                .class(cn("text-muted-foreground"))
+                .children("Characters only answer once taverne can reach a model."),
+            ),
         ),
       h.a
-        .class(cn(button, "bg-primary text-primary-foreground hover:bg-primary/90"))
+        .class(cn(primaryCta, "w-full shrink-0 sm:w-auto"))
         .attr("href", AppRoute.print(AppRoute.Settings({ search: { section: "connection" } })))
         .children("Add key"),
     );

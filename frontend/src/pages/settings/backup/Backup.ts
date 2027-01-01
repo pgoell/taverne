@@ -94,7 +94,7 @@ const view = BackupDef.fragment((h, model: BackupModel) =>
     ).children(
       h.div.class(cn("flex flex-wrap items-center gap-3")).children(
         h.a
-          .class(saveButton)
+          .class(cn(saveButton, "w-full justify-center sm:w-auto"))
           .attrs({
             href: workspaceExportUrl(),
             download: "",
@@ -110,7 +110,11 @@ const view = BackupDef.fragment((h, model: BackupModel) =>
       h.div.class(cn("flex flex-wrap items-center gap-3")).children(
         h.label
           .class(
-            cn(saveButton, "cursor-pointer", model.importing && "pointer-events-none opacity-50"),
+            cn(
+              saveButton,
+              "w-full cursor-pointer justify-center sm:w-auto",
+              model.importing && "pointer-events-none opacity-50",
+            ),
           )
           .children(
             Icon(h, Upload, "size-4"),

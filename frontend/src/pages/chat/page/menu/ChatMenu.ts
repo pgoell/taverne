@@ -19,6 +19,7 @@ import {
   ScrollText,
   Trash2,
   Wallpaper,
+  X,
 } from "lucide";
 import { cn } from "../../../../components/ui/cn.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
@@ -30,7 +31,7 @@ import { ProfileSwitcher } from "./ProfileSwitcher.ts";
 type H = Html.H<ChatPageMessage>;
 
 const item = cn(
-  "flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-foreground transition-colors hover:bg-accent",
+  "flex h-11 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-foreground transition-colors hover:bg-accent sm:h-9",
 );
 
 /** The button in the chat's header that opens the menu. */
@@ -85,6 +86,7 @@ const Row = (
     .class(cn(item, options.on === true && options.state === undefined && "bg-accent"))
     .attrs({
       type: "button",
+      role: "menuitem",
       ...(options.on === undefined ? {} : { "aria-pressed": options.on ? "true" : "false" }),
     })
     .on("click", options.message)
@@ -151,7 +153,7 @@ const CurrentChat = (h: H, confirmingDelete: boolean) => [
   Row(h, { icon: Pencil, label: "Rename chat", message: ChatPageMessage.ClickedRenameChat() }),
   h.button
     .class(cn(item, confirmingDelete && "bg-destructive/15 text-destructive"))
-    .attr("type", "button")
+    .attrs({ type: "button", role: "menuitem" })
     .on("click", ChatPageMessage.ClickedDeleteChat())
     .children(
       Icon(
@@ -159,7 +161,7 @@ const CurrentChat = (h: H, confirmingDelete: boolean) => [
         Trash2,
         cn("size-4", confirmingDelete ? "text-destructive" : "text-muted-foreground"),
       ),
-      confirmingDelete ? "Click again to delete" : "Delete chat",
+      confirmingDelete ? "Confirm delete" : "Delete chat",
     ),
 ];
 
@@ -227,14 +229,26 @@ export const ChatMenu = (h: H, options: Options) => {
     h.div
       .class(
         cn(
-          "fixed inset-x-0 bottom-0 z-30 flex max-h-[82dvh] flex-col gap-0.5 overflow-y-auto rounded-t-2xl border-t border-border bg-popover px-3 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl backdrop-blur-xl sm:absolute sm:inset-x-auto sm:top-13 sm:right-5 sm:bottom-auto sm:z-20 sm:max-h-none sm:w-60 sm:overflow-visible sm:rounded-xl sm:border sm:p-1.5 sm:shadow-xl",
+          "fixed inset-x-0 bottom-0 z-30 flex max-h-[82dvh] flex-col gap-0.5 overflow-y-auto rounded-t-2xl border-t border-border bg-popover px-3 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl backdrop-blur-xl sm:absolute sm:inset-x-auto sm:top-13 sm:right-5 sm:bottom-auto sm:z-20 sm:max-h-[calc(100%-4rem)] sm:w-60 sm:overflow-y-auto sm:rounded-xl sm:border sm:p-1.5 sm:shadow-xl",
         ),
       )
       .attr("role", "menu")
       .children(
         h.div
-          .class(cn("mx-auto mb-1.5 h-1 w-9 shrink-0 rounded-full bg-border sm:hidden"))
+          .class(cn("mx-auto mb-1 h-1 w-9 shrink-0 rounded-full bg-border sm:hidden"))
           .attr("aria-hidden", "true"),
+        h.div.class(cn("mb-1 flex items-center justify-between px-1 sm:hidden")).children(
+          h.span.class(cn("font-serif text-base font-medium")).children("Chat options"),
+          h.button
+            .class(
+              cn(
+                "flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              ),
+            )
+            .attrs({ type: "button", "aria-label": "Close menu" })
+            .on("click", ChatPageMessage.ClosedMenu())
+            .children(Icon(h, X, "size-4")),
+        ),
         Row(h, {
           icon: Brain,
           label: "Thinking",

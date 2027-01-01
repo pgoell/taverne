@@ -1,11 +1,12 @@
 import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import {
   AlertCircle,
   Archive,
   BookOpen,
   Check,
+  ChevronDown,
   Database,
   type IconNode,
   ImagePlus,
@@ -24,55 +25,45 @@ import {
 } from "lucide";
 import { Taverne, withReason } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
-import { glass } from "../../components/ui/glass.ts";
+import { pageSurface } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { SettingsTag } from "../../queries/tags.ts";
 import { AppRoute, SettingsSection } from "../../routes.ts";
 import { classifyCallback, connectedMessage, OAuthCallback } from "./profiles/openRouterOAuth.ts";
 
-const Connection = Component.lazy("Connection", () =>
-  import("./profiles/Connection.ts").then((module) => module.Connection),
+const lazy = <K extends string, M extends Record<K, Component.Any>>(
+  name: string,
+  load: () => Promise<M>,
+  key: K,
+) => Component.lazy(name, () => load().then((m) => m[key]));
+
+const Connection = lazy("Connection", () => import("./profiles/Connection.ts"), "Connection");
+const Profiles = lazy("Profiles", () => import("./profiles/Profiles.ts"), "Profiles");
+const Generation = lazy("Generation", () => import("./Generation.ts"), "Generation");
+const Prompts = lazy("Prompts", () => import("./prompts/Prompts.ts"), "Prompts");
+const WorldsSettings = lazy(
+  "WorldsSettings",
+  () => import("../worlds/WorldsSettings.ts"),
+  "WorldsSettings",
 );
-const Profiles = Component.lazy("Profiles", () =>
-  import("./profiles/Profiles.ts").then((module) => module.Profiles),
+const Personas = lazy("Personas", () => import("./personas/Personas.ts"), "Personas");
+const Media = lazy("Media", () => import("./Media.ts"), "Media");
+const QuickReplies = lazy(
+  "QuickReplies",
+  () => import("./quickReplies/QuickReplies.ts"),
+  "QuickReplies",
 );
-const Generation = Component.lazy("Generation", () =>
-  import("./Generation.ts").then((module) => module.Generation),
+const Speech = lazy("Speech", () => import("./extensions/Speech.ts"), "Speech");
+const Translate = lazy(
+  "Translate",
+  () => import("./extensions/translate/Translate.ts"),
+  "Translate",
 );
-const Prompts = Component.lazy("Prompts", () =>
-  import("./prompts/Prompts.ts").then((module) => module.Prompts),
-);
-const WorldsSettings = Component.lazy("WorldsSettings", () =>
-  import("../worlds/WorldsSettings.ts").then((module) => module.WorldsSettings),
-);
-const Personas = Component.lazy("Personas", () =>
-  import("./personas/Personas.ts").then((module) => module.Personas),
-);
-const Media = Component.lazy("Media", () => import("./Media.ts").then((module) => module.Media));
-const QuickReplies = Component.lazy("QuickReplies", () =>
-  import("./quickReplies/QuickReplies.ts").then((module) => module.QuickReplies),
-);
-const Speech = Component.lazy("Speech", () =>
-  import("./extensions/Speech.ts").then((module) => module.Speech),
-);
-const Translate = Component.lazy("Translate", () =>
-  import("./extensions/translate/Translate.ts").then((module) => module.Translate),
-);
-const Expressions = Component.lazy("Expressions", () =>
-  import("./extensions/Expressions.ts").then((module) => module.Expressions),
-);
-const Images = Component.lazy("Images", () =>
-  import("./extensions/Images.ts").then((module) => module.Images),
-);
-const Caption = Component.lazy("Caption", () =>
-  import("./extensions/caption/Caption.ts").then((module) => module.Caption),
-);
-const Vectors = Component.lazy("Vectors", () =>
-  import("./extensions/vectors/Vectors.ts").then((module) => module.Vectors),
-);
-const Backup = Component.lazy("Backup", () =>
-  import("./backup/Backup.ts").then((module) => module.Backup),
-);
+const Expressions = lazy("Expressions", () => import("./extensions/Expressions.ts"), "Expressions");
+const Images = lazy("Images", () => import("./extensions/Images.ts"), "Images");
+const Caption = lazy("Caption", () => import("./extensions/caption/Caption.ts"), "Caption");
+const Vectors = lazy("Vectors", () => import("./extensions/vectors/Vectors.ts"), "Vectors");
+const Backup = lazy("Backup", () => import("./backup/Backup.ts"), "Backup");
 
 interface SectionItem {
   readonly section: SettingsSection;
@@ -198,6 +189,8 @@ const sectionOf = (section: SettingsSection): SectionItem =>
 
 export const SettingsMessage = UiSchema.TaggedEnum({
   PickedSection: { section: SettingsSection },
+  ToggledMobileNav: {},
+  ClosedMobileNav: {},
   SucceededOAuth: { message: Schema.String },
   FailedOAuth: { reason: Schema.String },
   ClickedDismissOAuth: {},
@@ -235,6 +228,7 @@ type OAuthNotice = typeof OAuthNotice.Type;
 
 const SettingsModel = Schema.Struct({
   oauth: Schema.NullOr(OAuthNotice),
+  mobileNavOpen: Schema.Boolean,
 });
 type SettingsModel = typeof SettingsModel.Type;
 
@@ -246,7 +240,7 @@ const SettingsDef = Html.component({
   }),
   model: SettingsModel,
   message: SettingsMessage,
-  restore: (model) => ({ ...model, oauth: null }),
+  restore: (model) => ({ ...model, oauth: null, mobileNavOpen: false }),
 });
 
 type H = Html.H<SettingsMessage>;
@@ -273,13 +267,88 @@ const OAuthBanner = (h: H, notice: OAuthNotice) =>
         h.button
           .class(
             cn(
-              "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              "inline-flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-7",
             ),
           )
           .attrs({ type: "button", "aria-label": "Dismiss notice" })
           .on("click", SettingsMessage.ClickedDismissOAuth())
           .children(Icon(h, X, "size-4")),
     );
+
+const sectionHeading = cn(
+  "px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground/80 uppercase",
+);
+
+const MobileNavSheet = (h: H, current: SettingsSection) =>
+  h.div.class(cn("md:hidden")).children(
+    h.div
+      .class(cn("fixed inset-0 z-30 bg-black/55 backdrop-blur-xs"))
+      .on("click", SettingsMessage.ClosedMobileNav())
+      .children(),
+    h.div
+      .class(
+        cn(
+          "fixed inset-x-0 bottom-0 z-40 flex max-h-[82dvh] flex-col gap-3 overflow-y-auto rounded-t-2xl border-t border-border bg-popover px-4 pt-2.5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl backdrop-blur-xl",
+        ),
+      )
+      .attrs({ role: "dialog", "aria-label": "Settings sections" })
+      .children(
+        h.div
+          .class(cn("mx-auto h-1 w-9 shrink-0 rounded-full bg-border"))
+          .attr("aria-hidden", "true"),
+        h.div.class(cn("flex items-center justify-between gap-2")).children(
+          h.span.class(cn("font-serif text-lg font-medium")).children("Settings"),
+          h.button
+            .class(
+              cn(
+                "flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              ),
+            )
+            .attrs({ type: "button", "aria-label": "Close settings sections" })
+            .on("click", SettingsMessage.ClosedMobileNav())
+            .children(Icon(h, X, "size-4")),
+        ),
+        ...groups.map((group) =>
+          h.div.class(cn("flex flex-col gap-1")).children(
+            h.h2.class(sectionHeading).children(group.title),
+            ...group.items.map(({ section, label, hint, icon }) =>
+              h.button
+                .class(
+                  cn(
+                    "flex min-h-11 items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors",
+                    section === current
+                      ? "bg-primary/15 text-foreground"
+                      : "text-foreground/90 hover:bg-accent",
+                  ),
+                )
+                .attrs({ type: "button", "aria-current": section === current ? "page" : undefined })
+                .on("click", SettingsMessage.PickedSection({ section }))
+                .children(
+                  h.span
+                    .class(
+                      cn(
+                        "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                        section === current
+                          ? "bg-primary/20 text-primary"
+                          : "bg-muted text-muted-foreground",
+                      ),
+                    )
+                    .children(Icon(h, icon, "size-4")),
+                  h.span
+                    .class(cn("min-w-0 flex-1"))
+                    .children(
+                      h.span.class(cn("block truncate text-sm font-medium")).children(label),
+                      h.span
+                        .class(cn("block truncate text-xs text-muted-foreground"))
+                        .children(hint),
+                    ),
+                  section === current && Icon(h, Check, "size-4 shrink-0 text-primary"),
+                ),
+            ),
+          ),
+        ),
+      ),
+  );
 
 const view = SettingsDef.fragment((h, model: SettingsModel) => {
   const current = h.props.section;
@@ -290,32 +359,53 @@ const view = SettingsDef.fragment((h, model: SettingsModel) => {
       .children(result._tag === "Failure" ? "This section failed to load." : "Loading…");
 
   return h.main
-    .class(cn(glass, "flex min-w-0 flex-1 flex-col overflow-hidden md:flex-row"))
+    .class(cn(pageSurface, "flex min-w-0 flex-1 flex-col overflow-hidden md:flex-row"))
     .children(
+      model.mobileNavOpen && MobileNavSheet(h, current),
       h.header
-        .class(cn("flex h-14 shrink-0 items-center gap-3 border-b border-border px-3 md:hidden"))
+        .class(
+          cn(
+            "flex min-h-14 shrink-0 items-center gap-2.5 border-b border-border px-3 py-2 md:hidden",
+          ),
+        )
         .children(
-          h.h1.class(cn("font-serif text-lg")).children("Settings"),
-          h.select
+          h.button
             .class(
               cn(
-                "ml-auto h-9 min-w-0 flex-1 max-w-60 rounded-lg border border-border bg-input px-2.5 text-sm text-foreground",
+                "flex min-w-0 flex-1 items-center gap-2.5 rounded-xl bg-black/15 px-2.5 py-1.5 text-left transition-colors hover:bg-accent",
               ),
             )
-            .attr("aria-label", "Settings section")
-            .value(current)
-            .on("change", ({ value }) =>
-              SettingsMessage.PickedSection({ section: value as SettingsSection }),
-            )
+            .attrs({
+              type: "button",
+              "aria-label": "Settings section",
+              "aria-expanded": model.mobileNavOpen ? "true" : "false",
+            })
+            .on("click", SettingsMessage.ToggledMobileNav())
             .children(
-              ...groups.map((group) =>
-                h.optgroup
-                  .attr("label", group.title)
-                  .children(
-                    ...group.items.map((item) =>
-                      h.option.attr("value", item.section).children(item.label),
-                    ),
+              h.span
+                .class(
+                  cn(
+                    "flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary",
                   ),
+                )
+                .children(Icon(h, active.icon, "size-4")),
+              h.span
+                .class(cn("min-w-0 flex-1"))
+                .children(
+                  h.span
+                    .class(cn("block truncate font-serif text-base leading-tight text-foreground"))
+                    .children(active.label),
+                  h.span
+                    .class(cn("block truncate text-[11px] text-muted-foreground"))
+                    .children(active.hint),
+                ),
+              Icon(
+                h,
+                ChevronDown,
+                cn(
+                  "size-4 shrink-0 text-muted-foreground transition-transform",
+                  model.mobileNavOpen && "rotate-180",
+                ),
               ),
             ),
         ),
@@ -330,13 +420,7 @@ const view = SettingsDef.fragment((h, model: SettingsModel) => {
           h.h1.class(cn("px-2.5 pt-1 font-serif text-xl")).children("Settings"),
           ...groups.map((group) =>
             h.div.class(cn("flex flex-col gap-0.5")).children(
-              h.h2
-                .class(
-                  cn(
-                    "px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground/80 uppercase",
-                  ),
-                )
-                .children(group.title),
+              h.h2.class(sectionHeading).children(group.title),
               ...group.items.map(({ section, label, icon }) =>
                 h.a
                   .class(
@@ -360,7 +444,7 @@ const view = SettingsDef.fragment((h, model: SettingsModel) => {
       h.div.class(cn("flex min-w-0 flex-1 flex-col overflow-y-auto")).children(
         h.div.class(cn("mx-auto flex w-full max-w-4xl flex-col gap-4 p-3 sm:p-6")).children(
           h.div
-            .class(cn("flex items-center gap-3 pb-1"))
+            .class(cn("hidden items-center gap-3 pb-1 md:flex"))
             .children(
               h.div
                 .class(
@@ -378,37 +462,38 @@ const view = SettingsDef.fragment((h, model: SettingsModel) => {
             ),
           model.oauth !== null && OAuthBanner(h, model.oauth),
           h.keepAlive((s) => {
+            const props = { key: current, fallback };
             switch (current) {
               case "connection":
-                return Connection(s, { key: "connection", fallback });
+                return Connection(s, props);
               case "generation":
-                return Generation(s, { key: "generation", fallback });
+                return Generation(s, props);
               case "prompts":
-                return Prompts(s, { key: "prompts", fallback });
+                return Prompts(s, props);
               case "worlds":
-                return WorldsSettings(s, { key: "worlds", fallback });
+                return WorldsSettings(s, props);
               case "profiles":
-                return Profiles(s, { key: "profiles", fallback });
+                return Profiles(s, props);
               case "personas":
-                return Personas(s, { key: "personas", fallback });
+                return Personas(s, props);
               case "speech":
-                return Speech(s, { key: "speech", fallback });
+                return Speech(s, props);
               case "translate":
-                return Translate(s, { key: "translate", fallback });
+                return Translate(s, props);
               case "expressions":
-                return Expressions(s, { key: "expressions", fallback });
+                return Expressions(s, props);
               case "images":
-                return Images(s, { key: "images", fallback });
+                return Images(s, props);
               case "quick-replies":
-                return QuickReplies(s, { key: "quick-replies", fallback });
+                return QuickReplies(s, props);
               case "media":
-                return Media(s, { key: "media", fallback });
+                return Media(s, props);
               case "caption":
-                return Caption(s, { key: "caption", fallback });
+                return Caption(s, props);
               case "vectors":
-                return Vectors(s, { key: "vectors", fallback });
+                return Vectors(s, props);
               case "backup":
-                return Backup(s, { key: "backup", fallback });
+                return Backup(s, props);
             }
           }),
         ),
@@ -420,25 +505,44 @@ const view = SettingsDef.fragment((h, model: SettingsModel) => {
 export const SettingsPageNoDeps = SettingsDef.make({
   init: ($) => {
     const callback = $.props.oauth;
-    if (callback === null) return { oauth: null };
+    if (callback === null) return { oauth: null, mobileNavOpen: false };
     const clearUrl = Router.replace(
       AppRoute,
       AppRoute.Settings({ search: { section: $.props.section } }),
     ).pipe(Command.asNoop);
     const classified = classifyCallback(callback);
     if (classified._tag === "Error") {
-      return $.set({ oauth: { tone: "error", message: classified.message } }).run(clearUrl);
+      return $.set({
+        oauth: { tone: "error", message: classified.message },
+        mobileNavOpen: false,
+      }).run(clearUrl);
     }
     return $.set({
       oauth: { tone: "working", message: "Finishing OpenRouter sign-in…" },
+      mobileNavOpen: false,
     }).run(
       clearUrl,
       FinishOpenRouterOAuth.make({ code: classified.code, state: classified.state }),
     );
   },
+  subscriptions: ({ model }) =>
+    model.mobileNavOpen
+      ? [
+          HtmlSubscription.onDocument(
+            "keydown",
+            ({ key, defaultPrevented }) =>
+              key === "Escape" && !defaultPrevented ? SettingsMessage.ClosedMobileNav() : undefined,
+            { preventDefault: true },
+          ),
+        ]
+      : [],
   update: {
     PickedSection: ($, { section }) =>
-      $.run(Router.push(AppRoute, AppRoute.Settings({ search: { section } })).pipe(Command.asNoop)),
+      $.evolve({ mobileNavOpen: false }).run(
+        Router.push(AppRoute, AppRoute.Settings({ search: { section } })).pipe(Command.asNoop),
+      ),
+    ToggledMobileNav: ($) => $.evolve({ mobileNavOpen: (open) => !open }),
+    ClosedMobileNav: ($) => $.evolve({ mobileNavOpen: false }),
     SucceededOAuth: ($, { message }) => $.evolve({ oauth: { tone: "success", message } }),
     FailedOAuth: ($, { reason }) => $.evolve({ oauth: { tone: "error", message: reason } }),
     ClickedDismissOAuth: ($) => $.evolve({ oauth: null }),

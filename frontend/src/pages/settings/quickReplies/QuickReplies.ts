@@ -7,7 +7,8 @@ import type { Quick_replies_Shown, Quick_replies_Switched } from "../../../api/g
 import { Taverne } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { Icon } from "../../../components/ui/Icon.ts";
-import { input, Note, Panel, quietButton } from "../../../components/ui/Panel.ts";
+import { input, Note, Panel, quietButton, saveButton } from "../../../components/ui/Panel.ts";
+import { Unsaved } from "../../../components/unsaved/Unsaved.ts";
 import { ListQuickReplySets } from "../../../queries/extensions/quickReplies/ListSets.ts";
 import { ReadQuickReplySet } from "../../../queries/extensions/quickReplies/ReadSet.ts";
 import { ReadQuickReplySettings } from "../../../queries/extensions/quickReplies/ReadSettings.ts";
@@ -91,10 +92,10 @@ type H = Html.H<QuickRepliesMessage>;
 
 const Switch = (h: H, label: string, about: string, on: boolean, message: QuickRepliesMessage) =>
   h.label
-    .class(cn("flex cursor-pointer items-start gap-3"))
+    .class(cn("flex min-h-10 cursor-pointer items-start gap-3"))
     .children(
       h.input
-        .class(cn("mt-0.5 size-4 shrink-0 accent-primary"))
+        .class(cn("mt-0.5 size-4 shrink-0 accent-(--primary)"))
         .attr("type", "checkbox")
         .checked(on)
         .on("change", message),
@@ -112,13 +113,13 @@ const SetList = (h: H, names: ReadonlyArray<string>, open: string | null) =>
       h.button
         .class(
           cn(
-            "inline-flex h-9 items-center rounded-full border border-border px-3.5 text-sm transition-colors hover:bg-accent",
+            "inline-flex h-9 max-w-full items-center rounded-full border border-border px-3.5 text-sm transition-colors hover:bg-accent",
             name === open ? "bg-primary/15 text-primary" : "text-muted-foreground",
           ),
         )
         .attrs({ type: "button", "aria-pressed": name === open ? "true" : "false" })
         .on("click", QuickRepliesMessage.PickedSet({ name }))
-        .children(name)
+        .children(h.span.class(cn("truncate")).children(name))
         .key(name),
     ),
   );
@@ -169,11 +170,11 @@ const view = QuickRepliesDef.fragment((h, model: QuickRepliesModel) => {
             .on("click", QuickRepliesMessage.ClickedNewSet())
             .children(Icon(h, Plus, "size-4"), "New set")
         : h.form
-            .class(cn("flex items-center gap-2"))
+            .class(cn("flex flex-wrap items-center gap-2"))
             .on("submit", QuickRepliesMessage.SubmittedNewSet())
             .children(
               h.input
-                .class(cn(input, "flex-1"))
+                .class(cn(input, "min-w-40 flex-1"))
                 .attrs({ "aria-label": "New set name", placeholder: "Name" })
                 .value(model.creating)
                 .on("input", ({ value }) => QuickRepliesMessage.UpdatedNewSet({ text: value }))
@@ -181,16 +182,21 @@ const view = QuickRepliesDef.fragment((h, model: QuickRepliesModel) => {
                   key === "Escape" ? QuickRepliesMessage.ClickedNewSet() : undefined,
                 ),
               h.button
-                .class(cn(quietButton))
+                .class(saveButton)
                 .attr("type", "submit")
                 .disabled(model.creating.trim() === "")
                 .children("Create"),
+              h.button
+                .class(quietButton)
+                .attr("type", "button")
+                .on("click", QuickRepliesMessage.ClickedNewSet())
+                .children("Cancel"),
             ),
       h.div.class(cn("flex justify-end")).children(
         h.a
           .class(
             cn(
-              "inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              "inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-8 sm:px-2.5",
             ),
           )
           .attr("href", assistantUrl())
@@ -209,6 +215,7 @@ const view = QuickRepliesDef.fragment((h, model: QuickRepliesModel) => {
           confirmingDelete: model.confirmingDelete,
         }),
     ),
+    Unsaved(h, { props: { dirty: model.dirty } }),
   );
 });
 

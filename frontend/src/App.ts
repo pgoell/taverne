@@ -7,7 +7,7 @@ import { Changes } from "./api/Changes.ts";
 import { authExpired, portraitUrl, Taverne } from "./api/Taverne.ts";
 import { Rail } from "./components/Rail.ts";
 import { cn } from "./components/ui/cn.ts";
-import { glass } from "./components/ui/glass.ts";
+import { pageSurface } from "./components/ui/glass.ts";
 import { Icon } from "./components/ui/Icon.ts";
 import { Scene } from "./components/ui/Scene.ts";
 import { ToastProvider, ToastStack, toastLayer } from "./components/ui/Toasts.ts";
@@ -100,14 +100,19 @@ const pageFallback =
   <M>(h: Html.H<M>, label: string) =>
   (result: { readonly _tag: string }) =>
     h.main
-      .class(cn(glass, "flex flex-1 items-center justify-center text-sm text-muted-foreground"))
+      .class(
+        cn(
+          pageSurface,
+          "flex flex-1 items-center justify-center p-4 text-sm text-muted-foreground",
+        ),
+      )
       .children(result._tag === "Failure" ? `Failed to load ${label}.` : "Loading…");
 
 const SessionBanner = <M>(h: Html.H<M>, onSignIn: M) =>
   h.div
     .class(
       cn(
-        "fixed inset-x-3 top-3 z-40 mx-auto flex max-w-xl flex-wrap items-center gap-3 rounded-xl border border-primary/40 bg-popover px-4 py-3 text-sm shadow-2xl shadow-black/60 backdrop-blur-md",
+        "fixed inset-x-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-50 mx-auto flex max-w-xl flex-wrap items-center gap-3 rounded-xl border border-primary/40 bg-popover px-4 py-3 text-sm shadow-2xl shadow-black/60 backdrop-blur-md",
       ),
     )
     .attr("role", "alert")
@@ -124,7 +129,7 @@ const SessionBanner = <M>(h: Html.H<M>, onSignIn: M) =>
       h.button
         .class(
           cn(
-            "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90",
+            "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring sm:h-8 sm:px-3",
           ),
         )
         .attr("type", "button")
@@ -162,7 +167,6 @@ export const AppNoDeps = Html.component({
   ],
   head: () => [Head.titleTemplate((title) => `${title} - Taverne`), HtmlHead.lang("en")],
   view: (h, { route, sessionExpired }) => {
-    const inChat = route._tag === "Chat" || route._tag === "GroupChat";
     const look = AsyncResult.getOrElse(h.queries.look, () => ({
       look: "theme" as const,
       show_thinking: true,
@@ -176,8 +180,7 @@ export const AppNoDeps = Html.component({
         h.div
           .class(
             cn(
-              "relative isolate flex h-full flex-col-reverse *:min-h-0 md:flex-row md:gap-3 md:p-3",
-              inChat ? "gap-0 p-0" : "gap-2 p-2",
+              "relative isolate flex h-full flex-col-reverse gap-0 p-0 *:min-h-0 max-md:pt-[env(safe-area-inset-top)] max-md:pr-[env(safe-area-inset-right)] max-md:pl-[env(safe-area-inset-left)] md:flex-row md:gap-3 md:p-3",
             ),
           )
           .attr("data-message-look", look.look)
@@ -279,13 +282,18 @@ export const AppNoDeps = Html.component({
                 }),
               NotFound: () =>
                 h.main
-                  .class(cn(glass, "flex flex-1 flex-col items-center justify-center gap-4"))
+                  .class(
+                    cn(
+                      pageSurface,
+                      "flex flex-1 flex-col items-center justify-center gap-4 p-4 text-center",
+                    ),
+                  )
                   .children(
                     h.h1.class(cn("font-serif text-3xl")).children("Nothing here"),
                     h.button
                       .class(
                         cn(
-                          "rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground",
+                          "rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring",
                         ),
                       )
                       .attr("type", "button")

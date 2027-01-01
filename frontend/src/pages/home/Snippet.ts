@@ -71,7 +71,11 @@ export const MessagePreview = <M>(h: Html.H<M>, text: string, options: PreviewOp
   if (formatted === "") return false;
   const rendered = render(formatted, options.media, "hero-preview");
   return h.div
-    .class(cn("prose-preview mb-3 max-h-36 max-w-2xl overflow-hidden"))
+    .class(
+      cn(
+        "prose-preview pointer-events-none mb-2.5 max-h-24 max-w-2xl overflow-hidden select-none sm:mb-3 sm:max-h-36",
+      ),
+    )
     .onMount(MarkOverflow({ html: rendered.html }))
     .children(
       Prose(

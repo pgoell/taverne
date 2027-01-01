@@ -78,7 +78,7 @@ export const actionable = (shown: Shown, controls: Controls) =>
   shown.stored && !controls.busy && controls.editing === null;
 
 const row = cn(
-  "flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-foreground transition-colors hover:bg-accent",
+  "flex h-11 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-foreground transition-colors hover:bg-accent sm:h-9",
 );
 
 const Row = (h: H, icon: IconNode, label: string, message: ChatPageMessage, className?: string) =>
@@ -169,7 +169,7 @@ const More = (
     h.div
       .class(
         cn(
-          "inset-auto my-1 w-52 flex-col gap-0.5 rounded-xl border border-border bg-popover p-1.5 text-foreground shadow-xl backdrop-blur-xl open:flex",
+          "inset-auto my-1 w-52 max-w-[calc(100vw-1rem)] flex-col gap-0.5 rounded-xl border border-border bg-popover p-1.5 text-foreground shadow-xl backdrop-blur-xl open:flex",
           "[position-anchor:var(--anchor)] [position-area:block-end_span-inline-end] [position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline]",
         ),
       )
@@ -203,7 +203,8 @@ export const Toolbar = (
   return h.div
     .class(
       cn(
-        "flex items-center gap-0.5 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
+        "flex items-center gap-0 transition-opacity sm:gap-0.5 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100",
+        last ? "pointer-fine:opacity-55" : "pointer-fine:opacity-0",
         live && controls.more === index && "pointer-fine:opacity-100",
         !live && "invisible",
         className,
@@ -251,7 +252,7 @@ export const FocusAtEnd = Mount.make(
 );
 
 const textButton = cn(
-  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors hover:bg-accent",
+  "inline-flex h-9 items-center rounded-md px-3.5 text-sm font-medium transition-colors hover:bg-accent sm:h-8 sm:px-3 sm:text-xs",
 );
 
 /** A message's text in a box to change it: Ctrl+Enter saves, Escape leaves it as it was. */
@@ -260,7 +261,7 @@ export const Editor = (h: H, text: string) =>
     h.textarea
       .class(
         cn(
-          "min-h-24 w-full resize-y rounded-md border border-border bg-input px-3 py-2 text-[15px] leading-6 outline-none focus:border-primary/50",
+          "min-h-24 w-full resize-y rounded-md border border-border bg-input px-3 py-2 text-base leading-6 outline-none focus:border-primary/50 sm:text-[15px]",
         ),
       )
       .attrs({
@@ -299,7 +300,7 @@ export const Editor = (h: H, text: string) =>
   );
 
 const swipeButton = cn(
-  "flex size-7 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-30",
+  "flex size-9 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-30 sm:size-7",
 );
 
 /** The message the → key or the right arrow sends: the next swipe, or a new one past the last. */
@@ -324,6 +325,18 @@ const swipeOutcome = (
   return state.at < state.count - 1
     ? ChatPageMessage.PickedSwipe({ index: state.index, swipe: state.at + 1 })
     : ChatPageMessage.AskedReply({ kind: "swipe" });
+};
+
+const hasHorizontalScroll = (target: EventTarget | null, bound: HTMLElement): boolean => {
+  let el = target instanceof Element ? target : null;
+  while (el !== null && el !== bound) {
+    if (el.scrollWidth > el.clientWidth + 2) {
+      const overflowX = getComputedStyle(el).overflowX;
+      if (overflowX === "auto" || overflowX === "scroll") return true;
+    }
+    el = el.parentElement;
+  }
+  return false;
 };
 
 /**
@@ -351,26 +364,32 @@ export const TouchSwipe = Mount.makeStream(
           const onStart = (event: TouchEvent) => {
             const touch =
               current.enabled && event.touches.length === 1 ? event.touches[0] : undefined;
-            if (touch === undefined) return;
+            if (touch === undefined || hasHorizontalScroll(event.target, node)) return;
             startX = touch.clientX;
             startY = touch.clientY;
             tracking = true;
           };
+          const onCancel = () => {
+            tracking = false;
+          };
           const onEnd = (event: TouchEvent) => {
             const touch = tracking && current.enabled ? event.changedTouches[0] : undefined;
             tracking = false;
-            if (touch === undefined) return;
+            if (touch === undefined || (globalThis.getSelection?.()?.toString().length ?? 0) > 0)
+              return;
             const action = swipeOutcome(touch.clientX - startX, touch.clientY - startY, current);
             if (action !== undefined) Queue.offerUnsafe(queue, action);
           };
           node.addEventListener("touchstart", onStart, { passive: true });
           node.addEventListener("touchend", onEnd, { passive: true });
-          return { onStart, onEnd };
+          node.addEventListener("touchcancel", onCancel, { passive: true });
+          return { onStart, onEnd, onCancel };
         }),
-        ({ onStart, onEnd }) =>
+        ({ onStart, onEnd, onCancel }) =>
           Effect.sync(() => {
             node.removeEventListener("touchstart", onStart);
             node.removeEventListener("touchend", onEnd);
+            node.removeEventListener("touchcancel", onCancel);
           }),
       ),
     ).pipe(
@@ -397,7 +416,9 @@ export const Swipes = (h: H, shown: Shown, controls: Controls) => {
   const grows = index === controls.last;
   if (count < 2 && !(grows && live)) return undefined;
   return h.div
-    .class(cn("flex h-8 shrink-0 items-center gap-1 text-xs text-muted-foreground"))
+    .class(
+      cn("flex h-9 shrink-0 items-center gap-0.5 text-xs text-muted-foreground sm:h-8 sm:gap-1"),
+    )
     .children(
       h.button
         .class(swipeButton)
@@ -406,7 +427,7 @@ export const Swipes = (h: H, shown: Shown, controls: Controls) => {
         .on("click", ChatPageMessage.PickedSwipe({ index, swipe: at - 1 }))
         .children(Icon(h, ChevronLeft, "size-4")),
       h.span
-        .class(cn("min-w-10 text-center tabular-nums"))
+        .class(cn("min-w-8 text-center tabular-nums sm:min-w-10"))
         .children(`${at + 1} / ${Math.max(count, 1)}`),
       h.button
         .class(swipeButton)

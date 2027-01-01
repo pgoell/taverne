@@ -30,7 +30,7 @@ export const BlockedMedia = (
         h.button
           .class(
             cn(
-              "inline-flex h-7 shrink-0 items-center rounded-md bg-primary px-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90",
+              "inline-flex h-8 shrink-0 items-center rounded-md bg-primary px-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:h-7",
             ),
           )
           .attr("type", "button")
@@ -43,16 +43,16 @@ export const UndoBar = (h: Html.H<ChatPageMessage>, from = false) =>
   h.div
     .class(
       cn(
-        "absolute bottom-24 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 rounded-full border border-border bg-popover py-1.5 pr-1.5 pl-4 text-sm shadow-lg backdrop-blur",
+        "absolute bottom-28 left-1/2 z-10 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-2.5 rounded-full border border-border bg-popover py-1.5 pr-1.5 pl-4 text-sm shadow-lg backdrop-blur sm:bottom-24 sm:gap-3",
       ),
     )
     .attr("role", "status")
     .children(
-      from ? "Rewinding chat from here" : "Message deleted",
+      h.span.class(cn("truncate")).children(from ? "Rewinding from here" : "Message deleted"),
       h.button
         .class(
           cn(
-            "inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1 font-medium transition-colors hover:bg-primary hover:text-primary-foreground",
+            "inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 py-1 font-medium transition-colors hover:bg-primary hover:text-primary-foreground",
           ),
         )
         .attr("type", "button")
@@ -61,7 +61,7 @@ export const UndoBar = (h: Html.H<ChatPageMessage>, from = false) =>
       h.button
         .class(
           cn(
-            "flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            "flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-7",
           ),
         )
         .attrs({ type: "button", "aria-label": "Delete now", title: "Delete now" })
@@ -105,7 +105,7 @@ export const CacheBreakBanner = (h: Html.H<ChatPageMessage>, text: string) =>
       h.button
         .class(
           cn(
-            "flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            "flex size-8 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-6",
           ),
         )
         .attrs({ type: "button", "aria-label": "Dismiss cache notice" })
@@ -183,7 +183,7 @@ export const SourceView = (
           h.pre
             .class(
               cn(
-                "max-h-56 overflow-y-auto rounded border border-border bg-black/30 p-2 font-mono text-[11px] leading-5 whitespace-pre-wrap",
+                "max-h-56 overflow-x-auto overflow-y-auto rounded border border-border bg-black/30 p-2 font-mono text-[11px] leading-5 whitespace-pre-wrap wrap-anywhere",
               ),
             )
             .children(raw === "" ? "(empty)" : raw),
@@ -198,7 +198,7 @@ export const SourceView = (
             h.pre
               .class(
                 cn(
-                  "max-h-56 overflow-y-auto rounded border border-border bg-black/30 p-2 font-mono text-[11px] leading-5 whitespace-pre-wrap",
+                  "max-h-56 overflow-x-auto overflow-y-auto rounded border border-border bg-black/30 p-2 font-mono text-[11px] leading-5 whitespace-pre-wrap wrap-anywhere",
                 ),
               )
               .children(formatted),

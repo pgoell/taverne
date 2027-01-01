@@ -65,8 +65,8 @@ const NumberField = (h: H, key: string, label: string, hint: string, value: numb
     h.span.class(cn("text-sm font-medium")).children(label),
     h.span.class(cn("text-xs text-muted-foreground")).children(hint),
     h.input
-      .class(cn(input, "tabular-nums"))
-      .attrs({ type: "number", min: "0" })
+      .class(cn(input, "mt-auto tabular-nums"))
+      .attrs({ type: "number", inputmode: "numeric", min: "0" })
       .value(String(value))
       .on("input", ({ value }) => {
         const parsed = Math.max(0, Math.floor(Number(value)));
@@ -133,7 +133,7 @@ const WorldsSettingsNoDeps = WorldSettingsDef.make({
         "Controls how far back lorebook keys scan and how much of the context window activated entries may fill.",
       ).children(
         h.div
-          .class(cn("grid gap-4 sm:grid-cols-3"))
+          .class(cn("grid gap-4 sm:grid-cols-2 lg:grid-cols-3"))
           .children(
             NumberField(
               h,
@@ -223,7 +223,7 @@ const WorldsSettingsNoDeps = WorldSettingsDef.make({
             ),
           ),
         h.div
-          .class(cn("grid gap-4 sm:grid-cols-3"))
+          .class(cn("grid gap-4 sm:grid-cols-2 lg:grid-cols-3"))
           .children(
             NumberField(
               h,
@@ -248,22 +248,30 @@ const WorldsSettingsNoDeps = WorldSettingsDef.make({
             ),
           ),
       ),
-      h.div.class(cn("flex items-center justify-end gap-2")).children(
-        Note(h, model.error, "error"),
-        Note(h, model.status),
-        model.draft !== null &&
+      h.div
+        .class(
+          cn(
+            "flex flex-wrap items-center justify-end gap-2",
+            model.draft !== null &&
+              "sticky bottom-0 -mx-3 border-t border-border bg-background/90 px-3 py-3 backdrop-blur-md sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0",
+          ),
+        )
+        .children(
+          Note(h, model.error, "error"),
+          Note(h, model.status),
+          model.draft !== null &&
+            h.button
+              .class(quietButton)
+              .attr("type", "button")
+              .on("click", WorldSettingsMessage.ClickedDiscard())
+              .children("Discard"),
           h.button
-            .class(quietButton)
+            .class(saveButton)
             .attr("type", "button")
-            .on("click", WorldSettingsMessage.ClickedDiscard())
-            .children("Discard"),
-        h.button
-          .class(saveButton)
-          .attr("type", "button")
-          .disabled(model.draft === null)
-          .on("click", WorldSettingsMessage.ClickedSave())
-          .children("Save settings"),
-      ),
+            .disabled(model.draft === null)
+            .on("click", WorldSettingsMessage.ClickedSave())
+            .children("Save settings"),
+        ),
       Unsaved(h, { props: { dirty: model.draft !== null } }),
     );
   },
