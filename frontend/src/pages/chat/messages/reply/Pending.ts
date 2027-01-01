@@ -4,7 +4,7 @@ import { Taverne, withReason } from "../../../../api/Taverne.ts";
 import { byOwner, Owner } from "../../../../queries/chats/Owner.ts";
 import type { Arriving } from "../../../../queries/chats/RemoteReply.ts";
 import { type AskedKind, ChatPageMessage } from "../../actions.ts";
-import type { Shown } from "../Controls.ts";
+import type { Shown } from "../controls/Controls.ts";
 import { ChatPage, Message } from "../Message.ts";
 
 /**
@@ -22,17 +22,44 @@ export const Reply = Schema.Struct({
   last: Schema.NullOr(Schema.String),
   revision: Schema.NullOr(Schema.String),
   auto: Schema.Boolean,
+  /** Count of `earlier` turns already persisted before the latest tool round. */
+  settled: Schema.optionalKey(Schema.Number),
+  /** Original base index before tool rounds shifted `base` past tool messages. */
+  origin: Schema.optionalKey(Schema.Number),
 });
 export type Reply = typeof Reply.Type;
 
 const said = (message: Message) => message.mes !== "" || (message.extra?.reasoning ?? "") !== "";
 
-/** The messages a reply adds, in order; a finished turn that said nothing was never saved. */
-const pendingOf = (reply: Reply): ReadonlyArray<Message> => [
-  ...(reply.user === null ? [] : [reply.user]),
-  ...reply.earlier.filter(said),
-  ...((reply.done && !said(reply.streamed)) || reply.streamed.name === "" ? [] : [reply.streamed]),
-];
+/** The messages a reply adds from `reply.base` onward; a finished turn that said nothing was never saved. */
+const tailOf = (reply: Reply): ReadonlyArray<Message> => {
+  const settled = reply.settled ?? 0;
+  return [
+    ...(reply.origin === undefined && reply.user !== null ? [reply.user] : []),
+    ...reply.earlier.slice(settled).filter(said),
+    ...((reply.done && !said(reply.streamed)) || reply.streamed.name === ""
+      ? []
+      : [reply.streamed]),
+  ];
+};
+
+const beforeOf = (reply: Reply): ReadonlyArray<Shown> => {
+  const origin = reply.origin;
+  if (origin === undefined) return [];
+  const settled = reply.settled ?? 0;
+  return [
+    ...(reply.user === null ? [] : [reply.user]),
+    ...reply.earlier.slice(0, settled).filter(said),
+  ].map(
+    (message, offset): Shown => ({
+      key: String(origin + offset),
+      index: origin + offset,
+      message: unnamed(message),
+      streaming: false,
+      stored: false,
+    }),
+  );
+};
 
 /**
  * A group member's message without the `Name:` the model may open it with,
@@ -62,7 +89,7 @@ export const replying = (reply: Reply | null, page: ChatPage | undefined) =>
     page?.revision === reply.from ||
     (page !== undefined &&
       page.revision !== reply.revision &&
-      page.total < reply.base + pendingOf(reply).length));
+      page.total < reply.base + tailOf(reply).length));
 
 const lastOf = (page: ChatPage) => page.messages[page.messages.length - 1];
 
@@ -90,13 +117,13 @@ const continued = ({ extra, ...message }: Message): Message => {
  */
 const lastRound = (page: ChatPage): number => {
   const messages = page.messages;
-  const round = lastOf(page)?.extra?.gen_id;
+  const wanted = lastOf(page)?.extra?.gen_id ?? null;
   let at = messages.length;
   while (at > 0) {
     const message = messages[at - 1];
     if (message === undefined || message.is_user === true || message.is_system === true) break;
-    const own = message.extra?.gen_id;
-    if (round !== undefined && own !== undefined && own !== round) break;
+    const own = message.extra?.gen_id ?? null;
+    if (wanted !== null && own !== null && own !== wanted) break;
     at -= 1;
   }
   return page.start + at;
@@ -111,7 +138,21 @@ export interface Ask {
   readonly speaker: string | null;
   readonly user: string;
   readonly auto: boolean;
+  readonly media?: ReadonlyArray<{ readonly url: string; readonly type?: string }>;
 }
+
+const userMessage = (ask: Ask): Message | null => {
+  const text = ask.text.trim();
+  const media = ask.media ?? [];
+  if (text === "" && media.length === 0) return null;
+  return {
+    name: ask.user,
+    is_user: true,
+    mes: text,
+    send_date: Date.now(),
+    ...(media.length > 0 ? { extra: { media } } : {}),
+  };
+};
 
 /** The reply an ask starts, or undefined when the chat has nothing for it to act on. */
 export const started = (ask: Ask): Reply | undefined => {
@@ -129,12 +170,7 @@ export const started = (ask: Ask): Reply | undefined => {
     revision: null,
     auto: ask.auto,
   });
-  if (kind === "send") {
-    const text = ask.text.trim();
-    const user =
-      text === "" ? null : { name: ask.user, is_user: true, mes: text, send_date: Date.now() };
-    return reply(page.total, fresh, user);
-  }
+  if (kind === "send") return reply(page.total, fresh, userMessage(ask));
   if (last === undefined) return kind === "regenerate" ? reply(page.total, fresh) : undefined;
   const at = page.total - 1;
   switch (kind) {
@@ -161,6 +197,25 @@ export const spokenBy = (reply: Reply, member: string, name: string): Reply => {
   return reply.streamed.name === ""
     ? { ...reply, streamed: { ...reply.streamed, name, original_avatar: member } }
     : reply;
+};
+
+/**
+ * The reply after a tool round persists its calls at `index`: any finished
+ * round text moves into `earlier`, `base` advances past the tool message, and
+ * `streamed` resets for the next round.
+ */
+export const toolsCalled = (reply: Reply, index: number, revision: string): Reply => {
+  const earlier = said(reply.streamed) ? [...reply.earlier, reply.streamed] : reply.earlier;
+  return {
+    ...reply,
+    earlier,
+    streamed: streamedFrom(reply.streamed.name, reply.streamed.original_avatar),
+    done: false,
+    base: index + 1,
+    last: revision,
+    settled: earlier.length,
+    origin: reply.origin ?? reply.base,
+  };
 };
 
 /** The reply once the turn arriving has ended at `revision`. */
@@ -285,17 +340,21 @@ export const shownMessages = (
       .filter(({ index }) => !hiddenByDelete(index, deleting)),
   ];
   if (reply === null || !replying(reply, page)) return stored;
-  const pending = pendingOf(reply).map(
-    (message, offset): Shown => ({
-      key: String(reply.base + offset),
-      index: reply.base + offset,
-      message: unnamed(message),
-      streaming: !reply.done && message === reply.streamed,
-      stored: false,
-    }),
-  );
+  const pending = [
+    ...beforeOf(reply),
+    ...tailOf(reply).map(
+      (message, offset): Shown => ({
+        key: String(reply.base + offset),
+        index: reply.base + offset,
+        message: unnamed(message),
+        streaming: !reply.done && message === reply.streamed,
+        stored: false,
+      }),
+    ),
+  ];
+  const startBase = reply.origin ?? reply.base;
   if (page === undefined || page.revision === reply.from)
-    return [...stored.filter(({ index }) => index < reply.base), ...pending];
+    return [...stored.filter(({ index }) => index < startBase), ...pending];
   const live = pending.find((row) => row.streaming);
   const cutoff = live === undefined ? page.total : Math.min(page.total, live.index);
   return [

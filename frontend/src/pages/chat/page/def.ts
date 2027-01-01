@@ -19,7 +19,13 @@ import { ReadMessageLook } from "../../../queries/settings/media/ReadMessageLook
 import { orUndefined } from "../../../queries/tags.ts";
 import { AppRoute, chatRoute } from "../../../routes.ts";
 import { ReadCaptionSettings } from "../../settings/extensions/caption/queries.ts";
-import { type AskedKind, ChatPageMessage } from "../actions.ts";
+import {
+  type AskedKind,
+  ChatPageMessage,
+  DeleteMessage,
+  PickSwipe,
+  WaitForUndo,
+} from "../actions.ts";
 import { Picture } from "../extensions/caption/PictureRow.ts";
 import type { Message, ChatPage as Page } from "../messages/Message.ts";
 import { Earlier, Reply, replying, started } from "../messages/reply/Pending.ts";
@@ -32,7 +38,11 @@ import { Composing, forgotten } from "../script/composing.ts";
 const reach = 1000;
 
 /** What a send cleared from the composer, while the chat may still not hold it. */
-export const Sent = Schema.Struct({ draft: Schema.String, picture: Schema.NullOr(Picture) });
+export const Sent = Schema.Struct({
+  draft: Schema.String,
+  picture: Schema.NullOr(Picture),
+  chat: Schema.String,
+});
 export type Sent = typeof Sent.Type;
 
 export const ChatPageModel = Schema.Struct({
@@ -40,10 +50,29 @@ export const ChatPageModel = Schema.Struct({
   ...Composing.fields,
   reply: Schema.NullOr(Reply),
   notice: Schema.String,
-  editing: Schema.NullOr(Schema.Struct({ index: Schema.Number, text: Schema.String })),
-  deleting: Schema.NullOr(
-    Schema.Struct({ index: Schema.Number, token: Schema.Number, from: Schema.Boolean }),
+  editing: Schema.NullOr(
+    Schema.Struct({
+      index: Schema.Number,
+      text: Schema.String,
+      chat: Schema.String,
+      revision: Schema.String,
+      /** `stampOf` the message the edit opened on. */
+      stamp: Schema.String,
+      saving: Schema.Boolean,
+      /** Whether the last save failed and the page has not moved past `revision` since. */
+      refused: Schema.Boolean,
+    }),
   ),
+  deleting: Schema.NullOr(
+    Schema.Struct({
+      index: Schema.Number,
+      token: Schema.Number,
+      from: Schema.Boolean,
+      chat: Schema.String,
+      revision: Schema.String,
+    }),
+  ),
+  swiping: Schema.NullOr(Schema.Struct({ chat: Schema.String, from: Schema.String })),
   searching: Schema.Boolean,
   history: Schema.Boolean,
   inspecting: Schema.Boolean,
@@ -65,6 +94,8 @@ export const ChatPageModel = Schema.Struct({
    * the message. A send that reaches nothing puts it back.
    */
   sent: Schema.NullOr(Sent),
+  /** A send whose stream dropped before the server answered, made at revision `from`. */
+  lost: Schema.NullOr(Schema.Struct({ ...Sent.fields, from: Schema.String })),
   lightbox: Schema.NullOr(LightboxState),
   /** Older pages loaded ahead of `queries.page`, reset when switching chats. */
   earlier: Schema.NullOr(Earlier),
@@ -81,12 +112,12 @@ type Composed = Pick<ChatPageModel, "draft" | "picture">;
  * What sending leaves in the composer: an empty box, with what it held kept
  * aside until the server answers that the message is in the chat.
  */
-export const sending = (model: Composed) => ({
+export const sending = (model: Composed, chat: string) => ({
   draft: "",
   notice: "",
   tray: false,
   picture: null,
-  sent: { draft: model.draft, picture: model.picture },
+  sent: { draft: model.draft, picture: model.picture, chat },
 });
 
 /**
@@ -94,7 +125,7 @@ export const sending = (model: Composed) => ({
  * picture, unless the person has written or attached something since, which
  * is theirs and stays.
  */
-export const restored = (model: Composed & Pick<ChatPageModel, "sent">) => ({
+export const restored = (model: Composed & { readonly sent: Composed | null }) => ({
   draft: model.sent !== null && model.draft === "" ? model.sent.draft : model.draft,
   picture: model.sent !== null && model.picture === null ? model.sent.picture : model.picture,
   sent: null,
@@ -165,6 +196,7 @@ export const ChatPageDef = Html.component({
           ? undefined
           : { ...open, ...(props.at === undefined ? {} : { limit: reach }) };
       },
+      onChange: () => ChatPageMessage.LoadedPage(),
     },
     remote: {
       query: RemoteReply,
@@ -196,8 +228,10 @@ export const ChatPageDef = Html.component({
     ...forgotten,
     reply: null,
     sent: null,
+    lost: null,
     editing: null,
     deleting: null,
+    swiping: null,
     searching: false,
     impersonating: false,
     renaming: null,
@@ -233,15 +267,42 @@ export const target = ($: State) => {
     : { ...open, page, revision: page.revision };
 };
 
+/** `target` once its page is read, not one kept on screen while a newer page or another chat loads. */
+export const settledTarget = ($: State) => {
+  const { page } = $.queries;
+  return AsyncResult.isSuccess(page) && !page.waiting ? target($) : undefined;
+};
+
+export const activeEditing = (editing: ChatPageModel["editing"], chat: string | undefined) =>
+  editing !== null && editing.chat === chat ? editing : null;
+
+export const activeDeleting = (deleting: ChatPageModel["deleting"], chat: string | undefined) =>
+  deleting !== null && deleting.chat === chat ? deleting : null;
+
+export const swipingNow = (
+  swiping: ChatPageModel["swiping"],
+  chat: string | undefined,
+  page: Page | undefined,
+): boolean =>
+  swiping !== null &&
+  chat !== undefined &&
+  swiping.chat === chat &&
+  (page === undefined || page.revision === swiping.from);
+
 /**
  * Whether the page takes no new reply now: one is on screen or going into the
- * draft, or a message is being changed.
+ * draft, or a message is being changed or swiped.
  */
-export const occupied = ($: State, page: Page) =>
-  replying($.model.reply, page) ||
-  $.model.impersonating ||
-  $.model.editing !== null ||
-  $.model.deleting !== null;
+export const occupied = ($: State, page: Page) => {
+  const chat = openArgs($)?.chat;
+  return (
+    replying($.model.reply, page) ||
+    $.model.impersonating ||
+    activeEditing($.model.editing, chat) !== null ||
+    activeDeleting($.model.deleting, chat) !== null ||
+    swipingNow($.model.swiping, chat, page)
+  );
+};
 
 /** The persona the user writes this chat as, whose name and face their messages carry. */
 export const writerOf = ($: State) =>
@@ -257,6 +318,10 @@ export const asked = (
 ) => {
   const open = target($);
   if (open === undefined || occupied($, open.page)) return undefined;
+  const media =
+    kind === "send" && $.model.picture !== null
+      ? [{ url: $.model.picture.url, type: $.model.picture.kind }]
+      : [];
   const reply = started({
     kind,
     text: options.text,
@@ -267,6 +332,7 @@ export const asked = (
     }),
     user: userNameOf(writerOf($)),
     auto: options.auto,
+    media,
   });
   if (reply === undefined) return undefined;
   const stream = StreamReply.make({
@@ -277,12 +343,9 @@ export const asked = (
     text: kind === "send" ? options.text.trim() : "",
     member: options.member,
     auto: options.auto,
-    media:
-      kind === "send" && $.model.picture !== null
-        ? [{ url: $.model.picture.url, type: $.model.picture.kind }]
-        : [],
+    media,
   });
-  return { reply, stream };
+  return { chat: open.chat, reply, stream };
 };
 
 /**
@@ -297,7 +360,7 @@ export const clickedImpersonate = ChatPageDef.update("ClickedImpersonate", ($) =
     notice: "",
     tray: false,
     impersonating: true,
-    sent: { draft: $.model.draft, picture: null },
+    sent: { draft: $.model.draft, picture: null, chat: open.chat },
   }).run(
     StreamReply.make({
       owner: open.owner,
@@ -323,6 +386,114 @@ export const cardOf = (owner: Owner) =>
 
 export const openChat = (owner: Owner, chat: string, at?: number) =>
   Router.push(AppRoute, chatRoute(owner, chat, at)).pipe(Command.asNoop);
+
+export const clickedDelete = ChatPageDef.update("ClickedDelete", ($, { index, from }) => {
+  const open = target($);
+  if (open === undefined || occupied($, open.page)) return $.evolve({ more: null });
+  const token = Date.now();
+  return $.evolve({
+    deleting: { index, token, from, chat: open.chat, revision: open.revision },
+    more: null,
+  }).run(WaitForUndo.make({ index, token, from }));
+});
+
+export const clickedDeleteNow = ChatPageDef.update("ClickedDeleteNow", ($) => {
+  const open = target($);
+  const pending = $.model.deleting;
+  if (open === undefined || pending === null) return $.model;
+  if (open.chat !== pending.chat) return $.evolve({ deleting: null });
+  return $.evolve({ deleting: null }).run(
+    DeleteMessage.make({
+      owner: open.owner,
+      chat: pending.chat,
+      revision: pending.revision,
+      index: pending.index,
+      from: pending.from,
+    }),
+  );
+});
+
+export const completedWaitForUndo = ChatPageDef.update(
+  "CompletedWaitForUndo",
+  ($, { index, token, from }) => {
+    const open = target($);
+    const pending = $.model.deleting;
+    if (open === undefined || pending?.token !== token) return $.model;
+    if (open.chat !== pending.chat) return $.evolve({ deleting: null });
+    return $.evolve({ deleting: null }).run(
+      DeleteMessage.make({
+        owner: open.owner,
+        chat: pending.chat,
+        revision: pending.revision,
+        index,
+        from,
+      }),
+    );
+  },
+);
+
+export const pickedSwipe = ChatPageDef.update("PickedSwipe", ($, { index, swipe }) => {
+  const open = target($);
+  if (open === undefined || occupied($, open.page)) return $.model;
+  return $.evolve({
+    swiping: { chat: open.chat, from: open.revision },
+    notice: "",
+  }).run(PickSwipe.make({ ...open, index, swipe }));
+});
+
+export const succeededSwipe = ChatPageDef.update("SucceededSwipe", ($, { revision }) => {
+  const swiping = $.model.swiping;
+  if (swiping === null) return $.model;
+  const open = target($);
+  return revision === swiping.from ||
+    open === undefined ||
+    open.chat !== swiping.chat ||
+    open.revision !== swiping.from
+    ? $.evolve({ swiping: null })
+    : $.model;
+});
+
+export const failedSwipe = ChatPageDef.update("FailedSwipe", ($, { reason }) =>
+  $.evolve({ swiping: null, notice: reason }),
+);
+
+/** What a page just loaded says about the swipe under way: done once the chat has moved on. */
+export const settledSwipe = ($: State) => {
+  const swiping = $.model.swiping;
+  const open = target($);
+  return swiping !== null &&
+    open !== undefined &&
+    (open.chat !== swiping.chat || open.revision !== swiping.from)
+    ? { swiping: null }
+    : {};
+};
+
+/**
+ * A dropped stream does not say whether the server took the message first, so
+ * a send waits in `lost` for the next page. An impersonated turn has no
+ * `reply` and never reaches the chat, so its draft comes back at once.
+ */
+export const lostReply = ChatPageDef.update("LostReply", ($) => {
+  const { reply, sent, lost } = $.model;
+  const idle = { reply: null, impersonating: false };
+  if (reply === null) return $.evolve({ ...restored($.model), ...idle });
+  const held = sent !== null && (sent.draft.trim() !== "" || sent.picture !== null);
+  return $.evolve({ ...idle, sent: null, lost: held ? { ...sent, from: reply.from } : lost });
+});
+
+/** What a page just loaded says about a lost send: given back only if the chat never moved. */
+export const settledSend = ($: State) => {
+  const { lost, sent } = $.model;
+  const open = settledTarget($);
+  if (lost === null || open?.chat !== lost.chat) return {};
+  if (open.revision !== lost.from) return { lost: null };
+  return {
+    ...restored({ ...$.model, sent: lost }),
+    sent,
+    lost: null,
+    notice: "Connection lost before the message could be sent.",
+  };
+};
 
 /** Every side panel and the chat's menu shut, which opening one of the panels starts from. */
 export const closed = {

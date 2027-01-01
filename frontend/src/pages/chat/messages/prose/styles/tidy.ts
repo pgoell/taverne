@@ -223,6 +223,24 @@ const scopeSheet = (css: string, policy: MediaPolicy, scope: string) => {
   return sheet;
 };
 
+const paintAttributes = ["fill", "stroke"] as const;
+
+const tidyPaintAttributes = (fragment: DocumentFragment, policy: MediaPolicy): boolean => {
+  let held = false;
+  for (const element of fragment.querySelectorAll("[fill], [stroke]")) {
+    for (const name of paintAttributes) {
+      const value = element.getAttribute(name);
+      if (value === null) continue;
+      const verdict = judgeText(value, policy);
+      if (verdict !== "load") {
+        element.removeAttribute(name);
+        held ||= verdict === "hold";
+      }
+    }
+  }
+  return held;
+};
+
 /**
  * Tidies the styles a message writes, inline and in `<style>`, the way a phone
  * or call screen drawn in a reply needs them. Says whether a URL was held back
@@ -233,7 +251,7 @@ export const tidyStyles = (
   policy: MediaPolicy,
   scope = "",
 ): boolean => {
-  let held = false;
+  let held = tidyPaintAttributes(fragment, policy);
   for (const element of fragment.querySelectorAll<HTMLElement>("[style]")) {
     held = tidy(element.style, policy) || held;
     if (element.style.length === 0) element.removeAttribute("style");

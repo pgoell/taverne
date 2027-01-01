@@ -30,6 +30,8 @@ const toMessage =
     switch (data.type) {
       case "saved":
         return ChatPageMessage.SavedMessage({ revision: data.revision });
+      case "tools":
+        return ChatPageMessage.CalledTools({ revision: data.revision, index: data.index });
       case "text":
         return ChatPageMessage.ReceivedText({ text: data.text });
       case "reasoning":
@@ -85,6 +87,54 @@ const flushesPacing = (message: ChatPageMessage): boolean => {
   }
 };
 
+export interface ReplyRequest {
+  readonly owner: Owner;
+  readonly chat: string;
+  readonly revision: string;
+  readonly kind: "send" | "regenerate" | "swipe" | "continue" | "impersonate";
+  readonly text: string;
+  readonly member: string | null;
+  readonly auto: boolean;
+  readonly media: ReadonlyArray<{
+    readonly url: string;
+    readonly type: typeof Attachments_Medium.Type;
+  }>;
+}
+
+/** Opens the reply SSE stream for `taverne` and paces its prose chunks into `ChatPageMessage`s. */
+export const openReplyStream = (
+  taverne: typeof Taverne.Service,
+  { owner, chat, revision, kind, text, member, auto, media }: ReplyRequest,
+): Stream.Stream<ChatPageMessage> => {
+  const sent = { revision, kind, text, attachments: { media } };
+  const raw = byOwner<Stream.Stream<{ readonly data: Reply_GroupStreamed }, unknown>>(owner, {
+    card: (card) => taverne.replySse(card, chat, { payload: sent }),
+    group: (group) =>
+      taverne.groupReplySse(group, chat, {
+        payload: { ...sent, auto, ...(member === null ? {} : { member }) },
+      }),
+  }).pipe(
+    Stream.map(({ data }) => toMessage("group" in owner, auto)(data)),
+    Stream.filter(Predicate.isNotUndefined),
+    Stream.concat(Stream.make(ChatPageMessage.EndedReply({ error: null }))),
+    Stream.catch(
+      (failure): Stream.Stream<ChatPageMessage> =>
+        connectionLost(failure)
+          ? Stream.make(ChatPageMessage.LostReply())
+          : Stream.fromEffect(
+              Effect.map(explain(failure), (reason) => ChatPageMessage.FailedReply({ reason })),
+            ),
+    ),
+  );
+  return paceStream(raw, {
+    textOf: (message) => (message._tag === "ReceivedText" ? message.text : undefined),
+    makeText: (chunk) => ChatPageMessage.ReceivedText({ text: chunk }),
+    immediate: (message) => message._tag === "SavedMessage",
+    flushOn: flushesPacing,
+    flush: awaitReplyFlush(replyStreamKey(owner, chat)),
+  });
+};
+
 /** Streams a character or group reply over SSE with readable prose pacing and instant tracker flushing. */
 export class StreamReply extends Command.Service<StreamReply>()("chat/StreamReply", {
   args: {
@@ -103,37 +153,7 @@ export class StreamReply extends Command.Service<StreamReply>()("chat/StreamRepl
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ owner, chat, revision, kind, text, member, auto, media }) => {
-        const sent = { revision, kind, text, attachments: { media } };
-        const raw = byOwner<Stream.Stream<{ readonly data: Reply_GroupStreamed }, unknown>>(owner, {
-          card: (card) => taverne.replySse(card, chat, { payload: sent }),
-          group: (group) =>
-            taverne.groupReplySse(group, chat, {
-              payload: { ...sent, auto, ...(member === null ? {} : { member }) },
-            }),
-        }).pipe(
-          Stream.map(({ data }) => toMessage("group" in owner, auto)(data)),
-          Stream.filter(Predicate.isNotUndefined),
-          Stream.concat(Stream.make(ChatPageMessage.EndedReply({ error: null }))),
-          Stream.catch(
-            (failure): Stream.Stream<ChatPageMessage> =>
-              connectionLost(failure)
-                ? Stream.make(ChatPageMessage.LostReply())
-                : Stream.fromEffect(
-                    Effect.map(explain(failure), (reason) =>
-                      ChatPageMessage.FailedReply({ reason }),
-                    ),
-                  ),
-          ),
-        );
-        return paceStream(raw, {
-          textOf: (message) => (message._tag === "ReceivedText" ? message.text : undefined),
-          makeText: (chunk) => ChatPageMessage.ReceivedText({ text: chunk }),
-          immediate: (message) => message._tag === "SavedMessage",
-          flushOn: flushesPacing,
-          flush: awaitReplyFlush(replyStreamKey(owner, chat)),
-        });
-      };
+      return (args) => openReplyStream(taverne, args);
     }),
   );
 }

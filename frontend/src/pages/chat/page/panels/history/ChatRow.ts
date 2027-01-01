@@ -18,7 +18,7 @@ import { Icon } from "../../../../../components/ui/Icon.ts";
 import { Snippet } from "../../../../home/Snippet.ts";
 import { excerpt } from "../../../../search/SearchPage.ts";
 import { ChatPageMessage } from "../../../actions.ts";
-import { FocusAtEnd } from "../../../messages/Controls.ts";
+import { FocusAtEnd } from "../../../messages/controls/Controls.ts";
 import { type ChatFork, headerChatLabel, parseChatName, previewText } from "./format.ts";
 
 /** Compact chat trigger button in the chat header, plus parent jump when viewing a fork. */

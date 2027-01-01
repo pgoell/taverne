@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Controls, Shown } from "../../messages/Controls.ts";
+import type { Controls, Shown } from "../../messages/controls/Controls.ts";
 import { type Message, shownReasoning, shownText } from "../../messages/Message.ts";
 import { asksForOne } from "./AutoTranslate.ts";
 

@@ -303,14 +303,28 @@ export const explain = (failure: unknown): Effect.Effect<string> => {
   );
 };
 
+const isEventStream = (contentType: string | undefined): boolean =>
+  contentType?.toLowerCase().includes("text/event-stream") === true;
+
+const isStreamAbort = (cause: unknown): boolean =>
+  cause instanceof TypeError ||
+  (typeof DOMException !== "undefined" && cause instanceof DOMException);
+
 /**
  * Whether a call failed because its connection went, not because the server
- * refused it: a phone that leaves the browser for another app drops it. The
- * server finishes a reply it took on whether or not anyone still reads it.
+ * refused it or sent a response that could not be decoded: a phone that leaves
+ * the browser for another app drops the stream. The server finishes a reply it
+ * took on whether or not anyone still reads it.
  */
-export const connectionLost = (failure: unknown): boolean =>
-  failure instanceof HttpClientError.HttpClientError &&
-  (failure.reason._tag === "TransportError" || failure.reason._tag === "DecodeError");
+export const connectionLost = (failure: unknown): boolean => {
+  if (!(failure instanceof HttpClientError.HttpClientError)) return false;
+  if (failure.reason._tag === "TransportError") return true;
+  return (
+    failure.reason._tag === "DecodeError" &&
+    isEventStream(failure.response?.headers["content-type"]) &&
+    isStreamAbort(failure.reason.cause)
+  );
+};
 
 /** An API call whose failure is the reason a person can read. */
 export const withReason = <A, E, R>(call: Effect.Effect<A, E, R>): Effect.Effect<A, string, R> =>

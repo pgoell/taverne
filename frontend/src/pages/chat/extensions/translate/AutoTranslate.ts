@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { Taverne, withReason } from "../../../../api/Taverne.ts";
 import { ChatPageMessage } from "../../actions.ts";
-import type { Controls, Shown } from "../../messages/Controls.ts";
+import type { Controls, Shown } from "../../messages/controls/Controls.ts";
 
 const AutoTranslateMessage = UiSchema.TaggedEnum({
   CompletedTranslateReply: {},
