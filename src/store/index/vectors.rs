@@ -4,7 +4,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rusqlite::{Connection, TransactionBehavior, params, params_from_iter};
+use rusqlite::{Connection, params, params_from_iter};
 
 use super::IndexError;
 use super::capped::{capped, open};
@@ -119,39 +119,30 @@ impl Vectors {
     ) -> Result<(), IndexError> {
         let max_vectors = self.data.max_vectors();
         self.write(|db| {
-            let transaction = if max_vectors.is_some() {
-                db.transaction_with_behavior(TransactionBehavior::Immediate)?
-            } else {
-                db.transaction()?
-            };
             if let Some(limit) = max_vectors {
-                let existing = usize::try_from(transaction.query_row(
-                    "SELECT COUNT(*) FROM item",
-                    [],
-                    |row| row.get::<_, i64>(0),
-                )?)
-                .unwrap_or(usize::MAX);
+                let existing =
+                    usize::try_from(
+                        db.query_row("SELECT COUNT(*) FROM item", [], |row| row.get::<_, i64>(0))?,
+                    )
+                    .unwrap_or(usize::MAX);
                 if existing.saturating_add(items.len()) > limit {
                     return Err(IndexError::VectorLimitExceeded { limit });
                 }
             }
-            {
-                let mut statement = transaction.prepare_cached(
-                    "INSERT INTO item (model, collection, hash, idx, text, vector)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                )?;
-                for (item, vector) in items {
-                    statement.execute(params![
-                        model,
-                        collection,
-                        item.hash,
-                        item.index,
-                        item.text,
-                        bytes(vector),
-                    ])?;
-                }
+            let mut statement = db.prepare_cached(
+                "INSERT INTO item (model, collection, hash, idx, text, vector)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )?;
+            for (item, vector) in items {
+                statement.execute(params![
+                    model,
+                    collection,
+                    item.hash,
+                    item.index,
+                    item.text,
+                    bytes(vector),
+                ])?;
             }
-            transaction.commit()?;
             Ok(())
         })
     }
@@ -159,16 +150,12 @@ impl Vectors {
     /// Takes the items of `hashes` out of `collection`.
     pub fn remove(&self, model: &str, collection: &str, hashes: &[i64]) -> Result<(), IndexError> {
         self.write(|db| {
-            let transaction = db.transaction()?;
-            {
-                let mut statement = transaction.prepare_cached(
-                    "DELETE FROM item WHERE model = ?1 AND collection = ?2 AND hash = ?3",
-                )?;
-                for hash in hashes {
-                    statement.execute(params![model, collection, hash])?;
-                }
+            let mut statement = db.prepare_cached(
+                "DELETE FROM item WHERE model = ?1 AND collection = ?2 AND hash = ?3",
+            )?;
+            for hash in hashes {
+                statement.execute(params![model, collection, hash])?;
             }
-            transaction.commit()?;
             Ok(())
         })
     }
@@ -255,7 +242,7 @@ impl Vectors {
 
     fn write<T>(
         &self,
-        work: impl FnOnce(&mut Connection) -> Result<T, IndexError>,
+        work: impl FnOnce(&Connection) -> Result<T, IndexError>,
     ) -> Result<T, IndexError> {
         self.with(|db| capped(self.data.hold_quota(), db, work))
     }

@@ -201,27 +201,22 @@ impl DiscoverStore {
             return Ok(());
         }
         self.write(|db| {
-            let tx = db.transaction()?;
-            {
-                let mut stmt = tx.prepare_cached(
-                    "INSERT OR REPLACE INTO ai_tags
-                        (stem, profile_hash, model, tags, summary, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                )?;
-                for record in records {
-                    let encoded =
-                        serde_json::to_string(&record.tags).unwrap_or_else(|_| "[]".into());
-                    stmt.execute(params![
-                        record.stem,
-                        record.profile_hash,
-                        record.model,
-                        encoded,
-                        record.summary,
-                        record.updated_at_ms,
-                    ])?;
-                }
+            let mut stmt = db.prepare_cached(
+                "INSERT OR REPLACE INTO ai_tags
+                    (stem, profile_hash, model, tags, summary, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )?;
+            for record in records {
+                let encoded = serde_json::to_string(&record.tags).unwrap_or_else(|_| "[]".into());
+                stmt.execute(params![
+                    record.stem,
+                    record.profile_hash,
+                    record.model,
+                    encoded,
+                    record.summary,
+                    record.updated_at_ms,
+                ])?;
             }
-            tx.commit()?;
             Ok(())
         })
     }
@@ -286,7 +281,7 @@ impl DiscoverStore {
 
     fn write<T>(
         &self,
-        work: impl FnOnce(&mut Connection) -> Result<T, IndexError>,
+        work: impl FnOnce(&Connection) -> Result<T, IndexError>,
     ) -> Result<T, IndexError> {
         self.with(|db| capped(self.data.hold_quota(), db, work))
     }
