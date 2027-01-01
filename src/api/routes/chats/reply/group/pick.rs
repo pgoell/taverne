@@ -173,23 +173,27 @@ pub(super) async fn first_turn(
     })
 }
 
-/// The messages that end the chat and share the last message's `gen_id`, as
-/// the chat file's lines, newest first, stopping at the user's or a hidden
-/// message. A last message with no `gen_id`, as a greeting is, is a round of
-/// its own.
+/// The last round's lines, newest first. A user or hidden message ends the
+/// search. A different generation ends it only when both IDs are present.
 fn last_round(chat: &Chat) -> Vec<Value> {
     let round_of = |message: &Message<'_>| message.extra()?.get("gen_id").cloned();
     let wanted = chat
         .len()
         .checked_sub(1)
         .and_then(|last| round_of(&chat.message(last)?));
-    let size = (0..chat.len())
-        .rev()
-        .map_while(|index| chat.message(index))
-        .take_while(|message| {
-            !message.speaker().is_user() && !message.hidden() && round_of(message) == wanted
-        })
-        .take(if wanted.is_some() { usize::MAX } else { 1 })
-        .count();
-    chat.lines().iter().rev().take(size).cloned().collect()
+    let mut round = Vec::new();
+    for (index, line) in chat.lines().iter().enumerate().rev() {
+        let Some(message) = chat.message(index) else {
+            break;
+        };
+        if message.speaker().is_user() || message.hidden() {
+            break;
+        }
+        let own = round_of(&message);
+        if wanted.is_some() && own.is_some() && own != wanted {
+            break;
+        }
+        round.push(line.clone());
+    }
+    round
 }
