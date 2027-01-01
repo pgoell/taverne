@@ -31,18 +31,30 @@ export const startTaverne = async (providerUrl: string) => {
   const kill = () => child.kill("SIGKILL");
   process.once("exit", kill);
   const exited = once(child, "exit");
+  const cleanup = async () => {
+    kill();
+    await exited.catch(() => {});
+    process.off("exit", kill);
+    await rm(data, { recursive: true, force: true });
+  };
   const log: Array<string> = [];
-  const url = await new Promise<string>((listening, failed) => {
-    createInterface({ input: child.stderr }).on("line", (line) => {
-      log.push(line);
-      const address = /is listening addr=(\S+)/.exec(line)?.[1];
-      if (address !== undefined) listening(`http://${address}`);
+  let url: string;
+  try {
+    url = await new Promise<string>((listening, failed) => {
+      createInterface({ input: child.stderr }).on("line", (line) => {
+        log.push(line);
+        const address = /is listening addr=(\S+)/.exec(line)?.[1];
+        if (address !== undefined) listening(`http://${address}`);
+      });
+      child.once("error", failed);
+      child.once("exit", () =>
+        failed(new Error(`taverne stopped before it listened:\n${log.join("\n")}`)),
+      );
     });
-    child.once("error", failed);
-    child.once("exit", () =>
-      failed(new Error(`taverne stopped before it listened:\n${log.join("\n")}`)),
-    );
-  });
+  } catch (failed) {
+    await cleanup();
+    throw failed;
+  }
 
   const api = async <T = unknown>(method: string, path: string, body?: unknown): Promise<T> => {
     const answer = await fetch(`${url}/api${path}`, {
@@ -59,10 +71,7 @@ export const startTaverne = async (providerUrl: string) => {
     await api("PUT", "/keys/custom", { key: KEY });
     await api("PUT", "/connection", { provider: "custom", model: MODEL, url: providerUrl });
   } catch (failed) {
-    kill();
-    await exited;
-    process.off("exit", kill);
-    await rm(data, { recursive: true, force: true });
+    await cleanup();
     throw failed;
   }
 

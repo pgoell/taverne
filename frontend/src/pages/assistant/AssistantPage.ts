@@ -502,7 +502,8 @@ export const AssistantPageNoDeps = AssistantDef.make({
     },
     SucceededSaveConversation: ($, { revision, merged }) => {
       const turns = merged === null ? $.model.turns : withResolved($.model.turns, merged);
-      const model = { ...$.model, turns, revision, saving: false };
+      const error = $.model.error.startsWith("Not saved: ") ? "" : $.model.error;
+      const model = { ...$.model, turns, revision, error, saving: false };
       return model.unsaved ? saved($, model) : model;
     },
     FailedSaveConversation: ($, { reason }) => {

@@ -1,10 +1,10 @@
 import type { Html } from "@effect/ui/html";
 import type { Schema } from "effect";
 import { ChevronDown, Pin, Trash2 } from "lucide";
-import { cn } from "../../components/ui/cn.ts";
-import { Icon } from "../../components/ui/Icon.ts";
-import { input, quietButton } from "../../components/ui/Panel.ts";
-import { WorldsMessage } from "./actions.ts";
+import { cn } from "../../../components/ui/cn.ts";
+import { Icon } from "../../../components/ui/Icon.ts";
+import { input, quietButton } from "../../../components/ui/Panel.ts";
+import { WorldsMessage } from "../actions.ts";
 import { type Entry, keys, logics, number, positions, roles, text } from "./entries.ts";
 
 type H = Html.H<WorldsMessage>;

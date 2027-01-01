@@ -2,7 +2,7 @@ import { Command, UiSchema } from "@effect/ui";
 import { Effect, Schema } from "effect";
 import { Taverne, withReason } from "../../api/Taverne.ts";
 import { SettingsTag, WorldsTag } from "../../queries/tags.ts";
-import { storedName, validWorldName, type World } from "./entries.ts";
+import { storedName, validWorldName, type World } from "./editor/entries.ts";
 
 export const WorldsMessage = UiSchema.TaggedEnum({
   UpdatedNewName: { text: Schema.String },

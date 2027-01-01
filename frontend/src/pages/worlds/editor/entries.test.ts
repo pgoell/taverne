@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { embeddedBookCount } from "../characters/Fields.ts";
-import { originLabel } from "../chat/page/panels/PromptPanel.ts";
-import { chatWorldOf } from "./ChatWorldPicker.ts";
+import { embeddedBookCount } from "../../characters/Fields.ts";
+import { originLabel } from "../../chat/page/panels/PromptPanel.ts";
+import { chatWorldOf } from "../ChatWorldPicker.ts";
 import {
   entriesOf,
   nameTaken,
