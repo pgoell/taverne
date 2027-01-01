@@ -27,7 +27,9 @@ use crate::provider::backend::{Message, Role};
 /// last round may call no tool, so the reply ends in text.
 pub(in crate::api::routes::chats::reply) const ROUNDS: usize = 5;
 
-/// The `tools` event: the calls of one round ran and went into the chat.
+/// The `tools` event: the calls of one round ran and went into the chat. A
+/// group's regenerate that has said nothing yet still holds them back, and
+/// they go in with its text.
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = reply::Called)]
 pub struct Called {
@@ -60,6 +62,10 @@ impl Reply {
     /// chat, so the revision the round is saved against is read again once
     /// the calls are through. The reply holds the chat's one reply slot, so
     /// nothing else writes it in between.
+    ///
+    /// Until a group's regenerate brings text, its rounds are held back from
+    /// the file, so that a follow-up that fails or is stopped leaves the old
+    /// round in place.
     pub(in crate::api::routes::chats::reply) async fn call_tools(
         &mut self,
         arrived: &Arrived,
@@ -77,31 +83,44 @@ impl Reply {
             }
             invocations.push(ran.invocation);
         }
-        self.revision = self
-            .shared
-            .chats()
-            .open(self.home.folder(), &self.chat)?
-            .revision;
+        let opened = self.shared.chats().open(self.home.folder(), &self.chat)?;
+        self.revision = opened.revision;
         let extra = self.extra(arrived);
+        let spoke = !arrived.text.is_empty() || !arrived.reasoning.is_empty();
         let plan = self.turn.plan.clone().unwrap_or(Plan::Append);
-        let ((index, message), revision) = self.shared.chats().change(
-            self.home.folder(),
-            &self.chat,
-            &self.revision,
-            now(),
-            |chat| {
-                if !arrived.text.is_empty() || !arrived.reasoning.is_empty() {
-                    self.apply(&plan, chat, &arrived.text, extra, true)?;
-                } else {
-                    plan.make_way(chat)?;
-                }
-                self.keep_state(chat);
-                let index = chat.append(stored::message(&invocations, now()));
-                Ok((index, chat.lines()[index].clone()))
-            },
-        )?;
-        self.revision = revision;
-        self.turn.plan = Some(Plan::Append);
+        let calls = stored::message(&invocations, now());
+        let (index, message) = if self.keeps_old_round(&arrived.text) {
+            if spoke {
+                let said = self.message("", extra, true);
+                self.turn.held_back.push(said);
+            }
+            self.turn.held_back.push(calls);
+            let mut replaced = opened.chat;
+            self.make_way(&plan, &mut replaced)?;
+            let index = replaced.len() - 1;
+            (index, replaced.lines()[index].clone())
+        } else {
+            let (kept, revision) = self.shared.chats().change(
+                self.home.folder(),
+                &self.chat,
+                &self.revision,
+                now(),
+                |chat| {
+                    if spoke {
+                        self.apply(&plan, chat, &arrived.text, extra, true)?;
+                    } else {
+                        self.make_way(&plan, chat)?;
+                    }
+                    self.keep_state(chat);
+                    let index = chat.append(calls);
+                    Ok((index, chat.lines()[index].clone()))
+                },
+            )?;
+            self.revision = revision;
+            self.turn.plan = Some(Plan::Append);
+            self.turn.held_back.clear();
+            kept
+        };
         let called = Called {
             revision: self.revision.to_string(),
             index,

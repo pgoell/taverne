@@ -71,6 +71,9 @@ pub(crate) static COUNTER: LazyLock<TokenCounter> = LazyLock::new(TokenCounter::
 pub(super) struct Turn {
     /// `None` for a reply the chat does not keep.
     pub plan: Option<Plan>,
+    /// The messages of a [`Plan::ReplaceRound`]'s tool rounds, which go into
+    /// the chat once the reply brings the text that replaces the old round.
+    pub held_back: Vec<NewMessage>,
     /// The character's name, which a new message is sent under.
     pub character: String,
     /// Where the regex scripts take the reply as coming from.
@@ -481,6 +484,7 @@ pub(super) async fn prepare(
         members: names.unwrap_or_default(),
         trimming: GroupTrimming::read(&settings),
         plan,
+        held_back: Vec::new(),
         avatar: cast.ensemble.as_ref().map(|_| avatar.clone()),
         gen_id: None,
         character: character.chat_name().to_owned(),

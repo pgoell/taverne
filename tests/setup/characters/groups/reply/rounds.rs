@@ -11,7 +11,7 @@ use tower::ServiceExt;
 
 use super::{CHAT, Party, named};
 use crate::ask;
-use crate::chats::reply::fake::Answer;
+use crate::chats::reply::fake::{Answer, data};
 use crate::chats::reply::{MODEL, posted, quick, slow, streamed};
 
 #[tokio::test]
@@ -238,4 +238,124 @@ async fn regenerating_passes_a_missing_id_and_stops_at_a_different_id() {
         !prompt.contains("Two.") && !prompt.contains("Three."),
         "{prompt}"
     );
+}
+
+/// A round that calls `roll_dice`, after `reasoning` when there is any.
+fn rolls(reasoning: &str) -> Answer {
+    let mut pieces = Vec::new();
+    if !reasoning.is_empty() {
+        pieces.push(data(
+            &json!({"choices": [{"index": 0, "delta": {"reasoning": reasoning}}]}),
+        ));
+    }
+    pieces.push(data(
+        &json!({"choices": [{"index": 0, "delta": {"tool_calls": [{
+        "index": 0, "id": "roll", "type": "function",
+        "function": {"name": "roll_dice", "arguments": r#"{"formula":"1d6"}"#}
+    }]}, "finish_reason": "tool_calls"}]}),
+    ));
+    pieces.push("data: [DONE]\n\n".to_owned());
+    Answer::Stream {
+        pieces,
+        pause: Duration::ZERO,
+    }
+}
+
+async fn legacy_round_with_tools(label: &str, answers: Vec<Answer>) -> (Party, String) {
+    let (party, revision) = legacy_round(label, answers).await;
+    let path = party
+        .fixture
+        .data()
+        .file(Kind::OpenAiSettings, &["Default.json"])
+        .unwrap();
+    let mut preset: Value = serde_json::from_str(&party.fixture.text(&path)).unwrap();
+    preset["function_calling"] = json!(true);
+    std::fs::write(&path, preset.to_string()).unwrap();
+    (party, revision)
+}
+
+fn chat_text(party: &Party) -> String {
+    let path = party
+        .fixture
+        .data()
+        .file(Kind::GroupChats, &[&format!("{CHAT}.jsonl")])
+        .unwrap();
+    party.fixture.text(&path)
+}
+
+#[tokio::test]
+async fn a_failed_follow_up_after_a_tool_only_regenerate_keeps_the_file_intact() {
+    for reasoning in ["", "Dice first."] {
+        let (party, revision) = legacy_round_with_tools(
+            &format!("group-regenerate-tools-{}", reasoning.len()),
+            vec![rolls(reasoning), Answer::Body(500, "{}".to_owned())],
+        )
+        .await;
+        let before = chat_text(&party);
+
+        let events = party
+            .reply(json!({"revision": revision, "kind": "regenerate", "model": MODEL}))
+            .await;
+
+        assert_eq!(party.fake.bodies().len(), 2, "{events:?}");
+        assert_eq!(named(&events, "done")[0]["finish"], "failed");
+        assert_eq!(named(&events, "done")[0]["revision"], revision);
+        assert_eq!(chat_text(&party), before);
+    }
+}
+
+#[tokio::test]
+async fn a_follow_up_stopped_after_a_tool_only_regenerate_keeps_the_file_intact() {
+    let silent = Answer::Stream {
+        pieces: vec![": waiting\n\n".to_owned(); 200],
+        pause: Duration::from_millis(20),
+    };
+    let (party, revision) =
+        legacy_round_with_tools("group-regenerate-tools-stopped", vec![rolls(""), silent]).await;
+    let before = chat_text(&party);
+
+    let events = party
+        .stopped(
+            json!({"revision": revision, "kind": "regenerate", "model": MODEL}),
+            |read| read.contains("event: tools"),
+        )
+        .await;
+
+    assert_eq!(named(&events, "done")[0]["finish"], "stopped", "{events:?}");
+    assert_eq!(chat_text(&party), before);
+}
+
+#[tokio::test]
+async fn a_regenerate_puts_its_tool_rounds_in_with_the_text_that_follows() {
+    let (party, revision) = legacy_round_with_tools(
+        "group-regenerate-tools-kept",
+        vec![
+            rolls("Dice first."),
+            rolls(""),
+            quick(&["Uno."], 0),
+            quick(&["Dos."], 0),
+            quick(&["Tres."], 0),
+        ],
+    )
+    .await;
+
+    let events = party
+        .reply(json!({"revision": revision, "kind": "regenerate", "model": MODEL}))
+        .await;
+
+    let file = party.file();
+    let lines = file.lines();
+    let tools = named(&events, "tools");
+    assert_eq!(tools.len(), 2, "{events:?}");
+    for called in tools {
+        assert_eq!(called["failed"], json!([]));
+        let index = usize::try_from(called["index"].as_u64().unwrap()).unwrap();
+        assert_eq!(called["message"], lines[index], "{index}");
+    }
+    assert_eq!(named(&events, "done")[0]["index"], 4);
+    assert_eq!(lines[1]["extra"]["reasoning"], "Dice first.");
+    let said = texts(&party);
+    assert_eq!(said.len(), 7, "{said:?}");
+    assert_eq!(said[0], "Hello, all.");
+    assert_eq!(said[4..], ["Uno.", "Dos.", "Tres."]);
 }

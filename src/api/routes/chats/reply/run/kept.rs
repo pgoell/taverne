@@ -29,7 +29,7 @@ impl Reply {
     /// Writes what arrived into the chat, with the variables and the world
     /// info timers the build left. A reply that brought neither text nor
     /// reasoning changes nothing, so a failed or stopped request loses nothing
-    /// the chat held.
+    /// the chat held. A group's last round makes way for text alone.
     pub(super) fn save(&self, mut arrived: Arrived, cache_break: Option<CacheBreak>) -> Done {
         let ended = ended(&arrived);
         arrived.text = self.turn.kept(&arrived.text);
@@ -45,7 +45,9 @@ impl Reply {
             error: arrived.failure.take(),
             left_out: self.turn.left_out.clone(),
         };
-        if arrived.text.is_empty() && arrived.reasoning.is_empty() {
+        if (arrived.text.is_empty() && arrived.reasoning.is_empty())
+            || self.keeps_old_round(&arrived.text)
+        {
             return done;
         }
         let Some(plan) = self.turn.plan.clone() else {
@@ -127,6 +129,44 @@ impl Reply {
         }
     }
 
+    /// Whether a group's last round stays, because `text` has nothing to
+    /// replace it with.
+    pub(in crate::api::routes::chats::reply) fn keeps_old_round(&self, text: &str) -> bool {
+        matches!(self.turn.plan, Some(Plan::ReplaceRound(_)))
+            && self.turn.kept(text).trim().is_empty()
+    }
+
+    /// A new message of the character's.
+    pub(in crate::api::routes::chats::reply) fn message(
+        &self,
+        text: &str,
+        extra: Map<String, Value>,
+        complete: bool,
+    ) -> NewMessage {
+        let mut message = NewMessage::new(
+            Speaker::Character(self.turn.character.clone()),
+            self.repair(text.trim(), complete),
+            now(),
+        );
+        message.extra = extra;
+        message.avatar.clone_from(&self.turn.avatar);
+        message
+    }
+
+    /// Takes what the reply replaces off `chat` and puts in the tool rounds
+    /// held back until now.
+    pub(in crate::api::routes::chats::reply) fn make_way(
+        &self,
+        plan: &Plan,
+        chat: &mut Chat,
+    ) -> Result<(), ChatError> {
+        plan.make_way(chat)?;
+        for message in &self.turn.held_back {
+            chat.append(message.clone());
+        }
+        Ok(())
+    }
+
     /// Puts the reply where the plan says.
     pub(in crate::api::routes::chats::reply) fn apply(
         &self,
@@ -136,20 +176,10 @@ impl Reply {
         extra: Map<String, Value>,
         complete: bool,
     ) -> Result<(usize, Option<usize>), ChatError> {
-        let new = |text: &str| {
-            let mut message = NewMessage::new(
-                Speaker::Character(self.turn.character.clone()),
-                self.repair(text.trim(), complete),
-                now(),
-            );
-            message.extra = extra.clone();
-            message.avatar.clone_from(&self.turn.avatar);
-            message
-        };
-        plan.make_way(chat)?;
+        self.make_way(plan, chat)?;
         match *plan {
             Plan::Append | Plan::Replace(_) | Plan::ReplaceRound(_) => {
-                Ok((chat.append(new(text)), None))
+                Ok((chat.append(self.message(text, extra, complete)), None))
             }
             Plan::Swipe(index) => {
                 let repaired = self.repair(text.trim(), complete);

@@ -15322,7 +15322,7 @@
       },
       "reply.Called": {
         "type": "object",
-        "description": "The `tools` event: the calls of one round ran and went into the chat.",
+        "description": "The `tools` event: the calls of one round ran and went into the chat. A\ngroup's regenerate that has said nothing yet still holds them back, and\nthey go in with its text.",
         "required": [
           "revision",
           "index",
