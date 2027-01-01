@@ -138,7 +138,7 @@ export const CharacterPanel = (
               )
               .children(
                 h.h2
-                  .class(cn("font-serif text-2xl"))
+                  .class(cn("line-clamp-2 break-words font-serif text-2xl"))
                   .children(options.character?.name ?? options.card),
               ),
           ),

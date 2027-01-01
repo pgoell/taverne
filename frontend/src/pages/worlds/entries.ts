@@ -173,3 +173,14 @@ export const nameTaken = (name: string, names: ReadonlyArray<string>): boolean =
   const stored = storedName(name).toLowerCase();
   return names.some((other) => storedName(other).toLowerCase() === stored);
 };
+
+/** Whether an entry's title, content or keys hold `needle`, which is in lower case. */
+export const matchesFilter = (entry: Entry, needle: string): boolean => {
+  if (needle === "") return true;
+  return (
+    text(entry, "comment").toLowerCase().includes(needle) ||
+    text(entry, "content").toLowerCase().includes(needle) ||
+    keys(entry, "key").some((key) => key.toLowerCase().includes(needle)) ||
+    keys(entry, "keysecondary").some((key) => key.toLowerCase().includes(needle))
+  );
+};

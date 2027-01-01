@@ -21,6 +21,7 @@ import { ReadCaptionSettings } from "../settings/extensions/caption/queries.ts";
 import {
   AllowDisplayScripts,
   BranchChat,
+  ChatPageEvents,
   ChatPageMessage,
   CheckpointChat,
   CopyText,
@@ -191,7 +192,13 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const open = target($);
       return open === undefined ? $.model : $.run(StopReply.make(open));
     },
-    ClickedNewChat: ($) => $.evolve({ menu: false }).run(CreateChat.make({ owner: $.props.owner })),
+    ClickedNewChat: ($) =>
+      $.evolve({ menu: false }).run(
+        CreateChat.make({
+          owner: $.props.owner,
+          first: orUndefined($.queries.chats)?.length === 0,
+        }),
+      ),
     ClickedHistory: ($) => $.evolve({ ...closed, history: (on) => !on }),
     RequestedCloseHistory: ($) => $.evolve({ history: false }),
     PickedHistoryChat: ($, { chat, at }) =>
@@ -356,6 +363,8 @@ export const ChatPageNoDeps = ChatPageDef.make({
     ChangedChat: ($) => $.model,
     OpenedChat: ($, { chat }) =>
       $.evolve({ confirmingChatDelete: false, history: false }).run(openChat($.props.owner, chat)),
+    StartedFirstChat: ($, { chat }) =>
+      $.emit(ChatPageEvents.StartedFirstChat({ chat })).run(openChat($.props.owner, chat)),
     ClickedRenameChat: ($) => $.evolve({ renaming: target($)?.chat ?? null, menu: false }),
     UpdatedChatName: ($, { text }) => $.evolve({ renaming: text }),
     SubmittedChatName: ($) => {

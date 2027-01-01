@@ -76,14 +76,16 @@ export const Empty = (
   ready: boolean,
 ) =>
   h.div
-    .class(cn("m-auto flex max-w-xl flex-col items-center gap-4 px-2 py-8 text-center"))
+    .class(cn("m-auto flex w-full max-w-xl flex-col items-center gap-4 px-2 py-8 text-center"))
     .children(
       h.span
         .class(
           cn("flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary"),
         )
         .children(Icon(h, WandSparkles, "size-6")),
-      h.h2.class(cn("font-serif text-xl")).children(emptyHeading(name, groupName, chat, world)),
+      h.h2
+        .class(cn("max-w-full break-words font-serif text-xl"))
+        .children(emptyHeading(name, groupName, chat, world)),
       h.p
         .class(cn("text-sm text-muted-foreground"))
         .children(
@@ -96,7 +98,7 @@ export const Empty = (
             h.button
               .class(
                 cn(
-                  "rounded-lg border border-border bg-black/15 px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent",
+                  "rounded-lg border border-border bg-black/15 px-3 py-2.5 text-left text-sm break-words transition-colors hover:bg-accent",
                 ),
               )
               .attr("type", "button")

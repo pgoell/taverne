@@ -1,115 +1,22 @@
-import { Command, Component, Head, Router, UiSchema } from "@effect/ui";
+import { Command, Component, Head, Router } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Effect, Layer, Schema } from "effect";
+import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { ArrowDown, ArrowUp, MessageCircle, Mic, MicOff, Plus, Star, Trash2, X } from "lucide";
-import type { Characters_Entry } from "../../api/generated.ts";
-import { Groups_Mode, Groups_Strategy } from "../../api/generated.ts";
-import { Taverne, thumbnailUrl, withReason } from "../../api/Taverne.ts";
-import { cn } from "../../components/ui/cn.ts";
-import { pageSurface } from "../../components/ui/glass.ts";
-import { Icon } from "../../components/ui/Icon.ts";
-import { input, Note, Panel, quietButton, saveButton } from "../../components/ui/Panel.ts";
-import { Unsaved } from "../../components/unsaved/Unsaved.ts";
-import { ListCharacters } from "../../queries/characters/ListCharacters.ts";
-import { fieldsOf, Group, groupOf } from "../../queries/characters/ListGroups.ts";
-import { ReadGroup } from "../../queries/characters/ReadGroup.ts";
-import { stemOf } from "../../queries/chats/Owner.ts";
-import { ChatsTag } from "../../queries/tags.ts";
-import { AppRoute, groupChatUrl } from "../../routes.ts";
-
-const GroupMessage = UiSchema.TaggedEnum({
-  UpdatedName: { text: Schema.String },
-  UpdatedFilter: { text: Schema.String },
-  ToggledMember: { file: Schema.String },
-  MovedMember: { file: Schema.String, by: Schema.Number },
-  ToggledMute: { file: Schema.String },
-  PickedStrategy: { strategy: Groups_Strategy },
-  PickedMode: { mode: Groups_Mode },
-  ToggledSelfResponses: {},
-  UpdatedDelay: { text: Schema.String },
-  ToggledFavourite: {},
-  ClickedSave: {},
-  ClickedDiscard: {},
-  ClickedDelete: {},
-  SucceededSave: {},
-  CreatedGroup: { group: Schema.String, chat: Schema.NullOr(Schema.String) },
-  DeletedGroup: {},
-  FailedChange: { reason: Schema.String },
-});
-type GroupMessage = typeof GroupMessage.Type;
-
-const failed = (reason: string) => GroupMessage.FailedChange({ reason });
-
-class CreateGroup extends Command.Service<CreateGroup>()("groups/CreateGroup", {
-  args: { group: Group },
-  success: GroupMessage,
-  invalidates: () => [ChatsTag],
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const taverne = yield* Taverne;
-      return ({ group }) =>
-        withReason(
-          taverne.createGroup({
-            payload: {
-              name: group.name,
-              members: group.members,
-              disabled_members: group.muted,
-              activation_strategy: group.strategy,
-              generation_mode: group.mode,
-              allow_self_responses: group.selfResponses,
-              auto_mode_delay: group.autoDelay,
-              fav: group.fav,
-            },
-          }),
-        ).pipe(
-          Effect.flatMap((made) => {
-            const id = groupOf(made).id;
-            return withReason(taverne.startGroupChat(id, undefined)).pipe(
-              Effect.map(({ name }) => GroupMessage.CreatedGroup({ group: id, chat: name })),
-              Effect.catch(() =>
-                Effect.succeed(GroupMessage.CreatedGroup({ group: id, chat: null })),
-              ),
-            );
-          }),
-          Effect.catch((reason) => Effect.succeed(failed(reason))),
-        );
-    }),
-  );
-}
-
-class SaveGroup extends Command.Service<SaveGroup>()("groups/SaveGroup", {
-  args: { group: Group },
-  success: GroupMessage,
-  invalidates: () => [ChatsTag],
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const taverne = yield* Taverne;
-      return ({ group }) =>
-        withReason(taverne.saveGroup(group.id, { payload: fieldsOf(group) })).pipe(
-          Effect.match({ onSuccess: () => GroupMessage.SucceededSave(), onFailure: failed }),
-        );
-    }),
-  );
-}
-
-class DeleteGroup extends Command.Service<DeleteGroup>()("groups/DeleteGroup", {
-  args: { group: Schema.String },
-  success: GroupMessage,
-  invalidates: () => [ChatsTag],
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const taverne = yield* Taverne;
-      return ({ group }) =>
-        withReason(taverne.deleteGroup(group, undefined)).pipe(
-          Effect.match({ onSuccess: () => GroupMessage.DeletedGroup(), onFailure: failed }),
-        );
-    }),
-  );
-}
+import type { Characters_Entry } from "../../../api/generated.ts";
+import { Groups_Mode, type Groups_Strategy } from "../../../api/generated.ts";
+import { Taverne, thumbnailUrl } from "../../../api/Taverne.ts";
+import { cn } from "../../../components/ui/cn.ts";
+import { pageSurface } from "../../../components/ui/glass.ts";
+import { Icon } from "../../../components/ui/Icon.ts";
+import { input, Note, Panel, quietButton, saveButton } from "../../../components/ui/Panel.ts";
+import { Unsaved } from "../../../components/unsaved/Unsaved.ts";
+import { ListCharacters } from "../../../queries/characters/ListCharacters.ts";
+import { Group } from "../../../queries/characters/ListGroups.ts";
+import { ReadGroup } from "../../../queries/characters/ReadGroup.ts";
+import { stemOf } from "../../../queries/chats/Owner.ts";
+import { AppRoute, groupChatUrl } from "../../../routes.ts";
+import { CreateGroup, DeleteGroup, GroupMessage, SaveGroup } from "./actions.ts";
 
 const blank: Group = {
   id: "",
@@ -132,6 +39,8 @@ const GroupModel = Schema.Struct({
   status: Schema.String,
   error: Schema.String,
   confirmingDelete: Schema.Boolean,
+  /** A create or delete under way that ends on another page, so the edits hold nobody back. */
+  leaving: Schema.NullOr(Schema.Literals(["creating", "deleting"])),
 });
 type GroupModel = typeof GroupModel.Type;
 
@@ -143,7 +52,8 @@ const GroupDef = Html.component({
   queries: {
     group: {
       query: ReadGroup,
-      args: ({ props }) => (props.group === null ? undefined : { group: props.group }),
+      args: ({ props, model }) =>
+        props.group === null || model.leaving === "deleting" ? undefined : { group: props.group },
     },
     characters: { query: ListCharacters, args: () => ({}) },
   },
@@ -325,6 +235,7 @@ const Turns = (h: H, group: Group) =>
 const Toolbar = (h: H, id: string | null, group: Group | undefined, model: GroupModel) => {
   const dirty = model.draft !== null;
   const ready =
+    model.leaving === null &&
     group !== undefined &&
     group.name.trim() !== "" &&
     (id === null ? group.members.length > 0 : dirty);
@@ -421,10 +332,12 @@ const view = GroupDef.fragment((h, model: GroupModel) => {
             .class(cn("m-auto text-destructive"))
             .attr("role", "alert")
             .children("This group could not be read.")
-        : group === undefined
-          ? h.p.class(cn("m-auto text-muted-foreground")).children("Loading…")
+        : group === undefined || model.leaving === "deleting"
+          ? h.p
+              .class(cn("m-auto text-muted-foreground"))
+              .children(model.leaving === "deleting" ? "Deleting…" : "Loading…")
           : Form(h, id, group, characters, model),
-      Unsaved(h, { props: { dirty: model.draft !== null } }),
+      Unsaved(h, { props: { dirty: model.draft !== null && model.leaving === null } }),
     );
 });
 
@@ -461,7 +374,14 @@ const moved = (list: ReadonlyArray<string>, item: string, by: number) => {
 
 /** The editor for one group, or for a new one when `group` is null. */
 export const GroupPageNoDeps = GroupDef.make({
-  init: () => ({ draft: null, filter: "", status: "", error: "", confirmingDelete: false }),
+  init: () => ({
+    draft: null,
+    filter: "",
+    status: "",
+    error: "",
+    confirmingDelete: false,
+    leaving: null,
+  }),
   update: {
     UpdatedName: ($, { text }) => edit($, (group) => ({ ...group, name: text })),
     UpdatedFilter: ($, { text }) => $.evolve({ filter: text }),
@@ -487,7 +407,7 @@ export const GroupPageNoDeps = GroupDef.make({
       if (group === undefined) return $.model;
       const step = $.evolve({ status: "", error: "" });
       return $.props.group === null
-        ? step.run(CreateGroup.make({ group }))
+        ? $.evolve({ status: "", error: "", leaving: "creating" }).run(CreateGroup.make({ group }))
         : step.run(SaveGroup.make({ group }));
     },
     ClickedDiscard: ($) =>
@@ -496,16 +416,18 @@ export const GroupPageNoDeps = GroupDef.make({
       const id = $.props.group;
       if (id === null) return $.model;
       return $.model.confirmingDelete
-        ? $.evolve({ confirmingDelete: false }).run(DeleteGroup.make({ group: id }))
+        ? $.evolve({ confirmingDelete: false, error: "", leaving: "deleting" }).run(
+            DeleteGroup.make({ group: id }),
+          )
         : $.evolve({ confirmingDelete: true });
     },
     SucceededSave: ($) => $.evolve({ draft: null, status: "Saved.", error: "" }),
     CreatedGroup: ($, { group, chat }) =>
-      $.evolve({ draft: null }).run(
+      $.run(
         openPage(AppRoute.GroupChat({ params: { group }, search: chat === null ? {} : { chat } })),
       ),
     DeletedGroup: ($) => $.run(openPage(AppRoute.Home())),
-    FailedChange: ($, { reason }) => $.evolve({ error: reason, status: "" }),
+    FailedChange: ($, { reason }) => $.evolve({ error: reason, status: "", leaving: null }),
   },
   head: ({ props }) => [Head.title(props.group === null ? "New group" : "Group")],
   view,

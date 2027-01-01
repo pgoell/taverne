@@ -43,33 +43,21 @@ test("a lorebook entry goes into the prompt once its key comes up in the chat it
   await expect(inspector.getByText("Realm - The drowned city")).toBeVisible();
 });
 
-test.fail(
-  "deleting a lorebook asks for it no more",
-  {
-    annotation: { type: "bug", description: "the deleted lorebook is read again and logs a 404" },
-  },
-  async ({ page, taverne }) => {
-    await taverne.api("PUT", "/worlds/Realm", { entries: {} });
-    await page.goto("/worlds?name=Realm");
-    await page.getByRole("button", { name: "Delete lorebook" }).click();
-    await page.getByRole("button", { name: "Delete lorebook" }).click();
-    await expect(page.getByText("No lorebooks yet.")).toBeVisible();
-    await expect(page).toHaveURL("/worlds", { timeout: 3_000 });
-  },
-);
+test("deleting a lorebook asks for it no more", async ({ page, taverne }) => {
+  await taverne.api("PUT", "/worlds/Realm", { entries: {} });
+  await page.goto("/worlds?name=Realm");
+  await page.getByRole("button", { name: "Delete lorebook" }).click();
+  await page.getByRole("button", { name: "Delete lorebook" }).click();
+  await expect(page.getByText("No lorebooks yet.")).toBeVisible();
+  await expect(page).toHaveURL("/worlds", { timeout: 3_000 });
+});
 
-test.fail(
-  "deleting a lorebook with unsaved edits closes it",
-  {
-    annotation: { type: "bug", description: "the Unsaved guard still blocks the Router" },
-  },
-  async ({ page, taverne }) => {
-    await taverne.api("PUT", "/worlds/Realm", { entries: {} });
-    await page.goto("/worlds?name=Realm");
-    await page.getByRole("button", { name: "Add entry" }).click();
-    await page.getByRole("button", { name: "Delete lorebook" }).click();
-    await page.getByRole("button", { name: "Delete lorebook" }).click();
-    await expect(page.getByText("No lorebooks yet.")).toBeVisible();
-    await expect(page).toHaveURL("/worlds", { timeout: 3_000 });
-  },
-);
+test("deleting a lorebook with unsaved edits closes it", async ({ page, taverne }) => {
+  await taverne.api("PUT", "/worlds/Realm", { entries: {} });
+  await page.goto("/worlds?name=Realm");
+  await page.getByRole("button", { name: "Add entry" }).click();
+  await page.getByRole("button", { name: "Delete lorebook" }).click();
+  await page.getByRole("button", { name: "Delete lorebook" }).click();
+  await expect(page.getByText("No lorebooks yet.")).toBeVisible();
+  await expect(page).toHaveURL("/worlds", { timeout: 3_000 });
+});

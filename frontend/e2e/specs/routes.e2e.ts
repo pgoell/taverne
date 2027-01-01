@@ -11,32 +11,6 @@ const WIDE_GREETING = [
   "```\na code block line that is very long and does not wrap because it is preformatted\n```",
 ].join("\n\n");
 
-const IMAGE_MODELS =
-  "/settings?section=images logged Failed to load resource: the server responded with a status of 400 (Bad Request) (/api/images/models)";
-
-/**
- * The faults taverne has today, asserted to the letter: a new one fails the
- * sweep, and so does a fixed one until its line goes from here.
- */
-const KNOWN: Record<string, Record<string, ReadonlyArray<string>>> = {
-  "desktop pages": {
-    Home: [`h1 "${LONG_NAME.slice(0, 40)}" runs out of its box`],
-    Discover: [`h2 "${LONG_NAME.slice(0, 40)}" runs out of its box`],
-    Chat: [`h2 "${LONG_NAME.slice(0, 40)}" runs out of its box`],
-    GroupChat: ['aside "Group" scrolls sideways'],
-  },
-  "desktop settings": { "Settings images": [IMAGE_MODELS] },
-  "mobile pages": {
-    Home: [`h1 "${LONG_NAME.slice(0, 40)}" runs out of its box`],
-    Discover: [`h2 "${LONG_NAME.slice(0, 40)}" runs out of its box`],
-    Search: ['div "In chats#-#-#@#h#m#s#ms - ##Lo" scrolls sideways'],
-    NewGroup: [`div "Oren${LONG_NAME.slice(0, 36)}" scrolls sideways`],
-    Assistant: [`div "What should change about ${LONG_NAME.slice(0, 15)}" scrolls sideways`],
-    Worlds: ['h2 "Realm" is too narrow to read'],
-  },
-  "mobile settings": { "Settings images": [IMAGE_MODELS] },
-};
-
 interface Seeded {
   readonly chat: string;
   readonly group: string;
@@ -80,7 +54,7 @@ const pages: Record<Exclude<AppRoute["_tag"], "Settings">, Visit> = {
   Discover: at("/discover", "Discover"),
   Chat: { url: ({ chat }) => chat, shown: composer },
   GroupChat: { url: ({ group }) => `/group/${group}`, shown: composer },
-  Search: at("/search?q=Look", "In chats"),
+  Search: at("/search?q=Look", /^In chats/),
   NewCharacter: at("/characters/new", "New character"),
   Character: at(`/characters/${LONG_NAME}`, LONG_NAME),
   NewGroup: at("/groups/new", "New group"),
@@ -184,19 +158,21 @@ const misfits = (page: Page) =>
     ];
   });
 
+/** The open section's name: a heading, or on a phone the button that lists the sections. */
+const sectionTitle = (name: string) => (page: Page) =>
+  heading(name)(page)
+    .or(page.getByRole("button", { name: "Settings section" }).filter({ hasText: name }))
+    .first();
+
 const settings = Object.fromEntries(
   SettingsSection.literals.map((section) => [
     `Settings ${section}`,
-    at(`/settings?section=${section}`, sections[section]),
+    { url: () => `/settings?section=${section}`, shown: sectionTitle(sections[section]) },
   ]),
 );
 
 for (const [name, visits] of Object.entries({ pages, settings })) {
-  test(`every route of the ${name} loads clean and fits`, async ({
-    page,
-    taverne,
-    faults,
-  }, info) => {
+  test(`every route of the ${name} loads clean and fits`, async ({ page, taverne, faults }) => {
     const seeded = await seed(taverne);
     const settled = settling(page);
     const found: Record<string, ReadonlyArray<string>> = {};
@@ -209,6 +185,6 @@ for (const [name, visits] of Object.entries({ pages, settings })) {
         if (wrong.length > 0) found[route] = wrong;
       });
     }
-    expect(found).toEqual(KNOWN[`${info.project.name} ${name}`]);
+    expect(found).toEqual({});
   });
 }

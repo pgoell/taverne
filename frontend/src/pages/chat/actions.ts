@@ -110,6 +110,7 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
   LoadedPage: {},
   ChangedChat: {},
   OpenedChat: { chat: Schema.String },
+  StartedFirstChat: { chat: Schema.String },
   FailedChange: { reason: Schema.String },
   ChosePicture: { files: Schema.Array(Schema.instanceOf(File)) },
   AttachedPicture: { url: Schema.String, kind: Attachments_Medium },
@@ -135,6 +136,11 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 });
 export type ChatPageMessage = typeof ChatPageMessage.Type;
 
+export const ChatPageEvents = UiSchema.TaggedEnum({
+  /** The owner had no chat and now has `chat`, which this page goes on to show. */
+  StartedFirstChat: { chat: Schema.String },
+});
+
 const Chat = { owner: Owner, chat: Schema.String };
 const Change = { ...Chat, revision: Schema.String, index: Schema.Number };
 
@@ -146,28 +152,32 @@ const changed = <A, E, R>(call: Effect.Effect<A, E, R>) =>
     }),
   );
 
-const opened = <E, R>(call: Effect.Effect<{ readonly name: string }, E, R>) =>
+const opened = <E, R>(
+  call: Effect.Effect<{ readonly name: string }, E, R>,
+  message: (made: { readonly chat: string }) => ChatPageMessage = ChatPageMessage.OpenedChat,
+) =>
   withReason(call).pipe(
     Effect.match({
-      onSuccess: ({ name }) => ChatPageMessage.OpenedChat({ chat: name }),
+      onSuccess: ({ name }) => message({ chat: name }),
       onFailure: (reason) => ChatPageMessage.FailedChange({ reason }),
     }),
   );
 
 export class CreateChat extends Command.Service<CreateChat>()("chat/CreateChat", {
-  args: { owner: Owner },
+  args: { owner: Owner, first: Schema.Boolean },
   success: ChatPageMessage,
   invalidates: () => [ChatsTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ owner }) =>
+      return ({ owner, first }) =>
         opened(
           byOwner<Effect.Effect<{ readonly name: string }, unknown>>(owner, {
             card: (card) => taverne.createChat(card, { payload: {} }),
             group: (group) => taverne.startGroupChat(group, undefined),
           }),
+          first ? ChatPageMessage.StartedFirstChat : ChatPageMessage.OpenedChat,
         );
     }),
   );

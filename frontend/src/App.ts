@@ -31,7 +31,7 @@ const CharacterPage = Component.lazy("CharacterPage", () =>
   import("./pages/characters/CharacterPage.ts").then((module) => module.CharacterPage),
 );
 const GroupPage = Component.lazy("GroupPage", () =>
-  import("./pages/characters/GroupPage.ts").then((module) => module.GroupPage),
+  import("./pages/characters/group/GroupPage.ts").then((module) => module.GroupPage),
 );
 const SearchPage = Component.lazy("SearchPage", () =>
   import("./pages/search/SearchPage.ts").then((module) => module.SearchPage),
@@ -50,6 +50,7 @@ const DevFeedback = import.meta.env.DEV
 
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
+  StartedFirstChat: { chat: Schema.String },
   ClickedHome: {},
   ChangedData: { tags: Schema.Array(Schema.String) },
   ChangedSession: { expired: Schema.Boolean },
@@ -94,6 +95,18 @@ const sessionStatus = Subscription.make(
 const sceneOf = (route: AppRoute, recent: ReadonlyArray<{ readonly card: string }>) => {
   const card = route._tag === "Chat" ? route.params.card : recent[0]?.card;
   return card === undefined ? undefined : portraitUrl(card);
+};
+
+const chatIn = (route: AppRoute) =>
+  route._tag === "Chat" || route._tag === "GroupChat" ? route.search.chat : undefined;
+
+/**
+ * A chat page is a new one for each chat, except that the page an owner's
+ * first chat is started from goes on as that chat's page, its draft with it.
+ */
+const chatKey = (route: AppRoute, firstChat: string | null) => {
+  const chat = chatIn(route);
+  return `${AppRoute.printPath(route)}?${chat === undefined || chat === firstChat ? "" : chat}`;
 };
 
 const pageFallback =
@@ -144,17 +157,27 @@ const SessionBanner = <M>(h: Html.H<M>, onSignIn: M) =>
 export const AppNoDeps = Html.component({
   name: "App",
   props: Schema.Struct({ route: AppRoute }),
-  model: Schema.Struct({ route: AppRoute, sessionExpired: Schema.Boolean }),
+  model: Schema.Struct({
+    route: AppRoute,
+    /** The chat its page started while it showed none, until another page shows. */
+    firstChat: Schema.NullOr(Schema.String),
+    sessionExpired: Schema.Boolean,
+  }),
   message: AppMessage,
   queries: {
     recent: { query: RecentChats, args: () => ({}) },
     look: { query: ReadMessageLook, args: () => ({}) },
   },
 }).make({
-  init: ($) => ({ route: $.props.route, sessionExpired: false }),
+  init: ($) => ({ route: $.props.route, firstChat: null, sessionExpired: false }),
   update: ($, message) =>
     AppMessage.match(message, {
-      ChangedRoute: ({ route }) => $.evolve({ route }),
+      ChangedRoute: ({ route }) =>
+        $.evolve({
+          route,
+          firstChat: (chat) => (chat !== null && chatIn(route) === chat ? chat : null),
+        }),
+      StartedFirstChat: ({ chat }) => $.evolve({ firstChat: chat }),
       ClickedHome: () => $.run(Router.push(AppRoute, AppRoute.Home()).pipe(Command.asNoop)),
       ChangedData: ({ tags }) => $.run(RefetchChanged.make({ tags })),
       ChangedSession: ({ expired }) => $.evolve({ sessionExpired: expired }),
@@ -166,7 +189,7 @@ export const AppNoDeps = Html.component({
     sessionStatus,
   ],
   head: () => [Head.titleTemplate((title) => `${title} - Taverne`), HtmlHead.lang("en")],
-  view: (h, { route, sessionExpired }) => {
+  view: (h, { route, firstChat, sessionExpired }) => {
     const look = AsyncResult.getOrElse(h.queries.look, () => ({
       look: "theme" as const,
       show_thinking: true,
@@ -206,23 +229,25 @@ export const AppNoDeps = Html.component({
                 }),
               Chat: (route) =>
                 ChatPage(h, {
-                  key: `${AppRoute.printPath(route)}?${route.search.chat ?? ""}`,
+                  key: chatKey(route, firstChat),
                   props: {
                     owner: { card: route.params.card },
                     ...(route.search.chat === undefined ? {} : { chat: route.search.chat }),
                     ...(route.search.at === undefined ? {} : { at: route.search.at }),
                   },
                   fallback: pageFallback(h, "chat"),
+                  onEmit: { StartedFirstChat: ({ chat }) => AppMessage.StartedFirstChat({ chat }) },
                 }),
               GroupChat: (route) =>
                 ChatPage(h, {
-                  key: `${AppRoute.printPath(route)}?${route.search.chat ?? ""}`,
+                  key: chatKey(route, firstChat),
                   props: {
                     owner: { group: route.params.group },
                     ...(route.search.chat === undefined ? {} : { chat: route.search.chat }),
                     ...(route.search.at === undefined ? {} : { at: route.search.at }),
                   },
                   fallback: pageFallback(h, "chat"),
+                  onEmit: { StartedFirstChat: ({ chat }) => AppMessage.StartedFirstChat({ chat }) },
                 }),
               Search: (route) =>
                 SearchPage(h, {

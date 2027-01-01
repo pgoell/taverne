@@ -224,7 +224,7 @@ const view = KeysDef.fragment((h, model: KeysModel) => {
   return Panel(
     h,
     "API keys",
-    "Every key taverne keeps, per provider. Replies come from OpenRouter for now; the other keys are kept for profiles and SillyTavern.",
+    "Every key taverne keeps, per provider. Replies use the key of the provider picked under Connection; the others are kept for profiles and SillyTavern.",
   ).children(
     AsyncResult.isFailure(h.queries.keys)
       ? Note(h, "The keys did not load.", "error")

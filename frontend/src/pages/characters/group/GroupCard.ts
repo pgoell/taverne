@@ -1,12 +1,12 @@
 import type { Html } from "@effect/ui/html";
 import { Pencil, Users } from "lucide";
-import { portraitUrl } from "../../api/Taverne.ts";
-import { ago } from "../../components/ago/ago.ts";
-import { cn } from "../../components/ui/cn.ts";
-import { Icon } from "../../components/ui/Icon.ts";
-import type { Group } from "../../queries/characters/ListGroups.ts";
-import { stemOf } from "../../queries/chats/Owner.ts";
-import { AppRoute, groupChatUrl } from "../../routes.ts";
+import { portraitUrl } from "../../../api/Taverne.ts";
+import { ago } from "../../../components/ago/ago.ts";
+import { cn } from "../../../components/ui/cn.ts";
+import { Icon } from "../../../components/ui/Icon.ts";
+import type { Group } from "../../../queries/characters/ListGroups.ts";
+import { stemOf } from "../../../queries/chats/Owner.ts";
+import { AppRoute, groupChatUrl } from "../../../routes.ts";
 
 const picture = (card: string) => ({ "--picture": `url("${portraitUrl(card)}")` });
 

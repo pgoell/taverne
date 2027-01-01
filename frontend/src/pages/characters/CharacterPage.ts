@@ -54,6 +54,8 @@ const CharacterModel = Schema.Struct({
   confirmingDelete: Schema.Boolean,
   picture: Schema.Number,
   viewing: Schema.Boolean,
+  /** A create, copy or delete under way that ends on another page, so the edits hold nobody back. */
+  leaving: Schema.NullOr(Schema.Literals(["opening", "deleting"])),
 });
 type CharacterModel = typeof CharacterModel.Type;
 
@@ -65,12 +67,14 @@ const CharacterDef = Html.component({
   queries: {
     card: {
       query: ReadCard,
-      args: ({ props }) => (props.card === null ? undefined : { card: props.card }),
+      args: ({ props, model }) =>
+        props.card === null || model.leaving === "deleting" ? undefined : { card: props.card },
     },
     worlds: { query: ListWorlds, args: () => ({}) },
     extraWorlds: {
       query: ListCharacterWorlds,
-      args: ({ props }) => (props.card === null ? undefined : { card: props.card }),
+      args: ({ props, model }) =>
+        props.card === null || model.leaving === "deleting" ? undefined : { card: props.card },
     },
     media: { query: ReadExternalMedia, args: () => ({}) },
   },
@@ -92,6 +96,28 @@ export const CreatorNotes = (h: H, text: string, media: MediaPolicy) =>
 
 const tagsText = (value: unknown) => textsOf(value).join(", ");
 
+const Toolbar = (h: H, card: string | null, name: string, dirty: boolean, leaving: boolean) =>
+  h.header
+    .class(cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:gap-3 sm:px-5"))
+    .children(
+      h.h1
+        .class(cn("min-w-0 truncate font-serif text-lg"))
+        .children(card === null ? "New character" : name || card),
+      h.span.class(cn("flex-1")),
+      dirty &&
+        h.button
+          .class(quietButton)
+          .attr("type", "button")
+          .on("click", CharacterMessage.ClickedDiscard())
+          .children("Discard"),
+      h.button
+        .class(saveButton)
+        .attr("type", "button")
+        .disabled(leaving || (card === null ? name.trim() === "" : !dirty))
+        .on("click", CharacterMessage.ClickedSave())
+        .children(card === null ? "Create character" : "Save"),
+    );
+
 const view = CharacterDef.fragment((h, model: CharacterModel) => {
   const card = h.props.card;
   const data = AsyncResult.getOrElse(h.queries.card, () => ({}) as CardData);
@@ -100,122 +126,103 @@ const view = CharacterDef.fragment((h, model: CharacterModel) => {
   const name = value("name");
   const worlds = AsyncResult.getOrElse(h.queries.worlds, () => undefined)?.names;
   return h.main.class(cn(pageSurface, "flex min-w-0 flex-1 flex-col overflow-hidden")).children(
-    h.header
-      .class(
-        cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:gap-3 sm:px-5"),
-      )
-      .children(
-        h.h1
-          .class(cn("min-w-0 truncate font-serif text-lg"))
-          .children(card === null ? "New character" : name || card),
-        h.span.class(cn("flex-1")),
-        dirty &&
-          h.button
-            .class(quietButton)
-            .attr("type", "button")
-            .on("click", CharacterMessage.ClickedDiscard())
-            .children("Discard"),
-        h.button
-          .class(saveButton)
-          .attr("type", "button")
-          .disabled(card === null ? name.trim() === "" : !dirty)
-          .on("click", CharacterMessage.ClickedSave())
-          .children(card === null ? "Create character" : "Save"),
-      ),
+    Toolbar(h, card, name, dirty, model.leaving !== null),
     AsyncResult.isFailure(h.queries.card) && Option.isNone(AsyncResult.value(h.queries.card))
       ? h.p
           .class(cn("m-auto text-destructive"))
           .attr("role", "alert")
           .children("This card could not be read.")
-      : h.div.class(cn("flex-1 overflow-y-auto")).children(
-          h.div
-            .class(cn("mx-auto flex max-w-6xl flex-col gap-4 p-3 md:flex-row md:gap-6 md:p-6"))
-            .children(
-              CharacterSide(h, {
-                card,
-                name,
-                data,
-                picture: model.picture,
-                confirmingDelete: model.confirmingDelete,
-              }),
-              h.div.class(cn("flex min-w-0 flex-1 flex-col gap-4")).children(
-                Note(h, model.error, "error"),
-                Note(h, model.status),
-                Panel(
-                  h,
-                  "Character",
-                  "The card's name, the name in chats and the tags the gallery filters by.",
-                ).children(
-                  Field(h, { key: "name", label: "Name", hint: "", rows: 1 }, name),
-                  Field(
+      : model.leaving === "deleting"
+        ? h.p.class(cn("m-auto text-muted-foreground")).children("Deleting…")
+        : h.div.class(cn("flex-1 overflow-y-auto")).children(
+            h.div
+              .class(cn("mx-auto flex max-w-6xl flex-col gap-4 p-3 md:flex-row md:gap-6 md:p-6"))
+              .children(
+                CharacterSide(h, {
+                  card,
+                  name,
+                  data,
+                  picture: model.picture,
+                  confirmingDelete: model.confirmingDelete,
+                }),
+                h.div.class(cn("flex min-w-0 flex-1 flex-col gap-4")).children(
+                  Note(h, model.error, "error"),
+                  Note(h, model.status),
+                  Panel(
                     h,
-                    {
-                      key: "nickname",
-                      label: "Name in chat",
-                      hint: "What {{char}} becomes. Empty uses the name.",
-                      rows: 1,
-                    },
-                    value("nickname"),
+                    "Character",
+                    "The card's name, the name in chats and the tags the gallery filters by.",
+                  ).children(
+                    Field(h, { key: "name", label: "Name", hint: "", rows: 1 }, name),
+                    Field(
+                      h,
+                      {
+                        key: "nickname",
+                        label: "Name in chat",
+                        hint: "What {{char}} becomes. Empty uses the name.",
+                        rows: 1,
+                      },
+                      value("nickname"),
+                    ),
+                    h.label.class(cn("flex flex-col gap-1.5")).children(
+                      h.span.class(cn("text-sm font-medium")).children("Tags"),
+                      h.input
+                        .class(input)
+                        .attr("placeholder", "fantasy, slow burn, …")
+                        .value(tagsText(fieldOf(data, model.draft, "tags")))
+                        .on("input", ({ value }) => CharacterMessage.UpdatedTags({ text: value })),
+                    ),
+                    WorldPicker(h, worlds, worldOf(data, model.draft)),
+                    card !== null &&
+                      CharacterLorebooks(h, {
+                        names: worlds,
+                        extra: AsyncResult.getOrElse(h.queries.extraWorlds, () => ({ names: [] }))
+                          .names,
+                        embeddedCount: embeddedBookCount(data),
+                      }),
                   ),
-                  h.label.class(cn("flex flex-col gap-1.5")).children(
-                    h.span.class(cn("text-sm font-medium")).children("Tags"),
-                    h.input
-                      .class(input)
-                      .attr("placeholder", "fantasy, slow burn, …")
-                      .value(tagsText(fieldOf(data, model.draft, "tags")))
-                      .on("input", ({ value }) => CharacterMessage.UpdatedTags({ text: value })),
+                  CreatorNotes(
+                    h,
+                    value("creator_notes"),
+                    policyOf(
+                      AsyncResult.getOrElse(h.queries.media, () => undefined),
+                      card ?? undefined,
+                    ),
                   ),
-                  WorldPicker(h, worlds, worldOf(data, model.draft)),
-                  card !== null &&
-                    CharacterLorebooks(h, {
-                      names: worlds,
-                      extra: AsyncResult.getOrElse(h.queries.extraWorlds, () => ({ names: [] }))
-                        .names,
-                      embeddedCount: embeddedBookCount(data),
-                    }),
-                ),
-                CreatorNotes(
-                  h,
-                  value("creator_notes"),
-                  policyOf(
-                    AsyncResult.getOrElse(h.queries.media, () => undefined),
-                    card ?? undefined,
+                  Panel(h, "Story", "What the model reads about them on every reply.").children(
+                    ...story.map((field) => Field(h, field, value(field.key))),
                   ),
-                ),
-                Panel(h, "Story", "What the model reads about them on every reply.").children(
-                  ...story.map((field) => Field(h, field, value(field.key))),
-                ),
-                Greetings(
-                  h,
-                  value("first_mes"),
-                  textsOf(fieldOf(data, model.draft, "alternate_greetings")),
-                ),
-                card !== null && Sprites(h, { key: "sprites", props: { card } }),
-                h.details
-                  .class(cn("group rounded-xl border border-border bg-glass-strong"))
-                  .children(
-                    h.summary
-                      .class(
-                        cn(
-                          "flex cursor-pointer list-none items-center justify-between px-4 py-4 font-semibold select-none sm:px-5 [&::-webkit-details-marker]:hidden",
+                  Greetings(
+                    h,
+                    value("first_mes"),
+                    textsOf(fieldOf(data, model.draft, "alternate_greetings")),
+                  ),
+                  card !== null && Sprites(h, { key: "sprites", props: { card } }),
+                  h.details
+                    .class(cn("group rounded-xl border border-border bg-glass-strong"))
+                    .children(
+                      h.summary
+                        .class(
+                          cn(
+                            "flex cursor-pointer list-none items-center justify-between px-4 py-4 font-semibold select-none sm:px-5 [&::-webkit-details-marker]:hidden",
+                          ),
+                        )
+                        .children(
+                          "Advanced",
+                          Icon(
+                            h,
+                            ChevronDown,
+                            "size-4 text-muted-foreground transition-transform group-open:rotate-180",
+                          ),
                         ),
-                      )
-                      .children(
-                        "Advanced",
-                        Icon(
-                          h,
-                          ChevronDown,
-                          "size-4 text-muted-foreground transition-transform group-open:rotate-180",
-                        ),
-                      ),
-                    h.div
-                      .class(cn("flex flex-col gap-4 px-4 pb-4 sm:px-5 sm:pb-5"))
-                      .children(...advanced.map((field) => Field(h, field, value(field.key)))),
-                  ),
+                      h.div
+                        .class(cn("flex flex-col gap-4 px-4 pb-4 sm:px-5 sm:pb-5"))
+                        .children(...advanced.map((field) => Field(h, field, value(field.key)))),
+                    ),
+                ),
               ),
-            ),
-        ),
-    Unsaved(h, { props: { dirty } }),
+          ),
+    Unsaved(h, { props: { dirty: dirty && model.leaving === null } }),
     model.viewing &&
       card !== null &&
       Lightbox(h, {
@@ -259,6 +266,7 @@ export const CharacterPageNoDeps = CharacterDef.make({
     confirmingDelete: false,
     picture: 0,
     viewing: false,
+    leaving: null,
   }),
   update: {
     UpdatedField: ($, { key, value }) =>
@@ -332,7 +340,9 @@ export const CharacterPageNoDeps = CharacterDef.make({
       const card = $.props.card;
       const step = $.evolve({ status: "", error: "" });
       return card === null
-        ? step.run(CreateCard.make({ data: $.model.draft }))
+        ? $.evolve({ status: "", error: "", leaving: "opening" }).run(
+            CreateCard.make({ data: $.model.draft }),
+          )
         : step.run(SaveCard.make({ card, fields: $.model.draft }));
     },
     ClickedDiscard: ($) => $.evolve({ draft: {}, status: "", error: "", confirmingDelete: false }),
@@ -357,7 +367,9 @@ export const CharacterPageNoDeps = CharacterDef.make({
       const card = $.props.card;
       if (card === null) return $.model;
       return $.model.confirmingDelete
-        ? $.evolve({ confirmingDelete: false }).run(DeleteCard.make({ card }))
+        ? $.evolve({ confirmingDelete: false, error: "", leaving: "deleting" }).run(
+            DeleteCard.make({ card }),
+          )
         : $.evolve({ confirmingDelete: true });
     },
     SucceededSave: ($, { fields }) =>
@@ -373,16 +385,15 @@ export const CharacterPageNoDeps = CharacterDef.make({
         confirmingDelete: false,
       }),
     SucceededPicture: ($) => $.evolve({ picture: Date.now(), status: "Picture changed." }),
-    OpenedCard: ($, { card }) =>
-      $.evolve({ draft: {} }).run(openPage(AppRoute.Character({ params: { card } }))),
+    OpenedCard: ($, { card }) => $.run(openPage(AppRoute.Character({ params: { card } }))),
     DeletedCard: ($) => $.run(openPage(AppRoute.Home())),
     ClickedDuplicate: ($) =>
-      $.props.card === null
+      $.props.card === null || $.model.leaving !== null
         ? $.model
-        : $.evolve({ status: "", error: "", confirmingDelete: false }).run(
-            DuplicateCard.make({ card: $.props.card }),
+        : $.evolve({ status: "", error: "", confirmingDelete: false, leaving: "opening" }).run(
+            DuplicateCard.make({ card: $.props.card, edits: $.model.draft }),
           ),
-    FailedChange: ($, { reason }) => $.evolve({ error: reason, status: "" }),
+    FailedChange: ($, { reason }) => $.evolve({ error: reason, status: "", leaving: null }),
   },
   head: ({ props }) => [Head.title(props.card ?? "New character")],
   view,

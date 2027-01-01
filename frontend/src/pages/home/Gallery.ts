@@ -19,7 +19,7 @@ import { cn } from "../../components/ui/cn.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import type { Group } from "../../queries/characters/ListGroups.ts";
 import { AppRoute, chatUrl } from "../../routes.ts";
-import { GroupCard } from "../characters/GroupCard.ts";
+import { GroupCard } from "../characters/group/GroupCard.ts";
 import { MessagePreview, type PreviewOptions } from "./Snippet.ts";
 import {
   type Chip,

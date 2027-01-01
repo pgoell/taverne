@@ -2,10 +2,11 @@ import { Command, Component, Query, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Sd_Drawing, Sd_Settings } from "../../../api/generated.ts";
+import { type Keys_Provider, Sd_Drawing, Sd_Settings } from "../../../api/generated.ts";
 import { Taverne, withReason } from "../../../api/Taverne.ts";
 import { cn } from "../../../components/ui/cn.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../../../components/ui/Panel.ts";
+import { ListKeys, reachable } from "../../../queries/settings/connection/ListKeys.ts";
 import { orUndefined, SettingsTag } from "../../../queries/tags.ts";
 import { modeLabels } from "../../chat/extensions/images/draw.ts";
 
@@ -24,7 +25,7 @@ export class ReadImageSettings extends Query.Service<ReadImageSettings>()(
 
 /**
  * The OpenRouter models that answer with pictures. It asks the provider, so
- * it is kept a while and fails with the reason when there is no key.
+ * it is kept a while and is asked only once there is a key.
  */
 export class ListImageModels extends Query.Service<ListImageModels>()("queries/ListImageModels", {
   success: Schema.Array(Sd_Drawing),
@@ -92,7 +93,12 @@ const ImagesDef = Html.component({
   message: ImagesMessage,
   queries: {
     settings: { query: ReadImageSettings, args: () => ({}) },
-    models: { query: ListImageModels, args: () => ({}) },
+    keys: { query: ListKeys, args: () => ({}) },
+    models: {
+      query: ListImageModels,
+      args: ({ queries }) =>
+        reachable(orUndefined(queries.keys) ?? [], "openrouter") ? {} : undefined,
+    },
   },
 });
 
@@ -188,6 +194,15 @@ const Models = (
   );
 };
 
+const modelsFailure = (
+  keys: ReadonlyArray<Keys_Provider> | undefined,
+  models: AsyncResult.AsyncResult<unknown, string>,
+) => {
+  if (keys !== undefined && !reachable(keys, "openrouter"))
+    return "Pictures are drawn through OpenRouter. Set an OpenRouter key under Connection to pick a model.";
+  return AsyncResult.isFailure(models) ? "The model list could not be read." : "";
+};
+
 const view = ImagesDef.fragment((h, model: ImagesModel) => {
   const settings = orUndefined(h.queries.settings);
   const held = templatesOf(settings);
@@ -199,9 +214,7 @@ const view = ImagesDef.fragment((h, model: ImagesModel) => {
       Models(h, {
         chosen: drafted("model"),
         listed: orUndefined(h.queries.models) ?? [],
-        failed: AsyncResult.isFailure(h.queries.models)
-          ? "The model list could not be read. Set an OpenRouter key under Connection."
-          : "",
+        failed: modelsFailure(orUndefined(h.queries.keys), h.queries.models),
       }),
     ),
     Panel(h, "Size", "OpenRouter is sent the closest aspect ratio, not the pixels.").children(
@@ -287,8 +300,11 @@ export const ImagesNoDeps = ImagesNoDepsInner;
 
 export const Images = ImagesNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(ReadImageSettings.layer, ListImageModels.layer, SaveImageSettings.layer).pipe(
-      Layer.provide(Taverne.layer()),
-    ),
+    Layer.mergeAll(
+      ReadImageSettings.layer,
+      ListKeys.layer,
+      ListImageModels.layer,
+      SaveImageSettings.layer,
+    ).pipe(Layer.provide(Taverne.layer())),
   ),
 );
