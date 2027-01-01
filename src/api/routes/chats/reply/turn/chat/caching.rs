@@ -16,7 +16,6 @@ use super::Chat;
 use crate::api::routes::chats::reply::turn::cast::Home;
 use crate::api::state::Shared;
 use crate::prompt::build::chat_completion::settings::Settings as Builder;
-use crate::prompt::build::reasoning::template::Settings as Thinking;
 use crate::prompt::macros::context::Clock;
 use crate::provider::backend::{Caching, Lifetime};
 use crate::store::presets::chat_completion::Preset;
@@ -109,16 +108,6 @@ impl Policy {
             stabilize,
             cache_depth: stabilize.then_some(caching.at_depth).flatten(),
             prefix_seed,
-        }
-    }
-
-    /// Caps reasoning history additions to the uncached tail so earlier
-    /// assistant messages never lose their reasoning inside the cached prefix.
-    pub fn cap_reasoning(&self, thinking: &mut Thinking) {
-        if thinking.add_to_prompts
-            && let Some(depth) = self.cache_depth
-        {
-            thinking.max_additions = thinking.max_additions.min(depth / 2);
         }
     }
 

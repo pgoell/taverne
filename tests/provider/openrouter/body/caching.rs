@@ -263,3 +263,42 @@ async fn caches_the_prefix_on_the_real_api() {
         messages.push(message(Role::Assistant, &reply));
     }
 }
+
+/// A system message after the history belongs to the user's run it follows, as
+/// Claude's own API takes it, so the next turn finds the mark of the one before
+/// on the same message.
+#[tokio::test]
+async fn system_messages_after_the_history_do_not_move_the_marks() {
+    let turn = |exchanges: usize, notes: &[&str]| {
+        let mut messages = vec![message(Role::System, "You are Zoe.")];
+        for at in 0..exchanges {
+            messages.push(message(Role::User, &format!("u{at}")));
+            messages.push(message(Role::Assistant, &format!("a{at}")));
+        }
+        messages.push(message(Role::User, &format!("u{exchanges}")));
+        messages.extend(notes.iter().map(|note| message(Role::System, note)));
+        messages
+    };
+    let marks = async |messages: Vec<Message>| {
+        let fake = Fake::start(Answer::Stream(vec![DONE.to_owned()])).await;
+        let mut request = Request::new("anthropic/claude-sonnet-4.5", messages);
+        request.caching = Caching {
+            at_depth: Some(2),
+            ..Caching::default()
+        };
+        drain(&fake.client(), &request).await.expect("a reply");
+        let body: Value = serde_json::from_str(&fake.body()).expect("a JSON body");
+        body["messages"]
+            .as_array()
+            .expect("messages")
+            .iter()
+            .filter_map(|message| message["content"][0]["text"].as_str())
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+
+    for notes in [&[][..], &["Stay in character."], &["Lore.", "Stay."]] {
+        assert_eq!(marks(turn(3, notes)).await, ["u1", "u2"], "{notes:?}");
+        assert_eq!(marks(turn(4, notes)).await, ["u2", "u3"], "{notes:?}");
+    }
+}

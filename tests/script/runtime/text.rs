@@ -1,4 +1,9 @@
-use super::{failure, pipe};
+use serde_json::{Map, json};
+use taverne::prompt::macros::context::Context;
+use taverne::prompt::macros::context::variables::Variables;
+use taverne::prompt::regex::scripts::MAX_OUTPUT_BYTES;
+
+use super::{failure, pipe, with};
 
 #[test]
 fn upper_and_lower_change_the_case() {
@@ -170,4 +175,25 @@ fn fuzzy_reads_a_list_a_variable_holds() {
         pipe(r#"/let items ["tea","coffee"] | /fuzzy list=items coffee"#),
         "coffee"
     );
+}
+
+#[test]
+fn a_literal_replace_that_would_grow_past_the_limit_is_refused() {
+    let length = 1 << 20;
+    let grown = |by: usize| {
+        let mut held = Map::new();
+        held.insert("big".to_owned(), json!("a".repeat(length)));
+        held.insert("with".to_owned(), json!("b".repeat(by)));
+        with(
+            "/replace pattern=a replacer={{getvar::with}} {{getvar::big}}",
+            &Context::default(),
+            Variables::new(Some(&held), None),
+        )
+        .pipe
+    };
+
+    let most = MAX_OUTPUT_BYTES / length;
+    assert_eq!(grown(most).expect("it just fits").len(), MAX_OUTPUT_BYTES);
+    let refused = grown(most + 1).expect_err("it is too long");
+    assert!(refused.to_string().contains("too long"), "{refused}");
 }

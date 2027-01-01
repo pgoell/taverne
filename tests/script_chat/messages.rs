@@ -622,3 +622,22 @@ fn sendas_takes_a_card_name_before_a_nickname() {
     let message = held.message(2).expect("a message");
     assert_eq!(message.avatar(), Some("Chloe.png"));
 }
+
+/// The first line of a chat file is its header, so a message written into a
+/// file with none would be lost as one.
+#[test]
+fn a_message_sent_into_an_empty_chat_goes_below_a_header() {
+    for command in ["send", "sendas name=Ada", "sys", "comment"] {
+        let mut scene = Scene::of("send-empty", "");
+
+        scene.pipe(&format!("/{command} First. | /{command} Second."));
+
+        let held = scene.file();
+        let header = held.header().expect("a header");
+        let metadata = header.metadata().expect("the chat's metadata");
+        assert_eq!(metadata["tainted"], json!(true), "{command}");
+        assert!(metadata["integrity"].is_string(), "{command}");
+        let texts: Vec<&str> = held.messages().map(|message| message.text()).collect();
+        assert_eq!(texts, ["First.", "Second."], "{command}");
+    }
+}

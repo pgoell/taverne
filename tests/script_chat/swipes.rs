@@ -160,3 +160,17 @@ fn delswipe_cannot_take_the_last_swipe_of_a_message() {
 
     assert!(failure.to_string().contains("no such swipe"), "{failure}");
 }
+
+#[test]
+fn delswipe_refuses_what_is_no_number() {
+    for asked in ["typo", "2nd", "1.5", "-1"] {
+        let mut scene = Scene::of("delswipe-typo", SWIPED);
+
+        let ran = scene.run(&format!("/delswipe {asked}"));
+
+        assert_eq!(ran.said(), ["invalid swipe ID"], "{asked}");
+        assert_eq!(ran.pipe.expect("the run goes on"), "");
+        let (found, _shown) = swipes(&scene);
+        assert_eq!(found, ["First.", "Second."], "{asked}");
+    }
+}

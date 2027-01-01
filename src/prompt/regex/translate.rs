@@ -16,6 +16,7 @@
 //! Multilingual Plane, which the dot takes whole here and in two halves
 //! there.
 
+use std::collections::HashMap;
 use std::fmt::Write;
 
 /// `\d`.
@@ -63,7 +64,7 @@ pub(super) struct Translated {
     pub groups: usize,
     /// The named groups, each with its number. A named group is written as a
     /// plain one, so the names are kept here.
-    pub names: Vec<(String, usize)>,
+    pub names: HashMap<String, usize>,
 }
 
 /// A pattern JavaScript would refuse, or one `fancy-regex` cannot say.
@@ -73,8 +74,7 @@ pub(super) struct Invalid;
 /// Rewrites `source`, read with `flags`.
 pub(super) fn translate(source: &str, flags: Flags) -> Result<Translated, Invalid> {
     let chars: Vec<char> = source.chars().collect();
-    let names = named_groups(&chars)?;
-    let groups = count_groups(&chars);
+    let (groups, names) = groups(&chars)?;
     let mut reader = Reader {
         chars: &chars,
         at: 0,
@@ -91,32 +91,12 @@ pub(super) fn translate(source: &str, flags: Flags) -> Result<Translated, Invali
     })
 }
 
-/// The capturing groups in `chars`, counted as JavaScript numbers them.
-fn count_groups(chars: &[char]) -> usize {
+/// How many capturing groups `chars` has, and the named ones with their numbers.
+/// A name used twice and one that never closes are errors, as they are in
+/// JavaScript.
+fn groups(chars: &[char]) -> Result<(usize, HashMap<String, usize>), Invalid> {
     let mut count = 0;
-    walk_groups(chars, |_, _| count += 1);
-    count
-}
-
-/// The named groups in `chars` with their numbers. A name used twice is an
-/// error, as it is in JavaScript.
-fn named_groups(chars: &[char]) -> Result<Vec<(String, usize)>, Invalid> {
-    let mut names: Vec<(String, usize)> = Vec::new();
-    let mut number = 0;
-    let mut twice = false;
-    walk_groups(chars, |name, _| {
-        number += 1;
-        if let Some(name) = name {
-            twice |= names.iter().any(|(known, _)| *known == name);
-            names.push((name, number));
-        }
-    });
-    if twice { Err(Invalid) } else { Ok(names) }
-}
-
-/// Calls `found` for each capturing group's opening parenthesis, with its
-/// name if it has one.
-fn walk_groups(chars: &[char], mut found: impl FnMut(Option<String>, usize)) {
+    let mut names = HashMap::new();
     let mut at = 0;
     let mut in_class = false;
     while at < chars.len() {
@@ -126,18 +106,27 @@ fn walk_groups(chars: &[char], mut found: impl FnMut(Option<String>, usize)) {
             ']' => in_class = false,
             '(' if !in_class => {
                 if chars.get(at + 1) != Some(&'?') {
-                    found(None, at);
+                    count += 1;
                 } else if chars.get(at + 2) == Some(&'<')
                     && !matches!(chars.get(at + 3), Some('=' | '!'))
                 {
-                    let name: String = chars[at + 3..].iter().take_while(|c| **c != '>').collect();
-                    found(Some(name), at);
+                    count += 1;
+                    let name = &chars[at + 3..];
+                    let length = name.iter().position(|c| *c == '>').ok_or(Invalid)?;
+                    if names
+                        .insert(name[..length].iter().collect(), count)
+                        .is_some()
+                    {
+                        return Err(Invalid);
+                    }
+                    at += 3 + length;
                 }
             }
             _ => {}
         }
         at += 1;
     }
+    Ok((count, names))
 }
 
 struct Reader<'a> {
@@ -146,7 +135,7 @@ struct Reader<'a> {
     out: String,
     flags: Flags,
     groups: usize,
-    names: &'a [(String, usize)],
+    names: &'a HashMap<String, usize>,
 }
 
 /// One item of a character class: a character, which may end a range, or a
@@ -257,8 +246,7 @@ impl Reader<'_> {
     /// A `{` that opens a quantifier, or a literal one where the lenient
     /// grammar allows it.
     fn brace(&mut self) -> Result<(), Invalid> {
-        let rest: String = self.chars[self.at..].iter().collect();
-        if let Some(length) = quantifier_length(&rest) {
+        if let Some(length) = quantifier_length(&self.chars[self.at..]) {
             self.out.push('{');
             self.out.extend(&self.chars[self.at..self.at + length]);
             self.at += length;
@@ -343,12 +331,7 @@ impl Reader<'_> {
                 c => name.push(c),
             }
         }
-        let number = self
-            .names
-            .iter()
-            .find(|(known, _)| *known == name)
-            .map(|(_, number)| *number)
-            .ok_or(Invalid)?;
+        let number = *self.names.get(&name).ok_or(Invalid)?;
         self.reference(number);
         Ok(())
     }
@@ -558,12 +541,19 @@ impl Reader<'_> {
 }
 
 /// The length of the quantifier body after a `{`: `n}`, `n,}` or `n,m}`.
-fn quantifier_length(rest: &str) -> Option<usize> {
-    let close = rest.find('}')?;
-    let body = &rest[..close];
-    let (low, high) = body.split_once(',').unwrap_or((body, "0"));
-    let digits = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit());
-    (digits(low) && (high.is_empty() || digits(high))).then_some(close + 1)
+fn quantifier_length(rest: &[char]) -> Option<usize> {
+    let digits = |from: usize| {
+        rest[from..]
+            .iter()
+            .take_while(|c| c.is_ascii_digit())
+            .count()
+    };
+    let low = digits(0);
+    let close = match rest.get(low) {
+        Some(',') => low + 1 + digits(low + 1),
+        _ => low,
+    };
+    (low > 0 && rest.get(close) == Some(&'}')).then_some(close + 1)
 }
 
 fn push_literal(out: &mut String, c: char) {

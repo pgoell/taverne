@@ -138,7 +138,19 @@ fn text_that_is_no_command_is_dropped() {
 fn the_script_keeps_its_whole_text() {
     let script = parse("/echo a | /echo b").unwrap();
 
-    assert_eq!(script.raw_text, "/echo a | /echo b");
+    assert_eq!(script.raw_text(), "/echo a | /echo b");
     assert_eq!(script.span, 0..17);
     assert!(!script.execute_now);
+}
+
+#[test]
+fn a_macro_that_never_closes_runs_to_the_end_of_the_text() {
+    let script = parse("/echo {{a {{b}} {{c").unwrap();
+    let taverne::extensions::script::parse::Value::Text { macros, .. } =
+        &script.executors[0].unnamed[0]
+    else {
+        panic!("expected text")
+    };
+
+    assert_eq!(macros, &[6..19, 10..15, 16..19]);
 }

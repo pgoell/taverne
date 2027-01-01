@@ -74,7 +74,7 @@ pub fn named(closure: &Closure, at: usize) -> Vec<(String, Option<String>)> {
 pub fn show(value: &Value) -> String {
     match value {
         Value::Text { text, .. } => text.clone(),
-        Value::Closure(closure) => format!("{{:{}:}}", closure.raw_text),
+        Value::Closure(closure) => format!("{{:{}:}}", closure.raw_text()),
     }
 }
 

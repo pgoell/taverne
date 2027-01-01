@@ -1,4 +1,5 @@
 use core::ops::Range;
+use std::sync::Arc;
 
 /// Parser flags, set before the parse and changed by `/parser-flag` while it runs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -21,10 +22,21 @@ pub struct Closure {
     pub executors: Vec<Command>,
     /// Whether the closure is written `{: … :}()`, which runs it where it stands.
     pub execute_now: bool,
-    /// The source between `{:` and `:}`, or the whole text for a script.
-    pub raw_text: String,
+    /// The script the closure stands in, which every closure of it shares.
+    pub(super) source: Arc<[char]>,
+    /// Char offsets of what stands between `{:` and `:}`, or of the whole text
+    /// for a script.
+    pub(super) inner: Range<usize>,
     /// Char offsets of the whole closure, `()` included.
     pub span: Range<usize>,
+}
+
+impl Closure {
+    /// The source between `{:` and `:}`, or the whole text for a script.
+    #[must_use]
+    pub fn raw_text(&self) -> String {
+        self.source[self.inner.clone()].iter().collect()
+    }
 }
 
 /// One executor of a closure.
@@ -86,7 +98,7 @@ pub enum Value {
         span: Range<usize>,
     },
     /// A closure passed as a value.
-    Closure(Closure),
+    Closure(Arc<Closure>),
 }
 
 impl Value {

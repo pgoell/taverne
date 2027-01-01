@@ -35,69 +35,42 @@ impl Taken {
         self.chars[from].0..self.chars[last].0 + 1
     }
 
-    /// Every `{{…}}` in the text, nested macros included, as SillyTavern indexes them.
-    fn macros(&self) -> Vec<Range<usize>> {
-        let opens = |at: usize| {
-            self.chars.get(at).is_some_and(|&(_, char)| char == '{')
-                && self.chars.get(at + 1).is_some_and(|&(_, char)| char == '{')
-        };
-        let closes = |at: usize| {
-            self.chars.get(at).is_some_and(|&(_, char)| char == '}')
-                && self.chars.get(at + 1).is_some_and(|&(_, char)| char == '}')
+    /// Every `{{…}}` in the text, nested macros included, in the order they open,
+    /// as SillyTavern indexes them. One that never closes runs to the text's end.
+    /// `None` when there are more than `most`.
+    fn macros(&self, most: usize) -> Option<Vec<Range<usize>>> {
+        let pair = |at: usize, wanted: char| {
+            self.chars[at..]
+                .iter()
+                .take(2)
+                .all(|&(_, char)| char == wanted)
         };
         let mut found = Vec::new();
+        let mut open = Vec::new();
         let mut at = 0;
         while at + 1 < self.chars.len() {
-            if !opens(at) {
-                at += 1;
-                continue;
-            }
-            let start = at;
-            at += 2;
-            let mut depth = 1usize;
-            let mut end = self.chars.len();
-            while at + 1 < self.chars.len() && depth > 0 {
-                if opens(at) {
-                    depth += 1;
-                    at += 2;
-                } else if closes(at) {
-                    depth -= 1;
-                    if depth == 0 {
-                        end = at + 2;
-                    }
-                    at += 2;
-                } else {
-                    at += 1;
+            if pair(at, '{') {
+                if found.len() == most {
+                    return None;
                 }
-            }
-            let content_end = if end == self.chars.len() {
-                end
+                open.push(found.len());
+                found.push(self.source(at, self.chars.len()));
+                at += 2;
+            } else if pair(at, '}') {
+                at += 2;
+                if let Some(closed) = open.pop() {
+                    found[closed].end = self.source(at - 1, at).end;
+                }
             } else {
-                end - 2
-            };
-            found.push(self.source(start, end));
-            at = start + 2;
-            while at < content_end && !opens(at) {
                 at += 1;
-            }
-            if at >= content_end {
-                at = end;
             }
         }
-        found
+        Some(found)
     }
 
     /// Where the taken chars came from, or nothing when none were taken.
     fn span(&self) -> Option<Range<usize>> {
         (!self.is_empty()).then(|| self.source(0, self.chars.len()))
-    }
-
-    fn into_value(self, span: Range<usize>) -> Value {
-        Value::Text {
-            text: self.text(),
-            macros: self.macros(),
-            span,
-        }
     }
 }
 
@@ -197,6 +170,22 @@ impl Parts {
 }
 
 impl<S: Shapes> Parser<'_, S> {
+    fn taken_value(&mut self, taken: Taken, span: Range<usize>) -> Result<Value, Error> {
+        Ok(Value::Text {
+            macros: self.macros_of(&taken)?,
+            text: taken.text(),
+            span,
+        })
+    }
+
+    fn macros_of(&mut self, taken: &Taken) -> Result<Vec<Range<usize>>, Error> {
+        let found = taken
+            .macros(self.macros_left)
+            .ok_or_else(|| self.error(Problem::TooManyMacros))?;
+        self.macros_left -= found.len();
+        Ok(found)
+    }
+
     pub(super) fn test_named_argument(&self) -> bool {
         let rest = &self.cur.chars()[self.cur.index()..];
         let key = rest
@@ -220,7 +209,7 @@ impl<S: Shapes> Parser<'_, S> {
         }
         self.cur.take();
         let value = if self.cur.test_symbol(CLOSURE_START) {
-            Some(Value::Closure(self.closure(false)?))
+            Some(Value::Closure(self.closure(false)?.into()))
         } else if self.cur.test_symbol(QUOTE) {
             Some(self.quoted_value()?)
         } else if self.cur.test_symbol(LIST_START) {
@@ -274,9 +263,9 @@ impl<S: Shapes> Parser<'_, S> {
             if self.cur.test_symbol(CLOSURE_START) {
                 is_list = true;
                 if let Some(span) = taken.span() {
-                    parts.push(mem::take(&mut taken).into_value(span), false);
+                    parts.push(self.taken_value(mem::take(&mut taken), span)?, false);
                 }
-                parts.push_closure(Value::Closure(self.closure(false)?));
+                parts.push_closure(Value::Closure(self.closure(false)?.into()));
                 if split {
                     self.cur.discard_whitespace();
                 }
@@ -289,7 +278,7 @@ impl<S: Shapes> Parser<'_, S> {
         }
         if is_list {
             if let Some(span) = taken.span() {
-                parts.push(mem::take(&mut taken).into_value(span), false);
+                parts.push(self.taken_value(mem::take(&mut taken), span)?, false);
             }
             parts.trim_first();
             parts.trim_last();
@@ -301,7 +290,7 @@ impl<S: Shapes> Parser<'_, S> {
         let span = taken.span().unwrap_or(start..self.cur.index());
         Ok(vec![Value::Text {
             text: taken.text().trim().to_owned(),
-            macros: taken.macros(),
+            macros: self.macros_of(&taken)?,
             span,
         }])
     }
@@ -327,7 +316,7 @@ impl<S: Shapes> Parser<'_, S> {
             taken.push_from(&mut self.cur);
         }
         self.cur.take();
-        Ok(taken.into_value(start..self.cur.index()))
+        self.taken_value(taken, start..self.cur.index())
     }
 
     /// Whether the quoted value ends here. Without `STRICT_ESCAPING` a `|` inside it
@@ -351,7 +340,7 @@ impl<S: Shapes> Parser<'_, S> {
             taken.push_from(&mut self.cur);
         }
         taken.push_from(&mut self.cur);
-        Ok(taken.into_value(start..self.cur.index()))
+        self.taken_value(taken, start..self.cur.index())
     }
 
     fn test_list_value_end(&mut self) -> Result<bool, Error> {
@@ -374,7 +363,7 @@ impl<S: Shapes> Parser<'_, S> {
         while !self.test_value_end()? {
             taken.push_from(&mut self.cur);
         }
-        Ok(taken.into_value(start..self.cur.index()))
+        self.taken_value(taken, start..self.cur.index())
     }
 
     fn test_value_end(&mut self) -> Result<bool, Error> {

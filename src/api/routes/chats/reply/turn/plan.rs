@@ -1,11 +1,14 @@
 //! What a reply is asked to be, what it does to the chat, and the chat its
 //! prompt is built from.
 
+use serde_json::Value;
+
 use crate::api::error::{Code, Error};
 use crate::api::routes::chats::reply::{Asked, Kind};
 use crate::format::chat::Chat;
 use crate::prompt::build::context::Kind as Generation;
 use crate::prompt::macros::context::variables::Variables;
+use crate::store::chats::ChatError;
 
 /// What a reply is asked to be.
 pub(in crate::api::routes::chats::reply) struct Wanted<'a> {
@@ -41,6 +44,9 @@ pub(in crate::api::routes::chats::reply) enum Plan {
     Append,
     /// The character's last message, at that index, makes way for a new one.
     Replace(usize),
+    /// A group's last round, these lines of the chat file, newest first,
+    /// makes way for a new message.
+    ReplaceRound(Vec<Value>),
     /// A new swipe of the character's last message, at that index, shown.
     Swipe(usize),
     /// More text at the end of the last message, at that index.
@@ -82,6 +88,32 @@ impl Plan {
             let _dropped = prompted.delete(*index);
         }
         prompted
+    }
+
+    /// Takes the messages the reply replaces off `chat`.
+    pub(in crate::api::routes::chats::reply) fn make_way(
+        &self,
+        chat: &mut Chat,
+    ) -> Result<(), ChatError> {
+        match self {
+            Self::Replace(index) if !chat.delete(*index) => Err(ChatError::NoMessage(*index)),
+            Self::ReplaceRound(round) => {
+                take_off(chat, round);
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Deletes the newest message of `chat` that equals each line of `round`. A
+/// quick reply may have moved or edited messages since the round was read, so
+/// no index is trusted to still name one of them.
+pub(in crate::api::routes::chats::reply) fn take_off(chat: &mut Chat, round: &[Value]) {
+    for line in round {
+        if let Some(index) = chat.lines().iter().rposition(|held| held == line) {
+            let _gone = chat.delete(index);
+        }
     }
 }
 

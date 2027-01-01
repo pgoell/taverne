@@ -1,19 +1,18 @@
-//! Who answers a group's round, and which messages a regenerate takes off
-//! the chat before it, as `generateGroupWrapper` and `regenerateGroup` decide
+//! Who answers a group's round, and which messages a regenerate replaces, as
+//! `generateGroupWrapper` and `regenerateGroup` decide
 //! (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/group-chats.js#L945>).
 
 use serde_json::Value;
 
 use super::GroupAsked;
 use crate::api::error::{Code, Error};
-use crate::api::routes::chats::now;
 use crate::api::routes::chats::reply::Kind;
 use crate::api::routes::chats::reply::turn;
-use crate::api::routes::chats::reply::turn::cast::{Cast, Ensemble, Home};
+use crate::api::routes::chats::reply::turn::cast::{Cast, Ensemble};
+use crate::api::routes::chats::reply::turn::plan::take_off;
 use crate::api::state::Shared;
-use crate::format::chat::{Chat, NewMessage};
+use crate::format::chat::{Chat, Message, NewMessage};
 use crate::prompt::build::group::speakers::{self, Ask, Dice, Member, Said};
-use crate::store::chats::Revision;
 
 /// The `extra.type` of a message no member spoke.
 const NARRATOR: &str = "narrator";
@@ -94,14 +93,16 @@ pub(super) struct Choice<'a> {
 /// The chat a round reads and the kind of turn it takes: a regenerate reads
 /// the chat without its last round and answers it afresh, as
 /// `regenerateGroup` does.
-fn round_view(mut held: Chat, kind: Kind) -> (Chat, Kind) {
+///
+/// The lines of that round come back as well. They stay in the chat file until
+/// the first answer is there to replace them.
+fn round_view(mut held: Chat, kind: Kind) -> (Chat, Kind, Vec<Value>) {
     if !matches!(kind, Kind::Regenerate) {
-        return (held, kind);
+        return (held, kind, Vec::new());
     }
-    for index in last_round(&held) {
-        let _gone = held.delete(index);
-    }
-    (held, Kind::Send)
+    let replaced = last_round(&held);
+    take_off(&mut held, &replaced);
+    (held, Kind::Send, replaced)
 }
 
 /// The members the first round picks, in order, and the turn the first of
@@ -110,6 +111,9 @@ fn round_view(mut held: Chat, kind: Kind) -> (Chat, Kind) {
 pub(super) struct First {
     pub(super) members: Vec<String>,
     pub(super) turn: Option<turn::Turn>,
+    /// The round a regenerate replaces, as the chat file's lines, newest
+    /// first.
+    pub(super) replaced: Vec<Value>,
 }
 
 /// The first round's [`First`], or the one member `asked` names.
@@ -127,7 +131,7 @@ pub(super) async fn first_turn(
             "a group chat cannot impersonate or answer a quiet prompt yet",
         ));
     }
-    let (held, kind) = round_view(held, asked.asked.kind);
+    let (held, kind, replaced) = round_view(held, asked.asked.kind);
     let choice = Choice {
         kind,
         input: &asked.asked.text,
@@ -139,6 +143,7 @@ pub(super) async fn first_turn(
         return Ok(First {
             members,
             turn: None,
+            replaced,
         });
     };
     let cast = Cast {
@@ -164,55 +169,31 @@ pub(super) async fn first_turn(
     Ok(First {
         members,
         turn: Some(turn),
+        replaced,
     })
 }
 
-/// `regenerateGroup`: the messages of the chat's last round come off its end,
-/// back to the user's last message, before a new round answers.
-pub(super) fn drop_last_round(
-    shared: &Shared,
-    chat: &str,
-    revision: Revision,
-) -> Result<Revision, Error> {
-    let opened = shared.chats().open(Home::Group.folder(), chat)?;
-    let last = last_round(&opened.chat);
-    if last.is_empty() {
-        return Ok(revision);
-    }
-    let (_, saved) =
-        shared
-            .chats()
-            .change(Home::Group.folder(), chat, &revision, now(), |chat| {
-                for index in &last {
-                    let _gone = chat.delete(*index);
-                }
-                Ok(())
-            })?;
-    Ok(saved)
-}
-
-/// The indexes of the messages that end the chat and share the last
-/// message's `gen_id`, stopping at the user's or a hidden message, newest
-/// first.
-fn last_round(chat: &Chat) -> Vec<usize> {
-    let round_of = |index: usize| {
-        chat.message(index)
-            .and_then(|message| message.extra()?.get("gen_id").cloned())
-    };
-    let wanted = chat.len().checked_sub(1).and_then(round_of);
-    let mut found = Vec::new();
-    for index in (0..chat.len()).rev() {
+/// The last round's lines, newest first. A user or hidden message ends the
+/// search. A different generation ends it only when both IDs are present.
+fn last_round(chat: &Chat) -> Vec<Value> {
+    let round_of = |message: &Message<'_>| message.extra()?.get("gen_id").cloned();
+    let wanted = chat
+        .len()
+        .checked_sub(1)
+        .and_then(|last| round_of(&chat.message(last)?));
+    let mut round = Vec::new();
+    for (index, line) in chat.lines().iter().enumerate().rev() {
         let Some(message) = chat.message(index) else {
             break;
         };
         if message.speaker().is_user() || message.hidden() {
             break;
         }
-        let own = round_of(index);
+        let own = round_of(&message);
         if wanted.is_some() && own.is_some() && own != wanted {
             break;
         }
-        found.push(index);
+        round.push(line.clone());
     }
-    found
+    round
 }

@@ -146,12 +146,9 @@ impl Reply {
             message.avatar.clone_from(&self.turn.avatar);
             message
         };
+        plan.make_way(chat)?;
         match *plan {
-            Plan::Append => Ok((chat.append(new(text)), None)),
-            Plan::Replace(index) => {
-                if !chat.delete(index) {
-                    return Err(ChatError::NoMessage(index));
-                }
+            Plan::Append | Plan::Replace(_) | Plan::ReplaceRound(_) => {
                 Ok((chat.append(new(text)), None))
             }
             Plan::Swipe(index) => {

@@ -1,4 +1,4 @@
-use serde_json::{Map, Value as Json};
+use serde_json::{Map, Value as Json, json};
 
 use super::{
     NARRATOR_TYPE, RETURN, as_character, card_named, change, place, read, returned, warned,
@@ -10,6 +10,7 @@ use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
 use crate::format::chat::Chat;
 use crate::store::chats::ChatError;
+use crate::store::settings::secrets;
 
 /// `system_avatar` of SillyTavern's `public/script.js`, which a narrator
 /// message shows.
@@ -259,11 +260,25 @@ async fn added(call: &mut Call<'_, '_>, fields: Map<String, Json>) -> Result<Val
     let line = Json::Object(fields.clone());
     let at = call.named.text("at");
     let _index = change(call.run, |held| {
+        if held.header().is_none() {
+            let lines = std::iter::once(fresh_header()).chain(held.lines().iter().cloned());
+            *held = Chat::from_lines(lines.collect());
+        }
         let where_to = place(at.as_deref(), held.len());
         let _tainted = held.set_metadata("tainted", Some(Json::Bool(true)));
         Ok(held.insert(where_to, fields.clone()))
     })?;
     returned(call, "none", text, &line).await
+}
+
+/// The header `saveChat` writes, for a file that holds none: without it the
+/// first message would be read as the header.
+fn fresh_header() -> Json {
+    json!({
+        "chat_metadata": {"integrity": secrets::id()},
+        "user_name": "unused",
+        "character_name": "unused",
+    })
 }
 
 /// `/sysname Storyteller`: the name future narrator messages carry in this

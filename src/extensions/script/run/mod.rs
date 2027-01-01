@@ -140,16 +140,23 @@ impl<'a> Runtime<'a> {
         let Some(limit) = self.budget.timeout else {
             return Ok(());
         };
-        let active = self
-            .started
-            .elapsed()
-            .saturating_sub(self.setting.sink.suspended());
-        if active > limit {
+        if self.active() > limit {
             return Err(Error::TimedOut {
                 limit_ms: u64::try_from(limit.as_millis()).unwrap_or(u64::MAX),
             });
         }
         Ok(())
+    }
+
+    /// The active time this run has left, when a timeout is configured.
+    pub(crate) fn remaining(&self) -> Option<Duration> {
+        Some(self.budget.timeout?.saturating_sub(self.active()))
+    }
+
+    fn active(&self) -> Duration {
+        self.started
+            .elapsed()
+            .saturating_sub(self.setting.sink.suspended())
     }
 
     fn tick(&mut self) -> Result<(), Error> {
@@ -373,6 +380,7 @@ impl<'a> Runtime<'a> {
         if let Some(stopped) = self.setting.abort.failure() {
             return Err(stopped);
         }
+        self.check_timeout()?;
         Ok(false)
     }
 
@@ -459,7 +467,7 @@ impl<'a> Runtime<'a> {
     async fn resolve(&mut self, value: &parse::Value, scope: ScopeId) -> Result<Vec<Value>, Error> {
         match value {
             parse::Value::Closure(closure) => {
-                let held = Arc::new(closure.clone());
+                let held = Arc::clone(closure);
                 if !closure.execute_now {
                     return Ok(vec![Value::Closure(held)]);
                 }

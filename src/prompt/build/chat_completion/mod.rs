@@ -28,7 +28,7 @@
 
 mod collection;
 pub(crate) mod examples;
-mod history;
+pub(super) mod history;
 /// One message of the request, where it came from, and what it costs.
 pub mod message;
 /// The provider request made from a built prompt.
@@ -165,7 +165,11 @@ pub fn build(mut request: Request<'_>) -> Built {
     if request.settings.squash_system_messages {
         messages = squash(messages, request.counter, model);
     }
-    messages.retain(|message| !message.text.is_empty() || !message.calls.is_empty());
+    messages.retain(|message| {
+        !message.text.is_empty()
+            || !message.calls.is_empty()
+            || history::carries_media(message, request.chat)
+    });
     if let Some(prefill) = assistant_prefill(&request, &fields, &mut variables) {
         messages.push(prefill);
     }
@@ -456,11 +460,8 @@ impl Filling<'_, '_> {
         {
             out.push(messages.remove(at));
         }
-        let nudge = settings
-            .continue_nudge_prompt
+        let text = evaluate(&settings.continue_nudge_prompt, self.fields, self.variables)
             .replace(LAST_CHAT_MESSAGE, &newest);
-        let text = evaluate(&nudge, self.fields, self.variables);
-        let text = evaluate(&text, self.fields, self.variables);
         out.push(self.message(Role::System, text, Source::ContinueNudge));
         out
     }

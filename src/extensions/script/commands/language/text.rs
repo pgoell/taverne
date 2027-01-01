@@ -5,6 +5,7 @@ use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::{self, Value};
 use crate::prompt::regex::pattern::Pattern;
+use crate::prompt::regex::scripts::MAX_OUTPUT_BYTES;
 
 /// The punctuation `/trimend` cuts a text back to, SillyTavern's own set in
 /// `trimToEndSentence`.
@@ -131,7 +132,14 @@ fn replace(call: &mut Call<'_, '_>) -> Result<Value, Error> {
         .unwrap_or_else(|| "literal".to_owned())
         .as_str()
     {
-        "literal" => Ok(Value::Text(text.replace(&pattern, &replacer))),
+        "literal" => {
+            let found = text.matches(pattern.as_str()).count();
+            let kept = text.len() - found * pattern.len();
+            if kept.saturating_add(found.saturating_mul(replacer.len())) > MAX_OUTPUT_BYTES {
+                return Err(Error::refused("the replaced text would be too long"));
+            }
+            Ok(Value::Text(text.replace(&pattern, &replacer)))
+        }
         "regex" => {
             let found = compiled(&pattern)?;
             let replaced = found

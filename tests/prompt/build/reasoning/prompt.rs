@@ -57,12 +57,18 @@ fn context(chat: &Chat) -> Context {
 }
 
 fn reasoned(chat: &Chat, settings: &Thinking, continuing: bool) -> Chat {
+    cached(chat, settings, continuing, None)
+}
+
+/// The same, for a prompt whose provider caches from `cache_depth` up.
+fn cached(chat: &Chat, settings: &Thinking, continuing: bool, cache_depth: Option<usize>) -> Chat {
     let context = context(chat);
     let turn = Turn {
         settings,
         scripts: &Scripts::default(),
         context: &context,
         continuing,
+        cache_depth,
     };
     add(chat, &turn, &mut Variables::default()).into_owned()
 }
@@ -193,4 +199,63 @@ fn a_text_completion_prompt_carries_the_newest_reasoning_up_to_the_limit() {
         two.contains("<think>\nmop it later\n</think>\n\n*He steps aside.*"),
         "{two}"
     );
+}
+
+/// Which of `chat`'s messages were given reasoning.
+fn given(chat: &Chat, cache_depth: Option<usize>) -> Vec<usize> {
+    let with = cached(chat, &thinking(10), false, cache_depth);
+    (0..chat.len())
+        .filter(|&at| with.message(at).unwrap().text() != chat.message(at).unwrap().text())
+        .collect()
+}
+
+#[test]
+fn reasoning_stops_where_the_cached_history_begins() {
+    let chat = Chat::parse(CHAT);
+
+    assert_eq!(given(&chat, None), [0, 2]);
+    assert_eq!(given(&chat, Some(4)), [0, 2]);
+    assert_eq!(given(&chat, Some(3)), [2]);
+    assert_eq!(given(&chat, Some(2)), [2]);
+    assert_eq!(given(&chat, Some(1)), [0usize; 0]);
+}
+
+/// Messages without reasoning count towards the depth, and neighbours of one
+/// role count once, as the breakpoint counts them.
+#[test]
+fn the_cached_depth_counts_runs_of_a_role_and_not_reasoning() {
+    let line = |user: bool, reasoning: bool| {
+        let mut line = json!({"name": "x", "is_user": user, "mes": "Words."});
+        if reasoning {
+            line["extra"] = json!({"reasoning": "thought"});
+        }
+        line.to_string()
+    };
+    let chat = Chat::parse(
+        &[
+            r#"{"chat_metadata":{}}"#.to_owned(),
+            line(false, true),
+            line(true, false),
+            line(false, false),
+            line(true, false),
+            line(false, true),
+            line(false, true),
+            line(true, false),
+        ]
+        .join("\n"),
+    );
+
+    assert_eq!(given(&chat, Some(2)), [4, 5]);
+    assert_eq!(given(&chat, Some(5)), [4, 5]);
+    assert_eq!(given(&chat, Some(6)), [0, 4, 5]);
+}
+
+#[test]
+fn a_continued_message_keeps_its_reasoning_whatever_is_cached() {
+    let chat = Chat::parse(&CHAT[..CHAT.rfind('\n').unwrap()]);
+
+    let with = cached(&chat, &thinking(10), true, Some(0));
+
+    assert!(with.message(2).unwrap().text().contains("new thought"));
+    assert_eq!(with.message(0).unwrap().text(), "First.");
 }

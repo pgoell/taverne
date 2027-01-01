@@ -105,6 +105,18 @@ pub(super) fn of_chat(
         .collect()
 }
 
+/// Whether the message is one of the chat's that sends media, which go with it
+/// once the request is made.
+pub(super) fn carries_media(message: &Message, chat: &Chat) -> bool {
+    let Source::ChatMessage(index) = message.source else {
+        return false;
+    };
+    chat.message(index).is_some_and(|found| {
+        let attached = found.attachments();
+        attached.inline && !attached.media.is_empty()
+    })
+}
+
 /// `sanitizeName` of `public/scripts/PromptManager.js`: the API takes a name of
 /// up to 64 letters, digits and underscores, so every other character becomes
 /// an underscore. Its regular expression runs over UTF-16, so a character
@@ -318,7 +330,8 @@ fn orders(here: &[&&Entry]) -> Vec<i64> {
     orders
 }
 
-fn narrator(message: &crate::format::chat::Message<'_>) -> bool {
+/// Whether the message goes in as the system's turn.
+pub(in crate::prompt::build) fn narrator(message: &crate::format::chat::Message<'_>) -> bool {
     message
         .extra()
         .and_then(|extra| extra.get("type"))

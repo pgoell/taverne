@@ -154,10 +154,25 @@ impl Chat {
     ) {
         let pending = std::mem::take(&mut self.pending);
         media::attach(shared, pending, self.inlining, &mut self.request, left_out).await;
+        self.drop_empty();
         let messages = std::mem::take(&mut self.request.messages);
         let Processed { messages, origins } = process(messages, processing, names);
         self.request.messages = messages;
         self.origins = Some(origins);
+    }
+
+    /// Drops each message whose media were all left out and that has no text,
+    /// because a provider refuses an empty message.
+    fn drop_empty(&mut self) {
+        let sent = |message: &crate::provider::backend::Message| {
+            !message.content.is_empty()
+                || !message.media.is_empty()
+                || !message.tool_calls.is_empty()
+        };
+        let kept: Vec<bool> = self.request.messages.iter().map(sent).collect();
+        let mut keep = kept.iter().copied();
+        self.prompt.retain(|_| keep.next().unwrap_or(true));
+        self.request.messages.retain(sent);
     }
 
     pub fn may_call(&self) -> bool {

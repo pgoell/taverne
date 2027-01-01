@@ -128,3 +128,26 @@ fn the_branch_that_is_kept_runs_its_macros() {
     assert_eq!(got, "kept[1][]");
     assert_eq!(variables.chat()["a"], "1");
 }
+
+/// Only the condition as it was written names a macro or a variable. What a
+/// macro in it answers is a value, which a user or a card may have made look
+/// like a name.
+#[test]
+fn a_condition_that_resolves_to_a_name_is_not_read_through_it() {
+    for (value, wanted) in [
+        (".unset", "yes"),
+        ("$unset", "yes"),
+        ("noop", "yes"),
+        ("off", "no"),
+        ("", "no"),
+    ] {
+        let text = format!(
+            "{{{{setvar::held::{value}}}}}{{{{if {{{{getvar::held}}}}}}}}yes{{{{else}}}}no{{{{/if}}}}"
+        );
+        assert_eq!(
+            evaluate(&text, &fixture(), &mut Variables::default()),
+            wanted,
+            "{value}"
+        );
+    }
+}

@@ -26,6 +26,9 @@ pub(super) const MAIN: &str = "main";
 /// The prompt the card's post-history instructions replace.
 pub(super) const JAILBREAK: &str = "jailbreak";
 
+/// The macro that reads the text a card's prompt replaces.
+const ORIGINAL: &str = "original";
+
 /// The prompt that asks for the persona's turn.
 pub(super) const IMPERSONATE: &str = "impersonate";
 
@@ -125,12 +128,9 @@ impl Collection {
                 });
             }
         }
-        for (identifier, role, text, beside, in_prefix) in
-            markers(request, prefix_fields, fields, variables)
-        {
-            let eval_fields = if in_prefix { prefix_fields } else { fields };
+        for (identifier, role, text, beside) in markers(request, prefix_fields, fields, variables) {
             let prepared = Entry {
-                text: evaluate(&text, eval_fields, variables),
+                text,
                 beside_main: beside,
                 ..Entry::marker(identifier, role, request)
             };
@@ -152,10 +152,10 @@ impl Collection {
         let mut collection = Self { entries };
         let settings = request.settings;
         if settings.prefer_character_prompt {
-            collection.override_with(MAIN, &prefix_fields.char_prompt, prefix_fields, variables);
+            collection.override_with(MAIN, &prefix_fields.char_prompt);
         }
         if settings.prefer_character_jailbreak {
-            collection.override_with(JAILBREAK, &fields.char_instruction, fields, variables);
+            collection.override_with(JAILBREAK, &fields.char_instruction);
         }
         collection
     }
@@ -203,15 +203,9 @@ impl Collection {
     /// replace the jailbreak. A prompt the preset forbids overriding, one the
     /// order list turns off, and an override with no text leave it alone.
     ///
-    /// `{{original}}` in the override reads the text it replaces, which is why
-    /// the prompt is prepared again rather than evaluated in place.
-    fn override_with(
-        &mut self,
-        identifier: &str,
-        override_text: &str,
-        fields: &Context,
-        variables: &mut Variables,
-    ) {
+    /// `override_text` is resolved already but for `{{original}}`, which reads
+    /// the text it replaces.
+    fn override_with(&mut self, identifier: &str, override_text: &str) {
         if override_text.is_empty() {
             return;
         }
@@ -222,12 +216,32 @@ impl Collection {
         if entry.disabled || entry.forbids_overrides {
             return;
         }
-        let original = Context {
-            original: Some(entry.text.clone()),
-            ..fields.clone()
-        };
-        self.entries[at].text = evaluate(override_text, &original, variables);
+        self.entries[at].text = fill_original(override_text, &entry.text);
     }
+}
+
+/// `text` with `original` in place of its first `{{original}}` and nothing in
+/// place of any other, as the macro answers once.
+fn fill_original(text: &str, mut original: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("{{") {
+        let inner = rest[at + 2..].trim_start();
+        let after = inner
+            .get(..ORIGINAL.len())
+            .filter(|name| name.eq_ignore_ascii_case(ORIGINAL))
+            .and_then(|_| inner[ORIGINAL.len()..].trim_start().strip_prefix("}}"));
+        if let Some(after) = after {
+            out.push_str(&rest[..at]);
+            out.push_str(std::mem::take(&mut original));
+            rest = after;
+        } else {
+            out.push_str(&rest[..=at]);
+            rest = &rest[at + 1..];
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 impl Entry {
@@ -390,124 +404,87 @@ fn markers(
     prefix_fields: &Context,
     fields: &Context,
     variables: &mut Variables,
-) -> Vec<(&'static str, Role, String, Option<Beside>, bool)> {
+) -> Vec<(&'static str, Role, String, Option<Beside>)> {
     let settings = request.settings;
+    let mut out: Vec<(&'static str, Role, String, Option<Beside>)> = Vec::new();
+    let mut system = |identifier, text| out.push((identifier, Role::System, text, None));
     let found = request.world_info;
-    let mut out = vec![
-        (
-            "worldInfoBefore",
-            Role::System,
-            world_info(
-                &joined(found.map(|found| found.before.as_slice())),
-                settings,
-            ),
-            None,
-            true,
-        ),
-        (
-            "worldInfoAfter",
-            Role::System,
-            world_info(&joined(found.map(|found| found.after.as_slice())), settings),
-            None,
-            true,
-        ),
-        (
-            "charDescription",
-            Role::System,
-            prefix_fields.description.clone(),
-            None,
-            true,
-        ),
+    for (identifier, entries) in [
+        ("worldInfoBefore", found.map(|found| &found.before)),
+        ("worldInfoAfter", found.map(|found| &found.after)),
+    ] {
+        let text = joined(entries.map(Vec::as_slice));
+        system(
+            identifier,
+            world_info(&text, settings, prefix_fields, variables),
+        );
+    }
+    system("charDescription", prefix_fields.description.clone());
+    for (identifier, field, format) in [
         (
             "charPersonality",
-            Role::System,
-            formatted(
-                &prefix_fields.personality,
-                &settings.personality_format,
-                prefix_fields,
-                variables,
-            ),
-            None,
-            true,
+            &prefix_fields.personality,
+            &settings.personality_format,
         ),
         (
             "scenario",
-            Role::System,
-            formatted(
-                &prefix_fields.scenario,
-                &settings.scenario_format,
-                prefix_fields,
-                variables,
-            ),
-            None,
-            true,
+            &prefix_fields.scenario,
+            &settings.scenario_format,
         ),
-    ];
-    out.push((
-        IMPERSONATE,
-        Role::System,
-        evaluate(&settings.impersonation_prompt, fields, variables),
-        None,
-        false,
-    ));
-    out.push((
-        GROUP_NUDGE,
-        Role::System,
-        evaluate(&settings.group_nudge_prompt, fields, variables),
-        None,
-        false,
-    ));
-    if let Some(memory) = request.injections.get(MEMORY) {
-        out.push((
-            summary::IDENTIFIER,
-            Role::of_injected(memory.role),
-            memory.text.clone(),
-            beside_main(memory.place),
-            false,
-        ));
+    ] {
+        system(
+            identifier,
+            formatted(field, format, prefix_fields, variables),
+        );
     }
-    if let Some(note) = request.injections.get(AUTHORS_NOTE) {
-        let beside = beside_main(note.place);
-        out.push((
-            AUTHORS_NOTE_PROMPT,
-            Role::of_injected(note.role),
-            note.text.clone(),
-            beside,
-            beside.is_some(),
-        ));
+    for (identifier, prompt) in [
+        (IMPERSONATE, &settings.impersonation_prompt),
+        (GROUP_NUDGE, &settings.group_nudge_prompt),
+    ] {
+        system(identifier, evaluate(prompt, fields, variables));
     }
-    for (identifier, key) in recall::PROMPTS {
-        if let Some(prompt) = request.injections.get(key) {
+    for (identifier, key, context) in [
+        (summary::IDENTIFIER, MEMORY, fields),
+        (AUTHORS_NOTE_PROMPT, AUTHORS_NOTE, prefix_fields),
+        (recall::PROMPTS[0].0, recall::PROMPTS[0].1, fields),
+        (recall::PROMPTS[1].0, recall::PROMPTS[1].1, fields),
+    ] {
+        if let Some(prompt) = request.injections.get(key)
+            && let Some(beside) = beside_main(prompt.place)
+        {
             out.push((
                 identifier,
                 Role::of_injected(prompt.role),
-                prompt.text.clone(),
-                beside_main(prompt.place),
-                false,
+                evaluate(&prompt.text, context, variables),
+                Some(beside),
             ));
         }
     }
-    let persona = &request.context.persona;
-    if request.persona_at == Position::InPrompt && !persona.is_empty() {
+    if request.persona_at == Position::InPrompt && !prefix_fields.persona.is_empty() {
         out.push((
             "personaDescription",
             Role::System,
-            persona.clone(),
+            prefix_fields.persona.clone(),
             None,
-            true,
         ));
     }
     out
 }
 
-/// `formatWorldInfo`: the entries in the settings' `wi_format`, which stands
-/// in for `stringFormat`'s one `{0}`. A format of whitespace alone, and no
-/// entries at all, leave the text as it is.
-fn world_info(text: &str, settings: &Settings) -> String {
+/// `formatWorldInfo`: the entries, whose macros the activation resolved, in
+/// the settings' `wi_format`, which stands in for `stringFormat`'s one `{0}`.
+/// A format of whitespace alone, and no entries at all, leave the text as it
+/// is.
+fn world_info(
+    text: &str,
+    settings: &Settings,
+    fields: &Context,
+    variables: &mut Variables,
+) -> String {
     if text.is_empty() || settings.wi_format.trim().is_empty() {
         return text.to_owned();
     }
-    settings.wi_format.replace("{0}", text)
+    evaluate(&settings.wi_format, fields, variables).replace("{0}", text)
 }
 
 /// A field in its format, as `preparePromptsForChatCompletion` wraps the

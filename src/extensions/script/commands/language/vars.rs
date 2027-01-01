@@ -110,7 +110,7 @@ fn serialize(call: &mut Call<'_, '_>) -> Result<Value, Error> {
     let Some(closure) = given.as_closure() else {
         return Err(Error::refused("unnamed argument must be a closure"));
     };
-    Ok(Value::Text(closure.raw_text.clone()))
+    Ok(Value::Text(closure.raw_text()))
 }
 
 /// `/closure-deserialize text`: the closure that text spells out.

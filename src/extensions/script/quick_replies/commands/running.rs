@@ -157,7 +157,7 @@ fn text_of(value: &parse::Value) -> Option<String> {
 
 fn closure_of(value: &parse::Value) -> Option<Value> {
     match value {
-        parse::Value::Closure(held) => Some(Value::Closure(held.clone().into())),
+        parse::Value::Closure(held) => Some(Value::Closure(held.clone())),
         parse::Value::Text { .. } => None,
     }
 }

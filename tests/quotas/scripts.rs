@@ -217,3 +217,34 @@ fn redos_regex_pattern_fails_fast_under_step_limit() {
         started.elapsed()
     );
 }
+
+/// What `script` ends with when it may be active for `limit`.
+async fn timed(label: &str, limit: Duration, script: &str) -> Result<String, ScriptError> {
+    let scratch = Scratch::new(label);
+    let reg = registry();
+    let state = Shared::new(scratch.data(), "http://127.0.0.1:1/api/v1").with_script_timeout(limit);
+    let mut vars = Variables::default();
+    let ctx = Context::default();
+    let sink = Sink::detached();
+    let mut runtime = Runtime::new(Setting {
+        registry: &reg,
+        variables: &mut vars,
+        context: &ctx,
+        state: &state,
+        sink: &sink,
+        abort: Abort::default(),
+        site: Site::default(),
+        flags: Flags::default(),
+    });
+    runtime.script(script).await.map(|pipe| pipe.text())
+}
+
+#[tokio::test]
+async fn a_last_command_that_outlasts_the_timeout_fails_the_run() {
+    let limit = Duration::from_millis(20);
+    let late = Err(ScriptError::TimedOut { limit_ms: 20 });
+
+    assert_eq!(timed("script-late-delay", limit, "/delay 45").await, late);
+    let busy = format!("/test pattern=\"/(?:(?=a)a+)+b/\" {}!", "a".repeat(30));
+    assert_eq!(timed("script-late-command", limit, &busy).await, late);
+}
