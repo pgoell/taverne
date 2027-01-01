@@ -203,26 +203,80 @@ fn a_history_cut_on_every_turn_is_reported_as_the_break() {
     assert_eq!(found.now, Some(Source::ChatMessage(first + 2)));
 }
 
-/// `{{random}}` ahead of the history draws anew on every turn, so the prompt
-/// it sits in is what breaks the cache.
 #[test]
-fn random_ahead_of_the_history_is_reported_as_breaking_the_cache() {
-    let preset = preset("You are {{char}}, in a {{random::calm::stormy::foggy::bright}} mood.");
-    let settings = Settings::default();
-    let before = turn(&preset, &settings, 0);
-    let now = (1..TURNS)
-        .map(|index| turn(&preset, &settings, index))
-        .find(|now| now[0].text != before[0].text)
-        .expect("one of the turns draws another mood");
+fn stepped_history_breaks_only_when_the_first_kept_message_advances() {
+    let preset = preset("You are {{char}}.");
+    for step in [2, 4, 10] {
+        let settings = Settings {
+            history_step: step,
+            ..Settings::default()
+        };
+        let mut previous = turn(&preset, &settings, 0);
+        let mut cuts = 0;
+        for index in 1..=20 {
+            let current = turn(&preset, &settings, index);
+            let first = first_kept(&previous).unwrap();
+            let next = first_kept(&current).unwrap();
+            assert_eq!(next % step, 0);
+            let end = *breakpoints(&sent(&previous), &CACHING).last().unwrap();
+            if first == next {
+                assert_eq!(previous[..=end], current[..=end]);
+            } else {
+                cuts += 1;
+                assert_eq!(next, first + step);
+                let found = broken(&previous, &current).unwrap();
+                assert!(found.at <= end);
+                assert_eq!(found.was, Source::ChatMessage(first));
+                assert_eq!(found.now, Some(Source::ChatMessage(next)));
+            }
+            previous = current;
+        }
+        assert_eq!(cuts, 40 / step);
+    }
+}
 
-    assert_eq!(
-        broken(&before, &now),
-        Some(Break {
-            at: 0,
-            was: Source::Prompt("main".to_owned()),
-            now: Some(Source::Prompt("main".to_owned())),
-        })
-    );
+#[test]
+fn volatile_main_prompts_break_at_the_first_message_unless_pinned() {
+    for main in [
+        "It is {{time}}.",
+        "Mood: {{random::calm::stormy::foggy::bright}}.",
+    ] {
+        let preset = preset(main);
+        let live = Settings::default();
+        let pinned = Settings {
+            stabilize_prefix: true,
+            prefix_seed: Some((
+                Clock {
+                    now: 1_764_400_000_000,
+                    offset: 60,
+                },
+                1000,
+            )),
+            ..Settings::default()
+        };
+        let mut previous = turn(&preset, &live, 0);
+        let first = previous[0].clone();
+        let mut changed = false;
+        for index in 1..=16 {
+            let current = turn(&preset, &live, index);
+            if previous[0] != current[0] {
+                changed = true;
+                assert_eq!(
+                    broken(&previous, &current),
+                    Some(Break {
+                        at: 0,
+                        was: Source::Prompt("main".to_owned()),
+                        now: Some(Source::Prompt("main".to_owned())),
+                    })
+                );
+            }
+            let stable = turn(&preset, &pinned, index);
+            assert_eq!(stable[0], first);
+            assert_eq!(stable.last(), current.last());
+            previous = current;
+        }
+        assert!(changed, "{main}");
+    }
 }
 
 #[test]

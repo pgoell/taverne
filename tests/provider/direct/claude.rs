@@ -340,3 +340,41 @@ async fn lists_the_models_with_their_names() {
     assert!(models[0].inputs.image);
     assert!(fake.head().starts_with("GET /api/v1/models?limit=1000 "));
 }
+
+#[tokio::test]
+async fn successive_turns_mark_the_previous_user_blocks_after_merging_system_notes() {
+    let mut request = Request::new(MODEL, vec![Message::text(Role::System, "Card.")]);
+    request.caching = Caching {
+        at_depth: Some(2),
+        system_prompt: true,
+        lifetime: Lifetime::FiveMinutes,
+    };
+    let mark = json!({"type":"ephemeral", "ttl":"5m"});
+    for turn in 0..16 {
+        request
+            .messages
+            .push(Message::text(Role::User, format!("Question {turn}.")));
+        request.messages.push(Message::text(Role::System, "Note."));
+        let (body, _) = sent(&request).await;
+        assert_eq!(body["system"][0]["cache_control"], mark);
+        let history = body["messages"].as_array().unwrap();
+        assert_eq!(history.len(), 2 * turn + 1);
+        for (index, message) in history.iter().enumerate() {
+            let blocks = message["content"].as_array().unwrap();
+            assert!(blocks[0].get("cache_control").is_none());
+            if matches!(2 * turn - index, 2 | 4) {
+                assert_eq!(blocks[1]["text"], "Note.");
+                assert_eq!(blocks[1]["cache_control"], mark);
+            } else {
+                assert!(
+                    blocks
+                        .iter()
+                        .all(|block| block.get("cache_control").is_none())
+                );
+            }
+        }
+        request
+            .messages
+            .push(Message::text(Role::Assistant, format!("Answer {turn}.")));
+    }
+}
