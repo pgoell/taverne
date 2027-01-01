@@ -330,7 +330,10 @@ const swipeOutcome = (
 const hasHorizontalScroll = (target: EventTarget | null, bound: HTMLElement): boolean => {
   let el = target instanceof Element ? target : null;
   while (el !== null && el !== bound) {
-    if (el.scrollWidth > el.clientWidth + 2) return true;
+    if (el.scrollWidth > el.clientWidth + 2) {
+      const overflowX = getComputedStyle(el).overflowX;
+      if (overflowX === "auto" || overflowX === "scroll") return true;
+    }
     el = el.parentElement;
   }
   return false;

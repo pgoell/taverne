@@ -20,9 +20,10 @@ import {
 } from "../messages/Message.ts";
 import { prependEarlier, shownMessages } from "../messages/reply/Pending.ts";
 import { StreamReply } from "../messages/reply/Stream.ts";
-import { restored, sending } from "./def.ts";
+import { closeOverlayKey, restored, sending } from "./def.ts";
 import { ChatsPanelEvents } from "./panels/history/actions.ts";
 import { ChatsPanel } from "./panels/history/ChatsPanel.ts";
+import { NotePanelNoDeps } from "./panels/note/NotePanel.ts";
 
 const door: Picture = { url: "/user/images/Bea/1.png", kind: "image", captioning: false };
 
@@ -315,6 +316,54 @@ describe("ChatPage keyboard subscriptions", () => {
         .expectHas(push)
         .resolve(push, "navigated");
       expect(s.get(Locator.attr("aria-label", "Chats")).attrs?.["aria-expanded"]).toBe("false");
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+
+  it("closes read-only overlays on Escape only outside editable fields and keeps unsaved note drafts", () => {
+    expect(closeOverlayKey({ menu: true, inspecting: false, about: false })).toEqual(
+      ChatPageMessage.ClosedMenu(),
+    );
+    expect(closeOverlayKey({ menu: false, inspecting: true, about: false })).toEqual(
+      ChatPageMessage.ClickedInspect(),
+    );
+    expect(closeOverlayKey({ menu: false, inspecting: false, about: true })).toEqual(
+      ChatPageMessage.ClickedAbout(),
+    );
+    expect(closeOverlayKey({ menu: false, inspecting: false, about: false })).toBeUndefined();
+
+    Effect.gen(function* () {
+      const s = yield* opened(
+        { name: "Alice", chatName: "Alice" },
+        { name: "Alice", is_user: false, mes: "Hello" },
+      );
+
+      s.click(Locator.attr("aria-label", "Chat menu"));
+      s.fireDocument("keydown", { key: "Escape", editable: true }).expectIgnored();
+      expect(s.get(Locator.attr("aria-label", "Chat menu")).attrs?.["aria-expanded"]).toBe("true");
+      s.fireDocument("keydown", { key: "Escape" }).expectDefaultPrevented();
+      expect(s.get(Locator.attr("aria-label", "Chat menu")).attrs?.["aria-expanded"]).toBe("false");
+    }).pipe(Effect.scoped, Effect.runSync);
+
+    Effect.gen(function* () {
+      const note = { prompt: "", interval: 1, position: 1, depth: 4, role: 0 };
+      const s = yield* HtmlScene.make(NotePanelNoDeps, {
+        owner: { card: "Alice" },
+        chat: "Morning",
+        revision: "rev-1",
+        note,
+      });
+
+      s.fireDocument("keydown", { key: "Escape", editable: true }).expectIgnored();
+      expect(s.current.emitted).toEqual([]);
+
+      s.fire(Locator.tag("textarea"), "input", { value: "Keep it raining." });
+      expect(s.subscriptions).toEqual([]);
+      expect(s.current.emitted).toEqual([]);
+
+      s.click(Locator.text("Discard"));
+      s.fireDocument("keydown", { key: "Escape" })
+        .expectDefaultPrevented()
+        .emitted({ _tag: "RequestedClose" });
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });

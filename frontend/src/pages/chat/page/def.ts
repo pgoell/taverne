@@ -334,18 +334,14 @@ export const closed = {
   menu: () => false,
 };
 
-/** The Escape message that shuts whichever menu or side panel is open. */
+/** The Escape message that shuts whichever read-only menu or side panel is open. */
 export const closeOverlayKey = (
-  m: Pick<ChatPageModel, "menu" | "inspecting" | "noting" | "summarizing" | "about">,
+  m: Pick<ChatPageModel, "menu" | "inspecting" | "about">,
 ): ChatPageMessage | undefined =>
   m.menu
     ? ChatPageMessage.ClosedMenu()
     : m.inspecting
       ? ChatPageMessage.ClickedInspect()
-      : m.noting
-        ? ChatPageMessage.RequestedCloseNote()
-        : m.summarizing
-          ? ChatPageMessage.ClickedSummary()
-          : m.about
-            ? ChatPageMessage.ClickedAbout()
-            : undefined;
+      : m.about
+        ? ChatPageMessage.ClickedAbout()
+        : undefined;

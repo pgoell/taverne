@@ -6,7 +6,7 @@ import { MessagesSquare, Plus, Search, SlidersHorizontal, X } from "lucide";
 import { type Chats_Found, Chats_Summary } from "../../../../../api/generated.ts";
 import { Taverne } from "../../../../../api/Taverne.ts";
 import { cn } from "../../../../../components/ui/cn.ts";
-import { glass } from "../../../../../components/ui/glass.ts";
+import { sideSheet } from "../../../../../components/ui/glass.ts";
 import { Icon } from "../../../../../components/ui/Icon.ts";
 import { Owner } from "../../../../../queries/chats/Owner.ts";
 import {
@@ -234,12 +234,7 @@ const view = ChatsPanelDef.fragment((h, model: ChatsPanelModel) => {
   const searching = model.query.trim().length >= 2;
   const hits = searching ? AsyncResult.getOrElse(h.queries.hits, () => []) : [];
   return h.aside
-    .class(
-      cn(
-        glass,
-        "fixed inset-0 z-30 flex flex-col overflow-hidden max-lg:bg-background max-sm:rounded-none max-sm:border-0 max-sm:pt-[env(safe-area-inset-top)] max-sm:pb-[env(safe-area-inset-bottom)] sm:inset-2 sm:left-auto sm:w-[24rem] lg:static lg:inset-auto lg:w-[24rem] lg:shrink-0",
-      ),
-    )
+    .class(sideSheet("sm:w-[24rem] lg:w-[24rem]"))
     .attr("aria-label", "Chats")
     .children(
       h.header

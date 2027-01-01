@@ -437,7 +437,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
         "keydown",
         ({ key, editable, ctrl, meta, alt, defaultPrevented }) => {
           if (defaultPrevented || alt) return undefined;
-          if (key === "Escape") return closeOverlayKey($.model);
+          if (key === "Escape") return editable ? undefined : closeOverlayKey($.model);
           if ((ctrl || meta) && key.toLowerCase() === "f") {
             return ChatPageMessage.ClickedSearch();
           }

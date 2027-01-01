@@ -1,17 +1,22 @@
 import { Command, Component, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { ChevronDown, RotateCcw, Sparkles, X } from "lucide";
 import type { Summary_Settings, Summary_Shown } from "../../../../api/generated.ts";
 import { Taverne, withReason } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
+import { sideSheet } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
+import {
+  input as field,
+  saveButton as primary,
+  quietButton as quiet,
+} from "../../../../components/ui/Panel.ts";
 import { byOwner, Owner } from "../../../../queries/chats/Owner.ts";
 import { ReadSummary } from "../../../../queries/extensions/summary/ReadSummary.ts";
 import { ReadSummarySettings } from "../../../../queries/extensions/summary/ReadSummarySettings.ts";
 import { ChatsTag, orUndefined, SettingsTag } from "../../../../queries/tags.ts";
-import { sideSheet } from "./SidePanel.ts";
 
 const Setting = Schema.Union([Schema.String, Schema.Number, Schema.Boolean]);
 
@@ -163,16 +168,6 @@ const SummaryPanelDef = Html.component({
 });
 
 type H = Html.H<SummaryPanelMessage>;
-
-const field = cn(
-  "w-full rounded-md border border-border bg-input px-3 text-base outline-none placeholder:text-muted-foreground focus:border-primary/50 sm:text-sm",
-);
-
-const button = cn(
-  "inline-flex h-9 items-center justify-center gap-2 rounded-md px-3 text-sm transition-colors disabled:opacity-40",
-);
-const primary = cn(button, "bg-primary font-semibold text-primary-foreground hover:bg-primary/90");
-const quiet = cn(button, "text-muted-foreground hover:bg-accent hover:text-foreground");
 
 const positions: ReadonlyArray<readonly [number, string]> = [
   [0, "Below the main prompt"],
@@ -492,6 +487,19 @@ const failed = (reason: string) => ({
 /** The right column while summarising: the chat's running summary, and when and how it is made. */
 export const SummaryPanelNoDeps = SummaryPanelDef.make({
   init: () => ({ draft: null, working: "idle", error: "", more: false }),
+  subscriptions: ({ model }) =>
+    model.draft === null
+      ? [
+          HtmlSubscription.onDocument(
+            "keydown",
+            ({ key, editable, defaultPrevented }) =>
+              key === "Escape" && !editable && !defaultPrevented
+                ? SummaryPanelMessage.ClickedClose()
+                : undefined,
+            { preventDefault: true },
+          ),
+        ]
+      : [],
   update: {
     UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
     ClickedDiscard: ($) => $.evolve({ draft: null, error: "" }),

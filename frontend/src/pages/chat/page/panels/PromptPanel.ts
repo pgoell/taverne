@@ -10,7 +10,7 @@ import {
   type Reply_ShownLore,
 } from "../../../../api/generated.ts";
 import { cn } from "../../../../components/ui/cn.ts";
-import { glass } from "../../../../components/ui/glass.ts";
+import { sideSheet } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import { AppRoute } from "../../../../routes.ts";
 
@@ -417,12 +417,7 @@ const PromptPanelInner = PromptPanelDef.make({
   view: (h, model) => {
     const { prompt, error, total } = h.props;
     return h.aside
-      .class(
-        cn(
-          glass,
-          "fixed inset-0 z-30 flex flex-col overflow-hidden max-lg:bg-background max-sm:rounded-none max-sm:border-0 max-sm:pt-[env(safe-area-inset-top)] max-sm:pb-[env(safe-area-inset-bottom)] sm:inset-2 sm:left-auto sm:w-[28rem] lg:static lg:inset-auto lg:w-[28rem] lg:shrink-0",
-        ),
-      )
+      .class(sideSheet("sm:w-[28rem] lg:w-[28rem]"))
       .attr("aria-label", "Prompt")
       .children(
         h.header

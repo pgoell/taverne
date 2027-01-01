@@ -1,10 +1,10 @@
 import { Command, Component, UiSchema } from "@effect/ui";
-import { Html } from "@effect/ui/html";
+import { Html, HtmlSubscription } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { NotebookPen, X } from "lucide";
 import { Taverne, withReason } from "../../../../../api/Taverne.ts";
 import { cn } from "../../../../../components/ui/cn.ts";
-import { glass } from "../../../../../components/ui/glass.ts";
+import { sideSheet } from "../../../../../components/ui/glass.ts";
 import { Icon } from "../../../../../components/ui/Icon.ts";
 import { byOwner, Owner } from "../../../../../queries/chats/Owner.ts";
 import { ChatsTag } from "../../../../../queries/tags.ts";
@@ -201,12 +201,7 @@ const view = NotePanelDef.fragment((h, model: NotePanelModel) => {
   const note = model.draft ?? h.props.note;
   const dirty = model.draft !== null;
   return h.aside
-    .class(
-      cn(
-        glass,
-        "fixed inset-0 z-30 flex flex-col overflow-hidden max-lg:bg-background max-sm:rounded-none max-sm:border-0 max-sm:pt-[env(safe-area-inset-top)] max-sm:pb-[env(safe-area-inset-bottom)] sm:inset-2 sm:left-auto sm:w-[26rem] lg:static lg:inset-auto lg:w-[26rem] lg:shrink-0",
-      ),
-    )
+    .class(sideSheet("sm:w-[26rem] lg:w-[26rem]"))
     .attr("aria-label", "Author's note")
     .children(
       h.header
@@ -309,8 +304,21 @@ const view = NotePanelDef.fragment((h, model: NotePanelModel) => {
     );
 });
 
-const NotePanelNoDeps = NotePanelDef.make({
+export const NotePanelNoDeps = NotePanelDef.make({
   init: () => ({ draft: null, status: "", error: "" }),
+  subscriptions: ({ model }) =>
+    model.draft === null
+      ? [
+          HtmlSubscription.onDocument(
+            "keydown",
+            ({ key, editable, defaultPrevented }) =>
+              key === "Escape" && !editable && !defaultPrevented
+                ? NotePanelMessage.ClickedClose()
+                : undefined,
+            { preventDefault: true },
+          ),
+        ]
+      : [],
   update: {
     UpdatedPrompt: ($, { text }) =>
       $.evolve({
