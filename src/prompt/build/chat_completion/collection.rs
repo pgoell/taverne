@@ -455,7 +455,7 @@ fn markers(
             out.push((
                 identifier,
                 Role::of_injected(prompt.role),
-                evaluate(&prompt.text, context, variables),
+                prompt.resolve(context, variables),
                 Some(beside),
             ));
         }

@@ -13,7 +13,7 @@
 use crate::format::card::DepthPrompt;
 use crate::prompt::injection::note::{CharaNote, Note};
 use crate::prompt::injection::prompts::{
-    AUTHORS_NOTE, DEPTH_PROMPT, PERSONA_DESCRIPTION, Place, Prompts,
+    AUTHORS_NOTE, DEPTH_PROMPT, PERSONA_DESCRIPTION, Part, Place, Prompts,
 };
 use crate::prompt::injection::summary::{MEMORY, Summary};
 use crate::prompt::world_info::activation::{Activated, Active};
@@ -65,14 +65,7 @@ impl Sources<'_> {
             );
         }
         if self.note.fires(self.user_messages) {
-            let text = self.note_text();
-            raised.set(
-                AUTHORS_NOTE,
-                &text,
-                self.note.place,
-                self.note.depth,
-                self.note.role,
-            );
+            self.raise_note(&mut raised);
         }
         if self.member_depth_prompts.is_empty()
             && let Some(depth_prompt) = self.depth_prompt
@@ -104,9 +97,9 @@ impl Sources<'_> {
         {
             let depth = i64::try_from(group.depth).unwrap_or(i64::MAX);
             let role = role_of_entry(group.role);
-            raised.set(
+            raised.set_parts(
                 &world_info_key(depth, role),
-                &joined(&group.entries),
+                &[Part::Lore(&joined(&group.entries))],
                 Place::InChat,
                 depth,
                 role,
@@ -115,45 +108,38 @@ impl Sources<'_> {
         raised
     }
 
-    /// The author's note's text, with everything SillyTavern folds into it
-    /// before it is raised.
-    fn note_text(&self) -> String {
+    fn raise_note(&self, raised: &mut Prompts) {
         let folded = match self.chara_note {
             Some(chara) => chara.apply(&self.note.text),
             None => self.note.text.clone(),
         };
-        self.with_persona(&self.with_world_info(&folded))
-    }
-
-    /// `note` between the world info entries that sit above and below it,
-    /// as `getWorldInfoPrompt` writes them around it. The one newline the join
-    /// leaves at each end when there are no such entries comes off again, as
-    /// its `replace(/(^\n)|(\n$)/g, '')` takes it off.
-    fn with_world_info(&self, note: &str) -> String {
-        let Some(activated) = self.world_info else {
-            return note.to_owned();
-        };
-        let wrapped = format!(
-            "{}\n{note}\n{}",
-            joined(&activated.an_top),
-            joined(&activated.an_bottom)
-        );
-        let trimmed = wrapped.strip_prefix('\n').unwrap_or(&wrapped);
-        trimmed.strip_suffix('\n').unwrap_or(trimmed).to_owned()
-    }
-
-    /// `note` with the persona's description above or below it, as
-    /// `addPersonaDescriptionExtensionPrompt` writes it for
-    /// `TOP_AN` and `BOTTOM_AN`.
-    fn with_persona(&self, note: &str) -> String {
-        let Some(persona) = self.described_persona() else {
-            return note.to_owned();
-        };
-        match persona.position {
-            Position::TopAuthorsNote => format!("{}\n{note}", persona.description),
-            Position::BottomAuthorsNote => format!("{note}\n{}", persona.description),
-            _ => note.to_owned(),
+        let mut parts = vec![Part::Template(&folded)];
+        let (top, bottom);
+        if let Some(found) = self.world_info {
+            top = joined(&found.an_top);
+            bottom = joined(&found.an_bottom);
+            if !top.is_empty() {
+                parts.insert(0, Part::Lore(&top));
+            }
+            if !bottom.is_empty() {
+                parts.push(Part::Lore(&bottom));
+            }
         }
+        if let Some(persona) = self.described_persona() {
+            let description = Part::Template(&persona.description);
+            match persona.position {
+                Position::TopAuthorsNote => parts.insert(0, description),
+                Position::BottomAuthorsNote => parts.push(description),
+                _ => {}
+            }
+        }
+        raised.set_parts(
+            AUTHORS_NOTE,
+            &parts,
+            self.note.place,
+            self.note.depth,
+            self.note.role,
+        );
     }
 
     /// The persona, when it has a description to put anywhere.
