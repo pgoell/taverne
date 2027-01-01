@@ -18,6 +18,7 @@ use crate::api::state::Shared;
 use crate::prompt::build::chat_completion::settings::Settings as Builder;
 use crate::prompt::macros::context::Clock;
 use crate::provider::backend::{Caching, Lifetime};
+use crate::provider::chat::{claude, openrouter::cache};
 use crate::store::presets::chat_completion::Preset;
 use crate::store::settings::file::Settings;
 use crate::store::settings::personas::{Persona, Position};
@@ -149,16 +150,14 @@ impl Chat {
     /// which post-processing or Claude wire conversion may have merged into
     /// fewer messages.
     pub fn deepest_breakpoint(&self) -> Option<usize> {
-        let marks = if self.source == "claude" {
-            crate::provider::chat::claude::wire::breakpoints(
-                &self.request.messages,
-                &self.request.caching,
-            )
-        } else {
-            crate::provider::chat::openrouter::cache::breakpoints(
-                &self.request.messages,
-                &self.request.caching,
-            )
+        let request = &self.request;
+        let marks = match self.source.as_str() {
+            "claude" => claude::wire::breakpoints(&request.messages, &request.caching),
+            "makersuite" => return None,
+            _ if cache::marks(&request.model) => {
+                cache::breakpoints(&request.messages, &request.caching)
+            }
+            _ => return None,
         };
         let deepest = *marks.last()?;
         match &self.origins {
