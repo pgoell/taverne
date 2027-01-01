@@ -1,5 +1,5 @@
 import { Command, Component, UiSchema } from "@effect/ui";
-import { Html, HtmlSubscription } from "@effect/ui/html";
+import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { ChevronDown, RotateCcw, Sparkles, X } from "lucide";
@@ -9,6 +9,7 @@ import { cn } from "../../../../components/ui/cn.ts";
 import { sideSheet } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import {
+  closeOnEscape,
   input as field,
   saveButton as primary,
   quietButton as quiet,
@@ -493,18 +494,7 @@ const failed = (reason: string) => ({
 export const SummaryPanelNoDeps = SummaryPanelDef.make({
   init: () => ({ draft: null, working: "idle", error: "", more: false }),
   subscriptions: ({ model }) =>
-    model.draft === null
-      ? [
-          HtmlSubscription.onDocument(
-            "keydown",
-            ({ key, editable, defaultPrevented }) =>
-              key === "Escape" && !editable && !defaultPrevented
-                ? SummaryPanelMessage.ClickedClose()
-                : undefined,
-            { preventDefault: true },
-          ),
-        ]
-      : [],
+    closeOnEscape(model.draft === null, SummaryPanelMessage.ClickedClose()),
   update: {
     UpdatedDraft: ($, { text }) => $.evolve({ draft: text }),
     ClickedDiscard: ($) => $.evolve({ draft: null, error: "" }),

@@ -24,6 +24,7 @@ import { closeOverlayKey, restored, sending } from "./def.ts";
 import { ChatsPanelEvents } from "./panels/history/actions.ts";
 import { ChatsPanel } from "./panels/history/ChatsPanel.ts";
 import { NotePanelNoDeps } from "./panels/note/NotePanel.ts";
+import { SummaryPanelNoDeps } from "./panels/SummaryPanel.ts";
 
 const door: Picture = { url: "/user/images/Bea/1.png", kind: "image", captioning: false };
 
@@ -357,6 +358,29 @@ describe("ChatPage keyboard subscriptions", () => {
       expect(s.current.emitted).toEqual([]);
 
       s.fire(Locator.tag("textarea"), "input", { value: "Keep it raining." });
+      expect(s.subscriptions).toEqual([]);
+      expect(s.current.emitted).toEqual([]);
+
+      s.click(Locator.text("Discard"));
+      s.fireDocument("keydown", { key: "Escape" })
+        .expectDefaultPrevented()
+        .emitted({ _tag: "RequestedClose" });
+    }).pipe(Effect.scoped, Effect.runSync);
+
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(SummaryPanelNoDeps, {
+        owner: { card: "Alice" },
+        chat: "Morning",
+      });
+      s.loaded("summary", { summary: "Old summary.", index: 2, revision: "rev-1" }).loaded(
+        "settings",
+        {},
+      );
+
+      s.fireDocument("keydown", { key: "Escape", editable: true }).expectIgnored();
+      expect(s.current.emitted).toEqual([]);
+
+      s.fire(Locator.tag("textarea"), "input", { value: "Edited summary." });
       expect(s.subscriptions).toEqual([]);
       expect(s.current.emitted).toEqual([]);
 

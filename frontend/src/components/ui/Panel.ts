@@ -1,5 +1,18 @@
-import type { Html } from "@effect/ui/html";
+import { type Html, HtmlSubscription } from "@effect/ui/html";
 import { cn } from "../../components/ui/cn.ts";
+
+/** Closes a panel or dialog on Escape when enabled and focus is not inside an editable control. */
+export const closeOnEscape = <M>(enabled: boolean, message: M) =>
+  enabled
+    ? [
+        HtmlSubscription.onDocument(
+          "keydown",
+          ({ key, editable, defaultPrevented }) =>
+            key === "Escape" && !editable && !defaultPrevented ? message : undefined,
+          { preventDefault: true },
+        ),
+      ]
+    : [];
 
 /** The look of a text box on the settings page. */
 export const input = cn(
@@ -8,12 +21,12 @@ export const input = cn(
 
 /** The look of the button that saves a section. */
 export const saveButton = cn(
-  "inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-primary whitespace-nowrap px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 sm:h-9",
+  "inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-primary whitespace-nowrap px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
 );
 
 /** The look of a quiet button beside the save button. */
 export const quietButton = cn(
-  "inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 sm:h-9",
+  "inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
 );
 
 /** The look of a small button that shows an icon alone, as in a message's toolbar. */

@@ -1,11 +1,12 @@
 import { Command, Component, UiSchema } from "@effect/ui";
-import { Html, HtmlSubscription } from "@effect/ui/html";
+import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { NotebookPen, X } from "lucide";
 import { Taverne, withReason } from "../../../../../api/Taverne.ts";
 import { cn } from "../../../../../components/ui/cn.ts";
 import { sideSheet } from "../../../../../components/ui/glass.ts";
 import { Icon } from "../../../../../components/ui/Icon.ts";
+import { closeOnEscape } from "../../../../../components/ui/Panel.ts";
 import { byOwner, Owner } from "../../../../../queries/chats/Owner.ts";
 import { ChatsTag } from "../../../../../queries/tags.ts";
 import { Note } from "../../../messages/Message.ts";
@@ -307,18 +308,7 @@ const view = NotePanelDef.fragment((h, model: NotePanelModel) => {
 export const NotePanelNoDeps = NotePanelDef.make({
   init: () => ({ draft: null, status: "", error: "" }),
   subscriptions: ({ model }) =>
-    model.draft === null
-      ? [
-          HtmlSubscription.onDocument(
-            "keydown",
-            ({ key, editable, defaultPrevented }) =>
-              key === "Escape" && !editable && !defaultPrevented
-                ? NotePanelMessage.ClickedClose()
-                : undefined,
-            { preventDefault: true },
-          ),
-        ]
-      : [],
+    closeOnEscape(model.draft === null, NotePanelMessage.ClickedClose()),
   update: {
     UpdatedPrompt: ($, { text }) =>
       $.evolve({
