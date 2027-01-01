@@ -7,13 +7,26 @@ use super::chat::is_truthy as truthy;
 const BEFORE_CHARACTER: i64 = 0;
 const AFTER_CHARACTER: i64 = 1;
 
+/// Why an embedded character lorebook cannot be converted.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum LorebookError {
+    #[error("the embedded lorebook is not a JSON object")]
+    NotObject,
+    #[error("the embedded lorebook has no valid entries collection")]
+    InvalidEntries,
+}
+
 /// The lorebook file SillyTavern saves when it imports the lorebook a card
 /// embeds, as its UI's `convertCharacterBook` builds it
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/world-info.js#L5617>):
 /// each entry over the defaults of a new entry, keyed by its `id` or else its
 /// place in the list, and the embedded book kept whole as `originalData`, with
-/// those ids filled in.
-pub fn from_character_book(book: &Value) -> Value {
+/// those ids filled in. Fails when `book` is not a JSON object or its `entries`
+/// field is not an array or object.
+pub fn from_character_book(book: &Value) -> Result<Value, LorebookError> {
+    if !book.is_object() {
+        return Err(LorebookError::NotObject);
+    }
     let mut original = book.clone();
     let mut entries = Map::new();
     let mut taken: HashSet<String> = HashSet::new();
@@ -23,7 +36,7 @@ pub fn from_character_book(book: &Value) -> Value {
             .values_mut()
             .filter_map(Value::as_object_mut)
             .collect(),
-        _ => Vec::new(),
+        _ => return Err(LorebookError::InvalidEntries),
     };
     for fields in &items {
         if let Some(id) = fields.get("id").filter(|id| !id.is_null()) {
@@ -50,7 +63,7 @@ pub fn from_character_book(book: &Value) -> Value {
         };
         entries.insert(id_key(&id), converted(fields, id, index));
     }
-    json!({"entries": entries, "originalData": original})
+    Ok(json!({"entries": entries, "originalData": original}))
 }
 
 fn id_key(id: &Value) -> String {

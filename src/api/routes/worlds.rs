@@ -230,9 +230,9 @@ async fn link_card(
     Json(linked): Json<Linked>,
 ) -> Result<StatusCode, Error> {
     let characters = Characters::new(shared.data().clone());
-    let mut found = characters.read(&card)?;
-    found.card.extensions.world = linked.name.unwrap_or_default();
-    characters.edit(&card, &found.card)?;
+    characters.change(&card, |held| {
+        held.extensions.world = linked.name.unwrap_or_default();
+    })?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -52,9 +52,11 @@ async fn lorebooks_wire_st_settings_persona_charlore_tags_outlets_and_examples()
         .unwrap();
 
     let characters = taverne::store::characters::Characters::new(data.clone());
-    let mut found = characters.read(BEA).unwrap();
-    found.card.description = "Desc {{outlet::custom_slot}}".to_owned();
-    characters.edit(BEA, &found.card).unwrap();
+    characters
+        .change(BEA, |card| {
+            card.description = "Desc {{outlet::custom_slot}}".to_owned();
+        })
+        .unwrap();
 
     let mut settings = taverne::store::settings::file::Settings::read(&data).unwrap();
     settings.set(
@@ -189,19 +191,21 @@ async fn extracted_embedded_book_with_colon_in_name_injects_entry_once() {
     let (scene, revision) = Scene::new("reply-colon-extract", vec![quick(&["Okay."], 0)]).await;
     let data = scene.fixture.data();
     let characters = taverne::store::characters::Characters::new(data.clone());
-    let mut found = characters.read(BEA).unwrap();
-    found.card.character_book = Some(json!({
-        "name": "Lore: Town",
-        "entries": [{
-            "id": 1,
-            "name": "Town Gate",
-            "keys": ["gate"],
-            "content": "The town gate closes at dusk.",
-            "enabled": true,
-            "constant": true
-        }]
-    }));
-    characters.edit(BEA, &found.card).unwrap();
+    characters
+        .change(BEA, |card| {
+            card.character_book = Some(json!({
+                "name": "Lore: Town",
+                "entries": [{
+                    "id": 1,
+                    "name": "Town Gate",
+                    "keys": ["gate"],
+                    "content": "The town gate closes at dusk.",
+                    "enabled": true,
+                    "constant": true
+                }]
+            }));
+        })
+        .unwrap();
 
     let (status, extracted) = ask(
         scene.app.clone(),

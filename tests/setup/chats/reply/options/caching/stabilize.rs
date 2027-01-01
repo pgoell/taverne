@@ -146,10 +146,12 @@ async fn stabilize_prefix_keeps_depth_injections_and_volatile_macros_from_breaki
     std::fs::write(&path, preset.to_string()).unwrap();
 
     let characters = taverne::store::characters::Characters::new(data.clone());
-    let mut card = characters.read(BEA).unwrap();
-    card.card.extensions.depth_prompt.prompt = "Keep sentences crisp.".to_owned();
-    card.card.extensions.depth_prompt.depth = 4;
-    characters.edit(BEA, &card.card).unwrap();
+    characters
+        .change(BEA, |card| {
+            card.extensions.depth_prompt.prompt = "Keep sentences crisp.".to_owned();
+            card.extensions.depth_prompt.depth = 4;
+        })
+        .unwrap();
 
     let (status, noted) = ask(
         scene.app.clone(),
@@ -321,9 +323,12 @@ async fn stabilize_prefix_pins_dialogue_examples_ahead_of_chat_history() {
     let data = scene.fixture.data();
 
     let characters = taverne::store::characters::Characters::new(data.clone());
-    let mut card = characters.read(BEA).unwrap();
-    card.card.mes_example = "<START>\n{{user}}: How is the sea?\n{{char}}: Calm today.".to_owned();
-    characters.edit(BEA, &card.card).unwrap();
+    characters
+        .change(BEA, |card| {
+            card.mes_example =
+                "<START>\n{{user}}: How is the sea?\n{{char}}: Calm today.".to_owned();
+        })
+        .unwrap();
 
     let path = data.file(Kind::OpenAiSettings, &["Default.json"]).unwrap();
     let mut preset: Value = serde_json::from_str(&scene.fixture.text(&path)).unwrap();
@@ -360,9 +365,11 @@ async fn stabilize_prefix_runs_card_macro_side_effects_only_once() {
     let data = scene.fixture.data();
 
     let characters = taverne::store::characters::Characters::new(data.clone());
-    let mut card = characters.read(BEA).unwrap();
-    card.card.description = "Visit {{incvar::visits}}.".to_owned();
-    characters.edit(BEA, &card.card).unwrap();
+    characters
+        .change(BEA, |card| {
+            card.description = "Visit {{incvar::visits}}.".to_owned();
+        })
+        .unwrap();
 
     let rev = lock_in_prompt_persona(&scene, revision).await;
     let first = scene
@@ -389,9 +396,11 @@ async fn stabilize_prefix_defers_dynamic_example_lore_out_of_cached_prefix() {
     let data = scene.fixture.data();
 
     let characters = taverne::store::characters::Characters::new(data.clone());
-    let mut card = characters.read(BEA).unwrap();
-    card.card.mes_example = "<START>\n{{user}}: Hi?\n{{char}}: Welcome.".to_owned();
-    characters.edit(BEA, &card.card).unwrap();
+    characters
+        .change(BEA, |card| {
+            card.mes_example = "<START>\n{{user}}: Hi?\n{{char}}: Welcome.".to_owned();
+        })
+        .unwrap();
 
     taverne::store::worlds::Worlds::new(&data)
         .save(

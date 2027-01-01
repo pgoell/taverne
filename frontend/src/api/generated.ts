@@ -6259,11 +6259,11 @@ readonly "deleteCharacter": {
 * Changes the fields of a card and keeps its picture and its file name.
 * 
 * The body holds the V2 fields to change, by their names in `data`, such as
-* `description` or `alternate_greetings`; a field it leaves out stays as it
-* is. `extensions` is merged one level deep, so `{"extensions": {"fav": true}}`
-* leaves the other extensions in place. A field of the wrong type is taken as
-* missing, as SillyTavern reads it. Changing `name` here leaves the file name
-* alone; the rename route moves the file.
+* `description` or `alternate_greetings`. Omitted fields stay unchanged, even
+* inside `extensions` and `extensions.depth_prompt`. A known field of the wrong
+* type, such as `{"tags":"x"}` or `{"extensions":false}`, rejects the whole
+* patch with 400. Changing `name` leaves the file name alone. Use the rename
+* route to move the file.
 */
 readonly "changeCharacter": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof ChangeCharacterPathParams.Encoded)["card"], options: { readonly payload: typeof ChangeCharacterRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ChangeCharacter200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"ChangeCharacter400", ChangeCharacter400> | TaverneApiError<"ChangeCharacter404", ChangeCharacter404>, R>;
@@ -6935,7 +6935,9 @@ readonly "linkCharacterWorld": {
 * Saves the lorebook a card embeds as a lorebook and links the card to it.
 * 
 * The lorebook is named after the embedded book's `name`, else
-* `<character>'s Lorebook`, and replaces a lorebook of that name.
+* `<character>'s Lorebook`. If the name is taken, the first free name among
+* `<name> (1)`, `<name> (2)` and so on is used. Existing lorebooks stay intact.
+* The embedded book must have an `entries` array or object.
 */
 readonly "saveCharacterWorld": {
     <Config extends OperationConfig | undefined = undefined>(card: (typeof SaveCharacterWorldPathParams.Encoded)["card"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<SaveCharacterWorld200, Config>, E | HttpClientError.HttpClientError | SchemaError | TaverneApiError<"SaveCharacterWorld400", SaveCharacterWorld400> | TaverneApiError<"SaveCharacterWorld404", SaveCharacterWorld404>, R>;

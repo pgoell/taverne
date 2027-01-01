@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 use regex::{Captures, Regex};
 use serde_json::{Map, Value, json};
 
-use super::archive::{Archive, normalize};
+use super::archive::{Archive, MAX_ENTRIES, normalize};
 use super::{Card, CardError};
 use crate::format::chat::is_truthy as truthy;
 
@@ -84,8 +84,14 @@ fn json_file(archive: &mut Archive<'_>, path: &str) -> Result<Option<Value>, Car
 }
 
 fn scenarios(archive: &mut Archive<'_>, manifest: &Value) -> Result<Vec<Value>, CardError> {
+    let listed = strings(manifest.get("scenarios"));
+    if listed.len() > MAX_ENTRIES {
+        return Err(CardError::Invalid(
+            "the BYAF manifest lists too many scenarios",
+        ));
+    }
     let mut found = Vec::new();
-    for path in strings(manifest.get("scenarios")) {
+    for path in listed {
         let Some(bytes) = archive.ending(&path)? else {
             continue;
         };
@@ -107,13 +113,18 @@ fn images(
     let folder = character_path
         .rsplit_once('/')
         .map_or("", |(folder, _)| folder);
-    let mut found = Vec::new();
-    for image in character
+    let listed = character
         .get("images")
         .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    if listed.len() > MAX_ENTRIES {
+        return Err(CardError::Invalid(
+            "the BYAF character lists too many images",
+        ));
+    }
+    let mut found = Vec::new();
+    for image in listed {
         let path = text(image, "path");
         if path.is_empty() {
             continue;

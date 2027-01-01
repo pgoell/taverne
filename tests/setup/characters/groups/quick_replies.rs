@@ -2,7 +2,6 @@
 
 use axum::http::StatusCode;
 use serde_json::json;
-use taverne::format::card::Card;
 use taverne::store::characters::Characters;
 use taverne::store::chats::{Chats, Folder, Revision};
 use taverne::store::data_dir::Kind;
@@ -22,14 +21,9 @@ async fn moody(label: &str) -> (Party, String) {
     let (party, revision) = Party::new(label, answers, 5).await;
     let data = party.fixture.data();
     Characters::new(data.clone())
-        .edit(
-            "Dot",
-            &Card {
-                name: "Dot".to_owned(),
-                description: "Dot feels {{getvar::mood}}.".to_owned(),
-                ..Card::default()
-            },
-        )
+        .change("Dot", |card| {
+            card.description = "Dot feels {{getvar::mood}}.".to_owned()
+        })
         .expect("the card is edited");
     let set = json!({
         "version": 2,

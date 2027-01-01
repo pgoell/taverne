@@ -350,13 +350,11 @@ fn apply_tags_to_card(
         return Ok(None);
     }
     let characters = Characters::new(shared.data().clone());
-    let mut found = characters.read(stem)?;
-    found.card.tags = match mode {
-        ApplyMode::RecommenderOnly => found.card.tags,
-        ApplyMode::ReplaceCardTags => new_tags.to_vec(),
-        ApplyMode::MergeCardTags => merge_tag_lists(&found.card.tags, new_tags),
-    };
-    characters.edit(stem, &found.card)?;
+    let found = characters.change(stem, |card| match mode {
+        ApplyMode::RecommenderOnly => {}
+        ApplyMode::ReplaceCardTags => card.tags = new_tags.to_vec(),
+        ApplyMode::MergeCardTags => card.tags = merge_tag_lists(&card.tags, new_tags),
+    })?;
     Ok(Some(crate::store::index::profile_hash(&found.card)))
 }
 

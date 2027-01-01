@@ -223,9 +223,11 @@ async fn ask_has_the_named_character_answer_in_this_chat() {
 async fn ask_finds_the_character_by_the_nickname_char_becomes() {
     let scene = Scene::asking("script-ask-nickname", vec![quick(&["Mara here."])]).await;
     let characters = taverne::store::characters::Characters::new(scene.fixture.data());
-    let mut card = characters.read("Bea").expect("the card").card;
-    card.nickname = Some("Mara".to_owned());
-    characters.edit("Bea", &card).expect("the card is written");
+    characters
+        .change("Bea", |card| {
+            card.nickname = Some("Mara".to_owned());
+        })
+        .expect("the card is written");
 
     let events = scene.run("/ask name={{char}} Who are you?").await;
 

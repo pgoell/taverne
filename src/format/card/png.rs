@@ -89,6 +89,13 @@ fn text_chunk(keyword: &str, card: &Value) -> Vec<u8> {
 /// SillyTavern does. Every other chunk stays as it is.
 pub fn write(png: &[u8], card: &Card) -> Result<Vec<u8>, CardError> {
     let mut kept = chunks(png)?;
+    if kept.first().map(|chunk| &chunk.kind) != Some(b"IHDR")
+        || kept.last().map(|chunk| &chunk.kind) != Some(b"IEND")
+    {
+        return Err(CardError::Truncated);
+    }
+    crate::format::picture::check_dimensions(png, Some(image::ImageFormat::Png))
+        .map_err(|_| CardError::Invalid("the PNG header or dimensions are invalid"))?;
     kept.retain(|chunk| chunk.card_keyword().is_none());
     let end = kept.pop().ok_or(CardError::Truncated)?;
 

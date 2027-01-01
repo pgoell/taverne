@@ -421,7 +421,7 @@ fn lorebook_conversion_preserves_null_and_duplicate_ids_name_fallback_and_select
         ]
     });
 
-    let converted = taverne::format::lorebook::from_character_book(&raw);
+    let converted = taverne::format::lorebook::from_character_book(&raw).unwrap();
     let entries = converted["entries"].as_object().unwrap();
 
     assert_eq!(entries.len(), 4);

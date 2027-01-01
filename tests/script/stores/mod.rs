@@ -73,12 +73,8 @@ impl Folder {
     }
 
     pub fn nickname(&self, stem: &str, nickname: &str) {
-        let card = Card {
-            nickname: Some(nickname.to_owned()),
-            ..self.read_card(stem)
-        };
         Characters::new(self.data())
-            .edit(stem, &card)
+            .change(stem, |card| card.nickname = Some(nickname.to_owned()))
             .expect("the card is written");
     }
 

@@ -118,19 +118,19 @@ fn update(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
     let Some(found) = target(call)? else {
         return Ok(Piped::default());
     };
-    let mut card = found.card.clone();
-    let mut changed = false;
-    for (key, value) in call.named.all() {
-        if let Some(field) = fields::field(key)
-            && let Some(text) = value.as_text()
-        {
-            field.write(&mut card, text);
-            changed = true;
-        }
-    }
-    if changed {
+    let mut edits = call
+        .named
+        .all()
+        .iter()
+        .filter_map(|(key, value)| Some((fields::field(key)?, value.as_text()?)))
+        .peekable();
+    if edits.peek().is_some() {
         site::characters(call)
-            .edit(&found.stem, &card)
+            .change(&found.stem, |card| {
+                for (field, text) in edits {
+                    field.write(card, text);
+                }
+            })
             .map_err(site::refused)?;
     }
     Ok(Piped::Text(site::avatar(&found.stem)))

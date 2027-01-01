@@ -177,9 +177,11 @@ fn a_deleted_index_comes_back_with_the_same_answers() {
 fn an_index_from_before_nicknames_is_built_again_with_them() {
     let folder = Folder::new("index-upgrade");
     let characters = Characters::new(folder.data.clone());
-    let mut inn = characters.read("Bob").expect("the card").card;
-    inn.nickname = Some("Mara".to_owned());
-    characters.edit("Bob", &inn).expect("the card is written");
+    characters
+        .change("Bob", |card| {
+            card.nickname = Some("Mara".to_owned());
+        })
+        .expect("the card is written");
     let built = answers(&folder.index());
     let old = rusqlite::Connection::open(folder.data.index()).expect("the index file");
     old.execute_batch("ALTER TABLE card DROP COLUMN chat_name; PRAGMA user_version = 5;")

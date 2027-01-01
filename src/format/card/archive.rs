@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::io::{Cursor, Read};
 
 use zip::ZipArchive;
@@ -10,6 +11,9 @@ pub const LARGEST_ENTRY: u64 = 64 * 1024 * 1024;
 /// The most every file taverne reads from one archive may unpack to together.
 pub const LARGEST_ARCHIVE: u64 = 256 * 1024 * 1024;
 
+/// Maximum number of entries or referenced assets accepted in one archive.
+pub(super) const MAX_ENTRIES: usize = 4096;
+
 const MAC_FORK: &str = "__MACOSX";
 
 /// A ZIP archive, CharX or BYAF, read whole from memory. Opening it refuses an
@@ -19,6 +23,7 @@ const MAC_FORK: &str = "__MACOSX";
 pub(super) struct Archive<'a> {
     zip: ZipArchive<Cursor<&'a [u8]>>,
     names: Vec<String>,
+    index: HashMap<String, usize>,
     unpacked: u64,
 }
 
@@ -26,17 +31,22 @@ impl<'a> Archive<'a> {
     pub(super) fn open(bytes: &'a [u8]) -> Result<Self, CardError> {
         let mut zip = ZipArchive::new(Cursor::new(bytes))
             .map_err(|refused| CardError::Archive(refused.to_string()))?;
+        if zip.len() > MAX_ENTRIES {
+            return Err(CardError::Invalid("the archive holds too many files"));
+        }
         let mut names = Vec::with_capacity(zip.len());
+        let mut index = HashMap::with_capacity(zip.len());
         let mut claimed = 0u64;
-        for index in 0..zip.len() {
+        for pos in 0..zip.len() {
             let file = zip
-                .by_index_raw(index)
+                .by_index_raw(pos)
                 .map_err(|refused| CardError::Archive(refused.to_string()))?;
             let raw = file
                 .name()
                 .map_err(|refused| CardError::Archive(refused.to_string()))?;
             let name = normalize(&raw)?;
             claimed = claimed.saturating_add(file.size());
+            index.entry(name.clone()).or_insert(pos);
             names.push(name);
         }
         if claimed > LARGEST_ARCHIVE {
@@ -45,6 +55,7 @@ impl<'a> Archive<'a> {
         Ok(Self {
             zip,
             names,
+            index,
             unpacked: 0,
         })
     }
@@ -53,7 +64,7 @@ impl<'a> Archive<'a> {
     /// SillyTavern's `extractFilesFromZipBuffer` finds a CharX asset.
     pub(super) fn exact(&mut self, path: &str) -> Result<Option<Vec<u8>>, CardError> {
         let wanted = normalize(path)?;
-        let found = self.names.iter().position(|name| *name == wanted);
+        let found = self.index.get(&wanted).copied();
         found.map(|index| self.read(index)).transpose()
     }
 

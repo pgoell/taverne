@@ -27,6 +27,24 @@ const TOP_LEVEL_ONLY_KEYS: [&str; 5] = ["spec", "spec_version", "data", "talkati
 
 const EXTENSION_KEYS: [&str; 4] = ["talkativeness", "fav", "world", "depth_prompt"];
 
+const DEPTH_PROMPT_KEYS: [&str; 3] = ["prompt", "depth", "role"];
+
+const TEXT_FIELDS: [&str; 11] = [
+    "name",
+    "description",
+    "personality",
+    "scenario",
+    "first_mes",
+    "mes_example",
+    "creator_notes",
+    "system_prompt",
+    "post_history_instructions",
+    "creator",
+    "character_version",
+];
+
+const LIST_FIELDS: [&str; 2] = ["alternate_greetings", "tags"];
+
 /// A character card. A V1, V2 or V3 file reads into this one shape, and every
 /// key taverne does not know is kept, so a write puts it back where it was.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -76,6 +94,8 @@ pub struct DepthPrompt {
     pub prompt: String,
     pub depth: i64,
     pub role: String,
+    /// Keys inside `depth_prompt` taverne does not know.
+    pub unknown: Map<String, Value>,
 }
 
 impl Card {
@@ -89,7 +109,7 @@ impl Card {
         let source = Source { data, top };
         Self {
             name: source.text("name"),
-            nickname: as_text(source.get("nickname")),
+            nickname: source.opt_text("nickname"),
             description: source.text("description"),
             personality: source.text("personality"),
             scenario: source.text("scenario"),
@@ -152,6 +172,27 @@ impl Card {
         top
     }
 
+    /// Applies `fields` into this card's V2 `data`, merging `extensions` and
+    /// `extensions.depth_prompt` one level deep while preserving existing keys.
+    #[must_use]
+    pub fn apply_patch(&self, fields: Map<String, Value>) -> Self {
+        let mut raw = self.to_value();
+        if let Some(data) = raw.get_mut("data").and_then(Value::as_object_mut) {
+            for (key, value) in fields {
+                if key == "extensions" {
+                    if let (Some(Value::Object(held)), Value::Object(given)) =
+                        (data.get_mut("extensions"), value)
+                    {
+                        merge_extensions(held, given);
+                    }
+                    continue;
+                }
+                data.insert(key, value);
+            }
+        }
+        Self::from_value(&raw)
+    }
+
     fn data_value(&self) -> Value {
         let mut data = self.unknown_data.clone();
         data.extend(owned([
@@ -200,21 +241,28 @@ impl Default for Extensions {
 
 impl Extensions {
     fn read(source: &Source<'_>) -> Self {
-        let empty = Map::new();
-        let fields = source
-            .get("extensions")
-            .and_then(Value::as_object)
-            .unwrap_or(&empty);
+        let top_ext = source.top.get("extensions").and_then(Value::as_object);
+        let data_ext = source
+            .data
+            .and_then(|fields| fields.get("extensions"))
+            .and_then(Value::as_object);
+        let mut unknown = Map::new();
+        for fields in [top_ext, data_ext].into_iter().flatten() {
+            unknown.extend(unknown_keys(fields, |key| EXTENSION_KEYS.contains(&key)));
+        }
         Self {
-            talkativeness: as_number(fields.get("talkativeness"))
-                .or_else(|| as_number(source.get("talkativeness")))
+            talkativeness: find_layered(data_ext, top_ext, "talkativeness", as_number)
+                .or_else(|| source.number("talkativeness"))
                 .unwrap_or(DEFAULT_TALKATIVENESS),
-            fav: as_flag(fields.get("fav"))
-                .or_else(|| as_flag(source.get("fav")))
+            fav: find_layered(data_ext, top_ext, "fav", as_flag)
+                .or_else(|| source.flag("fav"))
                 .unwrap_or(false),
-            world: as_text(fields.get("world")).unwrap_or_default(),
-            depth_prompt: DepthPrompt::read(fields.get("depth_prompt")),
-            unknown: unknown_keys(fields, |key| EXTENSION_KEYS.contains(&key)),
+            world: find_layered(data_ext, top_ext, "world", as_text).unwrap_or_default(),
+            depth_prompt: DepthPrompt::read_layered(
+                data_ext.and_then(|fields| fields.get("depth_prompt")),
+                top_ext.and_then(|fields| fields.get("depth_prompt")),
+            ),
+            unknown,
         }
     }
 
@@ -236,31 +284,150 @@ impl Default for DepthPrompt {
             prompt: String::new(),
             depth: DEFAULT_DEPTH,
             role: DEFAULT_ROLE.to_owned(),
+            unknown: Map::new(),
         }
     }
 }
 
 impl DepthPrompt {
-    fn read(value: Option<&Value>) -> Self {
-        let empty = Map::new();
-        let fields = value.and_then(Value::as_object).unwrap_or(&empty);
+    fn read_layered(primary: Option<&Value>, fallback: Option<&Value>) -> Self {
+        let primary = primary.and_then(Value::as_object);
+        let fallback = fallback.and_then(Value::as_object);
+        let mut unknown = Map::new();
+        for fields in [fallback, primary].into_iter().flatten() {
+            unknown.extend(unknown_keys(fields, |key| DEPTH_PROMPT_KEYS.contains(&key)));
+        }
         Self {
-            prompt: as_text(fields.get("prompt")).unwrap_or_default(),
-            depth: as_whole(fields.get("depth")).unwrap_or(DEFAULT_DEPTH),
-            role: as_text(fields.get("role")).unwrap_or_else(|| DEFAULT_ROLE.to_owned()),
+            prompt: find_layered(primary, fallback, "prompt", as_text).unwrap_or_default(),
+            depth: find_layered(primary, fallback, "depth", as_whole).unwrap_or(DEFAULT_DEPTH),
+            role: find_layered(primary, fallback, "role", as_text)
+                .unwrap_or_else(|| DEFAULT_ROLE.to_owned()),
+            unknown,
         }
     }
 
     fn to_value(&self) -> Value {
-        Value::Object(
-            owned([
-                ("prompt", self.prompt.clone().into()),
-                ("depth", self.depth.into()),
-                ("role", self.role.clone().into()),
-            ])
-            .into_iter()
-            .collect(),
-        )
+        let mut fields = self.unknown.clone();
+        fields.extend(owned([
+            ("prompt", self.prompt.clone().into()),
+            ("depth", self.depth.into()),
+            ("role", self.role.clone().into()),
+        ]));
+        Value::Object(fields)
+    }
+}
+
+fn find_layered<T>(
+    primary: Option<&Map<String, Value>>,
+    fallback: Option<&Map<String, Value>>,
+    key: &str,
+    parse: fn(Option<&Value>) -> Option<T>,
+) -> Option<T> {
+    [primary, fallback]
+        .into_iter()
+        .flatten()
+        .filter_map(|fields| fields.get(key))
+        .filter(|value| !value.is_null())
+        .find_map(|value| parse(Some(value)))
+}
+
+/// Checks that every known V2 field in a patch object has the expected type
+/// before it is merged onto a card.
+pub fn validate_patch(fields: &Map<String, Value>) -> Result<(), &'static str> {
+    for (key, value) in fields {
+        validate_field(key, value)?;
+    }
+    Ok(())
+}
+
+fn validate_field(key: &str, value: &Value) -> Result<(), &'static str> {
+    if TEXT_FIELDS.contains(&key) {
+        return value
+            .is_string()
+            .then_some(())
+            .ok_or("a card text field must be a string");
+    }
+    if LIST_FIELDS.contains(&key) {
+        let valid = value
+            .as_array()
+            .is_some_and(|items| items.iter().all(Value::is_string));
+        return valid
+            .then_some(())
+            .ok_or("a card list field must be an array of strings");
+    }
+    match key {
+        "nickname" => (value.is_string() || value.is_null())
+            .then_some(())
+            .ok_or("nickname must be a string or null"),
+        "character_book" => (value.is_object() || value.is_null())
+            .then_some(())
+            .ok_or("character_book must be a JSON object or null"),
+        "extensions" => {
+            let ext = value
+                .as_object()
+                .ok_or("extensions must be a JSON object")?;
+            validate_extensions(ext)
+        }
+        _ => Ok(()),
+    }
+}
+
+fn validate_extensions(ext: &Map<String, Value>) -> Result<(), &'static str> {
+    if let Some(value) = ext.get("talkativeness") {
+        let valid = as_number(Some(value)).is_some_and(f64::is_finite);
+        if !valid {
+            return Err("extensions.talkativeness must be a finite number");
+        }
+    }
+    if let Some(value) = ext.get("fav")
+        && !value.is_boolean()
+    {
+        return Err("extensions.fav must be a boolean");
+    }
+    if let Some(value) = ext.get("world")
+        && !value.is_string()
+    {
+        return Err("extensions.world must be a string");
+    }
+    if let Some(value) = ext.get("depth_prompt") {
+        let prompt = value
+            .as_object()
+            .ok_or("extensions.depth_prompt must be a JSON object")?;
+        validate_depth_prompt(prompt)?;
+    }
+    Ok(())
+}
+
+fn validate_depth_prompt(prompt: &Map<String, Value>) -> Result<(), &'static str> {
+    if let Some(value) = prompt.get("prompt")
+        && !value.is_string()
+    {
+        return Err("extensions.depth_prompt.prompt must be a string");
+    }
+    if let Some(value) = prompt.get("depth")
+        && as_whole(Some(value)).is_none()
+    {
+        return Err("extensions.depth_prompt.depth must be an integer");
+    }
+    if let Some(value) = prompt.get("role")
+        && !value.is_string()
+    {
+        return Err("extensions.depth_prompt.role must be a string");
+    }
+    Ok(())
+}
+
+fn merge_extensions(held: &mut Map<String, Value>, given: Map<String, Value>) {
+    for (key, value) in given {
+        if key == "depth_prompt" {
+            if let (Some(Value::Object(kept)), Value::Object(patch)) =
+                (held.get_mut("depth_prompt"), value)
+            {
+                kept.extend(patch);
+            }
+            continue;
+        }
+        held.insert(key, value);
     }
 }
 
@@ -270,20 +437,38 @@ struct Source<'a> {
 }
 
 impl<'a> Source<'a> {
-    fn get(&self, key: &str) -> Option<&'a Value> {
+    fn values(&self, key: &str) -> impl Iterator<Item = &'a Value> {
         [self.data, Some(self.top)]
             .into_iter()
             .flatten()
-            .filter_map(|fields| fields.get(key))
-            .find(|value| !value.is_null())
+            .filter_map(move |fields| fields.get(key))
+            .filter(|value| !value.is_null())
+    }
+
+    fn get(&self, key: &str) -> Option<&'a Value> {
+        self.values(key).next()
+    }
+
+    fn opt_text(&self, key: &str) -> Option<String> {
+        self.values(key).find_map(|value| as_text(Some(value)))
     }
 
     fn text(&self, key: &str) -> String {
-        as_text(self.get(key)).unwrap_or_default()
+        self.opt_text(key).unwrap_or_default()
     }
 
     fn list(&self, key: &str) -> Vec<String> {
-        as_list(self.get(key)).unwrap_or_default()
+        self.values(key)
+            .find_map(|value| as_list(Some(value)))
+            .unwrap_or_default()
+    }
+
+    fn number(&self, key: &str) -> Option<f64> {
+        self.values(key).find_map(|value| as_number(Some(value)))
+    }
+
+    fn flag(&self, key: &str) -> Option<bool> {
+        self.values(key).find_map(|value| as_flag(Some(value)))
     }
 }
 

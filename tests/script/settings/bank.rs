@@ -216,10 +216,8 @@ fn list_gallery_answers_the_pictures_beside_the_card() {
 fn list_gallery_finds_the_card_by_its_nickname() {
     let fixture = Fixture::new("gallery-nickname");
     let characters = Characters::new(fixture.data());
-    let mut card = characters.read(super::CARD).expect("the card").card;
-    card.nickname = Some("Mara".to_owned());
     characters
-        .edit(super::CARD, &card)
+        .change(super::CARD, |card| card.nickname = Some("Mara".to_owned()))
         .expect("the card is written");
     let one = fixture.picture(super::CARD, "one.png");
 

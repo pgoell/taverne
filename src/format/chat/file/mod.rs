@@ -110,6 +110,29 @@ impl Chat {
         Self::from_lines(parse(text))
     }
 
+    /// Reads a chat file strictly for mutation, returning `None` if any line is
+    /// empty, unreadable JSON, or falsy, or if the first line is not a JSON
+    /// object. Allows an empty file or a single trailing newline.
+    #[must_use]
+    pub fn parse_strict(text: &str) -> Option<Self> {
+        if text.is_empty() {
+            return Some(Self::default());
+        }
+        let body = text.strip_suffix('\n').unwrap_or(text);
+        let mut lines = Vec::new();
+        for line in body.split('\n') {
+            let value: Value = serde_json::from_str(&escape::mark(line)).ok()?;
+            if !message::is_truthy(&value) {
+                return None;
+            }
+            lines.push(value);
+        }
+        if !lines.first().is_some_and(Value::is_object) {
+            return None;
+        }
+        Some(Self::from_lines(lines))
+    }
+
     /// A chat of `lines` as a file holds them: the header first, then the
     /// messages.
     #[must_use]
