@@ -18,13 +18,13 @@ import {
   RotateCcw,
   Trash2,
 } from "lucide";
-import { cn } from "../../../components/ui/cn.ts";
-import { Icon } from "../../../components/ui/Icon.ts";
-import { iconButton } from "../../../components/ui/Panel.ts";
-import { ChatPageMessage } from "../actions.ts";
-import { SpeakAction } from "../extensions/speech/Speak.ts";
-import { TranslateAction } from "../extensions/translate/TranslateAction.ts";
-import { type Message, shownText } from "./Message.ts";
+import { cn } from "../../../../components/ui/cn.ts";
+import { Icon } from "../../../../components/ui/Icon.ts";
+import { iconButton } from "../../../../components/ui/Panel.ts";
+import { ChatPageMessage } from "../../actions.ts";
+import { SpeakAction } from "../../extensions/speech/Speak.ts";
+import { TranslateAction } from "../../extensions/translate/TranslateAction.ts";
+import { type Message, shownText } from "../Message.ts";
 
 /** A message as the chat draws it, live while it streams. */
 export interface Shown {

@@ -16,7 +16,7 @@ import { ChatPageMessage } from "../actions.ts";
 import { PictureRow } from "../extensions/caption/PictureRow.ts";
 import { Sprite } from "../extensions/expressions/Sprite.ts";
 import { QuickReplyBar } from "../extensions/quickReplies/QuickReplyBar.ts";
-import type { Controls, Shown } from "../messages/Controls.ts";
+import type { Controls, Shown } from "../messages/controls/Controls.ts";
 import { type ChatPage as Page, parentChatOf } from "../messages/Message.ts";
 import { MessageList } from "../messages/MessageView.ts";
 import { replying, shownMessages, streaming, withRemote } from "../messages/reply/Pending.ts";

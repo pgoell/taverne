@@ -115,6 +115,8 @@ const NoteDraft = Schema.Struct({
   note: Note,
   chat: Schema.String,
   revision: Schema.String,
+  /** Whether the last save of this draft failed. */
+  refused: Schema.Boolean,
 });
 
 const NotePanelModel = Schema.Struct({
@@ -125,21 +127,40 @@ const NotePanelModel = Schema.Struct({
 });
 type NotePanelModel = typeof NotePanelModel.Type;
 
+const MOVED = "The chat has changed since you began this note. Save again to keep yours.";
+
 const activeDraft = (model: NotePanelModel, chat: string) =>
   model.draft !== null && model.draft.chat === chat ? model.draft : null;
 
+const NotePanelProps = Schema.Struct({
+  owner: Owner,
+  chat: Schema.String,
+  revision: Schema.String,
+  note: Note,
+});
+type NotePanelProps = typeof NotePanelProps.Type;
+
 const NotePanelDef = Html.component({
   name: "NotePanel",
-  props: Schema.Struct({
-    owner: Owner,
-    chat: Schema.String,
-    revision: Schema.String,
-    note: Note,
-  }),
+  props: NotePanelProps,
   model: NotePanelModel,
   message: NotePanelMessage,
   events: NotePanelEvents,
 });
+
+/** The draft after `change`, started from the chat's own note when none is open. */
+const redrafted = (
+  { model, props }: { readonly model: NotePanelModel; readonly props: NotePanelProps },
+  change: (note: Note) => Note,
+) => {
+  const draft = activeDraft(model, props.chat) ?? {
+    note: props.note,
+    chat: props.chat,
+    revision: props.revision,
+    refused: false,
+  };
+  return { ...draft, note: change(draft.note) };
+};
 
 type H = Html.H<NotePanelMessage>;
 
@@ -211,6 +232,7 @@ const view = NotePanelDef.fragment((h, model: NotePanelModel) => {
   const draft = activeDraft(model, h.props.chat);
   const note = draft?.note ?? h.props.note;
   const dirty = draft !== null;
+  const moved = draft?.refused === true && draft.revision !== h.props.revision;
   return h.aside
     .class(sideSheet("sm:w-[26rem] lg:w-[26rem]"))
     .attr("aria-label", "Author's note")
@@ -284,7 +306,7 @@ const view = NotePanelDef.fragment((h, model: NotePanelModel) => {
             h.span
               .class(cn("mr-auto text-sm text-destructive"))
               .attr("role", "alert")
-              .children(model.error),
+              .children(moved ? `${model.error} ${MOVED}` : model.error),
           model.error === "" &&
             model.status !== "" &&
             h.span
@@ -320,28 +342,10 @@ export const NotePanelNoDeps = NotePanelDef.make({
   subscriptions: ({ model, props }) =>
     closeOnEscape(activeDraft(model, props.chat) === null, NotePanelMessage.ClickedClose()),
   update: {
-    UpdatedPrompt: ($, { text }) => {
-      const current = activeDraft($.model, $.props.chat);
-      return $.evolve({
-        draft: {
-          note: { ...(current?.note ?? $.props.note), prompt: text },
-          chat: current?.chat ?? $.props.chat,
-          revision: current?.revision ?? $.props.revision,
-        },
-        status: "",
-      });
-    },
-    UpdatedNumber: ($, { field: name, value }) => {
-      const current = activeDraft($.model, $.props.chat);
-      return $.evolve({
-        draft: {
-          note: withNumber(current?.note ?? $.props.note, name, value),
-          chat: current?.chat ?? $.props.chat,
-          revision: current?.revision ?? $.props.revision,
-        },
-        status: "",
-      });
-    },
+    UpdatedPrompt: ($, { text }) =>
+      $.evolve({ draft: redrafted($, (note) => ({ ...note, prompt: text })), status: "" }),
+    UpdatedNumber: ($, { field: name, value }) =>
+      $.evolve({ draft: redrafted($, (note) => withNumber(note, name, value)), status: "" }),
     ClickedDiscard: ($) => $.evolve({ draft: null, status: "", error: "" }),
     ClickedClose: ($) => $.emit(NotePanelEvents.RequestedClose()),
     ClickedSave: ($) => {
@@ -350,17 +354,27 @@ export const NotePanelNoDeps = NotePanelDef.make({
       if (draft.chat !== $.props.chat) {
         return $.evolve({ draft: null, status: "", error: "" });
       }
-      return $.evolve({ status: "Saving…", error: "" }).run(
+      const revision = draft.refused ? $.props.revision : draft.revision;
+      return $.evolve({
+        draft: { ...draft, revision, refused: false },
+        status: "Saving…",
+        error: "",
+      }).run(
         SaveNote.make({
           owner: $.props.owner,
           chat: draft.chat,
-          revision: draft.revision,
+          revision,
           ...draft.note,
         }),
       );
     },
     SucceededSave: ($) => $.evolve({ draft: null, status: "Saved.", error: "" }),
-    FailedSave: ($, { reason }) => $.evolve({ status: "", error: reason }),
+    FailedSave: ($, { reason }) =>
+      $.evolve({
+        draft: (draft) => (draft === null ? null : { ...draft, refused: true }),
+        status: "",
+        error: reason,
+      }),
   },
   view,
 });
@@ -369,7 +383,8 @@ export const NotePanelNoDeps = NotePanelDef.make({
  * The right column for the chat's author's note: the text, how often it goes
  * in, and where. A save writes SillyTavern's own `chat_metadata` keys at the
  * revision the chat was read at, so a change made against a stale read is
- * refused rather than silently overwriting another writer's note.
+ * refused rather than silently overwriting another writer's note. Saving
+ * again after a refusal goes out at the revision the chat has by then.
  */
 export const NotePanel = NotePanelNoDeps.pipe(
   Component.provide(SaveNote.layer.pipe(Layer.provide(Taverne.layer()))),

@@ -86,6 +86,31 @@ describe("NotePanel revision and chat pinning", () => {
     }).pipe(Effect.scoped, Effect.runSync);
   });
 
+  it("saves a refused note at the chat's newer revision, after saying the chat moved", () => {
+    Effect.gen(function* () {
+      const props = { owner: { card: "Alice" }, chat: "Morning", note: defaults };
+      const saving = (revision: string) =>
+        SaveNote.make({
+          owner: props.owner,
+          chat: props.chat,
+          revision,
+          ...defaults,
+          prompt: "Rain.",
+        });
+      const s = yield* HtmlScene.make(NotePanelNoDeps, { ...props, revision: "rev-1" });
+      const save = () => s.click(Locator.text("Save note", { exact: true }));
+      s.type(Locator.tag("textarea"), "Rain.");
+      save()
+        .expectHas(saving("rev-1"))
+        .resolve(SaveNote, NotePanelMessage.FailedSave({ reason: "stale" }));
+      s.expect(Locator.text("Save again to keep yours.")).toHaveCount(0);
+      s.props({ ...props, revision: "rev-2" });
+      s.expect(Locator.text("Save again to keep yours.")).toHaveCount(1);
+      save().expectHas(saving("rev-2")).resolve(SaveNote, NotePanelMessage.SucceededSave());
+      s.expect(Locator.text("Saved.")).toHaveCount(1);
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+
   it("aborts saving if the active chat changed after editing began", () => {
     Effect.gen(function* () {
       const s = yield* Story.make(NotePanelNoDeps, {

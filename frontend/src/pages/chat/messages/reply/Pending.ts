@@ -4,7 +4,7 @@ import { Taverne, withReason } from "../../../../api/Taverne.ts";
 import { byOwner, Owner } from "../../../../queries/chats/Owner.ts";
 import type { Arriving } from "../../../../queries/chats/RemoteReply.ts";
 import { type AskedKind, ChatPageMessage } from "../../actions.ts";
-import type { Shown } from "../Controls.ts";
+import type { Shown } from "../controls/Controls.ts";
 import { ChatPage, Message } from "../Message.ts";
 
 /**
@@ -122,9 +122,8 @@ const lastRound = (page: ChatPage): number => {
   while (at > 0) {
     const message = messages[at - 1];
     if (message === undefined || message.is_user === true || message.is_system === true) break;
-    if (wanted === null) return page.start + at - 1;
     const own = message.extra?.gen_id ?? null;
-    if (own !== wanted) break;
+    if (wanted !== null && own !== null && own !== wanted) break;
     at -= 1;
   }
   return page.start + at;

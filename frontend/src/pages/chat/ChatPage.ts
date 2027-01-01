@@ -42,7 +42,16 @@ import {
   drafted,
   stillAttached,
 } from "./extensions/caption/PictureRow.ts";
-import { nextSwipe } from "./messages/Controls.ts";
+import { nextSwipe } from "./messages/controls/Controls.ts";
+import {
+  cancelledEdit,
+  clickedEdit,
+  failedEdit,
+  settledEdit,
+  submittedEdit,
+  succeededEdit,
+  updatedEdit,
+} from "./messages/controls/Edit.ts";
 import {
   ended,
   LoadEarlier,
@@ -57,30 +66,26 @@ import { StopReply, StreamReply } from "./messages/reply/Stream.ts";
 import {
   asked,
   ChatPageDef,
-  cancelledEdit,
   cardOf,
   clickedDelete,
   clickedDeleteNow,
-  clickedEdit,
   clickedImpersonate,
   closed,
   closeOverlayKey,
   completedWaitForUndo,
-  failedEdit,
   failedSwipe,
   growStreamed,
   lastOf,
-  loadedPage,
+  lostReply,
   occupied,
   openChat,
   pickedSwipe,
   restored,
   sending,
-  submittedEdit,
-  succeededEdit,
+  settledSend,
+  settledSwipe,
   succeededSwipe,
   target,
-  updatedEdit,
 } from "./page/def.ts";
 import { ImportChatFile } from "./page/menu/BackupPicker.ts";
 import { view } from "./page/view.ts";
@@ -122,6 +127,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     picking: false,
     picture: null,
     sent: null,
+    lost: null,
     lightbox: null,
     earlier: null,
     loadingEarlier: false,
@@ -149,7 +155,9 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const next = asked($, "send", { text: $.model.draft, member: null, auto: false });
       return next === undefined
         ? $.model
-        : $.evolve({ ...sending($.model), cacheBreak: null, reply: next.reply }).run(next.stream);
+        : $.evolve({ ...sending($.model, next.chat), cacheBreak: null, reply: next.reply }).run(
+            next.stream,
+          );
     },
     AskedReply: ($, { kind }) => {
       const next = asked($, kind, { text: "", member: null, auto: false });
@@ -161,7 +169,9 @@ export const ChatPageNoDeps = ChatPageDef.make({
       const next = asked($, "send", { text: $.model.draft, member, auto: false });
       return next === undefined
         ? $.model
-        : $.evolve({ ...sending($.model), cacheBreak: null, reply: next.reply }).run(next.stream);
+        : $.evolve({ ...sending($.model, next.chat), cacheBreak: null, reply: next.reply }).run(
+            next.stream,
+          );
     },
     ClickedAuto: ($) => {
       const open = target($);
@@ -171,7 +181,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
       return next === undefined
         ? $.model
         : $.evolve({
-            ...sending($.model),
+            ...sending($.model, next.chat),
             cacheBreak: null,
             menu: false,
             reply: next.reply,
@@ -243,15 +253,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
       }),
     FailedReply: ($, { reason }) =>
       $.evolve({ ...restored($.model), reply: null, impersonating: false, notice: reason }),
-    LostReply: ($) =>
-      $.model.sent !== null
-        ? $.evolve({
-            ...restored($.model),
-            reply: null,
-            impersonating: false,
-            notice: "Connection lost before the message could be sent.",
-          })
-        : $.evolve({ reply: null, impersonating: false, sent: null }),
+    LostReply: lostReply,
     ClickedEdit: clickedEdit,
     UpdatedEdit: updatedEdit,
     SubmittedEdit: submittedEdit,
@@ -350,7 +352,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
     PickedSwipe: pickedSwipe,
     SucceededSwipe: succeededSwipe,
     FailedSwipe: failedSwipe,
-    LoadedPage: loadedPage,
+    LoadedPage: ($) => $.evolve({ ...settledSwipe($), ...settledSend($), ...settledEdit($) }),
     ChangedChat: ($) => $.model,
     OpenedChat: ($, { chat }) =>
       $.evolve({ confirmingChatDelete: false, history: false }).run(openChat($.props.owner, chat)),

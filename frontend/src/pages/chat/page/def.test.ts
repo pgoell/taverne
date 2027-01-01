@@ -11,14 +11,12 @@ import { AppRoute } from "../../../routes.ts";
 import {
   ChatPageMessage,
   DeleteMessage,
-  EditMessage,
   PickSwipe,
   SwitchMessageLook,
   WaitForUndo,
 } from "../actions.ts";
 import { ChatPageNoDeps } from "../ChatPage.ts";
 import type { Picture } from "../extensions/caption/PictureRow.ts";
-import { FocusAtEnd } from "../messages/Controls.ts";
 import { formatCost, type Message, parentChatOf, usageBadge } from "../messages/Message.ts";
 import { StreamReply } from "../messages/reply/Stream.ts";
 import { closeOverlayKey, restored, sending } from "./def.ts";
@@ -30,12 +28,12 @@ const door: Picture = { url: "/user/images/Bea/1.png", kind: "image", captioning
 
 describe("sending", () => {
   it("empties the composer and keeps what it held", () => {
-    expect(sending({ draft: "hello", picture: door })).toEqual({
+    expect(sending({ draft: "hello", picture: door }, "Morning")).toEqual({
       draft: "",
       notice: "",
       tray: false,
       picture: null,
-      sent: { draft: "hello", picture: door },
+      sent: { draft: "hello", picture: door, chat: "Morning" },
     });
   });
 });
@@ -390,33 +388,6 @@ describe("chat state safety", () => {
       return s;
     });
 
-  it("pins revision on edit and preserves text when saving fails", () => {
-    Effect.gen(function* () {
-      const s = yield* opened(alice, say("Old"));
-      s.click(Locator.attr("aria-label", "Edit")).expectMount(FocusAtEnd({}));
-      s.type(Locator.attr("aria-label", "Message text"), "Revised text");
-      s.loaded("page", pageOf([say("Changed remotely")], "rev-2"));
-      const saveCmd = EditMessage.make({
-        owner: { card: "Alice" },
-        chat: "Morning",
-        revision: "rev-1",
-        index: 0,
-        text: "Revised text",
-      });
-      s.click(Locator.text("Save", { exact: true })).expectHas(saveCmd);
-      expect(s.get(Locator.text("Saving…", { exact: true })).attrs?.disabled).toBe("");
-      expect(s.get(Locator.attr("aria-label", "Message text")).attrs?.disabled).toBe("");
-      s.resolve(EditMessage, ChatPageMessage.FailedEdit({ reason: "stale revision" }));
-      expect(s.get(Locator.attr("aria-label", "Message text")).attrs?.disabled).toBeUndefined();
-      s.expect(Locator.text("stale revision")).toHaveCount(1);
-
-      s.click(Locator.text("Save", { exact: true }))
-        .expectHas(saveCmd)
-        .resolve(EditMessage, ChatPageMessage.SucceededEdit());
-      s.expect(Locator.attr("aria-label", "Message text")).toHaveCount(0);
-    }).pipe(Effect.scoped, Effect.runSync);
-  });
-
   it("aborts edit and delete when the active chat changes", () => {
     Effect.gen(function* () {
       const s = yield* storyOf(say("Old"));
@@ -467,17 +438,42 @@ describe("chat state safety", () => {
     }).pipe(Effect.scoped, Effect.runSync);
   });
 
-  it("restores unsent draft and picture with a notice on LostReply before SavedMessage", () => {
+  it("gives a lost send back only once a fresh page shows the chat never moved", () => {
+    const text = "Don't lose this";
+    const afterLoss = (fresh: ReturnType<typeof pageOf>) =>
+      Effect.gen(function* () {
+        const s = yield* storyOf(say("Hi."));
+        s.send(ChatPageMessage.UpdatedDraft({ text, caret: 15 }));
+        s.send(ChatPageMessage.AttachedPicture({ url: door.url, kind: "image" }));
+        s.send(ChatPageMessage.SubmittedDraft())
+          .expectHas(StreamReply)
+          .resolve(StreamReply, ChatPageMessage.LostReply());
+        s.loaded("page", pageOf([say("Hi.")]), { waiting: true });
+        expect(s.model).toMatchObject({ draft: "", picture: null, notice: "" });
+        s.loaded("page", fresh);
+        expect(s.model.lost).toBeNull();
+        return s.model;
+      }).pipe(Effect.scoped, Effect.runSync);
+
+    const unsent = afterLoss(pageOf([say("Hi.")]));
+    expect(unsent).toMatchObject({ draft: text, picture: door });
+    expect(unsent.notice).toContain("before the message could be sent");
+
+    const user: Message = { name: "You", is_user: true, mes: text };
+    const saved = afterLoss(pageOf([say("Hi."), user], "rev-2"));
+    expect(saved).toMatchObject({ draft: "", picture: null, notice: "" });
+  });
+
+  it("calls no lost impersonation an unsent message", () => {
     Effect.gen(function* () {
       const s = yield* storyOf(say("Hi."));
-      s.send(ChatPageMessage.UpdatedDraft({ text: "Don't lose this", caret: 15 }));
-      s.send(ChatPageMessage.AttachedPicture({ url: door.url, kind: "image" }));
-      s.send(ChatPageMessage.SubmittedDraft())
+      s.send(ChatPageMessage.UpdatedDraft({ text: "My notes", caret: 8 }));
+      s.send(ChatPageMessage.ClickedImpersonate())
         .expectHas(StreamReply)
         .resolve(StreamReply, ChatPageMessage.LostReply());
-      expect(s.model.draft).toBe("Don't lose this");
-      expect(s.model.picture).toEqual(door);
-      expect(s.model.notice).not.toBe("");
+      s.loaded("page", pageOf([say("Hi.")]), { waiting: true });
+      s.loaded("page", pageOf([say("Hi.")]));
+      expect(s.model).toMatchObject({ draft: "My notes", notice: "", lost: null });
     }).pipe(Effect.scoped, Effect.runSync);
   });
 

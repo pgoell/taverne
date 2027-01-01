@@ -19,7 +19,7 @@ import {
   Swipes,
   Toolbar,
   TouchSwipe,
-} from "./Controls.ts";
+} from "./controls/Controls.ts";
 import {
   authorOf,
   type Message,

@@ -108,39 +108,24 @@ describe("prependEarlier and shownMessages", () => {
 });
 
 describe("started parity for group last_round and media-only sends", () => {
-  it("regenerates only the final message when it has no gen_id", () => {
-    const page = pageOf([
-      { name: "You", is_user: true, mes: "hi" },
-      { name: "Ada", is_user: false, mes: "older" },
-      { name: "Bea", is_user: false, mes: "latest" },
-    ]);
-    const reply = started({
+  const regenerated = (round: ReadonlyArray<Message>) =>
+    started({
       kind: "regenerate",
       text: "",
-      page,
+      page: pageOf([{ name: "You", is_user: true, mes: "hi" }, ...round]),
       speaker: null,
       user: "You",
       auto: false,
-    });
-    expect(reply?.base).toBe(2);
+    })?.base;
+
+  it("regenerates the whole round when no message carries a gen_id", () => {
+    expect(regenerated([msg("older"), msg("latest")])).toBe(1);
   });
 
-  it("stops regenerating a group round when an earlier message lacks a matching gen_id", () => {
-    const page = pageOf([
-      { name: "You", is_user: true, mes: "hi" },
-      { name: "Ada", is_user: false, mes: "no id" },
-      { name: "Bea", is_user: false, mes: "round 2a", extra: { gen_id: "g2" } },
-      { name: "Cleo", is_user: false, mes: "round 2b", extra: { gen_id: "g2" } },
-    ]);
-    const reply = started({
-      kind: "regenerate",
-      text: "",
-      page,
-      speaker: null,
-      user: "You",
-      auto: false,
-    });
-    expect(reply?.base).toBe(2);
+  it("ends a round only at another gen_id, not at a message without one", () => {
+    const round = (mes: string, gen_id: string): Message => ({ ...msg(mes), extra: { gen_id } });
+    expect(regenerated([msg("no id"), round("2a", "g2"), round("2b", "g2")])).toBe(1);
+    expect(regenerated([round("1", "g1"), round("2a", "g2"), round("2b", "g2")])).toBe(2);
   });
 
   it("builds an optimistic user message for media-only sends even when text is empty", () => {
