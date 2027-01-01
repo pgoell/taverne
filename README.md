@@ -10,6 +10,7 @@ Needs [mise](https://mise.jdx.dev).
 mise install      # python, rust, cargo-nextest, cargo-deny, cargo-machete, bun, lefthook, cocogitto, jq
 mise run install  # git hooks + dependencies
 mise run test     # nextest and doctests, vitest
+mise run test:e2e # the built server and frontend in Chromium, against a fake provider (needs Node)
 mise run lint     # rustfmt, clippy, cargo-deny, cargo-machete, biome, tsc, oxlint (lint:classes)
 mise run fe:dev   # the frontend on Vite's dev server
 ```
