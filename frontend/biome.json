@@ -1,6 +1,6 @@
 {
   "files": {
-    "includes": ["src/**", "!src/api/generated.ts"]
+    "includes": ["src/**", "e2e/**", "!src/api/generated.ts"]
   },
   "formatter": {
     "indentStyle": "space",

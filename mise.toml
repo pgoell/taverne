@@ -28,6 +28,16 @@ run = [
   "cd frontend && bun --bun run vitest run",
 ]
 
+[tasks."test:e2e"]
+description = "Drive the built server and frontend in Chromium, against a fake provider"
+env = { PLAYWRIGHT_SKIP_BROWSER_GC = "1" }
+run = [
+  "cargo build",
+  "cd frontend && bun --bun run vite build",
+  "cd frontend && bun run playwright install --only-shell chromium",
+  "cd frontend && bun run playwright test -c e2e",
+]
+
 [tasks."check:data"]
 description = "Read every card, chat, world and preset of a SillyTavern data folder, without writing"
 usage = '''
