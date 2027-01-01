@@ -3,7 +3,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -17,6 +17,14 @@ use crate::store::pictures::{Album, Pictures, Size};
 /// for a year when the URL names the version it wants.
 pub(crate) const ASK_AGAIN: &str = "private, no-cache";
 pub(crate) const KEEP: &str = "private, max-age=31536000, immutable";
+
+const INERT: [(HeaderName, &str); 2] = [
+    (
+        header::CONTENT_SECURITY_POLICY,
+        "sandbox; default-src 'none'",
+    ),
+    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+];
 
 /// Which version of a picture the URL asks for.
 #[derive(Debug, Default, Deserialize, IntoParams)]
@@ -32,7 +40,9 @@ pub struct Pinned {
 
 /// The `size` copy of the album's picture `name` as an answer, with an `ETag`
 /// and, when `asked` already holds that version, as 304 Not Modified without
-/// reading the picture. The file work runs off the async workers, so a page
+/// reading the picture. A picture can be an SVG, which a browser that opens it
+/// by itself runs as a page of taverne's, so the answer tells it to run
+/// nothing. The file work runs off the async workers, so a page
 /// of cold pictures cannot hold up the chats and lists asked for beside them.
 pub(crate) async fn shown(
     shared: &Shared,
@@ -45,7 +55,7 @@ pub(crate) async fn shown(
     let pictures = Pictures::new(shared.data().clone());
     let held = asked.get(header::IF_NONE_MATCH).cloned();
     let keep = if pinned.v.is_some() { KEEP } else { ASK_AGAIN };
-    tokio::task::spawn_blocking(move || {
+    let answer = tokio::task::spawn_blocking(move || {
         let tag = format!("\"{}\"", pictures.version(album, &name)?);
         if held.is_some_and(|held| matches(&held, &tag)) {
             return Ok((
@@ -69,7 +79,8 @@ pub(crate) async fn shown(
             .into_response())
     })
     .await
-    .map_err(|_| Error::new(Code::Internal, "the server failed to read a picture"))?
+    .map_err(|_| Error::new(Code::Internal, "the server failed to read a picture"))?;
+    answer.map(|answer: Response| (INERT, answer).into_response())
 }
 
 /// Whether an `If-None-Match` list names `tag`, by RFC 9110's weak comparison

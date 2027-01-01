@@ -8,7 +8,7 @@ use utoipa_axum::routes;
 use crate::api::error::{Code, Error, Failure};
 use crate::api::guard;
 use crate::api::state::Shared;
-use crate::store::data_dir::archive::{ImportReport, export_zip, import_zip};
+use crate::store::data_dir::archive::{ArchiveError, ImportReport, export_zip, import_zip};
 use crate::store::data_dir::changes::Change;
 
 /// Maximum raw `.zip` upload accepted by `POST /api/workspace/import` (256 MiB).
@@ -73,11 +73,13 @@ async fn import(
     body: Bytes,
 ) -> Result<axum::Json<ImportReport>, Error> {
     let data = shared.data().clone();
-    let report = tokio::task::spawn_blocking(move || import_zip(&data, &body))
+    let imported = tokio::task::spawn_blocking(move || import_zip(&data, &body))
         .await
-        .map_err(|_| Error::new(Code::Internal, "the server failed to import the workspace"))??;
-    shared.changes().announce(Change::Resync);
-    Ok(axum::Json(report))
+        .map_err(|_| Error::new(Code::Internal, "the server failed to import the workspace"))?;
+    if matches!(imported, Ok(_) | Err(ArchiveError::HalfPlaced(_))) {
+        shared.changes().announce(Change::Resync);
+    }
+    Ok(axum::Json(imported?))
 }
 
 /// Workspace backup export and import routes.

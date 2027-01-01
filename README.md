@@ -85,6 +85,9 @@ requests (custom providers, text completion servers, embeddings, translation,
 TTS, tool webhooks and card imports) to `http`/`https` public IP addresses,
 validating literal hosts, DNS answers and up to five redirect hops against
 private, loopback, link-local/IMDS, CGNAT and IPv4-mapped/NAT64 IPv6 ranges.
+taverne then connects directly and ignores `HTTP_PROXY`, `HTTPS_PROXY` and
+`ALL_PROXY`, because a proxy resolves the host itself and would get around that
+check; without the setting those variables are honoured.
 
 **Whether it serves the frontend.** `TAVERNE_WEB` names the folder of the built
 frontend, the `frontend/dist` that `mise run fe:build` writes, and taverne then
@@ -147,6 +150,10 @@ overridden). Any non-positive or non-integer value fails startup:
   and `_taverne`. Writes through `DataDir` check the replacement delta when
   overwriting an existing file, stream with a bounded copy so oversized inputs
   cannot overshoot the cap, and answer `413` (`quota_exceeded`) when full.
+  The vector storage and the Discover store in `_taverne` stop at 90 % of the
+  cap with the same error, so that filling them leaves room to save chats. A
+  workspace import is unpacked beside the files it replaces first, and is
+  refused whole when the outcome would pass the cap.
 - `TAVERNE_MAX_UPLOAD_BYTES`: caps individual HTTP upload bodies to
   `min(cap, route_default)` and caps card URL downloads in `/api/characters/import-url`,
   answering `413` (`payload_too_large`) when exceeded.
@@ -172,8 +179,10 @@ connection in use as a new profile.
 Vector storage embeds through the source its settings name
 (`GET /api/vectors/settings`): OpenRouter with the key above, OpenAI with
 `OPENAI_API_KEY` or the stored `api_key_openai`, vLLM with the stored
-`api_key_vllm`. The embeddings live in `_taverne/vectors.sqlite`, which, like
-the index, can be deleted at any time and is rebuilt on the next turn.
+`api_key_vllm`. The OpenAI key goes to `https://api.openai.com` alone: an
+alternative endpoint set for the OpenAI source is asked without a key. The
+embeddings live in `_taverne/vectors.sqlite`, which, like the index, can be
+deleted at any time and is rebuilt on the next turn.
 
 **What it logs.** `RUST_LOG` sets the level, `info` when it is unset. Each
 request leaves one line with its method, path, status and how long it took. No

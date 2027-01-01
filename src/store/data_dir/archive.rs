@@ -10,7 +10,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::store::data_dir::{
-    DataDir, DataDirError, Durability, Kind, USER, safe_name, sync_folder,
+    DataDir, DataDirError, Kind, USER, quota, safe_name, sync_folder, temp_name,
 };
 
 /// Default upper bound on file count in one workspace archive.
@@ -82,6 +82,10 @@ pub enum ArchiveError {
     Data(#[from] DataDirError),
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
+    /// The import failed while it put the unpacked files in place, so some of
+    /// the user folder's files may be the archive's already.
+    #[error("the import stopped partway: {0}")]
+    HalfPlaced(Box<Self>),
 }
 
 /// Exports `default-user/` into a portable SillyTavern `.zip` archive using
@@ -123,7 +127,9 @@ pub fn import_zip(data: &DataDir, bytes: &[u8]) -> Result<ImportReport, ArchiveE
 }
 
 /// Imports a SillyTavern `.zip` archive into `default-user/` enforcing
-/// `limits`.
+/// `limits`. The whole archive is unpacked into a hidden folder beside the
+/// user's own first, so one that turns out broken, too large or past the disk
+/// quota replaces nothing.
 pub fn import_zip_with_limits(
     data: &DataDir,
     bytes: &[u8],
@@ -138,21 +144,99 @@ pub fn import_zip_with_limits(
     }
     check_archive_paths(&mut archive)?;
 
+    let staging = data.user().join(temp_name());
+    let done = stage(data, &mut archive, limits, &staging).and_then(|(files, report)| {
+        place(data, &staging, &files)?;
+        Ok(report)
+    });
+    drop(fs::remove_dir_all(&staging));
+    if let Some(mut quota) = data.hold_quota() {
+        quota.forget();
+    }
+    done
+}
+
+/// Unpacks the archive's allowed entries under `staging` and answers their
+/// paths, relative to the user folder.
+fn stage(
+    data: &DataDir,
+    archive: &mut ZipArchive<Cursor<&[u8]>>,
+    limits: Limits,
+    staging: &Path,
+) -> Result<(BTreeSet<PathBuf>, ImportReport), ArchiveError> {
     let mut report = ImportReport::default();
-    let mut folders = BTreeSet::new();
-    let imported = (0..archive.len()).try_for_each(|index| {
+    let mut files = BTreeSet::new();
+    for index in 0..archive.len() {
         let entry = archive
             .by_index(index)
             .map_err(|_| ArchiveError::InvalidArchive)?;
-        import_entry(data, entry, limits, &mut report, &mut folders)
-    });
+        if entry.is_dir() {
+            continue;
+        }
+        let Some(relative) = destination(&entry)? else {
+            report.skipped += 1;
+            continue;
+        };
+        let bytes = read_bounded(entry, limits, report.bytes)?;
+        report.imported += 1;
+        report.bytes = report.bytes.saturating_add(bytes.len() as u64);
+        if let Some(quota) = data.disk_quota.as_deref()
+            && report.bytes > quota.max_bytes
+        {
+            let limit = quota.max_bytes;
+            return Err(DataDirError::QuotaExceeded { limit }.into());
+        }
+        let path = staging.join(&relative);
+        write_staged(&path, &bytes).map_err(|source| ArchiveError::Io { path, source })?;
+        files.insert(relative);
+    }
+    Ok((files, report))
+}
+
+fn write_staged(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let mut file = File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+/// Moves the staged `files` over the user folder's own, once the disk quota
+/// has room for the outcome and every folder they go in is there.
+fn place(data: &DataDir, staging: &Path, files: &BTreeSet<PathBuf>) -> Result<(), ArchiveError> {
+    let mut moves: Vec<_> = files
+        .iter()
+        .map(|file| (staging.join(file), data.user().join(file)))
+        .collect();
+    let mut held = data.hold_quota();
+    if let Some(quota) = &mut held {
+        let replaced = moves.iter().map(|(_, to)| quota::file_bytes(to)).sum();
+        quota.admit_staged(replaced)?;
+        moves.sort_by_cached_key(|(from, to)| quota::file_bytes(from) > quota::file_bytes(to));
+        quota.forget();
+    }
+    let folders: BTreeSet<_> = moves.iter().filter_map(|(_, to)| to.parent()).collect();
     for folder in &folders {
-        sync_folder(folder).map_err(|source| ArchiveError::Io {
-            path: folder.clone(),
+        fs::create_dir_all(folder).map_err(|source| ArchiveError::Io {
+            path: folder.to_path_buf(),
             source,
         })?;
     }
-    imported.map(|()| report)
+    let moved = moves
+        .iter()
+        .try_for_each(|(from, to)| data.rename_held(from, to))
+        .map_err(ArchiveError::from);
+    drop(held);
+    let synced = folders.iter().try_for_each(|folder| {
+        sync_folder(folder).map_err(|source| ArchiveError::Io {
+            path: folder.to_path_buf(),
+            source,
+        })
+    });
+    moved
+        .and(synced)
+        .map_err(|error| ArchiveError::HalfPlaced(Box::new(error)))
 }
 
 struct Exporter {
@@ -307,42 +391,14 @@ fn is_symlink<R: Read>(entry: &ZipFile<'_, R>) -> bool {
             .is_some_and(|mode| (mode & SYMLINK_MASK) == SYMLINK_BITS)
 }
 
-fn import_entry<R: Read>(
-    data: &DataDir,
-    entry: ZipFile<'_, R>,
-    limits: Limits,
-    report: &mut ImportReport,
-    folders: &mut BTreeSet<PathBuf>,
-) -> Result<(), ArchiveError> {
-    if entry.is_dir() {
-        return Ok(());
+/// Where under the user folder `entry` goes, or `None` for one an import
+/// leaves out.
+fn destination<R: Read>(entry: &ZipFile<'_, R>) -> Result<Option<PathBuf>, ArchiveError> {
+    if is_symlink(entry) {
+        return Ok(None);
     }
-    if is_symlink(&entry) {
-        report.skipped += 1;
-        return Ok(());
-    }
-    let raw = entry
-        .name()
-        .map_err(|_| ArchiveError::InvalidArchive)?
-        .into_owned();
-    let Some(segments) = allowed_segments(&raw) else {
-        report.skipped += 1;
-        return Ok(());
-    };
-
-    let bytes = read_bounded(entry, limits, report.bytes)?;
-    let len = bytes.len() as u64;
-    let mut dest = data.user().to_path_buf();
-    for segment in &segments {
-        dest.push(segment);
-    }
-    data.write_with_mode(&dest, &mut Cursor::new(&bytes), false, Durability::FileOnly)?;
-    if let Some(folder) = dest.parent() {
-        folders.insert(folder.to_path_buf());
-    }
-    report.imported += 1;
-    report.bytes = report.bytes.saturating_add(len);
-    Ok(())
+    let raw = entry.name().map_err(|_| ArchiveError::InvalidArchive)?;
+    Ok(allowed_segments(&raw).map(PathBuf::from_iter))
 }
 
 fn read_bounded<R: Read>(

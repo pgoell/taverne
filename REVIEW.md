@@ -84,7 +84,9 @@ Delete a row that no longer fires. For example:
   `Policy::PublicOnly` restricts schemes to `http`/`https`, rejects literal
   non-public IPs and `localhost`, validates DNS resolution through a custom
   `reqwest::dns::Resolve` returning only public `SocketAddr`s, and checks every
-  redirect hop (max 5). Never introduce a raw `reqwest::Client` that bypasses
+  redirect hop (max 5). It also calls `no_proxy()`, because a proxy named by
+  `HTTP_PROXY` or `HTTPS_PROXY` would resolve the host itself and get around
+  the resolver. Never introduce a raw `reqwest::Client` that bypasses
   it.
 
 ## Design

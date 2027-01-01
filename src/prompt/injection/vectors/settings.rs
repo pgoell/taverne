@@ -16,8 +16,8 @@ use crate::store::settings::personas::Role;
 pub enum Source {
     /// OpenRouter, with the OpenRouter key: `openrouter_model`.
     OpenRouter { model: String },
-    /// OpenAI, with its key: `openai_model`, sent to `alt_endpoint_url` when
-    /// `use_alt_endpoint` is set.
+    /// OpenAI's `openai_model`, sent to `alt_endpoint_url` when
+    /// `use_alt_endpoint` is set. Only `https://api.openai.com` gets the key.
     OpenAi { model: String, url: Option<String> },
     /// A vLLM server or any other that speaks OpenAI's embeddings API, at
     /// `alt_endpoint_url`: `vllm_model`.

@@ -140,7 +140,9 @@ impl From<ArchiveError> for Error {
                 Self::new(Code::BadRequest, error.to_string())
             }
             ArchiveError::Data(inside) => inside.into(),
-            ArchiveError::Zip(_) | ArchiveError::Io { .. } => failed(&error),
+            ArchiveError::Zip(_) | ArchiveError::Io { .. } | ArchiveError::HalfPlaced(_) => {
+                failed(&error)
+            }
         }
     }
 }

@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use axum::Router;
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::routing::post;
 use serde_json::{Value, json};
 use taverne::api::app::router;
@@ -309,6 +309,52 @@ async fn embed_override_respects_source_switch_and_clears_on_empty_model() {
     assert_eq!(status, StatusCode::OK);
     let cleared = wait_for_job_done(&shared).await;
     assert_eq!(cleared["embed_model"], "openai/text-embedding-3-small");
+}
+
+#[tokio::test]
+async fn an_alternative_openai_endpoint_never_receives_the_openai_key() {
+    let scratch = Scratch::new("embed-alt-endpoint");
+    scratch.seed_card("Lyra", "TestAuthor", &["sci-fi"], "A cartographer.", false);
+    let mut secrets = Secrets::read(&scratch.data).unwrap();
+    secrets.add("api_key_openai", "sk-openai-only", "test");
+    secrets.save(&scratch.data).unwrap();
+
+    let (seen, mut requests) = tokio::sync::mpsc::unbounded_channel();
+    let mock = Router::new().route(
+        "/v1/embeddings",
+        post(move |headers: HeaderMap| async move {
+            seen.send(headers).unwrap();
+            axum::Json(json!({"data": [{"index": 0, "embedding": [1.0, 0.0]}]}))
+        }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, mock).await.unwrap() });
+    let shared = scratch.shared("http://127.0.0.1:1");
+    let app = || router(shared.clone(), Hosts::default());
+
+    let (status, _) = send(
+        app(),
+        json_req(
+            "PUT",
+            "/api/vectors/settings",
+            &json!({"source": "openai", "use_alt_endpoint": true, "alt_endpoint_url": base}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, job) = send(
+        app(),
+        json_req("POST", "/api/discover/embed", &json!({"force": false})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{job}");
+    let info = wait_for_job_done(&shared).await;
+
+    let headers = requests.try_recv().expect("the endpoint was asked");
+    assert!(!format!("{headers:?}").contains("sk-openai-only"));
+    assert!(!headers.contains_key("authorization"), "{headers:?}");
+    assert_eq!(info["embedded_cards"], 1, "{info}");
 }
 
 #[tokio::test]

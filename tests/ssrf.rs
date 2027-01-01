@@ -1,5 +1,7 @@
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
@@ -501,4 +503,90 @@ async fn public_only_redirect_policy_blocks_private_and_metadata_hops() {
         0,
         "redirect target /secret must never be reached"
     );
+}
+
+/// The binary, sent through `proxy` by its environment as an operator's shell
+/// would, with the address it listens on.
+struct Proxied {
+    child: Child,
+    base: String,
+}
+
+impl Proxied {
+    fn start(scratch: &Scratch, proxy: &str, block: &str) -> Self {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_taverne"));
+        for ambient in [
+            "http_proxy",
+            "all_proxy",
+            "ALL_PROXY",
+            "no_proxy",
+            "NO_PROXY",
+        ] {
+            command.env_remove(ambient);
+        }
+        let mut child = command
+            .env("RUST_LOG", "info")
+            .env("HTTP_PROXY", proxy)
+            .env(http::BLOCK_PRIVATE_NET, block)
+            .env("TAVERNE_DATA", &scratch.root)
+            .env("TAVERNE_ADDR", "127.0.0.1:0")
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the binary runs");
+        let logs = BufReader::new(child.stderr.as_mut().expect("the logs"));
+        let addr = logs
+            .lines()
+            .map_while(Result::ok)
+            .find_map(|line| Some(line.split_once(" addr=")?.1.split(' ').next()?.to_owned()))
+            .expect("the server listens");
+        Self {
+            child,
+            base: format!("http://{addr}"),
+        }
+    }
+}
+
+impl Drop for Proxied {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[tokio::test]
+async fn public_only_never_hands_a_request_to_an_ambient_proxy() {
+    let hits = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&hits);
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let proxy = format!("http://{}", listener.local_addr().expect("addr"));
+    let inside = Router::new().fallback(move || async move {
+        counted.fetch_add(1, Ordering::SeqCst);
+        "TOP_SECRET"
+    });
+    tokio::spawn(async move { axum::serve(listener, inside).await });
+
+    for (block, status, reached) in [
+        ("false", StatusCode::OK, 1),
+        ("true", StatusCode::BAD_GATEWAY, 0),
+    ] {
+        hits.store(0, Ordering::SeqCst);
+        let scratch = Scratch::new("proxy");
+        configure_speech(
+            scratch.app(Policy::AllowPrivate),
+            "http://metadata.invalid/v1/audio/speech",
+        )
+        .await;
+        let server = Proxied::start(&scratch, &proxy, block);
+
+        let answer = http::Client::with_policy(Policy::AllowPrivate)
+            .post(format!("{}/api/speech", server.base))
+            .expect("a local address")
+            .json(&json!({ "text": "hello" }))
+            .send()
+            .await
+            .expect("an answer");
+
+        assert_eq!(answer.status(), status, "blocking: {block}");
+        assert_eq!(hits.load(Ordering::SeqCst), reached, "blocking: {block}");
+    }
 }

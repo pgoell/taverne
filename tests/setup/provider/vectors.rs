@@ -234,3 +234,62 @@ async fn a_card_that_is_not_there_has_no_data_bank() {
 
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn files_added_to_and_taken_from_a_chat_at_once_all_count() {
+    let fixture = Fixture::new("data-bank-at-once");
+    bea(&fixture);
+    let (chat, _) = start(&fixture, BEA, json!({})).await;
+    let path = route(BEA, &chat, "/data-bank");
+    let mut files = Vec::new();
+    for turn in 0..16 {
+        files.push(uploaded(&fixture, &format!("file-{turn}.txt")).await);
+    }
+    let (leaving, staying) = files.split_at(8);
+    for file in leaving {
+        ask(fixture.app(), "POST", &path, Some(file.clone())).await;
+    }
+
+    let app = fixture.app();
+    let mut asked = tokio::task::JoinSet::new();
+    for (gone, added) in leaving.iter().zip(staying) {
+        let gone = format!("{path}?url={}", gone["url"].as_str().unwrap());
+        let (deleting, adding) = (app.clone(), app.clone());
+        let (path, added) = (path.clone(), added.clone());
+        asked.spawn(async move { ask(adding, "POST", &path, Some(added)).await.0 });
+        asked.spawn(async move { delete(deleting, &gone).await.0 });
+    }
+    for status in asked.join_all().await {
+        assert!(status.is_success(), "{status}");
+    }
+
+    let (_, listed) = get(fixture.app(), &path).await;
+    let mut held: Vec<&str> = urls(listed.as_array().unwrap());
+    let mut wanted: Vec<&str> = urls(staying);
+    held.sort_unstable();
+    wanted.sort_unstable();
+    assert_eq!(held, wanted);
+}
+
+fn urls(entries: &[Value]) -> Vec<&str> {
+    entries
+        .iter()
+        .map(|entry| entry["url"].as_str().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn removing_a_missing_data_bank_file_from_an_empty_chat_returns_404() {
+    let fixture = Fixture::new("empty-chat-data-bank");
+    fixture.put(&fixture.chat(), "");
+    let path = route(
+        crate::CARD,
+        crate::CHAT_NAME,
+        "/data-bank?url=/user/files/missing.txt",
+    );
+
+    let (status, body) = delete(fixture.app(), &path).await;
+
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(fixture.text(&fixture.chat()), "");
+}

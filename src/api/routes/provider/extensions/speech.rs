@@ -20,7 +20,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::error::{Code, Error, Failure, Json};
-use crate::api::state::Shared;
+use crate::api::state::{Shared, is_openai_host};
 use crate::provider::http;
 use crate::provider::key::Key;
 use crate::store::settings::file::Settings;
@@ -307,10 +307,6 @@ async fn change(
         Ok(())
     })?;
     shown(&shared)
-}
-
-fn is_openai_host(url: &reqwest::Url) -> bool {
-    url.scheme() == "https" && url.host_str() == Some("api.openai.com")
 }
 
 fn tts_key(shared: &Shared, url: &reqwest::Url) -> Result<Option<Key>, Error> {

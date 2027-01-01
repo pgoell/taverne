@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -10,9 +9,9 @@ use utoipa::ToSchema;
 
 use crate::store::data_dir::DataDir;
 use crate::store::index::IndexError;
+use crate::store::index::capped::{capped, open};
 
 const VERSION: i64 = 3;
-const BUSY: Duration = Duration::from_secs(5);
 
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS event (
@@ -120,6 +119,7 @@ struct Open {
 #[derive(Clone, Debug)]
 pub struct DiscoverStore {
     path: PathBuf,
+    data: DataDir,
     db: Arc<Mutex<Option<Open>>>,
 }
 
@@ -127,13 +127,14 @@ impl DiscoverStore {
     pub fn new(data: &DataDir) -> Self {
         Self {
             path: data.discover(),
+            data: data.clone(),
             db: Arc::default(),
         }
     }
 
     /// Appends one interaction event and returns its row id for undo.
     pub fn record_event(&self, event: &NewEvent) -> Result<i64, IndexError> {
-        self.with(|db| {
+        self.write(|db| {
             db.execute(
                 "INSERT INTO event (stem, action, session_id, dwell_ms, scrolled, undone, ts)
                  VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)",
@@ -152,7 +153,7 @@ impl DiscoverStore {
 
     /// Marks event `id` undone so it no longer influences ranking or cooldowns.
     pub fn undo_event(&self, id: i64) -> Result<bool, IndexError> {
-        self.with(|db| {
+        self.write(|db| {
             let changed = db.execute(
                 "UPDATE event SET undone = 1 WHERE id = ?1 AND undone = 0",
                 params![id],
@@ -191,7 +192,7 @@ impl DiscoverStore {
 
     /// Deletes every logged swipe event, resetting learned swipe state.
     pub fn clear_events(&self) -> Result<usize, IndexError> {
-        self.with(|db| Ok(db.execute("DELETE FROM event", [])?))
+        self.write(|db| Ok(db.execute("DELETE FROM event", [])?))
     }
 
     /// Inserts or replaces AI-generated tags for a batch of cards atomically.
@@ -199,7 +200,7 @@ impl DiscoverStore {
         if records.is_empty() {
             return Ok(());
         }
-        self.with(|db| {
+        self.write(|db| {
             let tx = db.transaction()?;
             {
                 let mut stmt = tx.prepare_cached(
@@ -266,7 +267,7 @@ impl DiscoverStore {
 
     /// Persists a Discover setting value by key.
     pub fn set_meta(&self, key: &str, value: &str) -> Result<(), IndexError> {
-        self.with(|db| {
+        self.write(|db| {
             db.execute(
                 "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
                 params![key, value],
@@ -277,10 +278,17 @@ impl DiscoverStore {
 
     /// Removes a persisted Discover setting key.
     pub fn delete_meta(&self, key: &str) -> Result<(), IndexError> {
-        self.with(|db| {
+        self.write(|db| {
             db.execute("DELETE FROM meta WHERE key = ?1", [key])?;
             Ok(())
         })
+    }
+
+    fn write<T>(
+        &self,
+        work: impl FnOnce(&mut Connection) -> Result<T, IndexError>,
+    ) -> Result<T, IndexError> {
+        self.with(|db| capped(self.data.hold_quota(), db, work))
     }
 
     fn with<T>(
@@ -313,7 +321,7 @@ impl DiscoverStore {
                 source,
             })?;
         }
-        let db = open_migrated(&self.path)?;
+        let db = open(&self.data, &self.path, migrate)?;
         Ok(Open {
             db,
             file: file_identity(&self.path),
@@ -336,15 +344,10 @@ fn identity(_file: &fs::Metadata) -> (u64, u64) {
     (0, 0)
 }
 
-fn open_migrated(path: &Path) -> Result<Connection, rusqlite::Error> {
-    let db = Connection::open(path)?;
-    db.busy_timeout(BUSY)?;
-    db.pragma_update(None, "journal_mode", "WAL")?;
-    db.pragma_update(None, "synchronous", "NORMAL")?;
-    let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+fn migrate(db: &Connection, version: i64) -> rusqlite::Result<()> {
     if version < VERSION {
         db.execute_batch(SCHEMA)?;
         db.pragma_update(None, "user_version", VERSION)?;
     }
-    Ok(db)
+    Ok(())
 }

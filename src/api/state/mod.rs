@@ -34,6 +34,13 @@ use crate::store::settings::secrets::{Secrets, Service};
 /// name another endpoint.
 const OPENAI: &str = "https://api.openai.com/v1";
 
+/// Whether `url` is OpenAI's own API, the one place the OpenAI key is sent.
+pub(crate) fn is_openai_host(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("api.openai.com")
+        && url.port_or_known_default() == Some(443)
+}
+
 /// What every route works on: the data folder it reads and writes, and the API
 /// root the model list comes from, which a test points at a server of its own.
 #[derive(Clone, Debug)]
@@ -417,7 +424,7 @@ impl Shared {
     ///
     /// OpenAI's own API root stands in for the `openai` source unless the
     /// settings name another endpoint, which is where SillyTavern's
-    /// `getEmbeddingsEndpoint` sends it.
+    /// `getEmbeddingsEndpoint` sends it. Only OpenAI's origin gets its key.
     pub(crate) fn embeddings(&self, source: &Source) -> Result<Embeddings, String> {
         let key = |service| self.key(service).map_err(|error| error.to_string());
         match source {
@@ -428,9 +435,13 @@ impl Shared {
                     .on_openrouter())
             }
             Source::OpenAi { model, url } => {
-                let (key, _) = key(Service::OpenAi)?.ok_or("no OpenAI key is set")?;
                 let base = url.as_deref().map_or_else(|| OPENAI.to_owned(), versioned);
-                Ok(Embeddings::new(base, Some(key), model).with_policy(self.outbound))
+                let key = if reqwest::Url::parse(&base).is_ok_and(|url| is_openai_host(&url)) {
+                    Some(key(Service::OpenAi)?.ok_or("no OpenAI key is set")?.0)
+                } else {
+                    None
+                };
+                Ok(Embeddings::new(base, key, model).with_policy(self.outbound))
             }
             Source::Vllm { model, url } if !url.is_empty() => {
                 let key = key(Service::Vllm)?.map(|(key, _)| key);
@@ -495,4 +506,12 @@ fn versioned(url: &str) -> String {
     } else {
         format!("{trimmed}/v1")
     }
+}
+
+#[test]
+fn the_openai_key_requires_the_default_https_port() {
+    let allowed = |url| is_openai_host(&reqwest::Url::parse(url).unwrap());
+    assert!(allowed(OPENAI));
+    assert!(allowed("https://api.openai.com:443/v1"));
+    assert!(!allowed("https://api.openai.com:8443/v1"));
 }

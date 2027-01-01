@@ -1,5 +1,6 @@
 use std::fs;
 use std::io;
+use std::path::Path;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
@@ -8,8 +9,9 @@ use taverne::api::app::router;
 use taverne::api::error::Error as ApiError;
 use taverne::api::guard::Hosts;
 use taverne::api::state::Shared;
-use taverne::store::data_dir::{DataDirError, Kind};
+use taverne::store::data_dir::{DataDir, DataDirError, Kind};
 use taverne::store::index::IndexError;
+use taverne::store::index::discover::{Action, AiTagRecord, DiscoverStore, NewEvent};
 use taverne::store::index::vectors::{Item, Vectors};
 
 use crate::{Scratch, send_json};
@@ -183,4 +185,201 @@ fn vector_cap_rolls_back_overflow_without_corrupting_existing_rows() {
     let response = ApiError::from(err).into_response();
     assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
     assert!(response.status().is_client_error());
+}
+
+const CAP: u64 = 1024 * 1024;
+
+fn bytes_under(folder: &Path) -> u64 {
+    fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            if entry.path().is_dir() {
+                bytes_under(&entry.path())
+            } else {
+                entry.metadata().unwrap().len()
+            }
+        })
+        .sum()
+}
+
+/// Repeats `write` until the quota refuses it, then checks the folder kept
+/// under the cap and a chat can still grow.
+fn fills_up_and_leaves_room_for_a_chat(
+    scratch: &Scratch,
+    data: &DataDir,
+    mut write: impl FnMut(i64) -> Result<(), IndexError>,
+) {
+    let chat = data.file(Kind::Chats, &["Ada", "First.jsonl"]).unwrap();
+    data.write(&chat, &mut vec![b'a'; 1000].as_slice()).unwrap();
+
+    let err = (0..2000)
+        .find_map(|turn| write(turn).err())
+        .expect("the quota refuses a write in the end");
+
+    assert!(
+        matches!(
+            err,
+            IndexError::Data(DataDirError::QuotaExceeded { limit: CAP })
+        ),
+        "{err:?}"
+    );
+    let held = bytes_under(&scratch.root);
+    assert!(held <= CAP, "{held} bytes are held");
+    let response = ApiError::from(err).into_response();
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+    let longer = vec![b'b'; 20_000];
+    data.write(&chat, &mut longer.as_slice())
+        .expect("a chat still saves");
+    assert_eq!(fs::read(&chat).unwrap(), longer);
+}
+
+#[test]
+fn vectors_stop_at_the_disk_quota_and_chats_still_save() {
+    let scratch = Scratch::new("vectors-disk");
+    let data = scratch.data().with_max_disk_bytes(CAP);
+    let vectors = Vectors::new(&data);
+    let batch = |turn: i64| {
+        let item = Item {
+            hash: turn,
+            index: 0,
+            text: "chunk".repeat(100),
+        };
+        vec![(item, vec![0.5; 1536])]
+    };
+
+    fills_up_and_leaves_room_for_a_chat(&scratch, &data, |turn| {
+        vectors.insert("model", "col", &batch(turn))
+    });
+
+    let kept = vectors.hashes("model", "col").unwrap();
+    assert!(kept.len() > 20, "{} items were kept", kept.len());
+    vectors.purge("col").expect("a full store can be emptied");
+    vectors
+        .insert("model", "col", &batch(1))
+        .expect("the room it gave back is used again");
+}
+
+#[test]
+fn one_batch_past_the_disk_quota_is_rolled_back_whole() {
+    let scratch = Scratch::new("vectors-batch");
+    let data = scratch.data().with_max_disk_bytes(CAP);
+    let vectors = Vectors::new(&data);
+    let batch: Vec<_> = (0..1000)
+        .map(|hash| {
+            let item = Item {
+                hash,
+                index: 0,
+                text: "chunk".to_owned(),
+            };
+            (item, vec![0.5; 1536])
+        })
+        .collect();
+
+    let err = vectors.insert("model", "col", &batch).unwrap_err();
+
+    assert!(
+        matches!(
+            err,
+            IndexError::Data(DataDirError::QuotaExceeded { limit: CAP })
+        ),
+        "{err:?}"
+    );
+    let held = bytes_under(&scratch.root);
+    assert!(held <= CAP, "{held} bytes are held");
+    assert!(vectors.hashes("model", "col").unwrap().is_empty());
+}
+
+#[test]
+fn discover_tags_stop_at_the_disk_quota_and_chats_still_save() {
+    let scratch = Scratch::new("discover-tags-disk");
+    let data = scratch.data().with_max_disk_bytes(CAP);
+    let discover = DiscoverStore::new(&data);
+
+    fills_up_and_leaves_room_for_a_chat(&scratch, &data, |turn| {
+        discover.upsert_ai_tags(&[AiTagRecord {
+            stem: format!("card-{turn}"),
+            profile_hash: turn,
+            model: "model".to_owned(),
+            tags: vec!["tag".to_owned()],
+            summary: "hook".repeat(1000),
+            updated_at_ms: turn,
+        }])
+    });
+
+    assert!(discover.all_ai_tags().unwrap().len() > 20);
+}
+
+#[test]
+fn discover_events_stop_at_the_disk_quota_and_chats_still_save() {
+    let scratch = Scratch::new("discover-events-disk");
+    let data = scratch.data().with_max_disk_bytes(CAP);
+    let discover = DiscoverStore::new(&data);
+
+    fills_up_and_leaves_room_for_a_chat(&scratch, &data, |turn| {
+        discover
+            .record_event(&NewEvent {
+                stem: "card".repeat(500),
+                action: Action::Pass,
+                session_id: "session".to_owned(),
+                dwell_ms: None,
+                scrolled: false,
+                ts_ms: turn,
+            })
+            .map(drop)
+    });
+
+    assert!(discover.active_events().unwrap().len() > 20);
+}
+
+#[test]
+fn opening_a_store_cannot_spend_the_chat_reserve_on_its_schema() {
+    for limit in [1024, 40_000] {
+        let scratch = Scratch::new("schema");
+        let data = scratch.data().with_max_disk_bytes(limit);
+        for error in [
+            Vectors::new(&data).hashes("model", "col").unwrap_err(),
+            DiscoverStore::new(&data).active_events().unwrap_err(),
+        ] {
+            assert!(
+                matches!(error, IndexError::Data(DataDirError::QuotaExceeded { .. })),
+                "{error:?}"
+            );
+        }
+        assert!(bytes_under(&scratch.root) <= limit - limit / 10);
+        let chat = data.file(Kind::Chats, &["Ada", "First.jsonl"]).unwrap();
+        data.write(&chat, &mut [b'c'; 100].as_slice()).unwrap();
+    }
+}
+
+#[test]
+fn a_reader_pinning_an_oversized_wal_prevents_even_an_in_place_write() {
+    let scratch = Scratch::new("pinned-wal");
+    let data = scratch.data().with_max_disk_bytes(CAP);
+    let discover = DiscoverStore::new(&data);
+    discover.set_meta("name", "old").unwrap();
+    let reader = rusqlite::Connection::open(data.discover()).unwrap();
+    reader.execute_batch("BEGIN; SELECT * FROM meta;").unwrap();
+    let writer = rusqlite::Connection::open(data.discover()).unwrap();
+    writer
+        .execute("INSERT INTO meta VALUES ('large', zeroblob(950000))", [])
+        .unwrap();
+    assert!(bytes_under(&scratch.root) > CAP - CAP / 10);
+
+    let error = discover.set_meta("name", "new").unwrap_err();
+
+    assert!(
+        matches!(
+            error,
+            IndexError::Data(DataDirError::QuotaExceeded { limit: CAP })
+        ),
+        "{error:?}"
+    );
+    let name: String = writer
+        .query_row("SELECT value FROM meta WHERE key = 'name'", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(name, "old");
 }
