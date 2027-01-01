@@ -1,6 +1,8 @@
 use serde_json::{Map, Value as Json};
 
-use super::{NARRATOR_TYPE, as_character, card_named, change, place, read, returned, warned};
+use super::{
+    NARRATOR_TYPE, RETURN, as_character, card_named, change, place, read, returned, warned,
+};
 use crate::api::routes::chats::now;
 use crate::extensions::script::commands::{Act, Answer, Arg, Call, Command, Kind};
 use crate::extensions::script::parse::Shape;
@@ -75,18 +77,6 @@ const NAME_NEEDED: Arg = NAME.needed();
 const AVATAR: Arg = Arg::text("avatar");
 const COMPACT: Arg = Arg::text("compact").of(Kind::Bool);
 const AT: Arg = Arg::text("at").of(Kind::Number);
-const RETURN: Arg = Arg::text("return").among(&[
-    "pipe",
-    "object",
-    "none",
-    "console",
-    "popup-html",
-    "popup-text",
-    "chat-html",
-    "chat-text",
-    "toast-html",
-    "toast-text",
-]);
 
 /// The shape of the four commands that take the text of a message:
 /// `rawQuotes`, so that a quoted message keeps its quotes.

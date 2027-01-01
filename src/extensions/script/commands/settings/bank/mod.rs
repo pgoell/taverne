@@ -18,12 +18,14 @@ pub(super) use vectors::COMMANDS as VECTORS;
 
 use super::{change, refused, settings};
 use crate::api::routes::chats::now;
-use crate::extensions::script::commands::Call;
 use crate::extensions::script::commands::chat::{change as changed, folder};
+use crate::extensions::script::commands::{Arg, Call};
 use crate::extensions::script::run::error::Error;
 use crate::format::chat::Header;
 use crate::prompt::injection::vectors::bank::{self, CHAT_KEY, Shelf as Settled};
 use crate::store::data_dir::attachments::Attachments;
+
+const SOURCE: Arg = Arg::text("source").among(&["global", "character", "chat"]);
 
 /// Which shelf of the Data Bank a command works on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

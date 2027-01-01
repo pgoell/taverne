@@ -22,10 +22,14 @@ mod quiet;
 mod raw;
 
 use super::chat::card_named;
-use super::{Call, Command};
+use super::{Arg, Call, Command, Kind as ArgKind};
 use crate::api::error::Error as ApiError;
 use crate::api::routes::chats::reply::{Answered, Asking, Kind};
 use crate::extensions::script::run::error::Error;
+
+const LENGTH: Arg = Arg::text("length").of(ArgKind::Number);
+const STOP: Arg = Arg::text("stop").of(ArgKind::List);
+const TRIM: Arg = Arg::text("trim").of(ArgKind::Bool);
 
 /// Every group of the generation commands, which [`super::registry`] adds in
 /// one call.

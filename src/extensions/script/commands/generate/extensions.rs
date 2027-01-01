@@ -10,7 +10,7 @@ use crate::api::routes::provider::extensions::caption::caption_url;
 use crate::api::routes::provider::extensions::expressions::classify_chat;
 use crate::api::routes::provider::extensions::translate::translate_text;
 use crate::extensions::expressions::{self, Settings as ExpressionSettings};
-use crate::extensions::script::commands::{Act, Answer, Arg, Call, Command};
+use crate::extensions::script::commands::{Act, Answer, Arg, Call, Command, Kind as ArgKind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -35,7 +35,11 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["caption"],
         shape: Shape::WHOLE,
-        named: &[Arg::text("prompt"), Arg::text("url"), Arg::text("mesId")],
+        named: &[
+            Arg::text("prompt"),
+            Arg::text("url"),
+            Arg::text("mesId").of(ArgKind::Number),
+        ],
         act: Act::Later(caption),
     },
     Command {
@@ -47,7 +51,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["expression-list", "expressions"],
         shape: Shape::NONE,
-        named: &[Arg::text("return")],
+        named: &[],
         act: Act::Later(list_expressions),
     },
     Command {

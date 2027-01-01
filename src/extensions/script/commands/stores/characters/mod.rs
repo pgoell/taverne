@@ -7,7 +7,7 @@ mod fields;
 use serde_json::{Map, Value};
 
 use super::site;
-use crate::extensions::script::commands::{Act, Args, Call, Command};
+use crate::extensions::script::commands::{Act, Arg, Args, Call, Command, Kind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::{Value as Piped, from_json};
@@ -22,43 +22,43 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["char-find", "findchar"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("tag").of(Kind::List)],
         act: Act::Now(find),
     },
     Command {
         names: &["char-get", "char-data"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[Arg::text("char"), Arg::text("field")],
         act: Act::Now(get),
     },
     Command {
         names: &["char-create"],
         shape: Shape::NONE,
-        named: &[],
+        named: fields::CREATE,
         act: Act::Now(create),
     },
     Command {
         names: &["char-update"],
         shape: Shape::NONE,
-        named: &[],
+        named: fields::UPDATE,
         act: Act::Now(update),
     },
     Command {
         names: &["char-duplicate", "dupe"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[Arg::text("char")],
         act: Act::Now(duplicate),
     },
     Command {
         names: &["char-delete"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[Arg::text("char"), Arg::text("deleteChats").of(Kind::Bool)],
         act: Act::Now(delete),
     },
     Command {
         names: &["rename-char"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("chats").of(Kind::Bool)],
         act: Act::Now(rename),
     },
 ];

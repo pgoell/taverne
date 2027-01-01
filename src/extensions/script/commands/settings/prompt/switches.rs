@@ -3,7 +3,7 @@ use serde_json::Value as Json;
 use super::super::{
     Command, POWER_USER, change, given, set_flag, settings, switch, text_at, text_field,
 };
-use crate::extensions::script::commands::{Act, Call};
+use crate::extensions::script::commands::{Act, Arg, Call, Kind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -61,7 +61,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["start-reply-with"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("force").of(Kind::Bool)],
         act: Act::Now(start_reply_with),
     },
     Command {
@@ -72,7 +72,7 @@ pub const COMMANDS: &[Command] = &[
             "custom-stop-strings",
         ],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("force").of(Kind::Bool)],
         act: Act::Now(stop_strings),
     },
 ];

@@ -61,8 +61,8 @@ fn listed(name: &str, command: &Command) -> Listed {
 /// This is what a command input completes against, so the server holds the
 /// one registry rather than the frontend keeping a copy of it: `/sen`
 /// completes to `/send`, and `/sendas ` offers `name=`. An alias is a name of
-/// its own here, with `command` naming what it calls. A command whose
-/// arguments are not declared yet lists none.
+/// its own here, with `command` naming what it calls. Commands such as
+/// `/run` that forward arbitrary arguments list only fixed names.
 #[utoipa::path(
     get,
     path = "/script/commands",

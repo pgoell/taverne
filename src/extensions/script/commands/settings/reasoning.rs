@@ -1,6 +1,6 @@
 use super::{Command, given, refused, settings, template};
 use crate::extensions::script::commands::chat::{change, folder};
-use crate::extensions::script::commands::{Act, Call};
+use crate::extensions::script::commands::{Act, Arg, Call, Kind as ArgKind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::{Value, number};
@@ -24,19 +24,22 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["reasoning-set", "set-reasoning"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("at").of(ArgKind::Number)],
         act: Act::Now(set),
     },
     Command {
         names: &["reasoning-parse", "parse-reasoning"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("strict").of(ArgKind::Bool),
+            Arg::text("return").among(&["reasoning", "content"]),
+        ],
         act: Act::Now(parse),
     },
     Command {
         names: &["reasoning-format", "format-reasoning"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("reasoning")],
         act: Act::Now(format),
     },
     Command {

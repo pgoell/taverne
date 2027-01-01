@@ -1,6 +1,6 @@
 use serde_json::Value as Json;
 
-use crate::extensions::script::commands::{Act, Call, Command};
+use crate::extensions::script::commands::{Act, Arg, Call, Command, Kind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::{self, Value};
@@ -12,6 +12,8 @@ const SENTENCE_END: &[char] = &[
     '.', '!', '?', '*', '"', ')', '}', '`', ']', '$', '。', '！', '？', '”', '）', '】', '’', '」',
     '_',
 ];
+
+const PATTERN: Arg = Arg::text("pattern").needed();
 
 /// Operations on one string, which touch nothing outside the run.
 pub const COMMANDS: &[Command] = &[
@@ -30,25 +32,32 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["substr", "substring"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("start").of(Kind::Number),
+            Arg::text("end").of(Kind::Number),
+        ],
         act: Act::Now(substr),
     },
     Command {
         names: &["replace", "re"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            PATTERN,
+            Arg::text("replacer"),
+            Arg::text("mode").among(&["literal", "regex"]),
+        ],
         act: Act::Now(replace),
     },
     Command {
         names: &["test"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[PATTERN],
         act: Act::Now(test),
     },
     Command {
         names: &["match"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[PATTERN],
         act: Act::Now(matched),
     },
     Command {
@@ -66,7 +75,11 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["fuzzy"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("list").of(Kind::List),
+            Arg::text("threshold").of(Kind::Number),
+            Arg::text("mode").among(&["first", "best"]),
+        ],
         act: Act::Now(closest),
     },
 ];

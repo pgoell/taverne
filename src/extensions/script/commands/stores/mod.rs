@@ -15,6 +15,31 @@
 //! missing or unreadable argument, which SillyTavern's parser refuses before
 //! the command runs, refuses the run.
 
+macro_rules! writable_fields {
+    (
+        update: $target:literal,
+        create: [$($option:expr),*],
+        "name" => $name:expr,
+        $($arg:literal $(| $key:literal)? => $access:expr),+ $(,)?
+    ) => {
+        pub(super) const FIELDS: &[Field] = &[
+            Field { arg: "name", key: "name", access: $name },
+            $(Field { arg: $arg, key: writable_fields!(@key $arg $( $key )?), access: $access }),+
+        ];
+
+        pub(super) const CREATE: &[Arg] = &[
+            Arg::text("name").needed(), $($option,)*
+            $(Arg::text($arg).of($access.kind()), $(Arg::text($key).of($access.kind()),)? )+
+        ];
+        pub(super) const UPDATE: &[Arg] = &[
+            Arg::text($target), Arg::text("name"),
+            $(Arg::text($arg).of($access.kind()), $(Arg::text($key).of($access.kind()),)? )+
+        ];
+    };
+    (@key $arg:literal $key:literal) => { $key };
+    (@key $arg:literal) => { $arg };
+}
+
 mod characters;
 mod members;
 mod personas;

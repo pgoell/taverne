@@ -3,7 +3,7 @@ use std::sync::Arc;
 use serde_json::Value as Json;
 
 use super::{Command, given, settings};
-use crate::extensions::script::commands::{Act, Call};
+use crate::extensions::script::commands::{Act, Arg, Call, Kind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -24,7 +24,14 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["tools-register", "tool-register"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("name").needed(),
+            Arg::text("description").needed(),
+            Arg::text("parameters").of(Kind::Dictionary).needed(),
+            Arg::text("displayName"),
+            Arg::text("stealth").of(Kind::Bool),
+            Arg::text("shouldRegister").of(Kind::Closure),
+        ],
         act: Act::Now(register),
     },
     Command {
@@ -36,7 +43,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["tools-invoke", "tool-invoke"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("parameters").of(Kind::Dictionary)],
         act: Act::Later(|call| Box::pin(invoke(call))),
     },
 ];

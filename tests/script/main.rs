@@ -1,3 +1,4 @@
+mod registry;
 mod runtime;
 mod settings;
 mod stores;

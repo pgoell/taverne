@@ -15,7 +15,7 @@ mod fields;
 use serde_json::{Map, Value, json};
 
 use super::site;
-use crate::extensions::script::commands::{Act, Call, Command, is_off, is_on};
+use crate::extensions::script::commands::{Act, Arg, Call, Command, Kind, is_off, is_on};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::{Value as Piped, from_json};
@@ -72,49 +72,49 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["persona-create"],
         shape: Shape::NONE,
-        named: &[],
+        named: fields::CREATE,
         act: Act::Now(create),
     },
     Command {
         names: &["persona-update"],
         shape: Shape::NONE,
-        named: &[],
+        named: fields::UPDATE,
         act: Act::Now(update),
     },
     Command {
         names: &["persona-get", "persona-data"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[Arg::text("persona"), Arg::text("field")],
         act: Act::Now(get),
     },
     Command {
         names: &["persona-delete"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[Arg::text("persona")],
         act: Act::Now(delete),
     },
     Command {
         names: &["persona-duplicate"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[Arg::text("persona"), Arg::text("select").of(Kind::Bool)],
         act: Act::Now(duplicate),
     },
     Command {
         names: &["persona-set", "persona", "name"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("mode").among(&["lookup", "temp", "all"])],
         act: Act::Now(set),
     },
     Command {
         names: &["persona-lock", "lock", "bind"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("type").among(&["chat", "character", "default"])],
         act: Act::Now(lock),
     },
     Command {
         names: &["persona-sync", "sync"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("from")],
         act: Act::Now(sync),
     },
 ];

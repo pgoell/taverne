@@ -3,7 +3,7 @@ use serde_json::Value as Json;
 use super::{
     NARRATOR_TYPE, as_character, as_persona, change, message_at, range, range_or_last, read, warned,
 };
-use crate::extensions::script::commands::{Act, Answer, Call, Command};
+use crate::extensions::script::commands::{Act, Answer, Arg, Call, Command, Kind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -19,31 +19,35 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["messages", "message"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("names").of(Kind::Bool),
+            Arg::text("hidden").of(Kind::Bool),
+            Arg::text("role").among(&["system", "assistant", "user"]),
+        ],
         act: Act::Later(read_out),
     },
     Command {
         names: &["message-role"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("at").of(Kind::Number)],
         act: Act::Later(role),
     },
     Command {
         names: &["message-name"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("at").of(Kind::Number)],
         act: Act::Later(sender),
     },
     Command {
         names: &["hide"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("name")],
         act: Act::Later(hide),
     },
     Command {
         names: &["unhide"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("name")],
         act: Act::Later(unhide),
     },
     Command {

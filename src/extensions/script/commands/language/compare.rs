@@ -1,12 +1,29 @@
-use crate::extensions::script::commands::{Call, is_off, is_on};
+use crate::extensions::script::commands::{Arg, Call, is_off, is_on};
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::{self, Value};
 
 /// The names `/if` and `/while` take their left operand under.
-const LEFT: &[&str] = &["a", "left", "first", "x"];
+const LEFT: [&str; 4] = ["a", "left", "first", "x"];
 
 /// The names they take their right operand under.
-const RIGHT: &[&str] = &["b", "right", "second", "y"];
+const RIGHT: [&str; 4] = ["b", "right", "second", "y"];
+
+pub(super) const fn comparison(extra: Arg) -> [Arg; 10] {
+    let [a, left, first, x] = LEFT;
+    let [b, right, second, y] = RIGHT;
+    [
+        Arg::text(left),
+        Arg::text(right),
+        Arg::text("rule").among(&["eq", "neq", "gt", "gte", "lt", "lte", "in", "nin", "not"]),
+        extra,
+        Arg::text(a),
+        Arg::text(b),
+        Arg::text(first),
+        Arg::text(second),
+        Arg::text(x),
+        Arg::text(y),
+    ]
+}
 
 /// One operand of a comparison, as SillyTavern's `getOperand` reads it: a
 /// number where the text is one, and text otherwise.
@@ -53,8 +70,8 @@ impl Operand {
 /// itself (`variables.js#parseBooleanOperands`). So `/if left=score` compares
 /// the value of `score` and `/if left=6` the number six.
 pub fn operands(call: &mut Call<'_, '_>) -> (Option<Operand>, Option<Operand>, Option<String>) {
-    let left = call.named.any(LEFT).cloned();
-    let right = call.named.any(RIGHT).cloned();
+    let left = call.named.any(&LEFT).cloned();
+    let right = call.named.any(&RIGHT).cloned();
     let rule = call.named.text("rule");
     (
         left.map(|value| operand(call, &value)),

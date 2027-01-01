@@ -2,7 +2,7 @@ use serde_json::Value as Json;
 
 use super::{change, digits, read, refused, warned};
 use crate::api::routes::chats::now;
-use crate::extensions::script::commands::{Act, Answer, Call, Command};
+use crate::extensions::script::commands::{Act, Answer, Arg, Call, Command, Kind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -46,25 +46,25 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["branch-create"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("mesId").of(Kind::Number)],
         act: Act::Later(branch),
     },
     Command {
         names: &["checkpoint-create"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("mesId").of(Kind::Number)],
         act: Act::Later(checkpoint),
     },
     Command {
         names: &["checkpoint-get"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("mesId").of(Kind::Number)],
         act: Act::Later(checkpoint_of),
     },
     Command {
         names: &["checkpoint-list"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[Arg::text("links").of(Kind::Bool)],
         act: Act::Now(checkpoints),
     },
     Command {

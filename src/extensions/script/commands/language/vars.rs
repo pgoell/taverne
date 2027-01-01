@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::extensions::script::commands::{Act, Call, Command};
+use crate::extensions::script::commands::{AS_TYPE, Act, Arg, Call, Command, Kind};
 use crate::extensions::script::parse::{self, Shape};
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -11,13 +11,17 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["let"],
         shape: Shape::split_count(1),
-        named: &[],
+        named: &[Arg::text("key").of(Kind::VarName)],
         act: Act::Now(declare),
     },
     Command {
         names: &["var"],
         shape: Shape::split_count(1),
-        named: &[],
+        named: &[
+            Arg::text("key").of(Kind::VarName),
+            Arg::text("index"),
+            AS_TYPE,
+        ],
         act: Act::Now(variable),
     },
     Command {

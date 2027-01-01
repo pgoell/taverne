@@ -1,7 +1,7 @@
 use serde_json::Value as Json;
 
 use super::{Command, change, given, settings};
-use crate::extensions::script::commands::{Act, Call, is_off, is_on};
+use crate::extensions::script::commands::{Act, Arg, Call, is_off, is_on};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -23,7 +23,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["regex"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("name").needed()],
         act: Act::Now(run),
     },
     Command {
@@ -35,7 +35,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["regex-toggle"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("state").among(&["on", "off", "toggle"])],
         act: Act::Now(toggle),
     },
     Command {

@@ -131,6 +131,23 @@ impl Kind {
     }
 }
 
+const AS_TYPE: Arg = Arg::text("as").among(&[
+    "string",
+    "number",
+    "boolean",
+    "list",
+    "dictionary",
+    "null",
+    "int",
+    "float",
+    "bool",
+    "array",
+    "dict",
+    "object",
+    "undefined",
+    "none",
+]);
+
 /// One command of the registry: the names it answers to, what the parser has
 /// to know about its unnamed argument, its named arguments, and what it does.
 ///
@@ -142,8 +159,7 @@ pub struct Command {
     pub names: &'static [&'static str],
     /// What the parser does with the command's unnamed argument.
     pub shape: Shape,
-    /// The `key=value` arguments the command reads, for the command input to
-    /// complete; empty for a command whose arguments are not declared yet.
+    /// The fixed `key=value` arguments the command input can complete.
     pub named: &'static [Arg],
     /// What running it does.
     pub act: Act,

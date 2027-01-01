@@ -1,6 +1,6 @@
 use serde_json::Value as Json;
 
-use crate::extensions::script::commands::{Act, Call, Command, is_off};
+use crate::extensions::script::commands::{Act, Arg, Call, Command, Kind, is_off};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::{self, Value};
@@ -17,13 +17,13 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["sort"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("keysort").of(Kind::Bool)],
         act: Act::Now(sort),
     },
     Command {
         names: &["array-wrap", "list-wrap"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("stringify").of(Kind::Bool)],
         act: Act::Now(wrap),
     },
     Command {

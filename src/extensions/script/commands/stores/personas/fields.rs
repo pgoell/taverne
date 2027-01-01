@@ -7,6 +7,8 @@
 
 use serde_json::Value;
 
+use crate::extensions::script::commands::{Arg, Kind};
+
 use crate::store::settings::personas::{Persona, Position, Role};
 
 /// The names `parsePersonaPosition` takes for a place, `POSITION_NAME_MAP`.
@@ -34,6 +36,15 @@ enum Access {
     Role,
     /// How deep the description goes, a whole number.
     Depth,
+}
+
+impl Access {
+    const fn kind(&self) -> Kind {
+        match self {
+            Self::Depth => Kind::Number,
+            Self::Text(..) | Self::Place | Self::Role => Kind::Text,
+        }
+    }
 }
 
 /// One field of a persona: what the commands call it, and how it is read and
@@ -87,47 +98,20 @@ pub(super) fn field(name: &str) -> Option<&'static Field> {
         .find(|field| field.arg == name || field.key == name)
 }
 
-/// Every field a script can write.
-pub(super) const FIELDS: &[Field] = &[
-    Field {
-        arg: "name",
-        key: "name",
-        access: Access::Text(|persona| &persona.name, |persona| &mut persona.name),
-    },
-    Field {
-        arg: "description",
-        key: "description",
-        access: Access::Text(
-            |persona| &persona.description,
-            |persona| &mut persona.description,
-        ),
-    },
-    Field {
-        arg: "title",
-        key: "title",
-        access: Access::Text(|persona| &persona.title, |persona| &mut persona.title),
-    },
-    Field {
-        arg: "descriptionPosition",
-        key: "position",
-        access: Access::Place,
-    },
-    Field {
-        arg: "descriptionDepth",
-        key: "depth",
-        access: Access::Depth,
-    },
-    Field {
-        arg: "descriptionRole",
-        key: "role",
-        access: Access::Role,
-    },
-    Field {
-        arg: "lorebook",
-        key: "lorebook",
-        access: Access::Text(|persona| &persona.lorebook, |persona| &mut persona.lorebook),
-    },
-];
+writable_fields! {
+    update: "persona",
+    create: [Arg::text("select").of(Kind::Bool)],
+    "name" => Access::Text(|persona| &persona.name, |persona| &mut persona.name),
+    "description" => Access::Text(
+        |persona| &persona.description,
+        |persona| &mut persona.description,
+    ),
+    "title" => Access::Text(|persona| &persona.title, |persona| &mut persona.title),
+    "descriptionPosition" | "position" => Access::Place,
+    "descriptionDepth" | "depth" => Access::Depth,
+    "descriptionRole" | "role" => Access::Role,
+    "lorebook" => Access::Text(|persona| &persona.lorebook, |persona| &mut persona.lorebook),
+}
 
 /// The number a value stands for: one of `names`, without regard to case,
 /// else a number `allowed` holds.
