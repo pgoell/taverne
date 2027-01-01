@@ -338,3 +338,42 @@ async fn a_text_injected_at_a_depth_is_reported_as_a_cache_break() {
         "{reported:?}"
     );
 }
+
+#[tokio::test]
+async fn an_unmarked_model_has_no_preview_breakpoint_or_cache_break_after_an_edit() {
+    let model = super::super::MODEL;
+    let (scene, revision) = Scene::new("unmarked", vec![quick(&["OK."], 0); 16]).await;
+    let mut revision = Value::from(revision);
+    let mut breaks = Vec::new();
+    for turn in 0..16 {
+        if turn == 8 {
+            let (status, edited) = ask(
+                scene.app.clone(),
+                "PUT",
+                &scene.path("/messages/0"),
+                Some(json!({"revision": revision, "text": "Edited greeting."})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{edited}");
+            revision = edited["revision"].clone();
+        }
+        let events = scene
+            .reply(json!({"revision": revision, "text": format!("Turn {turn}"), "model": model}))
+            .await;
+        revision = done(&events)["revision"].clone();
+        breaks.push(done(&events)["cache_break"].clone());
+    }
+    let (status, preview) = ask(
+        scene.app.clone(),
+        "POST",
+        &scene.path("/reply/prompt"),
+        Some(json!({"revision": revision, "text": "Next.", "model": model})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let bodies = scene.fake.bodies();
+    assert_eq!(bodies.len(), 16);
+    assert!(bodies.iter().all(|body| marked(body).is_empty()));
+    assert_eq!(preview["cached_until"], Value::Null, "{breaks:?}");
+    assert!(breaks.iter().all(Value::is_null), "{breaks:?}");
+}
