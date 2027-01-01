@@ -6,8 +6,12 @@ use super::tfidf::{SparseVec, build_corpus};
 use crate::store::index::{CardProfile, ChatEngagement};
 
 const DAY_MS: f64 = 86_400_000.0;
-const PASS_HALF_LIFE_DAYS: f64 = 7.0;
+const PASS_COOLDOWN: f32 = 6.0;
+const PASS_HALF_LIFE_DAYS: f64 = 21.0;
 const CHAT_HALF_LIFE_DAYS: f64 = 60.0;
+const CHAT_COOLDOWN: f32 = 5.0;
+const CHAT_COOLDOWN_HALF_LIFE_DAYS: f64 = 4.0;
+const LEAVE_OUT_EPSILON: f32 = 1e-6;
 const MAX_POSITIVE_ANCHORS: usize = 32;
 const MAX_NEGATIVE_ANCHORS: usize = 16;
 const SESSION_WINDOW: usize = 8;
@@ -91,8 +95,7 @@ pub(crate) struct UserSignals<'a> {
     pub positives: Vec<Anchor<'a>>,
     pub negatives: Vec<Anchor<'a>>,
     pub session: Vec<(&'a str, f32)>,
-    pub tag_weights: HashMap<String, f32>,
-    pub creator_weights: HashMap<String, f32>,
+    pub meta: MetaAffinityTotals,
     pub cooldowns: HashMap<&'a str, f32>,
     pub seen: HashSet<&'a str>,
 }
@@ -102,8 +105,8 @@ impl<'a> UserSignals<'a> {
         let affinities = compute_affinities(input);
         let (positives, negatives) = build_anchors(&affinities, &features.by_stem);
         let session = session_signals(input.events, input.session_id);
-        let (tag_weights, creator_weights) = build_meta_weights(&affinities, features);
-        let cooldowns = compute_cooldowns(input.events, input.now_ms);
+        let meta = build_meta_weights(&affinities, features);
+        let cooldowns = compute_cooldowns(input);
         let seen = input
             .events
             .iter()
@@ -113,8 +116,7 @@ impl<'a> UserSignals<'a> {
             positives,
             negatives,
             session,
-            tag_weights,
-            creator_weights,
+            meta,
             cooldowns,
             seen,
         }
@@ -209,10 +211,55 @@ fn session_signals<'a>(events: &'a [EventRecord], session_id: &str) -> Vec<(&'a 
         .collect()
 }
 
+#[derive(Clone, Copy)]
+struct TagTotal {
+    sum: f32,
+    count: f32,
+    idf_factor: f32,
+}
+
+#[derive(Clone, Copy)]
+struct CreatorTotal {
+    sum: f32,
+    count: f32,
+}
+
+pub(crate) struct MetaAffinityTotals {
+    tags: HashMap<String, TagTotal>,
+    creators: HashMap<String, CreatorTotal>,
+    clamped_affinities: HashMap<String, f32>,
+}
+
+impl MetaAffinityTotals {
+    pub fn tag_weight_excluding(&self, stem: &str, tag: &str, card_boost: f32) -> Option<f32> {
+        let mut total = *self.tags.get(tag)?;
+        if let Some(&self_aff) = self.clamped_affinities.get(stem) {
+            total.sum -= self_aff * card_boost;
+            total.count -= card_boost;
+        }
+        (total.count > LEAVE_OUT_EPSILON)
+            .then(|| (total.sum / (total.count + 3.0)) * total.idf_factor)
+    }
+
+    pub fn creator_weight_excluding(&self, stem: &str, creator_key: &str) -> f32 {
+        let Some(mut total) = self.creators.get(creator_key).copied() else {
+            return 0.0;
+        };
+        if let Some(&self_aff) = self.clamped_affinities.get(stem) {
+            total.sum -= self_aff;
+            total.count -= 1.0;
+        }
+        if total.count <= LEAVE_OUT_EPSILON {
+            return 0.0;
+        }
+        total.sum / (total.count + 2.0)
+    }
+}
+
 fn build_meta_weights(
     affinities: &HashMap<String, f32>,
     features: &Features<'_>,
-) -> (HashMap<String, f32>, HashMap<String, f32>) {
+) -> MetaAffinityTotals {
     let total_cards = features.by_stem.len().max(1) as f32;
     let mut tag_df: HashMap<&str, u32> = HashMap::new();
     for list in features.tags.values() {
@@ -221,53 +268,96 @@ fn build_meta_weights(
         }
     }
 
-    let mut tag_sum: HashMap<String, (f32, f32)> = HashMap::new();
-    let mut creator_sum: HashMap<String, (f32, f32)> = HashMap::new();
+    let mut tag_sums: HashMap<String, (f32, f32)> = HashMap::new();
+    let mut creators: HashMap<String, CreatorTotal> = HashMap::new();
+    let mut clamped_affinities: HashMap<String, f32> = HashMap::new();
     for (stem, &aff) in affinities {
         let clamped = aff.clamp(-3.0, 4.0);
+        let mut contributed = false;
         if let Some(list) = features.tags.get(stem.as_str()) {
             for (tag, boost) in list {
-                let entry = tag_sum.entry(tag.clone()).or_insert((0.0, 0.0));
+                let entry = tag_sums.entry(tag.clone()).or_insert((0.0, 0.0));
                 entry.0 += clamped * boost;
                 entry.1 += *boost;
+                contributed = true;
             }
         }
         if let Some(card) = features.by_stem.get(stem.as_str()) {
             let creator = card.creator.trim().to_lowercase();
             if !creator.is_empty() {
-                let entry = creator_sum.entry(creator).or_insert((0.0, 0.0));
-                entry.0 += clamped;
-                entry.1 += 1.0;
+                let entry = creators.entry(creator).or_insert(CreatorTotal {
+                    sum: 0.0,
+                    count: 0.0,
+                });
+                entry.sum += clamped;
+                entry.count += 1.0;
+                contributed = true;
             }
+        }
+        if contributed {
+            clamped_affinities.insert(stem.clone(), clamped);
         }
     }
 
-    let tag_weights = tag_sum
+    let tags = tag_sums
         .into_iter()
         .map(|(tag, (sum, count))| {
             let df = tag_df.get(tag.as_str()).copied().unwrap_or(1) as f32;
             let idf = ((total_cards + 1.0) / (df + 1.0)).ln().clamp(0.25, 3.0);
-            (tag, (sum / (count + 3.0)) * (idf / 2.0))
+            (
+                tag,
+                TagTotal {
+                    sum,
+                    count,
+                    idf_factor: idf / 2.0,
+                },
+            )
         })
         .collect();
-    let creator_weights = creator_sum
-        .into_iter()
-        .map(|(creator, (sum, count))| (creator, sum / (count + 2.0)))
-        .collect();
-    (tag_weights, creator_weights)
+    MetaAffinityTotals {
+        tags,
+        creators,
+        clamped_affinities,
+    }
 }
 
-fn compute_cooldowns(events: &[EventRecord], now_ms: i64) -> HashMap<&str, f32> {
-    let mut penalties: HashMap<&str, f32> = HashMap::new();
-    for event in events {
-        if event.action != Action::Pass {
-            continue;
-        }
-        let penalty = 2.4 * decay(now_ms, event.ts_ms, PASS_HALF_LIFE_DAYS);
-        let slot = penalties.entry(event.stem.as_str()).or_insert(0.0);
+fn compute_cooldowns<'a>(input: &RankInput<'a>) -> HashMap<&'a str, f32> {
+    let mut pass_penalties: HashMap<&'a str, f32> = HashMap::new();
+    let mut chat_penalties: HashMap<&'a str, f32> = HashMap::new();
+    let mut record_chat = |stem: &'a str, penalty: f32| {
+        let slot = chat_penalties.entry(stem).or_insert(0.0);
         *slot = slot.max(penalty);
+    };
+    for event in input.events {
+        match event.action {
+            Action::Pass => {
+                let penalty = PASS_COOLDOWN * decay(input.now_ms, event.ts_ms, PASS_HALF_LIFE_DAYS);
+                *pass_penalties.entry(event.stem.as_str()).or_insert(0.0) += penalty;
+            }
+            Action::Chat => record_chat(
+                event.stem.as_str(),
+                CHAT_COOLDOWN * decay(input.now_ms, event.ts_ms, CHAT_COOLDOWN_HALF_LIFE_DAYS),
+            ),
+            Action::Fav | Action::Delete => {}
+        }
     }
-    penalties
+    for (stem, eng) in input.engagement {
+        if eng.chat_count > 0 && eng.last_modified_ms > 0 {
+            record_chat(
+                stem.as_str(),
+                CHAT_COOLDOWN
+                    * decay(
+                        input.now_ms,
+                        eng.last_modified_ms,
+                        CHAT_COOLDOWN_HALF_LIFE_DAYS,
+                    ),
+            );
+        }
+    }
+    for (stem, penalty) in chat_penalties {
+        *pass_penalties.entry(stem).or_insert(0.0) += penalty;
+    }
+    pass_penalties
 }
 
 fn merged_tags(

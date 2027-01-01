@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::signals::{Anchor, Features, UserSignals};
+use super::signals::{Anchor, Features, MetaAffinityTotals, UserSignals};
 use super::store::{AiTagRecord, EventRecord};
 use crate::store::index::{CardProfile, ChatEngagement};
 
@@ -152,12 +152,7 @@ fn score_for_you(input: &RankInput<'_>, candidates: &[&CardProfile]) -> Vec<Rank
             let (multi, best_anchor) =
                 multi_interest_score(card, &signals.positives, &signals.negatives, &features);
             let mood = session_score(card, &signals.session, &features);
-            let (meta, best_tag) = meta_score(
-                card,
-                &features,
-                &signals.tag_weights,
-                &signals.creator_weights,
-            );
+            let (meta, best_tag, creator_score) = meta_score(card, &features, &signals.meta);
             let cooldown = signals
                 .cooldowns
                 .get(card.stem.as_str())
@@ -171,7 +166,7 @@ fn score_for_you(input: &RankInput<'_>, candidates: &[&CardProfile]) -> Vec<Rank
                 best_anchor,
                 best_tag,
                 card,
-                &signals.creator_weights,
+                creator_score,
                 input.engagement,
                 &signals.seen,
             );
@@ -259,15 +254,14 @@ fn session_score(card: &CardProfile, session: &[(&str, f32)], features: &Feature
 fn meta_score(
     card: &CardProfile,
     features: &Features<'_>,
-    tag_weights: &HashMap<String, f32>,
-    creator_weights: &HashMap<String, f32>,
-) -> (f32, Option<String>) {
+    meta: &MetaAffinityTotals,
+) -> (f32, Option<String>, f32) {
     let mut best_tag: Option<(String, f32)> = None;
     let mut tag_sum = 0.0_f32;
     let mut tag_n = 0.0_f32;
     if let Some(list) = features.tags.get(card.stem.as_str()) {
         for (tag, boost) in list {
-            if let Some(&weight) = tag_weights.get(tag) {
+            if let Some(weight) = meta.tag_weight_excluding(&card.stem, tag, *boost) {
                 tag_sum += weight * boost;
                 tag_n += *boost;
                 if weight > 0.18 && best_tag.as_ref().is_none_or(|(_, best)| weight > *best) {
@@ -278,22 +272,27 @@ fn meta_score(
     }
     let tag_score = if tag_n > 0.0 { tag_sum / tag_n } else { 0.0 };
     let creator_key = card.creator.trim().to_lowercase();
-    let creator_score = creator_weights.get(&creator_key).copied().unwrap_or(0.0);
-    (tag_score + 0.45 * creator_score, best_tag.map(|(t, _)| t))
+    let creator_score = meta.creator_weight_excluding(&card.stem, &creator_key);
+    (
+        tag_score + 0.45 * creator_score,
+        best_tag.map(|(t, _)| t),
+        creator_score,
+    )
 }
 
 fn exploration_bonus(card: &CardProfile, input: &RankInput<'_>, seen: &HashSet<&str>) -> f32 {
     let jitter = (card_hash(input.seed, &card.stem) as f32) / (u32::MAX as f32);
     let unseen = !seen.contains(card.stem.as_str());
     let unchatted = !input.engagement.contains_key(&card.stem);
-    let scale = if unchatted {
+    let fresh = unseen && unchatted;
+    let scale = if fresh {
         0.55
     } else if unseen {
         0.35
     } else {
-        0.20
+        0.15
     };
-    jitter * scale + if unchatted { 0.25 } else { 0.0 }
+    jitter * scale + if fresh { 0.25 } else { 0.0 }
 }
 
 fn rediscovery_bonus(
@@ -316,20 +315,14 @@ fn build_reason(
     best_anchor: Option<(&str, f32)>,
     best_tag: Option<String>,
     card: &CardProfile,
-    creator_weights: &HashMap<String, f32>,
+    creator_score: f32,
     engagement: &HashMap<String, ChatEngagement>,
     seen: &HashSet<&str>,
 ) -> String {
     let mut parts = Vec::new();
     if let Some((name, _)) = best_anchor {
         parts.push(format!("Similar to {name}"));
-    } else if !card.creator.trim().is_empty()
-        && creator_weights
-            .get(&card.creator.trim().to_lowercase())
-            .copied()
-            .unwrap_or(0.0)
-            > 0.55
-    {
+    } else if !card.creator.trim().is_empty() && creator_score > 0.55 {
         parts.push(format!("By {}", card.creator.trim()));
     }
     if let Some(tag) = best_tag {
