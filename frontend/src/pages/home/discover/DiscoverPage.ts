@@ -6,7 +6,7 @@ import type { Discover_EventAction } from "../../../api/generated.ts";
 import { pictureUrl, portraitUrl, Taverne } from "../../../api/Taverne.ts";
 import { Lightbox } from "../../../components/lightbox/Lightbox.ts";
 import { cn } from "../../../components/ui/cn.ts";
-import { glass } from "../../../components/ui/glass.ts";
+import { pageSurface } from "../../../components/ui/glass.ts";
 import { ListCharacters } from "../../../queries/characters/ListCharacters.ts";
 import { ListTags } from "../../../queries/characters/ListTags.ts";
 import { type CardData, ReadCard } from "../../../queries/characters/ReadCard.ts";
@@ -141,7 +141,9 @@ const view = DiscoverDef.fragment((h, model: DiscoverModel) => {
   const deckReady = loaded !== undefined && (model.deckLoaded || model.deckFailed);
 
   return h.main
-    .class(cn(glass, "flex min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:gap-4 sm:p-5"))
+    .class(
+      cn(pageSurface, "flex min-w-0 flex-1 flex-col gap-2.5 overflow-hidden p-3 sm:gap-4 sm:p-5"),
+    )
     .onMount(
       DeckKeys({
         disabled: model.viewing || model.confirmingDelete || model.busy || model.tuningOpen,
@@ -216,7 +218,7 @@ const view = DiscoverDef.fragment((h, model: DiscoverModel) => {
         onChat: DiscoverMessage.ClickedChat(),
       }),
       h.p
-        .class(cn("hidden text-center text-[11px] text-muted-foreground sm:block"))
+        .class(cn("hidden text-center text-[11px] text-muted-foreground pointer-fine:block"))
         .children("Drag or press ← pass, ↑ favourite, → chat, Z undo, scroll card for details"),
       model.viewing &&
         active !== undefined &&

@@ -1,6 +1,8 @@
 import type { Html } from "@effect/ui/html";
 import type { AsyncResult } from "effect/reactivity";
 import type { Chats_Summary, Reply_Prompt } from "../../../../api/generated.ts";
+import { cn } from "../../../../components/ui/cn.ts";
+import { glass } from "../../../../components/ui/glass.ts";
 import type { Group } from "../../../../queries/characters/ListGroups.ts";
 import type { Character } from "../../../../queries/characters/ReadCharacter.ts";
 import type { Owner } from "../../../../queries/chats/Owner.ts";
@@ -14,6 +16,14 @@ import { type Member, MembersPanel } from "./MembersPanel.ts";
 import { NotePanel } from "./note/NotePanel.ts";
 import { PromptPanel } from "./PromptPanel.ts";
 import { SummaryPanel } from "./SummaryPanel.ts";
+
+/** Shared full-screen mobile sheet / docked desktop drawer shell for chat side panels. */
+export const sideSheet = (dock: string) =>
+  cn(
+    glass,
+    "fixed inset-0 z-30 flex flex-col overflow-hidden max-lg:bg-background max-sm:rounded-none max-sm:border-0 max-sm:pt-[env(safe-area-inset-top)] max-sm:pb-[env(safe-area-inset-bottom)] sm:inset-2 sm:left-auto lg:static lg:inset-auto lg:shrink-0",
+    dock,
+  );
 
 export const SidePanel = (
   h: Html.H<ChatPageMessage>,

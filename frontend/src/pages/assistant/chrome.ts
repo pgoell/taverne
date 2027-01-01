@@ -197,7 +197,7 @@ const ScopeBadge = (h: H, label: string | null, backHref: string | undefined) =>
       h.button
         .class(
           cn(
-            "flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            "flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-5",
           ),
         )
         .attrs({
@@ -206,7 +206,7 @@ const ScopeBadge = (h: H, label: string | null, backHref: string | undefined) =>
           title: "Switch to general assistant",
         })
         .on("click", AssistantMessage.ClearedScope())
-        .children(Icon(h, X, "size-3")),
+        .children(Icon(h, X, "size-3.5 sm:size-3")),
     );
 
 const ModelPicker = (
@@ -215,11 +215,16 @@ const ModelPicker = (
   defaultModel: string | null,
   models: ReadonlyArray<{ readonly id: string; readonly name: string }>,
   disabled: boolean,
+  className?: string,
 ) =>
   models.length > 0 &&
   h.select
     .class(
-      cn(input, "hidden h-8 w-auto max-w-48 px-2 text-xs text-muted-foreground sm:inline-block"),
+      cn(
+        input,
+        "h-9 w-full px-2 text-base text-muted-foreground sm:h-8 sm:w-auto sm:max-w-48 sm:text-xs",
+        className,
+      ),
     )
     .attrs({ "aria-label": "Assistant model", title: "Model for assistant answers" })
     .disabled(disabled)
@@ -254,20 +259,39 @@ export const AssistantHeader = (
     options.scope.chat,
     options.scope.world,
   );
-  return h.header
-    .class(cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:px-5"))
-    .children(
+  return h.div.class(cn("flex shrink-0 flex-col border-b border-border")).children(
+    h.header.class(cn("flex h-14 items-center gap-2 px-3 sm:px-5")).children(
       Icon(h, WandSparkles, "size-5 shrink-0 text-primary"),
-      h.h1.class(cn("font-serif text-lg")).children("Assistant"),
+      h.h1.class(cn("shrink-0 font-serif text-lg")).children("Assistant"),
       ScopeBadge(h, scopeLabel, backHrefOf(options.scope)),
       h.span.class(cn("flex-1")),
-      ModelPicker(h, options.modelOverride, options.defaultModel, options.models, options.asking),
+      ModelPicker(
+        h,
+        options.modelOverride,
+        options.defaultModel,
+        options.models,
+        options.asking,
+        "hidden sm:inline-block",
+      ),
       options.hasTurns &&
         h.button
           .class(quietButton)
-          .attr("type", "button")
+          .attrs({ type: "button", "aria-label": "New conversation", title: "New conversation" })
           .disabled(options.asking)
           .on("click", AssistantMessage.ClickedNewConversation())
           .children(Icon(h, Plus, "size-4"), h.span.class(cn("hidden sm:inline")).children("New")),
-    );
+    ),
+    options.models.length > 0 &&
+      h.div
+        .class(cn("border-t border-border/60 px-3 py-1.5 sm:hidden"))
+        .children(
+          ModelPicker(
+            h,
+            options.modelOverride,
+            options.defaultModel,
+            options.models,
+            options.asking,
+          ),
+        ),
+  );
 };

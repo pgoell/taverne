@@ -150,23 +150,8 @@ export const SwipeCardBody = <M>(
     readonly onInspectImage: M;
   },
 ) => {
-  const {
-    card,
-    chips,
-    reason,
-    aiTags,
-    aiSummary,
-    details,
-    loadingDetails,
-    media,
-    lastChatTime,
-    drag,
-    exiting,
-  } = options;
-  const preview =
-    exiting !== null
-      ? { outcome: exiting.outcome, strength: 1 }
-      : dragPreview(drag.dx, drag.dy, drag.allowUp);
+  const { card, chips, reason, aiTags, aiSummary, details, loadingDetails, media, lastChatTime } =
+    options;
   const metaParts = [
     details?.creator ? `by ${details.creator}` : "",
     details?.version ? `v${details.version}` : "",
@@ -183,7 +168,9 @@ export const SwipeCardBody = <M>(
   return h.div.class(cn("relative flex min-h-full flex-col")).children(
     h.div
       .class(
-        cn("relative aspect-[3/4] w-full shrink-0 overflow-hidden bg-black/30 sm:aspect-[4/5]"),
+        cn(
+          "relative aspect-[4/5] max-h-[50dvh] w-full shrink-0 overflow-hidden bg-black/30 sm:max-h-none",
+        ),
       )
       .children(
         h.img.class(cn("size-full select-none object-cover object-top")).attrs({
@@ -308,7 +295,7 @@ export const SwipeCardBody = <M>(
           h.a
             .class(
               cn(
-                "inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground",
+                "inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
               ),
             )
             .attr("href", AppRoute.print(AppRoute.Character({ params: { card: card.stem } })))
@@ -316,14 +303,13 @@ export const SwipeCardBody = <M>(
           h.span
             .class(
               cn(
-                "inline-flex touch-none select-none items-center gap-1 rounded-full bg-muted/70 px-2.5 py-1 text-[11px] text-muted-foreground",
+                "hidden touch-none select-none items-center gap-1 rounded-full bg-muted/70 px-2.5 py-1 text-[11px] text-muted-foreground pointer-fine:inline-flex",
               ),
             )
             .attr("data-swipe-up", "true")
             .children(Icon(h, ChevronUp, "size-3"), "Swipe up to favourite"),
         ),
     ),
-    Stamp(h, preview.outcome, preview.strength),
   );
 };
 
@@ -376,7 +362,15 @@ const DeckCard = <M>(h: Html.H<M>, options: DeckCardOptions<M>) => {
         .on("scroll", options.onScroll)
         .onMount(CardGestures().pipe(Mount.map(options.onGesture)));
 
+  const preview = isPeek
+    ? { outcome: null as SwipeOutcome, strength: 0 }
+    : options.exiting !== null
+      ? { outcome: options.exiting.outcome, strength: 1 }
+      : dragPreview(options.drag.dx, options.drag.dy, options.drag.allowUp);
   return article.children(
+    h.div
+      .class(cn("pointer-events-none sticky top-0 z-20 h-0 overflow-visible"))
+      .children(Stamp(h, preview.outcome, preview.strength)),
     SwipeCardBody(h, {
       card: slot.card,
       chips: slot.chips,

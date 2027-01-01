@@ -31,6 +31,7 @@ describe("sending", () => {
     expect(sending({ draft: "hello", picture: door })).toEqual({
       draft: "",
       notice: "",
+      tray: false,
       picture: null,
       sent: { draft: "hello", picture: door },
     });

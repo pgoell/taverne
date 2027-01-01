@@ -7,9 +7,10 @@ import type { Characters_Entry } from "../../api/generated.ts";
 import { Groups_Mode, Groups_Strategy } from "../../api/generated.ts";
 import { Taverne, thumbnailUrl, withReason } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
-import { glass } from "../../components/ui/glass.ts";
+import { pageSurface } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { input, Note, Panel, quietButton, saveButton } from "../../components/ui/Panel.ts";
+import { Unsaved } from "../../components/unsaved/Unsaved.ts";
 import { ListCharacters } from "../../queries/characters/ListCharacters.ts";
 import { fieldsOf, Group, groupOf } from "../../queries/characters/ListGroups.ts";
 import { ReadGroup } from "../../queries/characters/ReadGroup.ts";
@@ -164,7 +165,7 @@ const modes: ReadonlyArray<readonly [Groups_Mode, string]> = [
 ];
 
 const iconButton = cn(
-  "flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-30",
+  "flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-30 sm:size-8",
 );
 
 const nameOf = (characters: ReadonlyArray<Characters_Entry>, file: string) =>
@@ -173,39 +174,46 @@ const nameOf = (characters: ReadonlyArray<Characters_Entry>, file: string) =>
 const MemberRow = (h: H, group: Group, file: string, at: number, name: string) => {
   const muted = group.muted.includes(file);
   return h.li
-    .class(cn("flex items-center gap-2 rounded-lg border border-border bg-black/15 p-1.5 pr-2"))
+    .class(cn("flex items-center gap-2 rounded-lg border border-border bg-black/15 p-2"))
     .children(
       h.img
-        .class(cn("size-10 rounded-full object-cover object-top", muted && "opacity-50 grayscale"))
+        .class(
+          cn(
+            "size-10 shrink-0 rounded-full object-cover object-top",
+            muted && "opacity-50 grayscale",
+          ),
+        )
         .attrs({ src: thumbnailUrl(stemOf(file)), alt: "" }),
       h.span.class(cn("min-w-0 flex-1 truncate font-medium")).children(name),
-      h.button
-        .class(iconButton)
-        .attrs({ type: "button", "aria-label": `Move ${name} up`, title: "Move up" })
-        .disabled(at === 0)
-        .on("click", GroupMessage.MovedMember({ file, by: -1 }))
-        .children(Icon(h, ArrowUp, "size-4")),
-      h.button
-        .class(iconButton)
-        .attrs({ type: "button", "aria-label": `Move ${name} down`, title: "Move down" })
-        .disabled(at === group.members.length - 1)
-        .on("click", GroupMessage.MovedMember({ file, by: 1 }))
-        .children(Icon(h, ArrowDown, "size-4")),
-      h.button
-        .class(cn(iconButton, muted && "text-destructive"))
-        .attrs({
-          type: "button",
-          "aria-label": muted ? `Unmute ${name}` : `Mute ${name}`,
-          "aria-pressed": String(muted),
-          title: muted ? "Muted: never picked to answer" : "Mute",
-        })
-        .on("click", GroupMessage.ToggledMute({ file }))
-        .children(Icon(h, muted ? MicOff : Mic, "size-4")),
-      h.button
-        .class(cn(iconButton, "hover:text-destructive"))
-        .attrs({ type: "button", "aria-label": `Remove ${name}`, title: "Remove" })
-        .on("click", GroupMessage.ToggledMember({ file }))
-        .children(Icon(h, X, "size-4")),
+      h.div.class(cn("ml-auto flex shrink-0 items-center gap-0.5")).children(
+        h.button
+          .class(iconButton)
+          .attrs({ type: "button", "aria-label": `Move ${name} up`, title: "Move up" })
+          .disabled(at === 0)
+          .on("click", GroupMessage.MovedMember({ file, by: -1 }))
+          .children(Icon(h, ArrowUp, "size-4")),
+        h.button
+          .class(iconButton)
+          .attrs({ type: "button", "aria-label": `Move ${name} down`, title: "Move down" })
+          .disabled(at === group.members.length - 1)
+          .on("click", GroupMessage.MovedMember({ file, by: 1 }))
+          .children(Icon(h, ArrowDown, "size-4")),
+        h.button
+          .class(cn(iconButton, muted && "text-destructive"))
+          .attrs({
+            type: "button",
+            "aria-label": muted ? `Unmute ${name}` : `Mute ${name}`,
+            "aria-pressed": String(muted),
+            title: muted ? "Muted: never picked to answer" : "Mute",
+          })
+          .on("click", GroupMessage.ToggledMute({ file }))
+          .children(Icon(h, muted ? MicOff : Mic, "size-4")),
+        h.button
+          .class(cn(iconButton, "hover:text-destructive"))
+          .attrs({ type: "button", "aria-label": `Remove ${name}`, title: "Remove" })
+          .on("click", GroupMessage.ToggledMember({ file }))
+          .children(Icon(h, X, "size-4")),
+      ),
     );
 };
 
@@ -241,17 +249,17 @@ const Members = (
         h.button
           .class(
             cn(
-              "flex items-center gap-1.5 rounded-full border border-border bg-black/15 py-1 pr-3 pl-1 text-sm transition-colors hover:border-primary/60 hover:bg-accent",
+              "flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-black/15 py-1 pr-3 pl-1 text-sm transition-colors hover:border-primary/60 hover:bg-accent",
             ),
           )
           .attrs({ type: "button", "aria-label": `Add ${character.name}` })
           .on("click", GroupMessage.ToggledMember({ file: `${character.stem}.png` }))
           .children(
             h.img
-              .class(cn("size-7 rounded-full object-cover object-top"))
+              .class(cn("size-7 shrink-0 rounded-full object-cover object-top"))
               .attrs({ loading: "lazy", src: thumbnailUrl(character.stem), alt: "" }),
-            character.name,
-            Icon(h, Plus, "size-3.5 text-muted-foreground"),
+            h.span.class(cn("max-w-44 truncate")).children(character.name),
+            Icon(h, Plus, "size-3.5 shrink-0 text-muted-foreground"),
           ),
       ),
     ),
@@ -296,8 +304,9 @@ const Turns = (h: H, group: Group) =>
         )
         .children(...modes.map(([mode, label]) => h.option.attr("value", mode).children(label))),
     ),
-    h.label.class(cn("flex items-center gap-2 text-sm")).children(
+    h.label.class(cn("flex min-h-9 cursor-pointer items-center gap-2.5 text-sm")).children(
       h.input
+        .class(cn("size-4 shrink-0 accent-(--primary)"))
         .attrs({ type: "checkbox" })
         .checked(group.selfResponses)
         .on("change", () => GroupMessage.ToggledSelfResponses()),
@@ -326,8 +335,6 @@ const Toolbar = (h: H, id: string | null, group: Group | undefined, model: Group
         .class(cn("min-w-0 truncate font-serif text-lg"))
         .children(id === null ? "New group" : group?.name || "Group"),
       h.span.class(cn("flex-1")),
-      Note(h, model.error, "error"),
-      Note(h, model.status),
       dirty &&
         id !== null &&
         h.button
@@ -344,28 +351,36 @@ const Toolbar = (h: H, id: string | null, group: Group | undefined, model: Group
     );
 };
 
+const actionButton = cn(
+  quietButton,
+  "border border-border bg-black/15 sm:border-0 sm:bg-transparent",
+);
+
 const Actions = (h: H, id: string, group: Group, confirmingDelete: boolean) =>
-  h.div.class(cn("flex flex-wrap gap-1")).children(
+  h.div.class(cn("flex flex-wrap gap-1.5")).children(
     h.a
-      .class(quietButton)
+      .class(actionButton)
       .attr("href", groupChatUrl(id))
       .children(Icon(h, MessageCircle, "size-4"), "Chat"),
     h.button
-      .class(cn(quietButton, group.fav && "text-dialogue"))
+      .class(cn(actionButton, group.fav && "text-dialogue"))
       .attr("type", "button")
       .on("click", GroupMessage.ToggledFavourite())
       .children(
         Icon(h, Star, cn("size-4", group.fav && "fill-current")),
-        group.fav ? "Favourite" : "Add to favourites",
+        group.fav ? "Favourited" : "Favourite",
       ),
     h.button
-      .class(cn(quietButton, "hover:text-destructive", confirmingDelete && "text-destructive"))
+      .class(
+        cn(
+          actionButton,
+          "hover:text-destructive",
+          confirmingDelete && "border-destructive/40 bg-destructive/15 text-destructive",
+        ),
+      )
       .attr("type", "button")
       .on("click", GroupMessage.ClickedDelete())
-      .children(
-        Icon(h, Trash2, "size-4"),
-        confirmingDelete ? "Click again to delete it and its chats" : "Delete group",
-      ),
+      .children(Icon(h, Trash2, "size-4"), confirmingDelete ? "Confirm delete" : "Delete"),
   );
 
 const Form = (
@@ -377,6 +392,8 @@ const Form = (
 ) =>
   h.div.class(cn("flex-1 overflow-y-auto")).children(
     h.div.class(cn("mx-auto flex max-w-3xl flex-col gap-4 p-3 md:p-6")).children(
+      Note(h, model.error, "error"),
+      Note(h, model.status),
       Panel(h, "Group", "The name the gallery and the chat show.").children(
         h.input
           .class(input)
@@ -396,7 +413,7 @@ const view = GroupDef.fragment((h, model: GroupModel) => {
   const group = model.draft ?? read ?? (id === null ? blank : undefined);
   const characters = AsyncResult.getOrElse(h.queries.characters, () => []);
   return h.main
-    .class(cn(glass, "flex min-w-0 flex-1 flex-col overflow-hidden"))
+    .class(cn(pageSurface, "flex min-w-0 flex-1 flex-col overflow-hidden"))
     .children(
       Toolbar(h, id, group, model),
       AsyncResult.isFailure(h.queries.group)
@@ -407,6 +424,7 @@ const view = GroupDef.fragment((h, model: GroupModel) => {
         : group === undefined
           ? h.p.class(cn("m-auto text-muted-foreground")).children("Loading…")
           : Form(h, id, group, characters, model),
+      Unsaved(h, { props: { dirty: model.draft !== null } }),
     );
 });
 

@@ -15,8 +15,12 @@ const sizesItself = () => typeof CSS !== "undefined" && CSS.supports("field-sizi
 export const touchFirst = () =>
   globalThis.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
 
-const fitToText = (node: HTMLTextAreaElement) =>
+const fitToText = (node: HTMLTextAreaElement, draft: string) =>
   requestAnimationFrame(() => {
+    if (draft === "") {
+      node.style.height = "";
+      return;
+    }
     node.style.height = "auto";
     node.style.height = `${node.scrollHeight}px`;
   });
@@ -34,10 +38,11 @@ export const ComposerBox = Mount.make(
   (node: HTMLTextAreaElement, args, changes) => {
     const fits = !sizesItself();
     let step = args.step;
+    if (fits && args.draft !== "") fitToText(node, args.draft);
     return changes.pipe(
       Stream.runForEach((next) =>
         Effect.sync(() => {
-          if (fits) fitToText(node);
+          if (fits) fitToText(node, next.draft);
           if (next.step === step) return;
           step = next.step;
           node.focus();

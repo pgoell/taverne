@@ -166,11 +166,11 @@ const angleLabel = (rotation: number): string => {
 const TALL_VIEW_RATIO = 1.65;
 
 const navButton = cn(
-  "absolute top-1/2 z-20 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/60 text-foreground/90 shadow-md backdrop-blur-sm transition-colors hover:bg-black/85 hover:text-foreground",
+  "absolute top-1/2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-black/65 text-foreground/90 shadow-md backdrop-blur-sm transition-colors hover:bg-black/85 hover:text-foreground sm:size-8",
 );
 
 const topButton = cn(
-  "flex size-7 items-center justify-center rounded-full border border-white/15 bg-black/60 text-foreground/90 shadow-md backdrop-blur-sm transition-colors hover:bg-black/85 hover:text-foreground",
+  "flex size-10 items-center justify-center rounded-full border border-white/15 bg-black/65 text-foreground/90 shadow-md backdrop-blur-sm transition-colors hover:bg-black/85 hover:text-foreground sm:size-8",
 );
 
 const CornerHandles = (h: H, rotation: number, interacting: LightboxModel["interacting"]) =>
@@ -178,7 +178,7 @@ const CornerHandles = (h: H, rotation: number, interacting: LightboxModel["inter
     h.div
       .class(
         cn(
-          "group/handle absolute z-20 flex size-5 items-center justify-center",
+          "group/handle absolute z-20 hidden size-5 items-center justify-center pointer-fine:flex",
           corner.position,
           resizeCursor(corner.id, rotation),
         ),
@@ -214,7 +214,11 @@ const rotateKeyAction = (key: string): LightboxMessage | undefined => {
 
 const RotateHandle = (h: H, rotation: number, interacting: LightboxModel["interacting"]) =>
   h.div
-    .class(cn("absolute -bottom-10 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center"))
+    .class(
+      cn(
+        "absolute -bottom-10 left-1/2 z-20 hidden -translate-x-1/2 flex-col items-center pointer-fine:flex",
+      ),
+    )
     .children(
       h.span.class(cn("h-3 w-px bg-white/25")),
       h.div
@@ -258,7 +262,7 @@ const TopControls = (h: H, fullView: boolean) =>
         title: fullView ? "Compact floating view" : "Full scrollable view",
       })
       .on("click", LightboxMessage.ClickedToggleFullView())
-      .children(Icon(h, fullView ? Minimize2 : Maximize2, "size-3.5")),
+      .children(Icon(h, fullView ? Minimize2 : Maximize2, "size-4 sm:size-3.5")),
     h.button
       .class(topButton)
       .attrs({
@@ -268,7 +272,7 @@ const TopControls = (h: H, fullView: boolean) =>
         title: "Close (Esc)",
       })
       .on("click", LightboxMessage.ClickedClose())
-      .children(Icon(h, X, "size-3.5")),
+      .children(Icon(h, X, "size-4 sm:size-3.5")),
   );
 
 const Stage = (

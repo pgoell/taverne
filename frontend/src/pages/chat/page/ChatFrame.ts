@@ -12,6 +12,7 @@ import {
   ScrollText,
   Search,
   Square,
+  X,
 } from "lucide";
 import type { Chats_Summary } from "../../../api/generated.ts";
 import { thumbnailUrl } from "../../../api/Taverne.ts";
@@ -54,7 +55,7 @@ const NameForm = (h: Html.H<ChatPageMessage>, name: string) =>
         .class(
           cn(
             "min-w-0 flex-1 sm:w-52 sm:grow-0 sm:basis-auto",
-            "h-10 rounded-lg border border-primary/50 bg-input px-2 text-sm outline-none sm:h-auto sm:rounded-md sm:py-1 sm:text-xs",
+            "h-10 rounded-lg border border-primary/50 bg-input px-2.5 text-base outline-none sm:h-auto sm:rounded-md sm:px-2 sm:py-1 sm:text-xs",
           ),
         )
         .attr("aria-label", "Chat name")
@@ -67,13 +68,18 @@ const NameForm = (h: Html.H<ChatPageMessage>, name: string) =>
       h.button
         .class(cn(headerButton, "size-10 justify-center sm:size-auto"))
         .attrs({ type: "submit", "aria-label": "Save name", title: "Save name" })
-        .children(Icon(h, Check, "size-3.5")),
+        .children(Icon(h, Check, "size-4 sm:size-3.5")),
+      h.button
+        .class(cn(headerButton, "size-10 justify-center sm:size-auto"))
+        .attrs({ type: "button", "aria-label": "Cancel rename", title: "Cancel" })
+        .on("click", ChatPageMessage.CancelledChatName())
+        .children(Icon(h, X, "size-4 sm:size-3.5")),
     );
 
 const AutoButton = (h: Html.H<ChatPageMessage>, auto: boolean | null) =>
   auto !== null &&
   h.button
-    .class(cn(headerButton, folded, auto && "bg-primary/20 text-foreground"))
+    .class(cn(headerButton, !auto && folded, auto && "bg-primary/20 text-foreground"))
     .attrs({
       type: "button",
       "aria-label": "Auto mode",
@@ -353,7 +359,8 @@ export const Composer = (
         h.form
           .class(
             cn(
-              "flex flex-wrap items-end gap-1.5 rounded-[24px] border border-border bg-input p-1.5 focus-within:border-primary/50 sm:gap-2 sm:rounded-2xl sm:p-2 sm:pl-4",
+              "flex flex-wrap items-end gap-1.5 border border-border bg-input p-1.5 focus-within:border-primary/50 sm:gap-2 sm:rounded-2xl sm:p-2 sm:pl-4",
+              options.tray ? "rounded-2xl" : "rounded-[24px]",
             ),
           )
           .on("submit", ChatPageMessage.SubmittedDraft())
@@ -375,7 +382,7 @@ export const Composer = (
             h.textarea
               .class(
                 cn(
-                  "max-h-40 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-1.5 text-[15px] leading-6 outline-none [scrollbar-width:none] field-sizing-content placeholder:text-muted-foreground sm:max-h-56 sm:min-h-10 sm:px-0 sm:py-2 [&::-webkit-scrollbar]:hidden",
+                  "max-h-40 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-1.5 text-base leading-6 outline-none [scrollbar-width:none] field-sizing-content placeholder:text-muted-foreground sm:max-h-56 sm:min-h-10 sm:px-0 sm:py-2 sm:text-[15px] [&::-webkit-scrollbar]:hidden",
                 ),
               )
               .attrs({
@@ -401,7 +408,7 @@ export const Composer = (
               .class(
                 cn(
                   options.tray ? "flex" : "hidden",
-                  "order-first w-full flex-wrap items-center gap-1.5 px-1 pb-1 sm:contents",
+                  "order-first mb-0.5 w-full flex-wrap items-center gap-1.5 border-b border-border/60 px-1 pb-2 sm:contents",
                 ),
               )
               .children(

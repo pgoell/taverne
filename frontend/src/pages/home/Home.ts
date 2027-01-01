@@ -12,8 +12,9 @@ import type {
 import { Taverne, uploadOf, withReason } from "../../api/Taverne.ts";
 import { ago } from "../../components/ago/ago.ts";
 import { Lightbox, LightboxState, lightboxKey } from "../../components/lightbox/Lightbox.ts";
+import { RecentStrip } from "../../components/Rail.ts";
 import { cn } from "../../components/ui/cn.ts";
-import { glass } from "../../components/ui/glass.ts";
+import { pageSurface } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { ListCharacters } from "../../queries/characters/ListCharacters.ts";
 import { ListGroups } from "../../queries/characters/ListGroups.ts";
@@ -51,6 +52,7 @@ import {
   filterAndSort,
   isCardFile,
   manualImportHint,
+  recentOthersOf,
   tagsByCard,
   toggleTag,
 } from "./tagChips.ts";
@@ -149,6 +151,8 @@ const HomeModel = Schema.Struct({
 });
 type HomeModel = typeof HomeModel.Type;
 
+const actionButton = cn(smallButton, "max-sm:border max-sm:border-border max-sm:bg-muted/60");
+
 const hasFiles = (event: DragEvent): boolean =>
   event.dataTransfer !== null && Array.from(event.dataTransfer.types).includes("Files");
 
@@ -157,38 +161,36 @@ const DropCards = Mount.makeStream("DropCards", {}, (node: HTMLElement) =>
     Effect.acquireRelease(
       Effect.sync(() => {
         let depth = 0;
-        const onEnter = (event: DragEvent) => {
-          if (!hasFiles(event)) return;
-          event.preventDefault();
-          depth += 1;
-          if (depth === 1) Queue.offerUnsafe(queue, HomeMessage.ChangedDragging({ active: true }));
+        const set = (active: boolean) =>
+          Queue.offerUnsafe(queue, HomeMessage.ChangedDragging({ active }));
+        const onEnter = (e: DragEvent) => {
+          if (!hasFiles(e)) return;
+          e.preventDefault();
+          if (++depth === 1) set(true);
         };
-        const onOver = (event: DragEvent) => {
-          if (!hasFiles(event)) return;
-          event.preventDefault();
-        };
-        const onLeave = (event: DragEvent) => {
-          if (!hasFiles(event)) return;
+        const onOver = (e: DragEvent) => hasFiles(e) && e.preventDefault();
+        const onLeave = (e: DragEvent) => {
+          if (!hasFiles(e)) return;
           depth = Math.max(0, depth - 1);
-          if (depth === 0) Queue.offerUnsafe(queue, HomeMessage.ChangedDragging({ active: false }));
+          if (depth === 0) set(false);
         };
-        const onDrop = (event: DragEvent) => {
-          if (!hasFiles(event)) return;
-          event.preventDefault();
+        const onDrop = (e: DragEvent) => {
+          if (!hasFiles(e)) return;
+          e.preventDefault();
           depth = 0;
-          Queue.offerUnsafe(queue, HomeMessage.ChangedDragging({ active: false }));
-          const files = event.dataTransfer ? Array.from(event.dataTransfer.files) : [];
+          set(false);
+          const files = e.dataTransfer ? Array.from(e.dataTransfer.files) : [];
           if (files.length > 0) Queue.offerUnsafe(queue, HomeMessage.ChoseCard({ files }));
         };
-        node.addEventListener("dragenter", onEnter);
-        node.addEventListener("dragover", onOver);
-        node.addEventListener("dragleave", onLeave);
-        node.addEventListener("drop", onDrop);
+        const ev = [
+          ["dragenter", onEnter],
+          ["dragover", onOver],
+          ["dragleave", onLeave],
+          ["drop", onDrop],
+        ] as const;
+        for (const [k, fn] of ev) node.addEventListener(k, fn);
         return () => {
-          node.removeEventListener("dragenter", onEnter);
-          node.removeEventListener("dragover", onOver);
-          node.removeEventListener("dragleave", onLeave);
-          node.removeEventListener("drop", onDrop);
+          for (const [k, fn] of ev) node.removeEventListener(k, fn);
         };
       }),
       (cleanup) => Effect.sync(cleanup),
@@ -269,16 +271,14 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
   const latest = recent[0];
   const stats = chatStats(recent);
   const tags = AsyncResult.getOrElse(h.queries.tags, () => []);
-  const loadedCharacters = AsyncResult.getOrElse(h.queries.characters, () => []);
-  const latestCard =
-    latest === undefined
-      ? undefined
-      : loadedCharacters.find((character) => character.stem === latest.card);
+  const loaded = AsyncResult.getOrElse(h.queries.characters, () => []);
+  const latestCard = latest && loaded.find((c) => c.stem === latest.card);
+  const recentOthers = recentOthersOf(recent, loaded, latest?.card);
   return h.main
     .class(
       cn(
-        glass,
-        "flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-4 scrollbar-none sm:gap-7 sm:p-7",
+        pageSurface,
+        "flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-3.5 scrollbar-none sm:gap-7 sm:p-7",
       ),
     )
     .onMount(DropCards())
@@ -289,6 +289,7 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
         Hero(
           h,
           latest,
+          latestCard?.name ?? latest.card,
           latestCard?.modified,
           {
             media: policyOf(orUndefined(h.queries.media), latest.card),
@@ -307,6 +308,10 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
             },
           }),
         ),
+      recentOthers.length > 0 &&
+        h.div
+          .class(cn("md:hidden"))
+          .children(RecentStrip(h, recentOthers, { title: "Jump back in" })),
       (() => {
         const characters = Option.getOrUndefined(AsyncResult.value(h.queries.characters));
         if (characters === undefined) {
@@ -331,35 +336,15 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
         return h.section.children(
           AsyncResult.isFailure(h.queries.characters) &&
             RefreshBanner(h, HomeMessage.ClickedRetry()),
-          h.div.class(cn("mb-3 flex flex-wrap items-center gap-2")).children(
+          h.div.class(cn("mb-3 flex flex-wrap items-center gap-1.5 sm:gap-2")).children(
             h.h2.class(cn("text-base font-semibold")).children("Characters"),
-            h.span.class(cn("text-sm text-muted-foreground")).children(countLabel),
-            h.label.class(cn(smallButton, "cursor-pointer")).children(
-              Icon(h, FileUp, "size-3.5"),
-              model.importing ? "Importing…" : "Import",
-              h.input
-                .class(cn("sr-only"))
-                .attrs({
-                  type: "file",
-                  multiple: "",
-                  accept: ".png,.json,.charx,.byaf,image/png,application/json",
-                })
-                .value("")
-                .on("change", ({ files }) => HomeMessage.ChoseCard({ files })),
-            ),
-            h.button
-              .class(smallButton)
-              .attr("type", "button")
-              .on("click", HomeMessage.ClickedFromUrl())
-              .children(Icon(h, Link, "size-3.5"), "From link"),
-            h.a
-              .class(smallButton)
-              .attr("href", AppRoute.print(AppRoute.NewCharacter()))
-              .children(Icon(h, Plus, "size-3.5"), "New"),
+            h.span
+              .class(cn("mr-auto text-sm text-muted-foreground tabular-nums sm:mr-0"))
+              .children(countLabel),
             h.a
               .class(
                 cn(
-                  "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15",
+                  "inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15 sm:order-5 sm:h-7",
                 ),
               )
               .attr("href", AppRoute.print(AppRoute.Discover()))
@@ -375,14 +360,38 @@ const view = HomeDef.fragment((h, model: HomeModel) => {
                 })),
               },
             }),
+            h.div.class(cn("flex w-full items-center gap-1.5 sm:contents")).children(
+              h.label.class(cn(actionButton, "cursor-pointer")).children(
+                Icon(h, FileUp, "size-3.5"),
+                model.importing ? "Importing…" : "Import",
+                h.input
+                  .class(cn("sr-only"))
+                  .attrs({
+                    type: "file",
+                    multiple: "",
+                    accept: ".png,.json,.charx,.byaf,image/png,application/json",
+                  })
+                  .value("")
+                  .on("change", ({ files }) => HomeMessage.ChoseCard({ files })),
+              ),
+              h.button
+                .class(actionButton)
+                .attr("type", "button")
+                .on("click", HomeMessage.ClickedFromUrl())
+                .children(Icon(h, Link, "size-3.5"), "From link"),
+              h.a
+                .class(actionButton)
+                .attr("href", AppRoute.print(AppRoute.NewCharacter()))
+                .children(Icon(h, Plus, "size-3.5"), "New"),
+            ),
             model.status !== "" &&
               h.span
-                .class(cn("text-xs text-primary"))
+                .class(cn("text-xs text-primary sm:order-7"))
                 .attr("role", "status")
                 .children(model.status),
             model.notice !== "" &&
               h.span
-                .class(cn("text-xs text-destructive"))
+                .class(cn("text-xs text-destructive sm:order-8"))
                 .attr("role", "alert")
                 .children(model.notice),
           ),

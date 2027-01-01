@@ -95,7 +95,7 @@ const Avatar = (h: H, card: string, name: string) =>
   h.button
     .class(
       cn(
-        "size-8 shrink-0 cursor-zoom-in overflow-hidden rounded-full ring-2 ring-border transition hover:ring-primary/60 sm:size-[38px]",
+        "size-9 shrink-0 cursor-zoom-in overflow-hidden rounded-full ring-2 ring-border transition hover:ring-primary/60 sm:size-[38px]",
       ),
     )
     .attrs({
@@ -168,7 +168,7 @@ const Reasoning = (h: H, shown: Shown, options: Drawn) => {
       Prose(
         h,
         render(reasoning, options.media.policy, `m-${shown.index}-r`, waitingForProse),
-        "mt-1.5 border-l border-border pl-3 text-[13px] leading-relaxed text-muted-foreground",
+        "mt-1.5 rounded-lg bg-black/15 px-3 py-2 text-[13px] leading-relaxed text-muted-foreground",
       ),
     );
 };
@@ -193,7 +193,7 @@ const Initials = (h: H, name: string, className: string) =>
   h.div
     .class(
       cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-2 ring-border sm:size-[38px] sm:text-sm",
+        "flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-2 ring-border sm:size-[38px] sm:text-sm",
         className,
       ),
     )
@@ -259,8 +259,8 @@ const CharacterHeader = (
         )
         .attrs(badge === undefined ? {} : { title: badge.title })
         .children(
-          h.span.children(time === "" ? `#${shown.index}` : `#${shown.index} - ${time}`),
-          badge?.cacheLabel !== undefined && h.span.attr("aria-hidden", "true").children("-"),
+          h.span.children(time === "" ? `#${shown.index}` : `#${shown.index} · ${time}`),
+          badge?.cacheLabel !== undefined && h.span.attr("aria-hidden", "true").children("·"),
           badge?.cacheLabel !== undefined &&
             h.span
               .class(cn(badge.cached ? "font-medium text-positive/85" : "text-muted-foreground"))
@@ -307,10 +307,10 @@ const CharacterMessage = (h: H, shown: Shown, options: Drawn) => {
             h.img
               .class(
                 cn(
-                  "pointer-events-none absolute top-0 right-0 hidden w-64 object-cover object-top sm:block",
+                  "pointer-events-none absolute top-0 right-0 object-cover object-top max-sm:h-28 max-sm:w-28 max-sm:opacity-20 max-sm:mask-fade-corner sm:w-64",
                   rich
-                    ? "mask-fade-corner h-52 opacity-20"
-                    : "mask-fade-portrait h-auto max-h-full opacity-85",
+                    ? "sm:h-52 sm:opacity-20 sm:mask-fade-corner"
+                    : "sm:h-auto sm:max-h-full sm:opacity-85 sm:mask-fade-portrait",
                 ),
               )
               .attrs({
@@ -369,21 +369,25 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
       h.div
         .class(
           cn(
-            "min-w-0 flex-1 basis-40 rounded-2xl rounded-br-sm border border-primary/20 bg-primary/10 px-3.5 py-2.5 transition-opacity sm:basis-48 sm:rounded-xl sm:px-4 sm:py-3",
+            "min-w-0 flex-1 rounded-2xl rounded-br-sm border border-primary/20 bg-primary/10 px-3.5 py-2.5 transition-opacity sm:rounded-xl sm:px-4 sm:py-3",
             hidden && "opacity-55",
           ),
         )
         .children(
-          h.div
+          h.header
             .class(
               cn("mb-1 flex items-center gap-2 text-[11.5px] text-muted-foreground sm:text-xs"),
             )
             .children(
               h.span.class(cn("hidden sm:inline")).children(shown.message.name),
               time !== "" &&
-                h.span.class(cn("hidden sm:inline")).attr("aria-hidden", "true").children("-"),
+                h.span.class(cn("hidden sm:inline")).attr("aria-hidden", "true").children("·"),
               time !== "" && h.span.class(cn("tabular-nums")).children(time),
               hidden && HiddenPill(h),
+              shown.stored &&
+                h.div
+                  .class(cn("ml-auto -my-1.5 sm:hidden"))
+                  .children(Toolbar(h, shown, controls, "justify-end", true)),
             ),
           Prose(h, prose, cn("text-[15px] sm:text-[15.5px]", edited !== undefined && "hidden")),
           prose.blocked && edited === undefined && BlockedMedia(h, media.card),
@@ -398,7 +402,7 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
         h.div
           .class(
             cn(
-              "flex w-full justify-end sm:w-auto sm:self-center",
+              "hidden sm:flex sm:w-auto sm:self-center",
               !actionable(shown, controls) && "invisible",
             ),
           )
@@ -546,7 +550,7 @@ export const MessageList = (
     )
     .children(
       h.div
-        .class(cn("mx-auto flex max-w-[56rem] flex-col gap-6 px-3 py-4 sm:px-7 sm:py-6"))
+        .class(cn("mx-auto flex max-w-[56rem] flex-col gap-4 px-3 py-4 sm:gap-6 sm:px-7 sm:py-6"))
         .children(EarlierBar(h, options.older, options.loadingEarlier), ...Rows(h, shown, options)),
       AutoTranslate(h, shown, options.controls),
     );

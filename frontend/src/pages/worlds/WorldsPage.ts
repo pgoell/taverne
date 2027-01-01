@@ -16,7 +16,7 @@ import {
 } from "lucide";
 import { Taverne } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
-import { glass } from "../../components/ui/glass.ts";
+import { pageSurface } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { input, Note, quietButton, saveButton } from "../../components/ui/Panel.ts";
 import { Unsaved } from "../../components/unsaved/Unsaved.ts";
@@ -102,17 +102,27 @@ const List = (
       ),
     )
     .children(
+      h.div.class(cn("mb-2 flex items-center justify-between px-1 md:hidden")).children(
+        h.h1.class(cn("font-serif text-xl")).children("Lorebooks"),
+        h.a
+          .class(cn(quietButton, "h-9 px-2.5 text-xs"))
+          .attrs({
+            href: AppRoute.print(AppRoute.Settings({ search: { section: "worlds" } })),
+            title: "Global lorebook settings",
+          })
+          .children(Icon(h, SlidersHorizontal, "size-3.5"), "Settings"),
+      ),
       h.form
         .class(cn("mb-2 flex gap-1.5"))
         .on("submit", WorldsMessage.SubmittedNewWorld())
         .children(
           h.input
-            .class(cn(input, "h-8"))
+            .class(cn(input, "md:h-8"))
             .attrs({ placeholder: "New lorebook", "aria-label": "New lorebook name" })
             .value(newName)
             .on("input", ({ value }) => WorldsMessage.UpdatedNewName({ text: value })),
           h.button
-            .class(cn(quietButton, "h-8 px-2"))
+            .class(cn(quietButton, "px-2.5 md:h-8 md:px-2"))
             .attrs({ type: "submit", "aria-label": "Create lorebook" })
             .disabled(newName.trim() === "")
             .children(Icon(h, Plus, "size-4")),
@@ -123,17 +133,24 @@ const List = (
           .attr("role", "alert")
           .children(nameError),
       h.div.class(cn("mb-2 flex items-center gap-1.5")).children(
-        h.label.class(cn(quietButton, "h-8 flex-1 cursor-pointer justify-center text-xs")).children(
-          Icon(h, FileUp, "size-3.5"),
-          "Import JSON",
-          h.input
-            .class(cn("sr-only"))
-            .attrs({ type: "file", accept: ".json,application/json" })
-            .value("")
-            .on("change", ({ files }) => WorldsMessage.ChoseImport({ files })),
-        ),
+        h.label
+          .class(
+            cn(
+              quietButton,
+              "flex-1 cursor-pointer justify-center border border-border bg-black/15 text-xs md:h-8 md:border-0 md:bg-transparent",
+            ),
+          )
+          .children(
+            Icon(h, FileUp, "size-3.5"),
+            "Import JSON",
+            h.input
+              .class(cn("sr-only"))
+              .attrs({ type: "file", accept: ".json,application/json" })
+              .value("")
+              .on("change", ({ files }) => WorldsMessage.ChoseImport({ files })),
+          ),
         h.a
-          .class(cn(quietButton, "h-8 px-2 text-xs"))
+          .class(cn(quietButton, "hidden h-8 px-2 text-xs md:inline-flex"))
           .attrs({
             href: AppRoute.print(AppRoute.Settings({ search: { section: "worlds" } })),
             title: "Global lorebook settings",
@@ -154,7 +171,7 @@ const List = (
           )
           .children(
             h.a
-              .class(cn("flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-sm"))
+              .class(cn("flex min-w-0 flex-1 items-center gap-2 px-2 py-2.5 text-sm md:py-1.5"))
               .attr("href", worldUrl(name))
               .children(
                 Icon(h, BookOpen, "size-4 shrink-0 text-muted-foreground"),
@@ -163,10 +180,10 @@ const List = (
             h.button
               .class(
                 cn(
-                  "flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground",
+                  "flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground md:size-7",
                   isGlobal
                     ? "text-primary"
-                    : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                    : "opacity-65 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100",
                 ),
               )
               .attrs({
@@ -191,6 +208,48 @@ const matchesFilter = (entry: Entry, needle: string): boolean => {
   );
 };
 
+const WorldActions = (h: H, name: string, model: WorldsModel, compact: boolean) => [
+  model.renaming === null &&
+    h.button
+      .class(cn(quietButton, compact ? "h-9 px-2.5 text-xs" : "px-2"))
+      .attrs({ type: "button", title: "Rename lorebook", "aria-label": "Rename lorebook" })
+      .on("click", WorldsMessage.ClickedStartRename())
+      .children(Icon(h, Pencil, "size-3.5"), compact && "Rename"),
+  h.a
+    .class(cn(quietButton, compact ? "h-9 px-2.5 text-xs" : "px-2"))
+    .attrs({
+      href: `/api/worlds/${encodeURIComponent(name)}`,
+      download: `${name}.json`,
+      title: "Export JSON",
+      "aria-label": "Export lorebook JSON",
+    })
+    .children(Icon(h, Download, "size-3.5"), compact && "Export"),
+  h.a
+    .class(cn(quietButton, compact ? "h-9 px-2.5 text-xs" : ""))
+    .attr("href", assistantUrl(undefined, { world: name }))
+    .children(Icon(h, WandSparkles, "size-3.5 text-primary"), "Assistant"),
+  h.button
+    .class(
+      cn(
+        quietButton,
+        compact
+          ? "ml-auto h-9 min-w-9 px-2.5 text-xs hover:text-destructive"
+          : "px-2 hover:text-destructive",
+        model.confirmingDelete && "bg-destructive/15 text-destructive",
+      ),
+    )
+    .attrs({
+      type: "button",
+      title: model.confirmingDelete ? "Click again to delete" : "Delete lorebook",
+      "aria-label": "Delete lorebook",
+    })
+    .on("click", WorldsMessage.ClickedDeleteWorld())
+    .children(
+      Icon(h, Trash2, "size-3.5"),
+      model.confirmingDelete && h.span.class(cn("text-xs")).children("Confirm"),
+    ),
+];
+
 const Editor = (h: H, name: string, world: World, model: WorldsModel) => {
   const allEntries = entriesOf(world);
   const needle = model.filter.trim().toLowerCase();
@@ -202,99 +261,80 @@ const Editor = (h: H, name: string, world: World, model: WorldsModel) => {
       )
       .children(
         h.a
-          .class(cn(quietButton, "h-8 px-2 md:hidden"))
+          .class(cn(quietButton, "size-9 justify-center px-0 md:hidden"))
           .attrs({
             href: AppRoute.print(AppRoute.Worlds({ search: {} })),
             "aria-label": "All lorebooks",
           })
-          .children(Icon(h, ChevronLeft, "size-4")),
+          .children(Icon(h, ChevronLeft, "size-5")),
         model.renaming !== null
           ? h.form
-              .class(cn("flex min-w-0 items-center gap-1.5"))
+              .class(cn("flex min-w-0 flex-1 items-center gap-1.5 sm:flex-none"))
               .on("submit", WorldsMessage.SubmittedRename())
               .children(
                 h.input
-                  .class(cn(input, "h-8 w-44"))
+                  .class(cn(input, "min-w-0 flex-1 sm:h-8 sm:w-44"))
                   .attr("aria-label", "Rename lorebook")
                   .value(model.renaming)
                   .on("input", ({ value }) => WorldsMessage.UpdatedRenameText({ text: value })),
                 h.button
-                  .class(cn(quietButton, "h-8 px-2 text-xs"))
+                  .class(cn(saveButton, "h-9 px-3 text-xs sm:h-8"))
                   .attr("type", "submit")
-                  .children("Rename"),
+                  .children("Save"),
                 h.button
-                  .class(cn(quietButton, "h-8 px-2 text-xs"))
+                  .class(cn(quietButton, "h-9 px-2.5 text-xs sm:h-8"))
                   .attr("type", "button")
                   .on("click", WorldsMessage.CancelledRename())
                   .children("Cancel"),
               )
-          : h.h2.class(cn("min-w-0 truncate font-serif text-lg")).children(name),
-        h.span
-          .class(cn("hidden text-sm text-muted-foreground sm:inline"))
-          .children(`${allEntries.length} entries`),
-        h.span.class(cn("flex-1")),
-        Note(h, model.error, "error"),
-        Note(h, model.status),
+          : h.div
+              .class(cn("flex min-w-0 flex-1 items-baseline gap-2"))
+              .children(
+                h.h2.class(cn("min-w-0 truncate font-serif text-lg")).children(name),
+                h.span
+                  .class(cn("shrink-0 text-xs text-muted-foreground tabular-nums sm:text-sm"))
+                  .children(`${allEntries.length}`),
+              ),
         model.renaming === null &&
+          h.div
+            .class(cn("hidden items-center gap-1 sm:flex"))
+            .children(...WorldActions(h, name, model, false)),
+        model.renaming === null &&
+          model.draft !== null &&
           h.button
-            .class(cn(quietButton, "px-2"))
-            .attrs({ type: "button", title: "Rename lorebook", "aria-label": "Rename lorebook" })
-            .on("click", WorldsMessage.ClickedStartRename())
-            .children(Icon(h, Pencil, "size-3.5")),
-        h.a
-          .class(cn(quietButton, "px-2"))
-          .attrs({
-            href: `/api/worlds/${encodeURIComponent(name)}`,
-            download: `${name}.json`,
-            title: "Export JSON",
-            "aria-label": "Export lorebook JSON",
-          })
-          .children(Icon(h, Download, "size-3.5")),
-        h.button
-          .class(
-            cn(
-              quietButton,
-              "px-2 hover:text-destructive",
-              model.confirmingDelete && "text-destructive",
-            ),
-          )
-          .attrs({
-            type: "button",
-            title: model.confirmingDelete ? "Click again to delete" : "Delete lorebook",
-            "aria-label": "Delete lorebook",
-          })
-          .on("click", WorldsMessage.ClickedDeleteWorld())
-          .children(
-            Icon(h, Trash2, "size-3.5"),
-            model.confirmingDelete && h.span.class(cn("text-xs")).children("Confirm"),
-          ),
-        h.a
-          .class(quietButton)
-          .attr("href", assistantUrl(undefined, { world: name }))
-          .children(
-            Icon(h, WandSparkles, "size-3.5 text-primary"),
-            h.span.class(cn("hidden sm:inline")).children("Assistant"),
-          ),
-        model.draft !== null &&
-          h.button
-            .class(quietButton)
+            .class(cn(quietButton, "px-2.5 sm:px-3"))
             .attr("type", "button")
             .on("click", WorldsMessage.ClickedDiscard())
             .children("Discard"),
-        h.button
-          .class(saveButton)
-          .attr("type", "button")
-          .disabled(model.draft === null)
-          .on("click", WorldsMessage.ClickedSave())
-          .children("Save lorebook"),
+        model.renaming === null &&
+          h.button
+            .class(cn(saveButton, "px-3 sm:px-4"))
+            .attr("type", "button")
+            .disabled(model.draft === null)
+            .on("click", WorldsMessage.ClickedSave())
+            .children(
+              h.span.class(cn("sm:hidden")).children("Save"),
+              h.span.class(cn("hidden sm:inline")).children("Save lorebook"),
+            ),
       ),
+    model.renaming === null &&
+      h.div
+        .class(
+          cn(
+            "flex shrink-0 items-center gap-1 border-b border-border bg-black/10 px-2 py-1 sm:hidden",
+          ),
+        )
+        .children(...WorldActions(h, name, model, true)),
     h.div.class(cn("flex-1 overflow-y-auto")).children(
       h.div.class(cn("mx-auto flex max-w-4xl flex-col gap-2 p-3 sm:px-6 sm:py-5")).children(
+        Note(h, model.error, "error"),
+        Note(h, model.status),
         allEntries.length > 0 &&
           h.input
-            .class(cn(input, "mb-1 h-8"))
+            .class(cn(input, "mb-1 sm:h-8"))
             .attrs({
               type: "search",
+              enterkeyhint: "search",
               placeholder: "Filter entries by title, key, or content…",
               "aria-label": "Filter entries",
             })
@@ -330,7 +370,7 @@ const view = WorldsDef.fragment((h, model: WorldsModel) => {
   const stored = AsyncResult.getOrElse(h.queries.world, () => undefined);
   const world = model.draft ?? stored;
   return h.main
-    .class(cn(glass, "flex min-w-0 flex-1 overflow-hidden"))
+    .class(cn(pageSurface, "flex min-w-0 flex-1 overflow-hidden"))
     .children(
       List(h, listed.names, listed.global, name, model.newName, model.nameError),
       name === null

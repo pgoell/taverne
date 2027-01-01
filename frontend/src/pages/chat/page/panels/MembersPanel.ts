@@ -53,14 +53,18 @@ export const MemberStrip = (
   ready: boolean,
 ) =>
   h.div
-    .class(cn("mx-2 mb-1.5 flex items-center gap-2 overflow-x-auto px-1 pt-1 sm:mx-5 xl:hidden"))
+    .class(
+      cn(
+        "mx-2 mb-1.5 flex items-center gap-2 overflow-x-auto px-1 pt-1 scrollbar-none sm:mx-5 xl:hidden",
+      ),
+    )
     .attr("aria-label", "Ask a member")
     .children(
       ...cast.map((member) =>
         h.button
           .class(
             cn(
-              "flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-black/20 py-1 pr-3 pl-1 text-xs transition-colors hover:border-primary/60 hover:bg-accent disabled:opacity-40",
+              "flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-black/20 py-1.5 pr-3 pl-1.5 text-xs transition-colors hover:border-primary/60 hover:bg-accent disabled:opacity-40",
               member.muted && "opacity-60",
             ),
           )
@@ -122,7 +126,7 @@ const MemberRow = (
     h.button
       .class(
         cn(
-          "rounded-md border border-border px-2.5 py-1 text-xs transition-colors hover:border-primary/60 hover:bg-accent disabled:opacity-40",
+          "inline-flex h-9 items-center rounded-md border border-border px-3 text-xs transition-colors hover:border-primary/60 hover:bg-accent disabled:opacity-40 sm:h-7 sm:px-2.5",
         ),
       )
       .attrs({ type: "button", "aria-label": `Ask ${member.name} to answer` })
@@ -153,94 +157,114 @@ export const MembersPanel = (
     .class(
       cn(
         glass,
-        "flex-col gap-4 overflow-y-auto p-4 xl:static xl:flex xl:w-[21rem] xl:shrink-0",
+        "flex-col overflow-hidden xl:static xl:flex xl:w-[21rem] xl:shrink-0",
         options.open
-          ? "fixed inset-2 z-20 flex max-xl:bg-background sm:left-auto sm:w-[23rem]"
+          ? "fixed inset-0 z-30 flex max-xl:bg-background max-sm:rounded-none max-sm:border-0 max-sm:pt-[env(safe-area-inset-top)] max-sm:pb-[env(safe-area-inset-bottom)] sm:inset-2 sm:left-auto sm:w-[23rem]"
           : "hidden",
       ),
     )
     .attr("aria-label", "Group")
     .children(
-      h.button
+      h.header
         .class(
           cn(
-            "flex size-8 shrink-0 items-center justify-center self-end rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground xl:hidden",
+            "flex h-14 shrink-0 items-center justify-between border-b border-border px-4 xl:hidden",
           ),
         )
-        .attrs({ type: "button", "aria-label": "Close" })
-        .on("click", ChatPageMessage.ClickedAbout())
-        .children(Icon(h, X, "size-4")),
-      h.div
-        .class(cn("grid aspect-[3/2] w-full shrink-0 grid-cols-3 gap-1 overflow-hidden rounded-lg"))
         .children(
-          ...options.cast.slice(0, 3).map((member, index) =>
-            h.button
-              .class(cn("cursor-zoom-in bg-muted bg-cover bg-top bg-(image:--picture)"))
-              .style({ "--picture": `url("${portraitUrl(member.card)}")` })
-              .attrs({
-                type: "button",
-                "aria-label": `View image of ${member.name}`,
-                title: `View image of ${member.name}`,
-              })
-              .on(
-                "click",
-                ChatPageMessage.ClickedInspectImage({ state: { items: gallery, index } }),
+          h.span.class(cn("truncate font-serif text-lg")).children(options.group.name),
+          h.button
+            .class(
+              cn(
+                "flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
               ),
-          ),
+            )
+            .attrs({ type: "button", "aria-label": "Close" })
+            .on("click", ChatPageMessage.ClickedAbout())
+            .children(Icon(h, X, "size-4")),
         ),
-      h.div.class(cn("flex items-start justify-between gap-2")).children(
-        h.div.children(
-          h.h2.class(cn("font-serif text-2xl")).children(options.group.name),
-          h.p
-            .class(cn("text-xs text-muted-foreground"))
-            .children(
-              `${options.cast.length} members - ${options.messages} messages - ${strategyNames[options.group.strategy]}`,
+      h.div.class(cn("flex flex-1 flex-col gap-4 overflow-y-auto p-4")).children(
+        h.div
+          .class(
+            cn(
+              "grid aspect-[3/2] w-full shrink-0 gap-1 overflow-hidden rounded-lg",
+              options.cast.length <= 1
+                ? "grid-cols-1"
+                : options.cast.length === 2
+                  ? "grid-cols-2"
+                  : "grid-cols-3",
             ),
-        ),
-        h.div.class(cn("flex shrink-0 items-center gap-1")).children(
-          h.a
-            .class(
-              cn(
-                "flex size-8 shrink-0 items-center justify-center rounded-md text-primary transition-colors hover:bg-accent",
+          )
+          .children(
+            ...options.cast.slice(0, 3).map((member, index) =>
+              h.button
+                .class(cn("cursor-zoom-in bg-muted bg-cover bg-top bg-(image:--picture)"))
+                .style({ "--picture": `url("${portraitUrl(member.card)}")` })
+                .attrs({
+                  type: "button",
+                  "aria-label": `View image of ${member.name}`,
+                  title: `View image of ${member.name}`,
+                })
+                .on(
+                  "click",
+                  ChatPageMessage.ClickedInspectImage({ state: { items: gallery, index } }),
+                ),
+            ),
+          ),
+        h.div.class(cn("flex items-start justify-between gap-2")).children(
+          h.div.children(
+            h.h2.class(cn("font-serif text-2xl")).children(options.group.name),
+            h.p
+              .class(cn("text-xs text-muted-foreground"))
+              .children(
+                `${options.cast.length} members - ${options.messages} messages - ${strategyNames[options.group.strategy]}`,
               ),
-            )
-            .attrs({
-              href: assistantUrl(undefined, { group: options.group.id, chat: options.chat }),
-              "aria-label": "Open assistant for this group",
-              title: "Assistant",
-            })
-            .children(Icon(h, WandSparkles, "size-4")),
-          h.a
-            .class(
-              cn(
-                "flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-              ),
-            )
-            .attrs({
-              href: AppRoute.print(AppRoute.Group({ params: { group: options.group.id } })),
-              "aria-label": "Edit group",
-              title: "Edit group",
-            })
-            .children(Icon(h, Pencil, "size-4")),
-        ),
-      ),
-      h.ul
-        .class(cn("flex flex-col gap-3 border-t border-border pt-4"))
-        .children(
-          ...options.cast.map((member, index) =>
-            MemberRow(h, member, index, gallery, options.ready),
+          ),
+          h.div.class(cn("flex shrink-0 items-center gap-1")).children(
+            h.a
+              .class(
+                cn(
+                  "flex size-8 shrink-0 items-center justify-center rounded-md text-primary transition-colors hover:bg-accent",
+                ),
+              )
+              .attrs({
+                href: assistantUrl(undefined, { group: options.group.id, chat: options.chat }),
+                "aria-label": "Open assistant for this group",
+                title: "Assistant",
+              })
+              .children(Icon(h, WandSparkles, "size-4")),
+            h.a
+              .class(
+                cn(
+                  "flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                ),
+              )
+              .attrs({
+                href: AppRoute.print(AppRoute.Group({ params: { group: options.group.id } })),
+                "aria-label": "Edit group",
+                title: "Edit group",
+              })
+              .children(Icon(h, Pencil, "size-4")),
           ),
         ),
-      options.chat !== undefined &&
-        h.div.class(cn("border-t border-border pt-4")).children(
-          ChatWorldPicker(h, {
-            key: `group-chat-world-${options.chat}`,
-            props: {
-              owner: options.owner,
-              chat: options.chat,
-              current: options.chatWorld,
-            },
-          }),
-        ),
+        h.ul
+          .class(cn("flex flex-col gap-3 border-t border-border pt-4"))
+          .children(
+            ...options.cast.map((member, index) =>
+              MemberRow(h, member, index, gallery, options.ready),
+            ),
+          ),
+        options.chat !== undefined &&
+          h.div.class(cn("border-t border-border pt-4")).children(
+            ChatWorldPicker(h, {
+              key: `group-chat-world-${options.chat}`,
+              props: {
+                owner: options.owner,
+                chat: options.chat,
+                current: options.chatWorld,
+              },
+            }),
+          ),
+      ),
     );
 };

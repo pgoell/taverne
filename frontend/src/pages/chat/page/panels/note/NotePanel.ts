@@ -134,7 +134,7 @@ const NotePanelDef = Html.component({
 type H = Html.H<NotePanelMessage>;
 
 const field = cn(
-  "w-full rounded-md border border-border bg-input px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus:border-primary/50",
+  "w-full rounded-md border border-border bg-input px-3 py-2 text-base outline-none placeholder:text-muted-foreground focus:border-primary/50 sm:text-sm",
 );
 
 /** One labelled control, with the line under it that says what it is for. */
@@ -204,7 +204,7 @@ const view = NotePanelDef.fragment((h, model: NotePanelModel) => {
     .class(
       cn(
         glass,
-        "fixed inset-2 z-20 flex flex-col overflow-hidden max-md:bg-background md:static md:inset-auto md:w-[26rem] md:shrink-0",
+        "fixed inset-0 z-30 flex flex-col overflow-hidden max-lg:bg-background max-sm:rounded-none max-sm:border-0 max-sm:pt-[env(safe-area-inset-top)] max-sm:pb-[env(safe-area-inset-bottom)] sm:inset-2 sm:left-auto sm:w-[26rem] lg:static lg:inset-auto lg:w-[26rem] lg:shrink-0",
       ),
     )
     .attr("aria-label", "Author's note")
@@ -212,13 +212,15 @@ const view = NotePanelDef.fragment((h, model: NotePanelModel) => {
       h.header
         .class(cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-4"))
         .children(
-          Icon(h, NotebookPen, "size-4 text-muted-foreground"),
-          h.h2.class(cn("font-serif text-lg")).children("Author's note"),
-          h.span.class(cn("text-xs text-muted-foreground")).children("this chat only"),
+          Icon(h, NotebookPen, "size-4 shrink-0 text-muted-foreground"),
+          h.h2.class(cn("truncate font-serif text-lg")).children("Author's note"),
+          h.span
+            .class(cn("hidden text-xs text-muted-foreground sm:inline"))
+            .children("this chat only"),
           h.button
             .class(
               cn(
-                "ml-auto flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                "ml-auto flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-8",
               ),
             )
             .attrs({ type: "button", "aria-label": "Close author's note" })
@@ -266,7 +268,11 @@ const view = NotePanelDef.fragment((h, model: NotePanelModel) => {
           .children(summary(note)),
       ),
       h.footer
-        .class(cn("flex shrink-0 items-center justify-end gap-2 border-t border-border px-4 py-3"))
+        .class(
+          cn(
+            "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3",
+          ),
+        )
         .children(
           model.error !== "" &&
             h.span

@@ -108,25 +108,25 @@ const ProfilesDef = Html.component({
 
 type H = Html.H<ProfilesMessage>;
 
-const tiny = cn(quietButton, "h-8 px-2.5 text-xs");
+const tiny = cn(quietButton, "h-9 px-2.5 text-xs sm:h-8");
 
 const summary = (profile: Profiles_Profile) =>
   [profile.api, profile.model, profile.preset]
     .filter((part): part is string => typeof part === "string" && part !== "")
-    .join(" - ") || "No settings captured";
+    .join(" · ") || "No settings captured";
 
 const RenameForm = (h: H, renaming: typeof Renaming.Type) =>
   h.form
-    .class(cn("flex flex-1 items-center gap-2"))
+    .class(cn("flex flex-1 flex-wrap items-center gap-2"))
     .on("submit", ProfilesMessage.SubmittedRename())
     .children(
       h.input
-        .class(cn(input, "h-8"))
+        .class(cn(input, "min-w-36 flex-1 sm:h-8"))
         .attrs({ "aria-label": "Profile name" })
         .value(renaming.name)
         .on("input", ({ value }) => ProfilesMessage.UpdatedRename({ text: value })),
       h.button
-        .class(cn(saveButton, "h-8 px-3 text-xs"))
+        .class(cn(saveButton, "h-9 px-3 text-xs sm:h-8"))
         .attr("type", "submit")
         .disabled(renaming.name.trim() === "")
         .children("Save"),
@@ -152,14 +152,14 @@ const Row = (h: H, profile: Profiles_Profile, id: string, model: ProfilesModel, 
             .class(cn("flex min-w-0 flex-1 basis-48 flex-col"))
             .children(
               h.span
-                .class(cn("flex items-center gap-2 truncate text-sm font-medium"))
+                .class(cn("flex items-center gap-2 text-sm font-medium"))
                 .children(
-                  profile.name,
+                  h.span.class(cn("truncate")).children(profile.name),
                   inUse &&
                     h.span
                       .class(
                         cn(
-                          "rounded-full bg-primary/15 px-2 py-0.5 text-xs font-normal text-primary",
+                          "shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-normal text-primary",
                         ),
                       )
                       .children("In use"),
@@ -169,7 +169,7 @@ const Row = (h: H, profile: Profiles_Profile, id: string, model: ProfilesModel, 
                 .children(summary(profile)),
             ),
       model.renaming?.id !== id &&
-        h.span.class(cn("ml-auto flex items-center gap-1")).children(
+        h.span.class(cn("ml-auto flex flex-wrap items-center gap-1")).children(
           h.button
             .class(cn(tiny, !inUse && "text-foreground"))
             .attr("type", "button")

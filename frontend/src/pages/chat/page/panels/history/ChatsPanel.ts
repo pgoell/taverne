@@ -125,11 +125,12 @@ const Controls = (h: H, model: ChatsPanelModel, count: number) =>
       h.input
         .class(
           cn(
-            "h-8 w-full rounded-md border border-border bg-input pr-7 pl-8 text-xs outline-none placeholder:text-muted-foreground/70 focus:border-primary/50",
+            "h-10 w-full rounded-md border border-border bg-input pr-9 pl-8 text-base outline-none placeholder:text-muted-foreground/70 focus:border-primary/50 sm:h-8 sm:pr-7 sm:text-xs",
           ),
         )
         .attrs({
           type: "search",
+          enterkeyhint: "search",
           "aria-label": "Filter chats or search messages",
           placeholder: "Filter chats or search messages…",
         })
@@ -139,12 +140,12 @@ const Controls = (h: H, model: ChatsPanelModel, count: number) =>
         h.button
           .class(
             cn(
-              "absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground",
+              "absolute top-1/2 right-1 flex size-8 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground sm:right-1.5 sm:size-5",
             ),
           )
           .attrs({ type: "button", "aria-label": "Clear filter" })
           .on("click", ChatsPanelMessage.UpdatedQuery({ text: "" }))
-          .children(Icon(h, X, "size-3")),
+          .children(Icon(h, X, "size-3.5 sm:size-3")),
     ),
     count > 1 &&
       h.div
@@ -157,7 +158,7 @@ const Controls = (h: H, model: ChatsPanelModel, count: number) =>
             return h.button
               .class(
                 cn(
-                  "rounded-md px-2 py-1 text-[11px] font-medium transition-colors",
+                  "min-h-8 rounded-md px-3 py-1.5 text-xs font-medium transition-colors sm:min-h-0 sm:px-2 sm:py-1 sm:text-[11px]",
                   active
                     ? "bg-primary/20 text-foreground"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -236,7 +237,7 @@ const view = ChatsPanelDef.fragment((h, model: ChatsPanelModel) => {
     .class(
       cn(
         glass,
-        "fixed inset-2 z-20 flex flex-col overflow-hidden max-md:bg-background md:static md:inset-auto md:w-[24rem] md:shrink-0",
+        "fixed inset-0 z-30 flex flex-col overflow-hidden max-lg:bg-background max-sm:rounded-none max-sm:border-0 max-sm:pt-[env(safe-area-inset-top)] max-sm:pb-[env(safe-area-inset-bottom)] sm:inset-2 sm:left-auto sm:w-[24rem] lg:static lg:inset-auto lg:w-[24rem] lg:shrink-0",
       ),
     )
     .attr("aria-label", "Chats")
@@ -257,7 +258,7 @@ const view = ChatsPanelDef.fragment((h, model: ChatsPanelModel) => {
             h.button
               .class(
                 cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
+                  "inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40 sm:h-8 sm:px-2.5",
                 ),
               )
               .attrs({ type: "button", title: "Start a new chat" })
@@ -268,7 +269,7 @@ const view = ChatsPanelDef.fragment((h, model: ChatsPanelModel) => {
               h.button
                 .class(
                   cn(
-                    "flex size-8 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                    "flex size-9 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-8",
                     model.newOptions && "border-primary/50 bg-accent text-foreground",
                   ),
                 )
@@ -283,7 +284,7 @@ const view = ChatsPanelDef.fragment((h, model: ChatsPanelModel) => {
             h.button
               .class(
                 cn(
-                  "flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                  "flex size-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-8",
                 ),
               )
               .attrs({ type: "button", "aria-label": "Close chats" })

@@ -128,6 +128,7 @@ const RegexEditorDef = Html.component({
   model: Schema.Struct({
     draft: Schema.NullOr(Draft),
     sample: Schema.String,
+    confirmingDelete: Schema.NullOr(Schema.String),
     error: Schema.String,
   }),
   message: RegexEditorMessage,
@@ -185,7 +186,7 @@ const EditorForm = (h: H, draft: Draft, sample: string) => {
         h.button
           .class(
             cn(
-              "ml-auto flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground",
+              "ml-auto flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:size-7",
             ),
           )
           .attrs({ type: "button", "aria-label": "Cancel editing" })
@@ -219,7 +220,7 @@ const EditorForm = (h: H, draft: Draft, sample: string) => {
       h.label.class(cn("flex flex-col gap-1")).children(
         h.span.class(cn("text-xs font-medium text-muted-foreground")).children("Find regex"),
         h.input
-          .class(cn(input, "font-mono text-xs"))
+          .class(cn(input, "font-mono text-base sm:text-xs"))
           .attrs({ placeholder: "/\\(OOC:.*?\\)/gi" })
           .value(draft.find)
           .on("input", ({ value }) => RegexEditorMessage.UpdatedField({ key: "find", value })),
@@ -227,16 +228,16 @@ const EditorForm = (h: H, draft: Draft, sample: string) => {
       h.label.class(cn("flex flex-col gap-1")).children(
         h.span.class(cn("text-xs font-medium text-muted-foreground")).children("Replace with"),
         h.textarea
-          .class(cn(input, "h-auto min-h-16 resize-y py-2 font-mono text-xs"))
+          .class(cn(input, "h-auto min-h-16 resize-y py-2 font-mono text-base sm:text-xs"))
           .attrs({ rows: "2", placeholder: "$1 or empty to remove" })
           .value(draft.replace)
           .on("input", ({ value }) => RegexEditorMessage.UpdatedField({ key: "replace", value })),
       ),
-      h.div.class(cn("flex flex-wrap items-center gap-4")).children(
+      h.div.class(cn("flex flex-wrap items-center gap-x-4 gap-y-1")).children(
         ...placements.map(([place, label]) =>
-          h.label.class(cn("flex cursor-pointer items-center gap-1.5 text-xs")).children(
+          h.label.class(cn("flex min-h-9 cursor-pointer items-center gap-2 text-xs")).children(
             h.input
-              .class(cn("size-3.5 accent-(--primary)"))
+              .class(cn("size-4 accent-(--primary) sm:size-3.5"))
               .attr("type", "checkbox")
               .checked(draft.placement.includes(place))
               .on("change", ({ checked }) =>
@@ -251,7 +252,7 @@ const EditorForm = (h: H, draft: Draft, sample: string) => {
           .class(cn("flex items-center gap-1.5 text-xs font-medium text-muted-foreground"))
           .children(Icon(h, FlaskConical, "size-3.5 text-primary"), "Live tester"),
         h.textarea
-          .class(cn(input, "h-auto min-h-14 resize-y py-1.5 font-mono text-xs"))
+          .class(cn(input, "h-auto min-h-14 resize-y py-1.5 font-mono text-base sm:text-xs"))
           .attrs({ rows: "2", placeholder: "Paste sample text to test this regex…" })
           .value(sample)
           .on("input", ({ value }) => RegexEditorMessage.UpdatedSample({ text: value })),
@@ -263,7 +264,7 @@ const EditorForm = (h: H, draft: Draft, sample: string) => {
               h.pre
                 .class(
                   cn(
-                    "max-h-32 overflow-y-auto rounded-md border border-border bg-black/30 p-2 font-mono text-xs whitespace-pre-wrap text-foreground/90",
+                    "max-h-32 overflow-auto rounded-md border border-border bg-black/30 p-2 font-mono text-xs break-words whitespace-pre-wrap text-foreground/90",
                   ),
                 )
                 .children(preview.result === "" ? "(empty output)" : preview.result),
@@ -286,14 +287,16 @@ const EditorForm = (h: H, draft: Draft, sample: string) => {
 
 /** Inline create/edit/delete manager and live tester for global regex scripts. */
 export const RegexEditorNoDeps = RegexEditorDef.make({
-  init: () => ({ draft: null, sample: "", error: "" }),
+  init: () => ({ draft: null, sample: "", confirmingDelete: null, error: "" }),
   update: {
-    ClickedNew: ($) => $.evolve({ draft: emptyDraft(), error: "" }),
+    ClickedNew: ($) => $.evolve({ draft: emptyDraft(), confirmingDelete: null, error: "" }),
     ClickedEdit: ($, { id }) => {
       const found = $.props.scripts.find((script) => script.id === id);
-      return found === undefined ? $.model : $.evolve({ draft: draftFrom(found), error: "" });
+      return found === undefined
+        ? $.model
+        : $.evolve({ draft: draftFrom(found), confirmingDelete: null, error: "" });
     },
-    ClickedCancel: ($) => $.evolve({ draft: null, error: "" }),
+    ClickedCancel: ($) => $.evolve({ draft: null, confirmingDelete: null, error: "" }),
     UpdatedField: ($, { key, value }) =>
       $.evolve({ draft: (draft) => (draft === null ? null : { ...draft, [key]: value }) }),
     ToggledPlacement: ($, { place, on }) =>
@@ -321,9 +324,12 @@ export const RegexEditorNoDeps = RegexEditorDef.make({
       $.model.draft === null
         ? $.model
         : $.evolve({ error: "" }).run(SaveRegexScript.make({ draft: $.model.draft })),
-    ClickedDelete: ($, { id }) => $.evolve({ error: "" }).run(DeleteRegexScript.make({ id })),
+    ClickedDelete: ($, { id }) =>
+      $.model.confirmingDelete === id
+        ? $.evolve({ confirmingDelete: null, error: "" }).run(DeleteRegexScript.make({ id }))
+        : $.evolve({ confirmingDelete: id, error: "" }),
     UpdatedSample: ($, { text }) => $.evolve({ sample: text }),
-    SucceededChange: ($) => $.evolve({ draft: null, error: "" }),
+    SucceededChange: ($) => $.evolve({ draft: null, confirmingDelete: null, error: "" }),
     FailedChange: ($, { reason }) => $.evolve({ error: reason }),
   },
   view: (h, model) =>
@@ -334,17 +340,18 @@ export const RegexEditorNoDeps = RegexEditorDef.make({
             h.button
               .class(
                 cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90",
+                  "inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:h-8",
                 ),
               )
               .attr("type", "button")
               .on("click", RegexEditorMessage.ClickedNew())
               .children(Icon(h, Plus, "size-3.5"), "New regex script"),
-            ...h.props.scripts.map((script) =>
-              h.span
+            ...h.props.scripts.map((script) => {
+              const confirming = model.confirmingDelete === script.id;
+              return h.span
                 .class(
                   cn(
-                    "inline-flex items-center gap-1 rounded-md border border-border bg-black/15 pl-2 pr-1 text-xs text-muted-foreground",
+                    "inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-black/15 py-0.5 pr-1 pl-2.5 text-xs text-muted-foreground",
                   ),
                 )
                 .children(
@@ -352,7 +359,7 @@ export const RegexEditorNoDeps = RegexEditorDef.make({
                   h.button
                     .class(
                       cn(
-                        "flex size-6 items-center justify-center rounded hover:bg-accent hover:text-foreground",
+                        "flex size-8 items-center justify-center rounded hover:bg-accent hover:text-foreground sm:size-6",
                       ),
                     )
                     .attrs({
@@ -361,22 +368,25 @@ export const RegexEditorNoDeps = RegexEditorDef.make({
                       title: "Edit",
                     })
                     .on("click", RegexEditorMessage.ClickedEdit({ id: script.id }))
-                    .children(Icon(h, Pencil, "size-3")),
+                    .children(Icon(h, Pencil, "size-3.5 sm:size-3")),
                   h.button
                     .class(
                       cn(
-                        "flex size-6 items-center justify-center rounded hover:bg-destructive/15 hover:text-destructive",
+                        "inline-flex h-8 min-w-8 items-center justify-center rounded px-1.5 hover:bg-destructive/15 hover:text-destructive sm:h-6 sm:min-w-6",
+                        confirming && "bg-destructive/15 font-medium text-destructive",
                       ),
                     )
                     .attrs({
                       type: "button",
-                      "aria-label": `Delete ${script.name || script.id}`,
-                      title: "Delete",
+                      "aria-label": confirming
+                        ? `Confirm delete ${script.name || script.id}`
+                        : `Delete ${script.name || script.id}`,
+                      title: confirming ? "Click again to delete" : "Delete",
                     })
                     .on("click", RegexEditorMessage.ClickedDelete({ id: script.id }))
-                    .children(Icon(h, Trash2, "size-3")),
-                ),
-            ),
+                    .children(confirming ? "Confirm" : Icon(h, Trash2, "size-3.5 sm:size-3")),
+                );
+            }),
           )
         : EditorForm(h, model.draft, model.sample),
     ),

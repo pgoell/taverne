@@ -144,7 +144,7 @@ const Row = (h: H, backup: Chats_Backup, restoring: string | null) => {
       h.button
         .class(
           cn(
-            "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40",
+            "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40 sm:h-8",
           ),
         )
         .attr("type", "button")
@@ -168,22 +168,26 @@ const view = BackupPickerDef.fragment((h, model: BackupPickerModel) => {
         .class(
           cn(
             glass,
-            "relative flex max-h-[85dvh] w-full flex-col gap-3 rounded-b-none bg-glass-strong p-4 max-sm:border-x-0 max-sm:border-b-0 sm:m-4 sm:max-w-xl sm:rounded-xl",
+            "relative flex max-h-[85dvh] w-full flex-col gap-3 rounded-t-2xl rounded-b-none bg-glass-strong p-4 max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:m-4 sm:max-w-xl sm:rounded-xl",
           ),
         )
         .attrs({ role: "dialog", "aria-modal": "true", "aria-label": "Restore chat backup" })
         .children(
           h.div
-            .class(cn("flex items-center gap-3"))
+            .class(cn("flex items-start gap-3 sm:items-center"))
             .children(
-              h.h2.class(cn("font-serif text-lg")).children("Restore backup"),
-              h.span
-                .class(cn("hidden text-xs text-muted-foreground sm:inline"))
-                .children("Restores as a new chat; existing chats stay untouched."),
+              h.div
+                .class(cn("min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3"))
+                .children(
+                  h.h2.class(cn("font-serif text-lg")).children("Restore backup"),
+                  h.p
+                    .class(cn("text-xs text-muted-foreground"))
+                    .children("Restores as a new chat; existing chats stay untouched."),
+                ),
               h.button
                 .class(
                   cn(
-                    "ml-auto flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                    "ml-auto flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-9",
                   ),
                 )
                 .attrs({ type: "button", "aria-label": "Close" })

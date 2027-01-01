@@ -335,7 +335,7 @@ const CachingPanel = (h: H, caching: Caching_Settings | undefined) => {
       h.span.class(cn("text-sm font-medium")).children("History breakpoint depth"),
       h.input
         .class(cn(input, "tabular-nums"))
-        .attrs({ type: "number", min: "-1", max: "50", step: "1" })
+        .attrs({ type: "number", min: "-1", max: "50", step: "1", inputmode: "numeric" })
         .value(String(depth))
         .on("change", ({ value }) => {
           const parsed = Number(value);
@@ -358,7 +358,7 @@ const view = GenerationDef.fragment((h, model: GenerationModel) => {
   return h.div.class(cn("flex flex-col gap-4")).children(
     Panel(h, "Preset", "Samplers, lengths and prompts come from the preset in use.").children(
       h.select
-        .class(cn("h-9 rounded-md border border-border bg-input px-2 text-sm"))
+        .class(cn(input, "w-full sm:w-auto sm:min-w-56"))
         .attr("aria-label", "Preset")
         .value(presets?.active ?? "")
         .on("change", ({ value }) => GenerationMessage.PickedPreset({ name: value }))
@@ -373,22 +373,30 @@ const view = GenerationDef.fragment((h, model: GenerationModel) => {
       Sliders(h, lengths, preset, model.draft),
     ),
     CachingPanel(h, caching),
-    h.div.class(cn("flex items-center justify-end gap-2")).children(
-      Note(h, model.error, "error"),
-      Note(h, model.status),
-      h.button
-        .class(quietButton)
-        .attr("type", "button")
-        .disabled(!dirty)
-        .on("click", GenerationMessage.ClickedDiscard())
-        .children("Discard"),
-      h.button
-        .class(saveButton)
-        .attr("type", "button")
-        .disabled(!dirty || preset === undefined)
-        .on("click", GenerationMessage.ClickedSave())
-        .children("Save preset"),
-    ),
+    h.div
+      .class(
+        cn(
+          "flex flex-wrap items-center justify-end gap-2",
+          dirty &&
+            "sticky bottom-0 z-10 -mx-3 border-t border-border bg-popover/90 px-3 py-2.5 backdrop-blur-md sm:-mx-6 sm:px-6",
+        ),
+      )
+      .children(
+        Note(h, model.error, "error"),
+        Note(h, model.status),
+        h.button
+          .class(quietButton)
+          .attr("type", "button")
+          .disabled(!dirty)
+          .on("click", GenerationMessage.ClickedDiscard())
+          .children("Discard"),
+        h.button
+          .class(saveButton)
+          .attr("type", "button")
+          .disabled(!dirty || preset === undefined)
+          .on("click", GenerationMessage.ClickedSave())
+          .children("Save preset"),
+      ),
     Unsaved(h, { props: { dirty } }),
   );
 });

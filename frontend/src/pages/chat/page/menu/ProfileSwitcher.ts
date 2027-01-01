@@ -67,11 +67,18 @@ export const ProfileSwitcherNoDeps = ProfileSwitcherDef.make({
     return h.div.class(cn("flex flex-col gap-1 px-2 py-1.5")).children(
       h.label
         .class(cn("flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground"))
-        .children(Icon(h, Plug, "size-3"), "Connection profile"),
+        .children(
+          Icon(h, Plug, "size-3"),
+          "Connection profile",
+          (model.applying || model.status !== "") &&
+            h.span
+              .class(cn("ml-auto truncate text-primary"))
+              .children(model.applying ? "Applying…" : `Applied`),
+        ),
       h.select
         .class(
           cn(
-            "h-8 w-full rounded-md border border-border bg-input px-2 text-xs text-foreground outline-none focus:border-primary/50 disabled:opacity-50",
+            "h-10 w-full rounded-md border border-border bg-input px-2.5 text-base text-foreground outline-none focus:border-primary/50 disabled:opacity-50 sm:h-8 sm:px-2 sm:text-xs",
           ),
         )
         .attr("aria-label", "Switch connection profile")

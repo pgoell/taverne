@@ -2,11 +2,11 @@ import { Component, Head, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { MessageSquare, Search as SearchIcon } from "lucide";
+import { MessageSquare, Search as SearchIcon, X } from "lucide";
 import type { Characters_Entry, Chats_Found } from "../../api/generated.ts";
 import { Taverne, thumbnailUrl } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
-import { glass } from "../../components/ui/glass.ts";
+import { pageSurface } from "../../components/ui/glass.ts";
 import { Icon } from "../../components/ui/Icon.ts";
 import { ListCharacters } from "../../queries/characters/ListCharacters.ts";
 import { SearchChats } from "../../queries/chats/SearchChats.ts";
@@ -23,12 +23,16 @@ type H = Html.H<SearchMessage>;
 const reach = 90;
 
 /** The part of `text` around the first `term`, without markdown marks, split so the term can be marked. */
-export const excerpt = (text: string, term: string): readonly [string, string, string] => {
+export const excerpt = (
+  text: string,
+  term: string,
+  window = reach,
+): readonly [string, string, string] => {
   const flat = text.replace(/\*+|_{2}/g, "").replace(/\s+/g, " ");
   const at = flat.toLowerCase().indexOf(term.toLowerCase());
-  if (at < 0) return [flat.slice(0, reach * 2), "", ""];
-  const start = Math.max(0, at - reach);
-  const end = Math.min(flat.length, at + term.length + reach);
+  if (at < 0) return [flat.slice(0, window * 2), "", ""];
+  const start = Math.max(0, at - window);
+  const end = Math.min(flat.length, at + term.length + window);
   return [
     (start > 0 ? "…" : "") + flat.slice(start, at),
     flat.slice(at, at + term.length),
@@ -54,7 +58,7 @@ const CharacterHit = (h: H, character: Characters_Entry) =>
     .attr("href", chatUrl(character.stem))
     .children(
       h.img
-        .class(cn("size-10 rounded-full object-cover object-top ring-2 ring-border"))
+        .class(cn("size-10 shrink-0 rounded-full object-cover object-top ring-2 ring-border"))
         .attrs({ loading: "lazy", src: thumbnailUrl(character.stem), alt: "" }),
       h.span
         .class(cn("min-w-0"))
@@ -74,14 +78,14 @@ const MessageHit = (h: H, found: Chats_Found, term: string) => {
       .class(cn("flex items-center gap-2 text-xs text-muted-foreground"))
       .children(
         card === null
-          ? Icon(h, MessageSquare, "size-4")
+          ? Icon(h, MessageSquare, "size-4 shrink-0")
           : h.img
-              .class(cn("size-5 rounded-full object-cover object-top"))
+              .class(cn("size-5 shrink-0 rounded-full object-cover object-top"))
               .attrs({ loading: "lazy", src: thumbnailUrl(card), alt: "" }),
-        h.span.class(cn("truncate")).children(`${found.chat} - #${found.message}`),
+        h.span.class(cn("truncate")).children(`${found.chat} · #${found.message}`),
       ),
     h.span
-      .class(cn("mt-1 block text-sm leading-relaxed text-foreground/85"))
+      .class(cn("mt-1 block break-words text-sm leading-relaxed text-foreground/85"))
       .children(
         before,
         h.mark.class(cn("rounded-sm bg-primary/30 text-foreground")).children(hit),
@@ -129,26 +133,39 @@ const view = SearchDef.fragment((h, model: SearchModel) => {
   );
   const found = AsyncResult.getOrElse(h.queries.found, () => []);
   const searching = term.length >= 2;
-  return h.main.class(cn(glass, "flex min-w-0 flex-1 flex-col overflow-hidden")).children(
+  return h.main.class(cn(pageSurface, "flex min-w-0 flex-1 flex-col overflow-hidden")).children(
     h.header.class(cn("shrink-0 border-b border-border p-3 sm:px-5")).children(
-      h.label
+      h.div
         .class(
           cn(
-            "flex items-center gap-2 rounded-xl border border-border bg-input px-3 focus-within:border-primary/50",
+            "flex items-center gap-2 rounded-xl border border-border bg-input pr-1.5 pl-3 focus-within:border-primary/50",
           ),
         )
         .children(
-          Icon(h, SearchIcon, "size-4 text-muted-foreground"),
+          Icon(h, SearchIcon, "size-4 shrink-0 text-muted-foreground"),
           h.input
-            .class(cn("h-10 flex-1 bg-transparent text-[15px] outline-none"))
+            .class(cn("h-10 min-w-0 flex-1 bg-transparent text-base outline-none sm:text-[15px]"))
             .attrs({
-              type: "search",
+              type: "text",
+              inputmode: "search",
+              role: "searchbox",
+              enterkeyhint: "search",
               placeholder: "Search characters and every chat",
               "aria-label": "Search",
               autofocus: "true",
             })
             .value(model.text)
             .on("input", ({ value }) => SearchMessage.UpdatedText({ text: value })),
+          model.text !== "" &&
+            h.button
+              .class(
+                cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-8",
+                ),
+              )
+              .attrs({ type: "button", "aria-label": "Clear search" })
+              .on("click", SearchMessage.UpdatedText({ text: "" }))
+              .children(Icon(h, X, "size-4")),
         ),
     ),
     h.div
@@ -159,15 +176,26 @@ const view = SearchDef.fragment((h, model: SearchModel) => {
           .children(
             term === "" &&
               h.p
-                .class(cn("m-auto py-10 text-sm text-muted-foreground"))
+                .class(cn("m-auto py-10 text-center text-sm text-muted-foreground"))
                 .children("Find a character by name or tag, or a line from any chat."),
-            characters.length > 0 && Heading(h, "Characters"),
+            characters.length > 0 && Heading(h, `Characters (${characters.length})`),
             characters.length > 0 &&
               h.div
                 .class(cn("grid gap-2 sm:grid-cols-2"))
                 .children(...characters.map((character) => CharacterHit(h, character))),
-            searching && found.length > 0 && Heading(h, "In chats"),
+            searching && found.length > 0 && Heading(h, `In chats (${found.length})`),
             ...(searching ? found.map((hit) => MessageHit(h, hit, term)) : []),
+            searching &&
+              AsyncResult.isWaiting(h.queries.found) &&
+              found.length === 0 &&
+              h.p
+                .class(cn("py-8 text-center text-sm text-muted-foreground"))
+                .children("Searching chats…"),
+            term.length === 1 &&
+              characters.length === 0 &&
+              h.p
+                .class(cn("py-10 text-center text-sm text-muted-foreground"))
+                .children("Type one more character to search chat messages."),
             searching &&
               AsyncResult.isSuccess(h.queries.found) &&
               found.length === 0 &&

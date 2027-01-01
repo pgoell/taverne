@@ -66,7 +66,7 @@ export const PlainValue = (
         .children(
           ...value.map((item, at) =>
             h.li
-              .class(cn("border-l-2 border-primary/40 pl-3"))
+              .class(cn("rounded-md border border-border bg-black/15 px-3 py-2"))
               .children(
                 h.span
                   .class(cn("block text-xs text-muted-foreground"))
@@ -129,7 +129,7 @@ const ListDiffView = (
             h.button
               .class(
                 cn(
-                  "rounded border border-dialogue/40 bg-dialogue/15 px-2 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-dialogue/25",
+                  "h-9 rounded-md border border-dialogue/40 bg-dialogue/15 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-dialogue/25 sm:h-7",
                 ),
               )
               .attr("type", "button")
@@ -150,10 +150,10 @@ const ListDiffView = (
               h.li
                 .class(
                   cn(
-                    "rounded-md border-l-2 px-3 py-1.5 break-words whitespace-pre-wrap",
-                    item.kind === "add" && "border-positive bg-positive/10",
+                    "rounded-md border px-3 py-2 break-words whitespace-pre-wrap",
+                    item.kind === "add" && "border-positive/40 bg-positive/10",
                     item.kind === "del" &&
-                      "border-destructive bg-destructive/10 text-muted-foreground line-through",
+                      "border-destructive/40 bg-destructive/10 text-muted-foreground line-through",
                     item.kind === "same" && "border-border bg-black/10 text-muted-foreground",
                   ),
                 )
@@ -194,9 +194,9 @@ const ListDiffView = (
 export const InlineEditor = (h: H, value: Schema.Json, draft: string) =>
   h.div.class(cn("flex flex-col gap-2")).children(
     typeof value === "boolean"
-      ? h.label.class(cn("inline-flex items-center gap-2 text-sm")).children(
+      ? h.label.class(cn("inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm")).children(
           h.input
-            .class(cn("size-4 accent-primary"))
+            .class(cn("size-4 accent-(--primary)"))
             .attr("type", "checkbox")
             .checked(draft === "true")
             .on("change", ({ checked }) =>
@@ -205,7 +205,7 @@ export const InlineEditor = (h: H, value: Schema.Json, draft: string) =>
           draft === "true" ? "On" : "Off",
         )
       : h.textarea
-          .class(cn(input, "h-auto min-h-20 py-2 text-sm leading-6"))
+          .class(cn(input, "h-auto min-h-20 py-2 text-base leading-6 sm:text-sm"))
           .attrs({
             rows: String(Math.min(12, Math.max(3, draft.split("\n").length + 1))),
             "aria-label": "Edit field value",
@@ -224,12 +224,12 @@ export const InlineEditor = (h: H, value: Schema.Json, draft: string) =>
       .class(cn("flex justify-end gap-2"))
       .children(
         h.button
-          .class(cn(quietButton, "h-7 px-2.5 text-xs"))
+          .class(cn(quietButton, "h-9 px-3 text-xs sm:h-7 sm:px-2.5"))
           .attr("type", "button")
           .on("click", AssistantMessage.CancelledEditField())
           .children("Cancel"),
         h.button
-          .class(cn(saveButton, "h-7 px-2.5 text-xs"))
+          .class(cn(saveButton, "h-9 px-3 text-xs sm:h-7 sm:px-2.5"))
           .attr("type", "button")
           .on("click", AssistantMessage.SavedEditField())
           .children("Save edit"),

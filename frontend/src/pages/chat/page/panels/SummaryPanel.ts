@@ -6,12 +6,12 @@ import { ChevronDown, RotateCcw, Sparkles, X } from "lucide";
 import type { Summary_Settings, Summary_Shown } from "../../../../api/generated.ts";
 import { Taverne, withReason } from "../../../../api/Taverne.ts";
 import { cn } from "../../../../components/ui/cn.ts";
-import { glass } from "../../../../components/ui/glass.ts";
 import { Icon } from "../../../../components/ui/Icon.ts";
 import { byOwner, Owner } from "../../../../queries/chats/Owner.ts";
 import { ReadSummary } from "../../../../queries/extensions/summary/ReadSummary.ts";
 import { ReadSummarySettings } from "../../../../queries/extensions/summary/ReadSummarySettings.ts";
 import { ChatsTag, orUndefined, SettingsTag } from "../../../../queries/tags.ts";
+import { sideSheet } from "./SidePanel.ts";
 
 const Setting = Schema.Union([Schema.String, Schema.Number, Schema.Boolean]);
 
@@ -165,7 +165,7 @@ const SummaryPanelDef = Html.component({
 type H = Html.H<SummaryPanelMessage>;
 
 const field = cn(
-  "w-full rounded-md border border-border bg-input px-3 text-sm outline-none placeholder:text-muted-foreground focus:border-primary/50",
+  "w-full rounded-md border border-border bg-input px-3 text-base outline-none placeholder:text-muted-foreground focus:border-primary/50 sm:text-sm",
 );
 
 const button = cn(
@@ -270,7 +270,7 @@ const Current = (h: H, model: SummaryPanelModel, shown: Summary_Shown | undefine
   const edited = model.draft !== null && model.draft !== held;
   return Section(h, "Story so far").children(
     h.textarea
-      .class(cn(field, "min-h-44 resize-y py-2.5 font-serif text-[0.95rem] leading-7"))
+      .class(cn(field, "min-h-44 resize-y py-2.5 font-serif text-base leading-7 sm:text-[0.95rem]"))
       .attrs({
         rows: "8",
         placeholder: "No summary yet. One is written after enough messages, or summarize now.",
@@ -439,23 +439,20 @@ const view = SummaryPanelDef.fragment((h, model: SummaryPanelModel) => {
   const shown = orUndefined(h.queries.summary);
   const settings = orUndefined(h.queries.settings);
   return h.aside
-    .class(
-      cn(
-        glass,
-        "fixed inset-2 z-20 flex flex-col overflow-hidden max-md:bg-background md:static md:inset-auto md:w-[24rem] md:shrink-0",
-      ),
-    )
+    .class(sideSheet("sm:w-[24rem] lg:w-[24rem]"))
     .attr("aria-label", "Summary")
     .children(
       h.header
         .class(cn("flex h-14 shrink-0 items-center gap-2 border-b border-border px-4"))
         .children(
-          h.h2.class(cn("font-serif text-lg")).children("Summary"),
-          h.span.class(cn("text-xs text-muted-foreground")).children("what the model remembers"),
+          h.h2.class(cn("truncate font-serif text-lg")).children("Summary"),
+          h.span
+            .class(cn("hidden text-xs text-muted-foreground sm:inline"))
+            .children("what the model remembers"),
           h.button
             .class(
               cn(
-                "ml-auto flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                "ml-auto flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-8",
               ),
             )
             .attrs({ type: "button", "aria-label": "Close summary" })

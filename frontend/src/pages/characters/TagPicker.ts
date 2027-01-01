@@ -2,7 +2,7 @@ import { Command, Component, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Tag, X } from "lucide";
+import { Plus, Tag, X } from "lucide";
 import type { Tags_Shown } from "../../api/generated.ts";
 import { Taverne, withReason } from "../../api/Taverne.ts";
 import { cn } from "../../components/ui/cn.ts";
@@ -75,14 +75,18 @@ const style = (tag: Tags_Shown) => ({
 
 const Chip = (h: H, tag: Tags_Shown) =>
   h.span
-    .class(cn("inline-flex h-7 items-center gap-1 rounded-full bg-muted pr-1 pl-2.5 text-xs"))
+    .class(
+      cn(
+        "inline-flex min-h-8 max-w-full items-center gap-1 rounded-full bg-muted pr-1 pl-2.5 text-xs sm:h-7 sm:min-h-0",
+      ),
+    )
     .style(style(tag))
     .children(
-      tag.name,
+      h.span.class(cn("truncate")).children(tag.name),
       h.button
         .class(
           cn(
-            "flex size-5 items-center justify-center rounded-full opacity-70 hover:bg-black/30 hover:opacity-100",
+            "flex size-7 shrink-0 items-center justify-center rounded-full opacity-75 hover:bg-black/30 hover:opacity-100 sm:size-5",
           ),
         )
         .attrs({ type: "button", "aria-label": `Remove the tag ${tag.name}`, title: "Remove" })
@@ -103,29 +107,41 @@ const view = TagPickerDef.fragment((h, model: TagPickerModel) => {
         .children(Icon(h, Tag, "size-4 text-muted-foreground"), "Gallery tags"),
       carried.length > 0 &&
         h.div.class(cn("flex flex-wrap gap-1.5")).children(...carried.map((tag) => Chip(h, tag))),
-      h.form.on("submit", TagPickerMessage.SubmittedTag()).children(
-        h.input
-          .class(
-            cn(
-              "h-8 w-full rounded-md border border-border bg-input px-2.5 text-sm outline-none placeholder:text-muted-foreground focus:border-primary/50",
+      h.form
+        .class(cn("flex items-center gap-1.5"))
+        .on("submit", TagPickerMessage.SubmittedTag())
+        .children(
+          h.input
+            .class(
+              cn(
+                "h-10 min-w-0 flex-1 rounded-md border border-border bg-input px-2.5 text-base outline-none placeholder:text-muted-foreground focus:border-primary/50 sm:h-8 sm:text-sm",
+              ),
+            )
+            .attrs({
+              "aria-label": "Add a tag",
+              placeholder: "Add a tag…",
+              list: listId,
+              autocomplete: "off",
+            })
+            .value(model.name)
+            .on("input", ({ value }) => TagPickerMessage.UpdatedName({ text: value })),
+          h.button
+            .class(
+              cn(
+                "flex h-10 shrink-0 items-center justify-center gap-1 rounded-md border border-border bg-muted px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-40 sm:h-8 sm:px-2.5",
+              ),
+            )
+            .attrs({ type: "submit", "aria-label": "Add tag" })
+            .disabled(model.name.trim() === "")
+            .children(Icon(h, Plus, "size-3.5"), "Add"),
+          h.datalist
+            .attr("id", listId)
+            .children(
+              ...all
+                .filter((tag) => !tag.characters.includes(card))
+                .map((tag) => h.option.attr("value", tag.name)),
             ),
-          )
-          .attrs({
-            "aria-label": "Add a tag",
-            placeholder: "Add a tag, then Enter",
-            list: listId,
-            autocomplete: "off",
-          })
-          .value(model.name)
-          .on("input", ({ value }) => TagPickerMessage.UpdatedName({ text: value })),
-        h.datalist
-          .attr("id", listId)
-          .children(
-            ...all
-              .filter((tag) => !tag.characters.includes(card))
-              .map((tag) => h.option.attr("value", tag.name)),
-          ),
-      ),
+        ),
       model.error !== "" &&
         h.p.class(cn("text-xs text-destructive")).attr("role", "alert").children(model.error),
     );

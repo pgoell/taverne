@@ -41,7 +41,7 @@ const KeysInput = (
 const NumberInput = (h: H, uid: string, key: string, value: number | null) =>
   h.input
     .class(cn(input, "tabular-nums"))
-    .attrs({ type: "number", placeholder: "default" })
+    .attrs({ type: "number", inputmode: "numeric", placeholder: "default" })
     .value(value === null ? "" : String(value))
     .on("input", ({ value }) => {
       if (value === "") return set(uid, key)(null);
@@ -50,14 +50,16 @@ const NumberInput = (h: H, uid: string, key: string, value: number | null) =>
     });
 
 const Toggle = (h: H, uid: string, key: string, label: string, on: boolean) =>
-  h.label.class(cn("inline-flex cursor-pointer items-center gap-2 text-sm")).children(
-    h.input
-      .class(cn("size-4 accent-(--primary)"))
-      .attr("type", "checkbox")
-      .checked(on)
-      .on("change", ({ checked }) => set(uid, key)(checked)),
-    label,
-  );
+  h.label
+    .class(cn("inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm sm:min-h-0"))
+    .children(
+      h.input
+        .class(cn("size-4 accent-(--primary)"))
+        .attr("type", "checkbox")
+        .checked(on)
+        .on("change", ({ checked }) => set(uid, key)(checked)),
+      label,
+    );
 
 const optional = (entry: Entry, key: string) => {
   const value = entry[key];
@@ -113,11 +115,18 @@ const delayLevel = (entry: Entry): number | null => {
 
 const Advanced = (h: H, uid: string, entry: Entry, rawKeys: Readonly<Record<string, string>>) =>
   h.details
-    .class(cn("rounded-md border border-border"))
+    .class(cn("group/adv rounded-md border border-border"))
     .children(
       h.summary
-        .class(cn("cursor-pointer list-none px-3 py-2 text-sm text-muted-foreground select-none"))
-        .children("Advanced"),
+        .class(
+          cn(
+            "flex min-h-10 cursor-pointer list-none items-center justify-between px-3 py-2 text-sm text-muted-foreground select-none [&::-webkit-details-marker]:hidden",
+          ),
+        )
+        .children(
+          "Advanced",
+          Icon(h, ChevronDown, "size-4 transition-transform group-open/adv:rotate-180"),
+        ),
       h.div
         .class(cn("grid gap-3 px-3 pb-3 sm:grid-cols-3"))
         .children(
@@ -289,26 +298,44 @@ export const EntryView = (
       ),
     )
     .children(
-      h.div.class(cn("flex items-center gap-3 px-3 py-2.5")).children(
-        h.input
-          .class(cn("size-4 accent-(--primary)"))
-          .attrs({ type: "checkbox", "aria-label": "Enabled", title: "Enabled" })
-          .checked(enabled)
-          .on("change", ({ checked }) => set(uid, "disable")(!checked)),
+      h.div.class(cn("flex items-center gap-2.5 px-3 py-2.5 sm:gap-3")).children(
+        h.label
+          .class(
+            cn(
+              "-m-2 flex size-9 shrink-0 cursor-pointer items-center justify-center sm:m-0 sm:size-auto",
+            ),
+          )
+          .children(
+            h.input
+              .class(cn("size-4 accent-(--primary)"))
+              .attrs({ type: "checkbox", "aria-label": "Enabled", title: "Enabled" })
+              .checked(enabled)
+              .on("change", ({ checked }) => set(uid, "disable")(!checked)),
+          ),
         h.button
-          .class(cn("flex min-w-0 flex-1 items-center gap-3 text-left"))
+          .class(cn("flex min-w-0 flex-1 items-center gap-2 text-left sm:gap-3"))
           .attrs({ type: "button", "aria-expanded": open ? "true" : "false" })
           .on("click", WorldsMessage.ClickedEntry({ uid }))
           .children(
-            entry.constant === true && Icon(h, Pin, "size-3.5 shrink-0 text-primary"),
             h.span
-              .class(cn("truncate text-sm font-medium"))
-              .children(text(entry, "comment") || "Untitled entry"),
+              .class(
+                cn("flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3"),
+              )
+              .children(
+                h.span
+                  .class(cn("flex min-w-0 items-center gap-1.5"))
+                  .children(
+                    entry.constant === true && Icon(h, Pin, "size-3.5 shrink-0 text-primary"),
+                    h.span
+                      .class(cn("truncate text-sm font-medium"))
+                      .children(text(entry, "comment") || "Untitled entry"),
+                  ),
+                h.span
+                  .class(cn("truncate text-xs text-muted-foreground"))
+                  .children(words.length === 0 ? "no keys" : words.join(", ")),
+              ),
             h.span
-              .class(cn("truncate text-xs text-muted-foreground"))
-              .children(words.length === 0 ? "no keys" : words.join(", ")),
-            h.span
-              .class(cn("ml-auto"))
+              .class(cn("ml-auto shrink-0"))
               .children(
                 Icon(
                   h,

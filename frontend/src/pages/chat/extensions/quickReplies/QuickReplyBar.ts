@@ -138,7 +138,7 @@ const Button = (h: H, row: Row, reply: Reply, at: number) =>
   h.button
     .class(
       cn(
-        "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-border bg-muted px-3.5 text-sm text-foreground/90 transition-colors hover:bg-accent hover:text-foreground active:scale-[0.98]",
+        "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-border bg-muted px-3.5 text-sm text-foreground/90 transition-colors hover:bg-accent hover:text-foreground active:scale-[0.98] sm:h-8 sm:px-3 sm:text-xs",
       ),
     )
     .style(painted(row))
@@ -152,8 +152,7 @@ const Button = (h: H, row: Row, reply: Reply, at: number) =>
 const bare = "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 
 /** One set's line of buttons, which never wraps or grows. */
-const Line = <M>(h: Html.H<M>) =>
-  h.div.class(cn("flex shrink-0 items-center gap-2 sm:overflow-x-auto", bare));
+const Line = <M>(h: Html.H<M>) => h.div.class(cn("flex shrink-0 items-center gap-2 sm:flex-wrap"));
 
 /** What a script run is saying, until the next run or a tap on its cross. */
 const RunLine = (h: H, run: Run) => {
@@ -172,7 +171,11 @@ const RunLine = (h: H, run: Run) => {
     .children(
       h.p.class(cn("min-w-0 flex-1 whitespace-pre-wrap break-words font-mono")).children(text),
       h.button
-        .class(cn("shrink-0 rounded-sm p-1 text-foreground/50 hover:text-foreground"))
+        .class(
+          cn(
+            "flex size-8 shrink-0 items-center justify-center rounded-md text-foreground/50 hover:bg-accent hover:text-foreground sm:size-6",
+          ),
+        )
         .attrs({ type: "button", title: "Dismiss" })
         .attr("aria-label", "Dismiss")
         .on("click", QuickReplyBarMessage.DismissedRun())

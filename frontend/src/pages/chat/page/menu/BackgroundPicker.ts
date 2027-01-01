@@ -90,14 +90,16 @@ const Confirm = (h: H, name: string) =>
           h.button
             .class(
               cn(
-                "rounded-md bg-destructive px-2.5 py-1.5 text-xs font-semibold text-foreground hover:opacity-90",
+                "min-h-8 rounded-md bg-destructive px-3 py-1.5 text-xs font-semibold text-foreground hover:opacity-90",
               ),
             )
             .attr("type", "button")
             .on("click", BackgroundPickerMessage.ClickedRemoveNow({ name }))
             .children("Delete"),
           h.button
-            .class(cn("rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium hover:bg-muted"))
+            .class(
+              cn("min-h-8 rounded-md bg-accent px-3 py-1.5 text-xs font-medium hover:bg-muted"),
+            )
             .attr("type", "button")
             .on("click", BackgroundPickerMessage.ClickedKeep())
             .children("Keep"),
@@ -124,7 +126,7 @@ const Tile = (h: H, name: string, locked: string | null, removing: string | null
     h.button
       .class(
         cn(
-          "absolute top-1 right-1 flex size-9 items-center justify-center rounded-md bg-background/70 text-muted-foreground transition-opacity hover:text-destructive pointer-coarse:size-11",
+          "absolute top-1.5 right-1.5 flex size-9 items-center justify-center rounded-md bg-background/70 text-muted-foreground backdrop-blur-xs transition-opacity hover:text-destructive",
           "pointer-fine:opacity-0 pointer-fine:group-hover/tile:opacity-100 pointer-fine:group-focus-within/tile:opacity-100",
         ),
       )
@@ -175,7 +177,7 @@ const view = PickerDef.fragment((h, model: BackgroundPickerModel) => {
         .class(
           cn(
             glass,
-            "relative flex max-h-[88dvh] w-full flex-col gap-3 rounded-b-none bg-glass-strong p-4 max-sm:border-x-0 max-sm:border-b-0 sm:m-4 sm:max-w-3xl sm:rounded-xl",
+            "relative flex max-h-[88dvh] w-full flex-col gap-3 rounded-t-2xl rounded-b-none bg-glass-strong p-4 max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:m-4 sm:max-w-3xl sm:rounded-xl",
           ),
         )
         .attrs({ role: "dialog", "aria-modal": "true", "aria-label": "Background" })
@@ -183,14 +185,18 @@ const view = PickerDef.fragment((h, model: BackgroundPickerModel) => {
           h.div
             .class(cn("flex items-center gap-3"))
             .children(
-              h.h2.class(cn("font-serif text-lg")).children("Background"),
-              h.p
-                .class(cn("hidden min-w-0 flex-1 truncate text-xs text-muted-foreground sm:block"))
-                .children(locked ?? "The character's picture"),
+              h.div
+                .class(cn("min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3"))
+                .children(
+                  h.h2.class(cn("font-serif text-lg")).children("Background"),
+                  h.p
+                    .class(cn("truncate text-xs text-muted-foreground"))
+                    .children(locked ?? "The character's picture"),
+                ),
               h.button
                 .class(
                   cn(
-                    "ml-auto flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                    "ml-auto flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-9",
                   ),
                 )
                 .attrs({ type: "button", "aria-label": "Close", title: "Close" })

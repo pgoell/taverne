@@ -228,57 +228,55 @@ const JobBanner = (h: Html.H<TuningMessage>, job: Discover_JobStatus) => {
     );
 };
 
+const tuningCard = cn("flex flex-col gap-2 rounded-xl border border-border bg-muted/25 p-3");
+const tuningInput = cn(
+  "h-10 rounded-md border border-border bg-background px-2.5 text-base text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary sm:h-8 sm:px-2 sm:text-xs",
+);
+const tuningBtn = cn(
+  "inline-flex h-9 items-center gap-1 rounded-md px-3 transition-colors disabled:opacity-45 sm:h-7 sm:px-2.5",
+);
+const tuningPrimary = cn(
+  tuningBtn,
+  "bg-primary font-medium text-primary-foreground hover:bg-primary/90",
+);
+
 const EmbedSection = (h: Html.H<TuningMessage>, info: Discover_Status, model: TuningModel) => {
   const pending = info.estimate.embed_pending_cards;
   const costLabel =
     pending === 0
       ? "Up to date"
       : `~${formatUsd(info.estimate.embed_estimated_usd)} (${pending} pending)`;
-  return h.div
-    .class(cn("flex flex-col gap-2 rounded-xl border border-border bg-muted/25 p-3"))
-    .children(
-      h.div
-        .class(cn("flex items-center justify-between font-medium text-foreground"))
-        .children(
-          h.span.children("Semantic Embeddings"),
-          h.span.class(cn("text-[11px] text-muted-foreground")).children(costLabel),
-        ),
-      h.input
-        .class(
-          cn(
-            "h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary",
-          ),
-        )
-        .attrs({
-          type: "text",
-          value: model.embedModel,
-          placeholder: info.embed_model,
-          "aria-label": "Embedding model",
-        })
-        .on("input", (event) => TuningMessage.UpdatedEmbedModel({ value: event.value })),
-      h.div.class(cn("flex flex-wrap gap-1.5")).children(
-        h.button
-          .class(
-            cn(
-              "inline-flex h-7 items-center gap-1 rounded-md bg-primary px-2.5 font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-45",
-            ),
-          )
-          .attrs({ type: "button" })
-          .disabled(info.job.running || pending === 0)
-          .on("click", TuningMessage.ClickedStartEmbed({ force: false }))
-          .children(Icon(h, Sparkles, "size-3.5"), "Embed pending"),
-        h.button
-          .class(
-            cn(
-              "inline-flex h-7 items-center gap-1 rounded-md border border-border bg-muted px-2.5 text-foreground transition-colors hover:bg-accent disabled:opacity-45",
-            ),
-          )
-          .attrs({ type: "button" })
-          .disabled(info.job.running || info.total_cards === 0)
-          .on("click", TuningMessage.ClickedStartEmbed({ force: true }))
-          .children("Re-embed all"),
+  return h.div.class(tuningCard).children(
+    h.div
+      .class(cn("flex items-center justify-between font-medium text-foreground"))
+      .children(
+        h.span.children("Semantic Embeddings"),
+        h.span.class(cn("text-[11px] text-muted-foreground")).children(costLabel),
       ),
-    );
+    h.input
+      .class(tuningInput)
+      .attrs({
+        type: "text",
+        value: model.embedModel,
+        placeholder: info.embed_model,
+        "aria-label": "Embedding model",
+      })
+      .on("input", (event) => TuningMessage.UpdatedEmbedModel({ value: event.value })),
+    h.div.class(cn("flex flex-wrap gap-1.5")).children(
+      h.button
+        .class(tuningPrimary)
+        .attrs({ type: "button" })
+        .disabled(info.job.running || pending === 0)
+        .on("click", TuningMessage.ClickedStartEmbed({ force: false }))
+        .children(Icon(h, Sparkles, "size-3.5"), "Embed pending"),
+      h.button
+        .class(cn(tuningBtn, "border border-border bg-muted text-foreground hover:bg-accent"))
+        .attrs({ type: "button" })
+        .disabled(info.job.running || info.total_cards === 0)
+        .on("click", TuningMessage.ClickedStartEmbed({ force: true }))
+        .children("Re-embed all"),
+    ),
+  );
 };
 
 const RetagSection = (h: Html.H<TuningMessage>, info: Discover_Status, model: TuningModel) => {
@@ -288,64 +286,59 @@ const RetagSection = (h: Html.H<TuningMessage>, info: Discover_Status, model: Tu
   const emptyTarget = model.onlyMissing
     ? info.estimate.retag_pending_cards === 0
     : info.total_cards === 0;
-  return h.div
-    .class(cn("flex flex-col gap-2 rounded-xl border border-border bg-muted/25 p-3"))
-    .children(
-      h.div
-        .class(cn("flex items-center justify-between font-medium text-foreground"))
-        .children(
-          h.span.children("AI Retagging (GLM-5.2)"),
-          h.span.class(cn("text-[11px] text-muted-foreground")).children(costLabel),
-        ),
-      h.input
-        .class(
-          cn(
-            "h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary",
-          ),
-        )
-        .attrs({
-          type: "text",
-          value: model.retagModel,
-          placeholder: info.retag_model,
-          "aria-label": "Retagging model",
-        })
-        .on("input", (event) => TuningMessage.UpdatedRetagModel({ value: event.value })),
-      h.div.class(cn("flex flex-wrap gap-1")).children(
-        ...applyModes.map((mode) =>
-          h.button
-            .class(
-              cn(
-                "rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground",
-                model.applyMode === mode.id && "bg-primary/20 text-foreground",
-              ),
-            )
-            .attrs({ type: "button", "aria-pressed": String(model.applyMode === mode.id) })
-            .on("click", TuningMessage.PickedApplyMode({ mode: mode.id }))
-            .children(mode.label),
-        ),
+  return h.div.class(tuningCard).children(
+    h.div
+      .class(cn("flex items-center justify-between font-medium text-foreground"))
+      .children(
+        h.span.children("AI Retagging"),
+        h.span.class(cn("text-[11px] text-muted-foreground")).children(costLabel),
       ),
-      h.div.class(cn("flex items-center justify-between gap-2")).children(
-        h.label
-          .class(cn("inline-flex cursor-pointer items-center gap-1.5 text-muted-foreground"))
-          .children(
-            h.input
-              .attrs({ type: "checkbox" })
-              .checked(model.onlyMissing)
-              .on("change", TuningMessage.ToggledOnlyMissing()),
-            "Skip already tagged",
-          ),
+    h.input
+      .class(tuningInput)
+      .attrs({
+        type: "text",
+        value: model.retagModel,
+        placeholder: info.retag_model,
+        "aria-label": "Retagging model",
+      })
+      .on("input", (event) => TuningMessage.UpdatedRetagModel({ value: event.value })),
+    h.div.class(cn("flex flex-wrap gap-1.5")).children(
+      ...applyModes.map((mode) =>
         h.button
           .class(
             cn(
-              "inline-flex h-7 items-center gap-1 rounded-md bg-primary px-2.5 font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-45",
+              "min-h-8 rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground sm:min-h-0 sm:px-2 sm:py-0.5",
+              model.applyMode === mode.id && "bg-primary/20 text-foreground",
             ),
           )
-          .attrs({ type: "button" })
-          .disabled(info.job.running || emptyTarget)
-          .on("click", TuningMessage.ClickedStartRetag())
-          .children(Icon(h, Tags, "size-3.5"), "Run retag"),
+          .attrs({ type: "button", "aria-pressed": String(model.applyMode === mode.id) })
+          .on("click", TuningMessage.PickedApplyMode({ mode: mode.id }))
+          .children(mode.label),
       ),
-    );
+    ),
+    h.div.class(cn("flex flex-wrap items-center justify-between gap-2")).children(
+      h.label
+        .class(
+          cn(
+            "inline-flex min-h-9 cursor-pointer items-center gap-2 text-muted-foreground sm:min-h-0",
+          ),
+        )
+        .children(
+          h.input
+            .class(cn("size-4 accent-(--primary)"))
+            .attrs({ type: "checkbox" })
+            .checked(model.onlyMissing)
+            .on("change", TuningMessage.ToggledOnlyMissing()),
+          "Skip already tagged",
+        ),
+      h.button
+        .class(tuningPrimary)
+        .attrs({ type: "button" })
+        .disabled(info.job.running || emptyTarget)
+        .on("click", TuningMessage.ClickedStartRetag())
+        .children(Icon(h, Tags, "size-3.5"), "Run retag"),
+    ),
+  );
 };
 
 const StatTile = (h: Html.H<TuningMessage>, label: string, value: string) =>
@@ -358,66 +351,76 @@ const StatTile = (h: Html.H<TuningMessage>, label: string, value: string) =>
 
 const view = TuningDef.fragment((h, model: TuningModel) => {
   const info = model.statusInfo;
-  return h.section
-    .class(
-      cn(
-        "mx-auto flex w-full max-w-2xl flex-col gap-3 rounded-2xl border border-border bg-background/95 p-4 text-xs shadow-xl backdrop-blur-md",
-      ),
-    )
-    .children(
-      h.div.class(cn("flex items-center justify-between gap-2")).children(
-        h.div
-          .class(cn("flex items-center gap-2 font-semibold text-foreground"))
-          .children(Icon(h, Sparkles, "size-4 text-primary"), "Recommender & AI Retagging"),
-        h.button
-          .class(
-            cn(
-              "inline-flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+  return h.div.class(cn("contents")).children(
+    h.div
+      .class(cn("fixed inset-0 z-40 bg-black/55 backdrop-blur-xs"))
+      .on("click", TuningMessage.ClickedClose())
+      .children(),
+    h.section
+      .class(
+        cn(
+          "fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col gap-3 overflow-y-auto rounded-t-2xl border-t border-border bg-popover p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-xs shadow-2xl backdrop-blur-xl sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(92vw,42rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:pb-4",
+        ),
+      )
+      .attrs({ role: "dialog", "aria-label": "Recommender and AI retagging" })
+      .children(
+        h.div.class(cn("flex items-center justify-between gap-2")).children(
+          h.div
+            .class(cn("flex items-center gap-2 font-semibold text-foreground"))
+            .children(Icon(h, Sparkles, "size-4 text-primary"), "Recommender & AI Retagging"),
+          h.button
+            .class(
+              cn(
+                "inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-7",
+              ),
+            )
+            .attrs({ type: "button", "aria-label": "Close recommender panel" })
+            .on("click", TuningMessage.ClickedClose())
+            .children(Icon(h, X, "size-4")),
+        ),
+        model.notice !== "" && h.p.class(cn("text-primary")).children(model.notice),
+        model.error !== "" && h.p.class(cn("text-destructive")).children(model.error),
+        info === null
+          ? h.p
+              .class(cn("text-muted-foreground"))
+              .children(model.loading ? "Loading library stats…" : "Status unavailable.")
+          : h.div.class(cn("flex flex-col gap-3")).children(
+              h.div
+                .class(cn("grid grid-cols-3 gap-2 tabular-nums"))
+                .children(
+                  StatTile(h, "Embedded", `${info.embedded_cards} / ${info.total_cards}`),
+                  StatTile(h, "AI Tagged", `${info.ai_tagged_cards} / ${info.total_cards}`),
+                  StatTile(h, "Swipes", String(info.event_count)),
+                ),
+              JobBanner(h, info.job),
+              h.div
+                .class(cn("grid gap-3 sm:grid-cols-2"))
+                .children(EmbedSection(h, info, model), RetagSection(h, info, model)),
+              h.div
+                .class(
+                  cn(
+                    "flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-[11px]",
+                  ),
+                )
+                .children(
+                  h.span
+                    .class(cn("min-w-0 flex-1 text-muted-foreground"))
+                    .children("Uses OpenRouter key in secrets.json; progress resumes across runs."),
+                  h.button
+                    .class(
+                      cn(
+                        tuningBtn,
+                        "border border-border bg-muted px-2.5 text-muted-foreground hover:bg-accent hover:text-foreground sm:px-2",
+                      ),
+                    )
+                    .attrs({ type: "button" })
+                    .disabled(info.event_count === 0)
+                    .on("click", TuningMessage.ClickedResetSwipes())
+                    .children(Icon(h, RotateCcw, "size-3"), "Reset swipes"),
+                ),
             ),
-          )
-          .attrs({ type: "button", "aria-label": "Close recommender panel" })
-          .on("click", TuningMessage.ClickedClose())
-          .children(Icon(h, X, "size-4")),
       ),
-      model.notice !== "" && h.p.class(cn("text-primary")).children(model.notice),
-      model.error !== "" && h.p.class(cn("text-destructive")).children(model.error),
-      info === null
-        ? h.p
-            .class(cn("text-muted-foreground"))
-            .children(model.loading ? "Loading library stats…" : "Status unavailable.")
-        : h.div.class(cn("flex flex-col gap-3")).children(
-            h.div
-              .class(cn("grid grid-cols-3 gap-2"))
-              .children(
-                StatTile(h, "Embedded", `${info.embedded_cards} / ${info.total_cards}`),
-                StatTile(h, "AI Tagged", `${info.ai_tagged_cards} / ${info.total_cards}`),
-                StatTile(h, "Swipes Learned", String(info.event_count)),
-              ),
-            JobBanner(h, info.job),
-            h.div
-              .class(cn("grid gap-3 sm:grid-cols-2"))
-              .children(EmbedSection(h, info, model), RetagSection(h, info, model)),
-            h.div
-              .class(
-                cn("flex items-center justify-between border-t border-border pt-2 text-[11px]"),
-              )
-              .children(
-                h.span
-                  .class(cn("text-muted-foreground"))
-                  .children("Uses OpenRouter key in secrets.json; progress resumes across runs."),
-                h.button
-                  .class(
-                    cn(
-                      "inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-45",
-                    ),
-                  )
-                  .attrs({ type: "button" })
-                  .disabled(info.event_count === 0)
-                  .on("click", TuningMessage.ClickedResetSwipes())
-                  .children(Icon(h, RotateCcw, "size-3"), "Reset swipes"),
-              ),
-          ),
-    );
+  );
 });
 
 const TuningPanelNoDeps = TuningDef.make({

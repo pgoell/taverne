@@ -59,6 +59,7 @@ import {
   cardOf,
   clickedImpersonate,
   closed,
+  closeOverlayKey,
   growStreamed,
   lastOf,
   openChat,
@@ -261,7 +262,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
       });
       return file === undefined
         ? $.model
-        : $.evolve({ notice: "" }).run(AttachPicture.make({ folder, file }));
+        : $.evolve({ notice: "", tray: false }).run(AttachPicture.make({ folder, file }));
     },
     AttachedPicture: ($, { url, kind }) => {
       const auto = orUndefined($.queries.captioning)?.auto_mode === true;
@@ -299,7 +300,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
       return $.run(SettleExternalMedia.make({ card: owner.card, choice: "allowed" }));
     },
     ClickedMenu: ($) => $.evolve({ menu: (open) => !open }),
-    ClosedMenu: ($) => $.evolve({ menu: false }),
+    ClosedMenu: ($) => $.evolve({ menu: false, confirmingChatDelete: false }),
     ToggledMore: ($, { index, open }) =>
       $.evolve({ more: (more) => (open ? index : more === index ? null : more) }),
     ClickedExport: ($) => $.evolve({ menu: false }),
@@ -436,6 +437,7 @@ export const ChatPageNoDeps = ChatPageDef.make({
         "keydown",
         ({ key, editable, ctrl, meta, alt, defaultPrevented }) => {
           if (defaultPrevented || alt) return undefined;
+          if (key === "Escape") return closeOverlayKey($.model);
           if ((ctrl || meta) && key.toLowerCase() === "f") {
             return ChatPageMessage.ClickedSearch();
           }

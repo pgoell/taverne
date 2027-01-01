@@ -109,7 +109,9 @@ const Card = (h: Html.H<typeof ToastStackMessage.Type>, toast: Toast) =>
         .class(cn("min-w-0 flex-1"))
         .children(
           toast.title !== "" &&
-            h.p.class(cn("text-sm font-semibold text-foreground")).children(toast.title),
+            h.p
+              .class(cn("text-sm font-semibold break-words text-foreground"))
+              .children(toast.title),
           h.p
             .class(cn("text-sm break-words whitespace-pre-wrap text-muted-foreground"))
             .children(toast.text),
@@ -117,7 +119,7 @@ const Card = (h: Html.H<typeof ToastStackMessage.Type>, toast: Toast) =>
       h.button
         .class(
           cn(
-            "-mr-1 flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            "-my-1.5 -mr-1 flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
           ),
         )
         .attrs({ type: "button", "aria-label": "Dismiss" })
@@ -141,7 +143,7 @@ export const ToastStack = Html.component({
     h.ul
       .class(
         cn(
-          "pointer-events-none fixed inset-x-2 top-2 z-50 flex flex-col gap-2 sm:inset-x-auto sm:top-4 sm:right-4 sm:w-96",
+          "pointer-events-none fixed inset-x-2 top-[calc(env(safe-area-inset-top)+0.5rem)] z-50 flex flex-col gap-2 sm:inset-x-auto sm:top-4 sm:right-4 sm:w-96",
         ),
       )
       .attr("aria-live", "polite")

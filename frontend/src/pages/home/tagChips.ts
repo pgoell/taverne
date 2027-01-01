@@ -1,6 +1,25 @@
 import type { Characters_Entry, Chats_RecentChat, Tags_Shown } from "../../api/generated.ts";
 import { timeOf } from "../../components/ago/ago.ts";
 
+/** Distinct recently chatted characters other than `skipCard`, resolved to display names. */
+export const recentOthersOf = (
+  recent: ReadonlyArray<Chats_RecentChat>,
+  characters: ReadonlyArray<Characters_Entry>,
+  skipCard: string | undefined,
+  limit = 8,
+): ReadonlyArray<{ readonly card: string; readonly name: string; readonly chat: string }> => {
+  const names = new Map(characters.map((c) => [c.stem, c.name]));
+  const seen = new Set<string>(skipCard === undefined ? [] : [skipCard]);
+  const out: Array<{ readonly card: string; readonly name: string; readonly chat: string }> = [];
+  for (const entry of recent) {
+    if (seen.has(entry.card)) continue;
+    seen.add(entry.card);
+    out.push({ card: entry.card, name: names.get(entry.card) ?? entry.card, chat: entry.name });
+    if (out.length >= limit) break;
+  }
+  return out;
+};
+
 /** One tag of the gallery, by name: its colours and the cards that carry it. */
 export interface Chip {
   readonly name: string;

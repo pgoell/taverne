@@ -178,7 +178,7 @@ const reasonOf = (pick: Candidate) =>
     pick.last === null ? "No recent chats" : `Last chatted ${ago(pick.last)}`,
   ]
     .filter((part) => part !== "")
-    .join(" - ");
+    .join(" · ");
 
 const Actions = (h: Html.H<SurpriseMessage>, landed: Candidate | null) =>
   h.div.class(cn("mt-4 flex gap-2")).children(
@@ -235,7 +235,7 @@ const Portrait = (
   return h.div
     .class(
       cn(
-        "relative mx-auto aspect-[2/3] w-full max-w-60 overflow-hidden rounded-xl border border-border bg-muted shadow-xl shadow-black/50",
+        "relative mx-auto aspect-[2/3] w-full max-w-[min(15rem,30dvh)] overflow-hidden rounded-xl border border-border bg-muted shadow-xl shadow-black/50 sm:max-w-60",
         landed !== null && "surprise-landed",
       ),
     )
@@ -284,7 +284,7 @@ const Reveal = (
   return h.dialog
     .class(
       cn(
-        "m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-border bg-glass-strong p-4 text-foreground shadow-2xl backdrop-blur-xl backdrop-saturate-150 backdrop:bg-black/55 backdrop:backdrop-blur-sm sm:p-5",
+        "m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl border border-border bg-glass-strong p-4 text-foreground shadow-2xl backdrop-blur-xl backdrop-saturate-150 backdrop:bg-black/55 backdrop:backdrop-blur-sm sm:p-5",
       ),
     )
     .attr("aria-label", "Surprise pick")
@@ -299,7 +299,7 @@ const Reveal = (
         h.button
           .class(
             cn(
-              "flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+              "flex size-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:size-8",
             ),
           )
           .attrs({ type: "button", "aria-label": "Close" })
@@ -434,7 +434,7 @@ export const Surprise = SurpriseDef.make({
       h.button
         .class(
           cn(
-            "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15 disabled:opacity-40",
+            "inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15 disabled:opacity-40 sm:h-7",
           ),
         )
         .attrs({ type: "button", title: "Pick a character for me" })
