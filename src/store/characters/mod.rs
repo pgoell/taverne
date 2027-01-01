@@ -7,9 +7,11 @@ pub mod sprites;
 /// `stats.json`, and working it out again from the chats.
 pub mod stats;
 
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use jiff::Timestamp;
@@ -63,6 +65,9 @@ pub struct Character {
     pub card: Card,
 }
 
+static FOLDER_LOCKS: LazyLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> =
+    LazyLock::new(Mutex::default);
+
 /// The characters folder of a data folder: one PNG per card, named after the
 /// character. Every operation leaves the folder as SillyTavern's
 /// `src/endpoints/characters.js` leaves it, so SillyTavern and taverne can
@@ -71,12 +76,22 @@ pub struct Character {
 #[derive(Clone, Debug)]
 pub struct Characters {
     data: DataDir,
+    writing: Arc<Mutex<()>>,
 }
 
 impl Characters {
     /// The characters folder of `data`.
     pub fn new(data: DataDir) -> Self {
-        Self { data }
+        let key = data.user().to_path_buf();
+        let writing = {
+            let mut locks = FOLDER_LOCKS.lock().unwrap_or_else(PoisonError::into_inner);
+            Arc::clone(locks.entry(key).or_default())
+        };
+        Self { data, writing }
+    }
+
+    pub(super) fn writing(&self) -> MutexGuard<'_, ()> {
+        self.writing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Every card of the folder, sorted by file name. A `.png` that holds no
@@ -101,6 +116,10 @@ impl Characters {
 
     /// The card `<stem>.png` holds.
     pub fn read(&self, stem: &str) -> Result<Character, CharacterError> {
+        self.read_unlocked(stem)
+    }
+
+    pub(super) fn read_unlocked(&self, stem: &str) -> Result<Character, CharacterError> {
         let path = self.picture(stem)?;
         let png = read_file(&path, stem)?;
         Ok(Character {
@@ -119,6 +138,7 @@ impl Characters {
     /// picture when it is `None`. Fails when `picture` is no PNG, where
     /// SillyTavern falls back to its default picture.
     pub fn create(&self, card: &Card, picture: Option<&[u8]>) -> Result<Character, CharacterError> {
+        let _writing = self.writing();
         let name = self.safe_name(&card.name)?;
         let stem = self.free_stem(&name)?;
         let path = self.picture(&stem)?;
@@ -139,16 +159,42 @@ impl Characters {
     /// a card built from nothing drops them, as a SillyTavern edit without
     /// them does.
     pub fn edit(&self, stem: &str, card: &Card) -> Result<(), CharacterError> {
+        let _writing = self.writing();
+        self.edit_unlocked(stem, card)
+    }
+
+    pub(super) fn edit_unlocked(&self, stem: &str, card: &Card) -> Result<(), CharacterError> {
         let path = self.picture(stem)?;
         let png = read_file(&path, stem)?;
         self.store(&path, &png_of(&png, card, &path)?)
+    }
+
+    /// Reads `<stem>.png`, applies `edit` to its card, and writes it back
+    /// under the store's write lock so concurrent updates do not overwrite each
+    /// other.
+    pub fn change(
+        &self,
+        stem: &str,
+        edit: impl FnOnce(&mut Card),
+    ) -> Result<Character, CharacterError> {
+        let _writing = self.writing();
+        let path = self.picture(stem)?;
+        let png = read_file(&path, stem)?;
+        let mut card = card_of(&png, &path)?;
+        edit(&mut card);
+        self.store(&path, &png_of(&png, &card, &path)?)?;
+        Ok(Character {
+            stem: stem.to_owned(),
+            card,
+        })
     }
 
     /// Puts the card of `<stem>.png` into `picture` and writes it back under
     /// the same name, as a SillyTavern edit with a new image does, and drops
     /// the kept thumbnail of the old picture.
     pub fn set_picture(&self, stem: &str, picture: &[u8]) -> Result<(), CharacterError> {
-        let found = self.read(stem)?;
+        let _writing = self.writing();
+        let found = self.read_unlocked(stem)?;
         let path = self.picture(stem)?;
         self.store(&path, &given(picture, &found.card)?)?;
         self.forget_thumbnail(stem)
@@ -193,8 +239,9 @@ impl Characters {
     /// other to `<stem>_1`, counting up past the files the folder holds. The
     /// chats stay with the original.
     pub fn duplicate(&self, stem: &str) -> Result<Character, CharacterError> {
-        let png = self.png(stem)?;
+        let _writing = self.writing();
         let path = self.picture(stem)?;
+        let png = read_file(&path, stem)?;
         let card = card_of(&png, &path)?;
         let (base, mut turn) = match stem.rsplit_once('_') {
             Some((base, number)) => match number.parse::<u64>() {
@@ -218,6 +265,7 @@ impl Characters {
     /// yet, and the old PNG goes last. A run that stops halfway leaves the old
     /// file beside the new one rather than neither.
     pub fn rename(&self, stem: &str, name: &str) -> Result<Character, CharacterError> {
+        let _writing = self.writing();
         let old = self.picture(stem)?;
         let png = read_file(&old, stem)?;
         let mut card = card_of(&png, &old)?;
@@ -237,6 +285,7 @@ impl Characters {
     /// again, never chats no card names any more. The card's kept thumbnail
     /// goes last.
     pub fn delete(&self, stem: &str, chats: Chats) -> Result<(), CharacterError> {
+        let _writing = self.writing();
         let path = self.picture(stem)?;
         if !path.is_file() {
             return Err(CharacterError::Missing(stem.to_owned()));

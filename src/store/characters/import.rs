@@ -1,17 +1,16 @@
+use std::borrow::Cow;
 use std::fs;
-use std::io::Cursor;
 use std::path::Path;
 use std::time::SystemTime;
 
-use image::ImageFormat;
 use serde_json::Value;
 
 use super::{Character, CharacterError, Characters, humanized_time, iso_time};
 use crate::format::card::byaf::{self, Byaf, Image};
 use crate::format::card::charx::{self, Asset, Place};
 use crate::format::card::{self, CardError};
-use crate::format::lorebook;
-use crate::store::data_dir::{DataDir, Kind};
+use crate::format::{lorebook, picture};
+use crate::store::data_dir::{DataDir, Kind, safe_name};
 use crate::store::worlds::Worlds;
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -46,29 +45,50 @@ impl Characters {
     /// Saves the lorebook the card of `<stem>.png` embeds as a lorebook file
     /// and links the card to it, as SillyTavern's "import embedded lorebook"
     /// does: the file is named after the book's `name`, else
-    /// `<character>'s Lorebook`, over any lorebook of that name.
+    /// `<character>'s Lorebook`, choosing a unique numbered name when a
+    /// lorebook of that name already exists.
     pub fn import_world(&self, stem: &str) -> Result<Character, CharacterError> {
-        let mut found = self.read(stem)?;
+        let _writing = self.writing();
+        let mut found = self.read_unlocked(stem)?;
         let book = found
             .card
             .character_book
             .clone()
             .ok_or_else(|| CharacterError::NoBook(stem.to_owned()))?;
+        let converted = lorebook::from_character_book(&book).map_err(|_| {
+            CharacterError::Given(CardError::Invalid(
+                "the embedded lorebook has no valid entries",
+            ))
+        })?;
         let fallback = format!("{}'s Lorebook", found.card.name);
         let worlds = Worlds::new(&self.data);
         let candidate = book
             .get("name")
             .and_then(Value::as_str)
             .filter(|name| !name.is_empty());
-        let saved_name = candidate
+        let base_name = candidate
             .and_then(|name| worlds.file_name(name).ok())
             .filter(|name| !name.is_empty())
             .map(Ok)
             .unwrap_or_else(|| worlds.file_name(&fallback))?;
-        worlds.save(&saved_name, &lorebook::from_character_book(&book))?;
+        let saved_name = self.free_world_name(&worlds, &base_name)?;
+        worlds.save(&saved_name, &converted)?;
         found.card.extensions.world = saved_name;
-        self.edit(stem, &found.card)?;
+        self.edit_unlocked(stem, &found.card)?;
         Ok(found)
+    }
+
+    fn free_world_name(&self, worlds: &Worlds<'_>, base: &str) -> Result<String, CharacterError> {
+        let mut candidate = base.to_owned();
+        let mut turn = 1u32;
+        loop {
+            let file = format!("{candidate}.json");
+            if !self.data.file(Kind::Worlds, &[&file])?.exists() {
+                return Ok(worlds.file_name(&candidate)?);
+            }
+            candidate = format!("{base} ({turn})");
+            turn += 1;
+        }
     }
 
     fn import_charx(&self, bytes: &[u8]) -> Result<Character, CharacterError> {
@@ -76,24 +96,25 @@ impl Characters {
         let picture = found.icon.as_deref().and_then(as_png);
         let made = self.create(&found.card, picture.as_deref())?;
         for asset in &found.assets {
-            self.store_asset(&made.card.name, asset)?;
+            self.store_asset(&made.stem, asset)?;
         }
         Ok(made)
     }
 
-    fn store_asset(&self, name: &str, asset: &Asset) -> Result<(), CharacterError> {
+    fn store_asset(&self, stem: &str, asset: &Asset) -> Result<(), CharacterError> {
         let file = format!("{}.{}", asset.stem, asset.extension);
         let path = match asset.place {
-            Place::Sprite => self.data.file(Kind::Characters, &[name, &file])?,
+            Place::Sprite => self.data.file(Kind::Characters, &[stem, &file])?,
             Place::Background => self
                 .data
-                .file(Kind::Characters, &[name, "backgrounds", &file])?,
-            Place::Gallery => self.data.file(Kind::UserImages, &[name, &file])?,
+                .file(Kind::Characters, &[stem, "backgrounds", &file])?,
+            Place::Gallery => self.data.file(Kind::UserImages, &[stem, &file])?,
         };
+        self.store(&path, &asset.bytes)?;
         if asset.place != Place::Gallery {
             remove_same_stem(&self.data, &path, &asset.stem)?;
         }
-        self.store(&path, &asset.bytes)
+        Ok(())
     }
 
     /// What SillyTavern's `importFromByaf` writes besides the card: a
@@ -119,7 +140,7 @@ impl Characters {
             self.edit(&made.stem, &made.card)?;
         }
         for image in found.images.iter().skip(1) {
-            self.store_icon(&made.card.name, image)?;
+            self.store_icon(&made.stem, image)?;
         }
         Ok(made)
     }
@@ -150,10 +171,10 @@ impl Characters {
         let title = scenario
             .get("title")
             .and_then(Value::as_str)
-            .filter(|title| !title.is_empty())
-            .unwrap_or(&made.card.name);
-        let named = format!("{title} - {} imported.jsonl", humanized_time(now));
-        let path = self.data.file(Kind::Chats, &[&made.stem, &named])?;
+            .and_then(safe_name)
+            .unwrap_or_else(|| made.card.name.clone());
+        let base = format!("{title} - {} imported", humanized_time(now));
+        let path = self.free_chat_path(&made.stem, &base)?;
         let text = byaf::chat(
             scenario,
             user,
@@ -169,6 +190,17 @@ impl Characters {
             .unwrap_or_default()
             .trim_end_matches(".jsonl")
             .to_owned())
+    }
+
+    fn free_chat_path(&self, stem: &str, base: &str) -> Result<std::path::PathBuf, CharacterError> {
+        let first = self
+            .data
+            .file(Kind::Chats, &[stem, &format!("{base}.jsonl")])?;
+        if !first.exists() {
+            return Ok(first);
+        }
+        let file = self.free_file(Kind::Chats, stem, base, ".jsonl")?;
+        Ok(self.data.file(Kind::Chats, &[stem, &file])?)
     }
 
     fn store_icon(&self, name: &str, image: &Image) -> Result<(), CharacterError> {
@@ -204,17 +236,11 @@ impl Characters {
     }
 }
 
-/// `picture` as a PNG: as it is when it is one, else decoded and written
-/// again, as SillyTavern turns any picture into the PNG its card goes into.
-/// `None` for a picture taverne cannot decode, which leaves the default one.
+/// `picture` as a PNG: decode-validated and kept as-is when it is a valid PNG,
+/// else decoded and re-encoded as PNG. `None` for a picture taverne cannot
+/// decode within its size limits, which leaves the default one.
 fn as_png(picture: &[u8]) -> Option<Vec<u8>> {
-    if picture.starts_with(PNG_SIGNATURE) {
-        return Some(picture.to_vec());
-    }
-    let decoded = image::load_from_memory(picture).ok()?;
-    let mut out = Cursor::new(Vec::new());
-    decoded.write_to(&mut out, ImageFormat::Png).ok()?;
-    Some(out.into_inner())
+    picture::as_png(picture, None).ok().map(Cow::into_owned)
 }
 
 /// The extension Node's `path.extname` finds, its dot included.
@@ -226,8 +252,9 @@ fn extension_of(path: &str) -> &str {
     }
 }
 
-/// Removes every file beside `path` named `stem` with any extension, as
-/// SillyTavern's sprite upload replaces a sprite.
+/// Removes older sibling sprite pictures beside `path` named `stem` with a
+/// recognized picture extension, leaving `path` itself and unrelated files
+/// untouched.
 fn remove_same_stem(data: &DataDir, path: &Path, stem: &str) -> Result<(), CharacterError> {
     let Some(folder) = path.parent() else {
         return Ok(());
@@ -237,7 +264,19 @@ fn remove_same_stem(data: &DataDir, path: &Path, stem: &str) -> Result<(), Chara
     };
     for found in listed.flatten() {
         let file = found.path();
-        if file.is_file() && file.file_stem().is_some_and(|named| named == stem) {
+        if file == path || !file.is_file() {
+            continue;
+        }
+        let same_stem = file.file_stem().is_some_and(|named| named == stem);
+        let owned_ext = file
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| {
+                charx::PICTURES
+                    .iter()
+                    .any(|known| ext.eq_ignore_ascii_case(known))
+            });
+        if same_stem && owned_ext {
             data.remove_file(&file)?;
         }
     }

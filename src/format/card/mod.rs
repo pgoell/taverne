@@ -8,7 +8,7 @@ mod json;
 mod png;
 
 pub use archive::{LARGEST_ARCHIVE, LARGEST_ENTRY};
-pub use fields::{Card, DepthPrompt, Extensions};
+pub use fields::{Card, DepthPrompt, Extensions, validate_patch};
 pub use json::{from_json, to_json};
 pub use png::{read, write};
 

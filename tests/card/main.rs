@@ -39,6 +39,7 @@ fn a_v2_card_reads_every_field_it_holds() {
             prompt: "she hums".to_owned(),
             depth: 2,
             role: "user".to_owned(),
+            ..DepthPrompt::default()
         }
     );
 }

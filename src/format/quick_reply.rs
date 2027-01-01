@@ -9,6 +9,14 @@ pub const VERSION: i64 = 2;
 /// The colour `QuickReplySet` starts a set off with.
 const TRANSPARENT: &str = "transparent";
 
+/// Keys that identify a pre-rewrite quick reply set before migration.
+const LEGACY_KEYS: [&str; 4] = [
+    "quickReplySlots",
+    "quickActionEnabled",
+    "placeBeforeInputEnabled",
+    "AutoInputInject",
+];
+
 /// One entry of a quick reply's context menu: another set to offer under the
 /// reply, and whether the reply it stands for is sent after this one rather
 /// than on its own, the shape of `QuickReplyContextLink`
@@ -268,11 +276,12 @@ impl Set {
         }
     }
 
-    /// Reads a set file. A file whose `version` is not [`VERSION`] is read as
-    /// `loadSets` migrates it, from the keys SillyTavern wrote before the
-    /// quick reply extension was rewritten.
+    /// Reads a set file. A file whose `version` is not [`VERSION`] and that
+    /// carries legacy pre-rewrite schema markers is read as `loadSets` migrates
+    /// it, from the keys SillyTavern wrote before the quick reply extension was
+    /// rewritten.
     pub fn from_fields(fields: &Map<String, Value>) -> Self {
-        if fields.get("version").and_then(Value::as_i64) != Some(VERSION) {
+        if !is_current_version(fields.get("version")) && has_legacy_markers(fields) {
             return Self::migrated(fields);
         }
         let fresh = Self::default();
@@ -338,6 +347,22 @@ impl Set {
         }
         fields
     }
+}
+
+fn is_current_version(value: Option<&Value>) -> bool {
+    let Some(Value::Number(number)) = value else {
+        return false;
+    };
+    if let Some(whole) = number.as_i64() {
+        return whole == VERSION;
+    }
+    number
+        .as_f64()
+        .is_some_and(|float| float.is_finite() && float.fract() == 0.0 && float == VERSION as f64)
+}
+
+fn has_legacy_markers(fields: &Map<String, Value>) -> bool {
+    !fields.contains_key("qrList") && LEGACY_KEYS.iter().any(|key| fields.contains_key(*key))
 }
 
 fn replied(reply: &QuickReply) -> Value {

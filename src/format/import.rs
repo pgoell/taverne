@@ -22,6 +22,12 @@ pub struct Names<'a> {
     pub character: &'a str,
 }
 
+/// Maximum number of messages accepted from a KoboldAI Lite chat export.
+pub const MAX_KOBOLD_MESSAGES: usize = 50_000;
+
+/// Maximum converted output size in bytes for a KoboldAI Lite chat export.
+pub const MAX_KOBOLD_OUTPUT_BYTES: usize = 64 * 1024 * 1024;
+
 /// Why a file is no chat that can be imported.
 #[derive(Debug, thiserror::Error)]
 pub enum ImportError {
@@ -29,6 +35,8 @@ pub enum ImportError {
     NotJson(String),
     #[error("the file is no chat of a format SillyTavern imports")]
     Unknown,
+    #[error("the imported chat exceeds the allowed size")]
+    TooLarge,
 }
 
 /// The chats SillyTavern's `/api/chats/import` makes of a file, each as the
@@ -59,7 +67,7 @@ pub fn convert(
 
 fn foreign(data: &Value, names: Names<'_>, now: &str) -> Result<Vec<String>, ImportError> {
     let chats = if data.get("savedsettings").is_some() {
-        vec![kobold_lite(data, now)]
+        vec![kobold_lite(data, now)?]
     } else if data.get("histories").is_some() {
         cai_tools(data, names, now)
     } else if let Some(pairs) = data.get("data_visible").and_then(Value::as_array) {
@@ -154,9 +162,10 @@ fn cai_tools(data: &Value, names: Names<'_>, now: &str) -> Vec<Vec<Value>> {
 /// `importKoboldLiteChat`: the names come from the file's `savedsettings`,
 /// and a text holding `{{[INPUT]}}` is the user's. The prompt, when there is
 /// one, opens the chat.
-fn kobold_lite(data: &Value, now: &str) -> Vec<Value> {
+fn kobold_lite(data: &Value, now: &str) -> Result<Vec<Value>, ImportError> {
     const INPUT: &str = "{{[INPUT]}}";
     const OUTPUT: &str = "{{[OUTPUT]}}";
+    const PER_LINE_OVERHEAD: usize = 64;
     let settings = &data["savedsettings"];
     let user = settings
         .get("chatname")
@@ -165,24 +174,48 @@ fn kobold_lite(data: &Value, now: &str) -> Vec<Value> {
         .get("chatopponent")
         .map_or_else(|| "undefined".to_owned(), js_string);
     let character = opponent.split("||$||").next().unwrap_or_default();
-    let line = |text: &str| {
+    let prompt = data.get("prompt").filter(|prompt| truthy(prompt));
+    let actions = data
+        .get("actions")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let total_messages = actions.len().saturating_add(usize::from(prompt.is_some()));
+    if total_messages > MAX_KOBOLD_MESSAGES {
+        return Err(ImportError::TooLarge);
+    }
+    let mut total_bytes = 0usize;
+    let mut push_line = |lines: &mut Vec<Value>, text: &str| -> Result<(), ImportError> {
         let is_user = text.contains(INPUT);
-        json!({
-            "name": if is_user { user.as_str() } else { character },
+        let speaker = if is_user { user.as_str() } else { character };
+        let cleaned = text.replace(INPUT, "").replace(OUTPUT, "");
+        let mes = cleaned.trim();
+        total_bytes = total_bytes
+            .saturating_add(speaker.len())
+            .saturating_add(mes.len())
+            .saturating_add(now.len())
+            .saturating_add(PER_LINE_OVERHEAD);
+        if total_bytes > MAX_KOBOLD_OUTPUT_BYTES {
+            return Err(ImportError::TooLarge);
+        }
+        lines.push(json!({
+            "name": speaker,
             "is_user": is_user,
-            "mes": text.replace(INPUT, "").replace(OUTPUT, "").trim(),
+            "mes": mes,
             "send_date": now,
             "extra": {},
-        })
+        }));
+        Ok(())
     };
-    let mut lines = vec![header()];
-    if let Some(prompt) = data.get("prompt").filter(|prompt| truthy(prompt)) {
-        lines.push(line(&js_string(prompt)));
+    let mut lines = Vec::with_capacity(total_messages + 1);
+    lines.push(header());
+    if let Some(prompt) = prompt {
+        push_line(&mut lines, &js_string(prompt))?;
     }
-    for action in data["actions"].as_array().into_iter().flatten() {
-        lines.push(line(&js_string(action)));
+    for action in actions {
+        push_line(&mut lines, &js_string(action))?;
     }
-    lines
+    Ok(lines)
 }
 
 /// `importRisuChat`: `role` tells the user's messages, `time` is when each

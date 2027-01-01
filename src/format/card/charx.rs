@@ -1,11 +1,11 @@
 use serde_json::{Map, Value};
 
-use super::archive::Archive;
+use super::archive::{Archive, MAX_ENTRIES};
 use super::json::from_json;
 use super::{Card, CardError};
 
 const EMBEDDED: [&str; 3] = ["embeded://", "embedded://", "__asset:"];
-const PICTURES: [&str; 9] = [
+pub(crate) const PICTURES: [&str; 9] = [
     "png", "jpg", "jpeg", "webp", "gif", "apng", "avif", "bmp", "jfif",
 ];
 
@@ -114,6 +114,9 @@ fn listed(raw: &Value) -> Result<Vec<Listed>, CardError> {
     let Some(assets) = raw.pointer("/data/assets").and_then(Value::as_array) else {
         return Ok(Vec::new());
     };
+    if assets.len() > MAX_ENTRIES {
+        return Err(CardError::Invalid("the CharX card lists too many assets"));
+    }
     let mut found = Vec::new();
     for (order, asset) in assets.iter().enumerate() {
         let Some(fields) = asset.as_object() else {

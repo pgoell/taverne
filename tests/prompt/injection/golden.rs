@@ -49,6 +49,7 @@ fn recorded() -> Prompts {
         prompt: "Zoe never lies.".to_owned(),
         depth: 2,
         role: "assistant".to_owned(),
+        ..DepthPrompt::default()
     };
     let who = persona("{{user}} is a surveyor.", Position::AtDepth, 1, Role::User);
     let activated = Activated {

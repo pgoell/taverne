@@ -16,7 +16,7 @@ use super::pictures::LARGEST_PICTURE;
 use super::tags::{move_tags, settings};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::state::Shared;
-use crate::format::card::Card;
+use crate::format::card::{self, Card};
 use crate::store::characters::{Character, Characters, Chats};
 use crate::store::index::CardEntry;
 use crate::store::settings::file::Settings;
@@ -356,11 +356,15 @@ async fn change(
     Json(body): Json<Value>,
 ) -> Result<axum::Json<Shown>, Error> {
     let fields = object(body, "the fields to change are a JSON object")?;
-    let cards = cards(&shared);
-    let mut found = cards.read(&card)?;
-    found.card = changed(&found.card, fields);
-    cards.edit(&card, &found.card)?;
-    Ok(axum::Json(Shown::of(&found)))
+    card::validate_patch(&fields).map_err(|reason| Error::new(Code::BadRequest, reason))?;
+    let shown = tokio::task::spawn_blocking(move || -> Result<Shown, Error> {
+        let updated = cards(&shared).change(&card, |held| {
+            *held = changed(held, fields);
+        })?;
+        Ok(Shown::of(&updated))
+    })
+    .await??;
+    Ok(axum::Json(shown))
 }
 
 /// Renames a character, moving its PNG and its chats folder to the new name.
@@ -502,24 +506,10 @@ fn object(body: Value, refusal: &str) -> Result<Map<String, Value>, Error> {
     }
 }
 
-/// `card` with `fields` put into its V2 `data`, `extensions` merged one level
-/// deep. Read back through [`Card::from_value`], a field in `data` wins over
-/// its V1 copy, so the copies at the top need no change.
+/// `card` with `fields` put into its V2 `data`, `extensions` and
+/// `extensions.depth_prompt` merged one level deep.
 pub(crate) fn changed(card: &Card, fields: Map<String, Value>) -> Card {
-    let mut raw = card.to_value();
-    if let Some(data) = raw.get_mut("data").and_then(Value::as_object_mut) {
-        for (key, value) in fields {
-            match (data.get_mut(&key), value) {
-                (Some(Value::Object(held)), Value::Object(given)) if key == "extensions" => {
-                    held.extend(given);
-                }
-                (_, value) => {
-                    data.insert(key, value);
-                }
-            }
-        }
-    }
-    Card::from_value(&raw)
+    card.apply_patch(fields)
 }
 
 /// The routes over the characters' cards.

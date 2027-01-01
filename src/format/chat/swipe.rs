@@ -7,6 +7,14 @@ use crate::format::chat::message::is_truthy;
 /// order `public/script.js` writes them.
 const CARRIED: [&str; 3] = ["send_date", "gen_started", "gen_finished"];
 
+/// Maximum length in bytes of a timestamp string copied into seeded
+/// `swipe_info` entries.
+const MAX_STAMP_BYTES: usize = 128;
+
+/// Maximum number of `swipe_info` slots allocated when seeding missing
+/// metadata for a message with many swipes.
+const MAX_SWIPE_INFO: usize = 4096;
+
 type Fields = Map<String, Value>;
 
 /// Gives a message the `swipes`, `swipe_id` and `swipe_info` it is missing, as
@@ -16,12 +24,22 @@ pub(crate) fn ensure(fields: &mut Fields) {
     if skips_swipes(fields) {
         return;
     }
-    if !fields.get("swipes").is_some_and(Value::is_array) {
+    let needs_swipes = match fields.get("swipes") {
+        Some(Value::Array(items)) => items.is_empty(),
+        _ => true,
+    };
+    if needs_swipes {
         let text = Value::String(text_of(fields));
         fields.insert("swipes".to_owned(), Value::Array(vec![text]));
     }
-    if !fields.get("swipe_id").is_some_and(Value::is_number) {
-        fields.insert("swipe_id".to_owned(), Value::from(0));
+    if let Some(clamped) = shown_index(fields) {
+        let valid_stored = fields
+            .get("swipe_id")
+            .and_then(Value::as_u64)
+            .is_some_and(|stored| usize::try_from(stored) == Ok(clamped));
+        if !valid_stored {
+            fields.insert("swipe_id".to_owned(), Value::from(clamped));
+        }
     }
     blank_non_strings(fields);
     fill_info(fields);
@@ -34,12 +52,15 @@ pub(crate) fn sync_from_mes(fields: &mut Fields, keep_text: bool) -> bool {
     let Some(shown) = shown_index(fields) else {
         return false;
     };
-    if swipe_text(fields, shown).is_none() || info_of(fields, shown).is_none() {
+    if swipe_text(fields, shown).is_none() {
         return false;
     }
     if keep_text {
         let text = text_of(fields);
         set_swipe(fields, shown, text);
+    }
+    if info_of(fields, shown).is_none() {
+        return false;
     }
     let carried: Vec<Option<Value>> = CARRIED
         .into_iter()
@@ -168,7 +189,7 @@ fn blank_non_strings(fields: &mut Fields) {
 }
 
 fn fill_info(fields: &mut Fields) {
-    let count = swipe_count(fields);
+    let count = swipe_count(fields).min(MAX_SWIPE_INFO);
     let seed = new_info(fields);
     let Some(info) = fields.get_mut("swipe_info").and_then(Value::as_array_mut) else {
         fields.insert("swipe_info".to_owned(), Value::Array(vec![seed; count]));
@@ -188,7 +209,7 @@ fn fill_info(fields: &mut Fields) {
 fn new_info(fields: &Fields) -> Value {
     let mut info = Fields::new();
     for key in CARRIED {
-        if let Some(value) = fields.get(key) {
+        if let Some(value) = fields.get(key).filter(|value| is_carried_stamp(value)) {
             info.insert(key.to_owned(), value.clone());
         }
     }
@@ -202,9 +223,12 @@ fn backfill_info(fields: &mut Fields) {
     if fields.get("swipe_info").is_some_and(Value::is_array) {
         return;
     }
-    let count = swipe_count(fields);
+    let count = swipe_count(fields).min(MAX_SWIPE_INFO);
     let mut seed = Fields::new();
-    if let Some(date) = fields.get("send_date") {
+    if let Some(date) = fields
+        .get("send_date")
+        .filter(|value| is_carried_stamp(value))
+    {
         seed.insert("send_date".to_owned(), date.clone());
     }
     seed.insert("extra".to_owned(), Value::Object(Fields::new()));
@@ -214,8 +238,37 @@ fn backfill_info(fields: &mut Fields) {
     );
 }
 
-fn shown_index(fields: &Fields) -> Option<usize> {
-    usize::try_from(fields.get("swipe_id")?.as_i64()?).ok()
+fn is_carried_stamp(value: &Value) -> bool {
+    match value {
+        Value::Number(_) => true,
+        Value::String(text) => text.len() <= MAX_STAMP_BYTES,
+        _ => false,
+    }
+}
+
+/// The shown swipe index clamped into `0..swipes.len()`, matching both read
+/// and edit paths even when `swipe_id` is negative, float, huge, or wrong-typed.
+pub(crate) fn shown_index(fields: &Fields) -> Option<usize> {
+    let last = swipe_count(fields).checked_sub(1)?;
+    let clamped = match fields.get("swipe_id") {
+        Some(Value::Number(number)) => {
+            if let Some(signed) = number.as_i64() {
+                usize::try_from(signed).unwrap_or(0).min(last)
+            } else if let Some(unsigned) = number.as_u64() {
+                usize::try_from(unsigned).unwrap_or(last).min(last)
+            } else if let Some(float) = number.as_f64() {
+                if float <= 0.0 || !float.is_finite() {
+                    0
+                } else {
+                    (float.trunc() as usize).min(last)
+                }
+            } else {
+                0
+            }
+        }
+        _ => 0,
+    };
+    Some(clamped)
 }
 
 fn swipe_count(fields: &Fields) -> usize {

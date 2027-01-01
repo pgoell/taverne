@@ -326,6 +326,7 @@ fn the_cards_depth_prompt_goes_in_as_the_role_it_names() {
             prompt: "  Zoe never lies.  ".to_owned(),
             depth: 3,
             role: name.to_owned(),
+            ..DepthPrompt::default()
         };
         let raised = Sources {
             depth_prompt: Some(&card),

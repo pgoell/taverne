@@ -152,14 +152,14 @@ impl Chats {
     /// same empty chat.
     pub fn read<'a>(&self, folder: impl Into<Folder<'a>>, chat: &str) -> Result<Chat, ChatError> {
         let path = self.path(folder.into(), chat)?;
-        let raw = fs::read(&path).map_err(|source| failed(&path, chat, source))?;
+        let raw = read_bytes(&path, chat)?;
         Ok(Chat::parse(&String::from_utf8_lossy(&raw)))
     }
 
     /// The chat, as [`Self::read`] reads it, and its revision.
     pub fn open<'a>(&self, folder: impl Into<Folder<'a>>, chat: &str) -> Result<Opened, ChatError> {
         let path = self.path(folder.into(), chat)?;
-        let raw = fs::read(&path).map_err(|source| failed(&path, chat, source))?;
+        let raw = read_bytes(&path, chat)?;
         Ok(Opened {
             chat: Chat::parse(&String::from_utf8_lossy(&raw)),
             revision: Revision::of(&raw),
@@ -219,8 +219,13 @@ impl Chats {
         let mut writing = self.writing();
         let folder = folder.into();
         let path = self.path(folder, chat)?;
-        if overwrite == Overwrite::Checked && self.changed(&path, held)? {
-            return Err(ChatError::Integrity(chat.to_owned()));
+        if overwrite == Overwrite::Checked {
+            if self.changed(&path, held)? {
+                return Err(ChatError::Integrity(chat.to_owned()));
+            }
+            if let Ok(raw) = fs::read(&path) {
+                parse_mutable(&path, &raw)?;
+            }
         }
         let body = held.render();
         self.data.write(&path, &mut body.as_bytes())?;
@@ -253,7 +258,7 @@ impl Chats {
     ) -> Result<String, ChatError> {
         let _writing = self.writing();
         let folder = folder.into();
-        self.checked(&self.path(folder, from)?, from, seen)?;
+        self.verify_revision(&self.path(folder, from)?, from, seen)?;
         self.renamed(folder, from, to)
     }
 
@@ -286,7 +291,7 @@ impl Chats {
     ) -> Result<(), ChatError> {
         let _writing = self.writing();
         let path = self.path(folder.into(), chat)?;
-        self.checked(&path, chat, seen)?;
+        self.verify_revision(&path, chat, seen)?;
         self.remove_chat(&path, chat)
     }
 
@@ -313,12 +318,11 @@ impl Chats {
         value: Option<Value>,
     ) -> Result<(), ChatError> {
         let _writing = self.writing();
-        let folder = folder.into();
-        let mut held = self.read(folder, chat)?;
+        let path = self.path(folder.into(), chat)?;
+        let mut held = parse_mutable(&path, &read_bytes(&path, chat)?)?;
         if !held.set_metadata(key, value) {
             return Err(ChatError::NoHeader(chat.to_owned()));
         }
-        let path = self.path(folder, chat)?;
         self.data.write(&path, &mut held.render().as_bytes())?;
         Ok(())
     }
@@ -335,8 +339,8 @@ impl Chats {
         edit: impl FnOnce(Option<&Value>) -> Option<Value>,
     ) -> Result<bool, ChatError> {
         let _writing = self.writing();
-        let folder = folder.into();
-        let mut held = self.read(folder, chat)?;
+        let path = self.path(folder.into(), chat)?;
+        let mut held = parse_mutable(&path, &read_bytes(&path, chat)?)?;
         let now = held
             .header()
             .and_then(|header| header.metadata())
@@ -348,7 +352,6 @@ impl Chats {
         if !held.set_metadata(key, value) {
             return Err(ChatError::NoHeader(chat.to_owned()));
         }
-        let path = self.path(folder, chat)?;
         self.data.write(&path, &mut held.render().as_bytes())?;
         Ok(true)
     }
@@ -401,18 +404,29 @@ impl Chats {
         self.writing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The chat at `path`, when the file is still at revision `seen`.
+    /// The chat at `path`, when the file is still at revision `seen` and cleanly
+    /// parseable without dropping bytes or lines.
     pub(super) fn checked(
         &self,
         path: &Path,
         chat: &str,
         seen: &Revision,
     ) -> Result<Chat, ChatError> {
-        let raw = fs::read(path).map_err(|source| failed(path, chat, source))?;
+        let raw = self.verify_revision(path, chat, seen)?;
+        parse_mutable(path, &raw)
+    }
+
+    fn verify_revision(
+        &self,
+        path: &Path,
+        chat: &str,
+        seen: &Revision,
+    ) -> Result<Vec<u8>, ChatError> {
+        let raw = read_bytes(path, chat)?;
         if Revision::of(&raw) != *seen {
             return Err(ChatError::Stale(chat.to_owned()));
         }
-        Ok(Chat::parse(&String::from_utf8_lossy(&raw)))
+        Ok(raw)
     }
 
     fn changed(&self, path: &Path, held: &Chat) -> Result<bool, ChatError> {
@@ -494,12 +508,27 @@ fn as_text(held: &Chat) -> String {
     text
 }
 
-fn failed(path: &Path, chat: &str, source: io::Error) -> ChatError {
-    match source.kind() {
+fn parse_mutable(path: &Path, raw: &[u8]) -> Result<Chat, ChatError> {
+    let text = std::str::from_utf8(raw).map_err(|_| corrupt(path))?;
+    Chat::parse_strict(text).ok_or_else(|| corrupt(path))
+}
+
+fn corrupt(path: &Path) -> ChatError {
+    ChatError::Io {
+        path: path.to_path_buf(),
+        source: io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the chat file holds invalid UTF-8, a malformed header, or unreadable lines",
+        ),
+    }
+}
+
+fn read_bytes(path: &Path, chat: &str) -> Result<Vec<u8>, ChatError> {
+    fs::read(path).map_err(|source| match source.kind() {
         io::ErrorKind::NotFound => ChatError::Missing(chat.to_owned()),
         _ => ChatError::Io {
             path: path.to_path_buf(),
             source,
         },
-    }
+    })
 }

@@ -2,6 +2,7 @@ use serde_json::{Map, Value};
 
 use crate::format::chat::attachment::Attachments;
 use crate::format::chat::date::{self, SendDate, Timestamp};
+use crate::format::chat::swipe;
 
 /// Whether a value counts as true in JavaScript, which is how SillyTavern reads
 /// the flags on a message and every other value a chat file holds.
@@ -116,9 +117,7 @@ impl<'a> Message<'a> {
     /// `swipe_id` before it uses it.
     #[must_use]
     pub fn shown_swipe(&self) -> Option<usize> {
-        let last = self.swipe_count().checked_sub(1)?;
-        let shown = self.0.get("swipe_id").and_then(Value::as_i64).unwrap_or(0);
-        Some(usize::try_from(shown).unwrap_or(0).min(last))
+        swipe::shown_index(self.0)
     }
 
     /// The card file of the character who spoke it, `original_avatar`, which
