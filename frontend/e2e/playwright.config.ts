@@ -12,6 +12,7 @@ export default defineConfig({
   use: {
     actionTimeout: 10_000,
     screenshot: "only-on-failure",
+    trace: "retain-on-failure",
     launchOptions: { args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] },
   },
   projects: [
