@@ -169,3 +169,21 @@ fn regex_preset_refuses_one_that_carries_a_cards_scripts() {
 
     assert!(failure.to_string().contains("a card"), "{failure}");
 }
+
+#[test]
+fn regex_preset_refuses_malformed_presets_and_keeps_the_scripts() {
+    for presets in [
+        json!([{"id": "terse", "name": "Terse"}]),
+        json!([{"id": "terse", "name": "Terse", "global": {"0": {}}}]),
+        json!(["oops", {"id": "terse", "name": "Terse", "global": []}]),
+    ] {
+        let fixture = Fixture::new("regex-preset-malformed");
+        fixture.regex(scripts());
+        fixture.presets(presets.clone());
+
+        let failure = fixture.ran("/regex-preset Terse");
+
+        assert!(failure.is_err(), "{presets}");
+        assert_eq!(fixture.run("/regex-state Shout"), "true", "{presets}");
+    }
+}

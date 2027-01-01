@@ -68,13 +68,13 @@ fn add<'f, 'c, 'r>(call: &'f mut Call<'c, 'r>) -> Answer<'f> {
 fn remove<'f, 'c, 'r>(call: &'f mut Call<'c, 'r>) -> Answer<'f> {
     Box::pin(async move {
         let asked = call.text();
-        let given = (!asked.is_empty()).then(|| value::number(&asked)).flatten();
-        let gone = match given {
-            None => None,
-            Some(found) => match whole_place(found) {
-                Some(place) => Some(place),
-                None => return Ok(warned(call, "invalid swipe ID").await),
-            },
+        let gone = if asked.trim().is_empty() {
+            None
+        } else {
+            let Some(place) = value::number(&asked).and_then(whole_place) else {
+                return Ok(warned(call, "invalid swipe ID").await);
+            };
+            Some(place)
         };
         let shown = change(call.run, |held| {
             let last = held.len().checked_sub(1).ok_or(ChatError::NoMessage(0))?;

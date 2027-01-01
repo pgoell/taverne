@@ -176,7 +176,11 @@ fn preset(call: &mut Call<'_, '_>) -> Result<Value, Error> {
         }
     }
     let id = found["id"].as_str().unwrap_or_default().to_owned();
-    let global = found["global"].clone();
+    let Json::Array(global) = found["global"].clone() else {
+        return Err(Error::refused(format!(
+            "the regex preset {wanted:?} holds no list of scripts"
+        )));
+    };
     let answered = id.clone();
     change(call, |settings| {
         let mut presets = settings
@@ -185,16 +189,14 @@ fn preset(call: &mut Call<'_, '_>) -> Result<Value, Error> {
             .cloned()
             .unwrap_or_default();
         for preset in &mut presets {
-            preset["isSelected"] = Json::Bool(preset["id"].as_str() == Some(id.as_str()));
+            let selected = preset["id"].as_str() == Some(id.as_str());
+            preset
+                .as_object_mut()
+                .ok_or_else(|| Error::refused("one of the regex presets is malformed"))?
+                .insert("isSelected".to_owned(), Json::Bool(selected));
         }
         settings.set(&PRESETS, Json::Array(presets));
-        settings.set(
-            &OWN,
-            match global {
-                Json::Array(scripts) => Json::Array(scripts),
-                _ => Json::Array(Vec::new()),
-            },
-        );
+        settings.set(&OWN, Json::Array(global));
         Ok(())
     })?;
     Ok(Value::Text(answered))

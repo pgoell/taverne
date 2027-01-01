@@ -76,3 +76,13 @@ fn closures_nested_past_the_limit_are_an_error_rather_than_a_crash() {
 
     assert_eq!(problem(&deep), Problem::TooDeep);
 }
+
+#[test]
+fn a_script_holds_only_so_many_macros() {
+    let most = 1 << 16;
+    assert!(parse(&format!("/echo {}", "{{a}}".repeat(most))).is_ok());
+    assert_eq!(
+        problem(&format!("/echo {}", "{{a}}".repeat(most + 1))),
+        Problem::TooManyMacros
+    );
+}

@@ -593,3 +593,34 @@ fn wi_timed_effect_sets_protected_true_so_the_next_scan_keeps_it() {
     let timer = &folder.read_metadata()["timedWorldInfo"]["sticky"]["Atlas.0"];
     assert_eq!(timer["protected"], json!(true));
 }
+
+#[test]
+fn a_malformed_book_is_refused_and_left_as_it_was() {
+    for entries in [json!([]), json!("none"), json!(7)] {
+        let folder = Folder::new("malformed-book");
+        folder.book("Atlas", entries.clone());
+
+        let refused = failure(&folder, "/createentry file=Atlas key=engine The hall.");
+
+        assert!(refused.to_string().contains("malformed"), "{refused}");
+        assert_eq!(folder.read_book("Atlas")["entries"], entries);
+    }
+}
+
+#[test]
+fn a_malformed_entry_is_refused_and_left_as_it_was() {
+    for entry in [json!("text"), json!([1]), json!(null)] {
+        for field in ["content", "characterFilterNames"] {
+            let folder = Folder::new("malformed-entry");
+            folder.book("Atlas", json!({"0": entry}));
+
+            let refused = failure(
+                &folder,
+                &format!("/setentryfield file=Atlas uid=0 field={field} The hall."),
+            );
+
+            assert!(refused.to_string().contains("malformed"), "{refused}");
+            assert_eq!(folder.read_book("Atlas")["entries"]["0"], entry);
+        }
+    }
+}

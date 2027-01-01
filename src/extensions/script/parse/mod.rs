@@ -27,6 +27,9 @@ const BLOCK_COMMENT_END: Symbol = Symbol::Text("*|");
 /// overflows its stack; a server reads scripts it did not write, so this one stops.
 const MAX_DEPTH: usize = 128;
 
+/// How many macros one script may hold, because the tree keeps the place of each.
+const MAX_MACROS: usize = 1 << 16;
+
 /// Reads STscript, SillyTavern's slash command language, into a [`Closure`].
 ///
 /// `flags` are the parser flags to start with, which `/parser-flag` then changes.
@@ -59,6 +62,7 @@ pub fn parse(text: &str, flags: Flags, shapes: &impl Shapes) -> Result<Closure, 
         shapes,
         depth: 0,
         braces: BraceCursor { at: 0, depth: 0 },
+        macros_left: MAX_MACROS,
     }
     .closure(true)
 }
@@ -68,6 +72,8 @@ struct Parser<'a, S: Shapes> {
     shapes: &'a S,
     depth: usize,
     braces: BraceCursor,
+    /// How many more macros the script may hold.
+    macros_left: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -99,7 +105,8 @@ impl<S: Shapes> Parser<'_, S> {
             arguments: Vec::new(),
             executors: Vec::new(),
             execute_now: false,
-            raw_text: String::new(),
+            source: self.cur.source(),
+            inner: text_start..text_start,
             span: start..start,
         };
         self.cur.discard_whitespace();
@@ -108,7 +115,8 @@ impl<S: Shapes> Parser<'_, S> {
             self.cur.discard_whitespace();
         }
         self.body(&mut closure)?;
-        closure.raw_text = self.cur.text(text_start..self.cur.index());
+        let end = self.cur.index().min(self.cur.chars().len());
+        closure.inner = text_start.min(end)..end;
         if !is_root {
             self.cur.take_n(2);
         }

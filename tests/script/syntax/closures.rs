@@ -9,7 +9,7 @@ fn a_closure_is_an_argument_value_with_its_own_steps() {
     assert_eq!(branch.executors.len(), 1);
     assert_eq!(branch.executors[0].name, "echo");
     assert_eq!(unnamed(branch, 0), ["SURPISE!"]);
-    assert_eq!(branch.raw_text, " /echo SURPISE! ");
+    assert_eq!(branch.raw_text(), " /echo SURPISE! ");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! The four commands over the entries of one lorebook.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::fields;
 use crate::extensions::script::commands::{Act, Arg, Call, Command};
@@ -64,7 +64,7 @@ fn create(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
     if !content.is_empty() {
         made["content"] = Value::from(content.as_str());
     }
-    stored["entries"][uid.to_string()] = made;
+    entries_of(&mut stored)?.insert(uid.to_string(), made);
     super::save(call, &name, &stored)?;
     Ok(Piped::Text(uid.to_string()))
 }
@@ -156,15 +156,26 @@ fn set(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
     let Some(known) = fields::field(field.trim()) else {
         return Ok(Piped::default());
     };
-    let entry = &mut stored["entries"][&key];
+    let entry = entries_of(&mut stored)?
+        .get_mut(&key)
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| Error::refused(format!("the entry {key} of the book is malformed")))?;
     if fields::FILTER.contains(&known.name) {
         write_filter(entry, known.name, &value);
     } else {
-        let held = entry.get(known.name).cloned();
-        entry[known.name] = known.written(&value, held.as_ref());
+        let written = known.written(&value, entry.get(known.name));
+        entry.insert(known.name.to_owned(), written);
     }
     super::save(call, &name, &stored)?;
     Ok(Piped::default())
+}
+
+/// The entries of a book, to write one.
+fn entries_of(stored: &mut Value) -> Result<&mut Map<String, Value>, Error> {
+    stored
+        .get_mut("entries")
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| Error::refused("the entries of the book are malformed"))
 }
 
 /// The three fields that stand for parts of `characterFilter`, read out of
@@ -181,15 +192,15 @@ fn read_filter(entry: &Value, field: &str) -> Option<Value> {
 
 /// Writes one of those three, making the object when the entry has none, as
 /// `createCharacterFilterFieldObjectIfNeeded` makes it.
-fn write_filter(entry: &mut Value, field: &str, value: &str) {
-    if !entry["characterFilter"].is_object() {
-        entry["characterFilter"] = serde_json::json!({
+fn write_filter(entry: &mut Map<String, Value>, field: &str, value: &str) {
+    let filter = entry.entry("characterFilter").or_insert(Value::Null);
+    if !filter.is_object() {
+        *filter = serde_json::json!({
             "isExclude": false,
             "names": [],
             "tags": [],
         });
     }
-    let filter = &mut entry["characterFilter"];
     match field {
         "characterFilterNames" => filter["names"] = fields::list(value),
         "characterFilterTags" => filter["tags"] = fields::list(value),

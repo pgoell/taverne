@@ -49,6 +49,9 @@ pub enum Problem {
     /// has no limit here and overflows its stack instead.
     #[error("nested too deeply")]
     TooDeep,
+    /// More macros than the parser keeps the places of.
+    #[error("too many macros")]
+    TooManyMacros,
 }
 
 impl Error {

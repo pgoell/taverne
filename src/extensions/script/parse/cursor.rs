@@ -1,4 +1,4 @@
-use core::ops::Range;
+use std::sync::Arc;
 
 use super::Flags;
 
@@ -53,7 +53,9 @@ impl Symbol {
 /// there, so the caller takes the escaped char as part of a value. Everything the
 /// grammar knows about backslashes lives here.
 pub(super) struct Cursor {
-    chars: Vec<char>,
+    chars: Arc<[char]>,
+    /// Where the whitespace the text ends with begins.
+    trailing: usize,
     index: usize,
     jumped: bool,
     flags: Flags,
@@ -66,8 +68,14 @@ enum Probe {
 
 impl Cursor {
     pub(super) fn new(text: &str, flags: Flags) -> Self {
+        let chars: Arc<[char]> = text.chars().collect();
+        let trailing = chars
+            .iter()
+            .rposition(|char| !char.is_whitespace())
+            .map_or(0, |last| last + 1);
         Self {
-            chars: text.chars().collect(),
+            chars,
+            trailing,
             index: 0,
             jumped: false,
             flags,
@@ -76,6 +84,11 @@ impl Cursor {
 
     pub(super) fn chars(&self) -> &[char] {
         &self.chars
+    }
+
+    /// The text, to be shared with the closures read from it.
+    pub(super) fn source(&self) -> Arc<[char]> {
+        Arc::clone(&self.chars)
     }
 
     pub(super) fn index(&self) -> usize {
@@ -106,18 +119,7 @@ impl Cursor {
     /// SillyTavern's `endOfText`: past the last char, or on whitespace with nothing
     /// but whitespace left. A single trailing whitespace char does not count.
     pub(super) fn end_of_text(&self) -> bool {
-        if self.at_end() {
-            return true;
-        }
-        let ahead = &self.chars[self.index + 1..];
-        self.char().is_some_and(char::is_whitespace)
-            && !ahead.is_empty()
-            && ahead.iter().all(|char| char.is_whitespace())
-    }
-
-    pub(super) fn text(&self, span: Range<usize>) -> String {
-        let end = span.end.min(self.chars.len());
-        self.chars[span.start.min(end)..end].iter().collect()
+        self.at_end() || (self.index >= self.trailing && self.index + 1 < self.chars.len())
     }
 
     pub(super) fn take(&mut self) -> Option<char> {

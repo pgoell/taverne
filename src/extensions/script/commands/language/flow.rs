@@ -95,7 +95,9 @@ fn delay<'f>(call: &'f mut Call<'_, '_>) -> Answer<'f> {
                 return Err(stopped);
             }
             call.run.check_timeout()?;
-            let slice = left.min(SLICE);
+            let slice = left
+                .min(SLICE)
+                .min(call.run.remaining().unwrap_or(Duration::MAX));
             tokio::time::sleep(slice).await;
             left -= slice;
         }
