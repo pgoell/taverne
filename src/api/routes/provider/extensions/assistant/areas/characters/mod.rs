@@ -197,20 +197,21 @@ pub(in super::super) fn apply(
         let made = store.create(&fresh, None)?;
         return Ok(Applied { target: made.stem });
     };
-    let mut found = store.read(card)?;
-    let mut afters = fields::chosen(SPEC, Some(&data_of(&found.card)), fields)?;
-    super::require_text(
-        &afters,
-        "name",
-        false,
-        "a character's `name` cannot be empty",
-    )?;
-    let world = put_world(&mut afters);
-    found.card = changed(&found.card, afters);
-    if let Some(world) = world {
-        found.card.extensions.world = world;
-    }
-    store.edit(card, &found.card)?;
+    store.try_change::<Error>(card, |held| {
+        let mut afters = fields::chosen(SPEC, Some(&data_of(held)), fields)?;
+        super::require_text(
+            &afters,
+            "name",
+            false,
+            "a character's `name` cannot be empty",
+        )?;
+        let world = put_world(&mut afters);
+        *held = changed(held, afters);
+        if let Some(world) = world {
+            held.extensions.world = world;
+        }
+        Ok(())
+    })?;
     Ok(Applied {
         target: card.to_owned(),
     })

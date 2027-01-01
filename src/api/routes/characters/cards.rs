@@ -332,11 +332,11 @@ async fn read(
 /// Changes the fields of a card and keeps its picture and its file name.
 ///
 /// The body holds the V2 fields to change, by their names in `data`, such as
-/// `description` or `alternate_greetings`; a field it leaves out stays as it
-/// is. `extensions` is merged one level deep, so `{"extensions": {"fav": true}}`
-/// leaves the other extensions in place. A field of the wrong type is taken as
-/// missing, as SillyTavern reads it. Changing `name` here leaves the file name
-/// alone; the rename route moves the file.
+/// `description` or `alternate_greetings`. Omitted fields stay unchanged, even
+/// inside `extensions` and `extensions.depth_prompt`. A known field of the wrong
+/// type, such as `{"tags":"x"}` or `{"extensions":false}`, rejects the whole
+/// patch with 400. Changing `name` leaves the file name alone. Use the rename
+/// route to move the file.
 #[utoipa::path(
     patch,
     path = "/characters/{card}",
@@ -346,7 +346,7 @@ async fn read(
     request_body = HashMap<String, Value>,
     responses(
         (status = OK, description = "The card as it now stands.", body = Shown),
-        (status = BAD_REQUEST, description = "The body is no JSON object.", body = Failure),
+        (status = BAD_REQUEST, description = "The body must be a JSON object and each known field must have the expected type.", body = Failure),
         (status = NOT_FOUND, description = "No such card.", body = Failure),
     ),
 )]

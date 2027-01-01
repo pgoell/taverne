@@ -7,7 +7,7 @@ use reqwest::redirect::{Attempt, Policy};
 use reqwest::{Response, Url};
 use serde_json::{Value, json};
 
-use crate::format::card::{self, Card};
+use crate::format::card::Card;
 use crate::provider::http;
 
 /// The sites a card is fetched from, each with its subdomains: the ones
@@ -308,7 +308,7 @@ fn chub_id(page: &Url) -> Option<String> {
 fn packed(raw: &Value, picture: Option<&[u8]>) -> Vec<u8> {
     let card = Card::from_value(raw);
     picture
-        .and_then(|png| card::write(png, &card).ok())
+        .and_then(|png| super::given(png, &card).ok())
         .unwrap_or_else(|| raw.to_string().into_bytes())
 }
 

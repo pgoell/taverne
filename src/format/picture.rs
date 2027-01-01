@@ -35,8 +35,8 @@ pub const MAX_IMAGE_DIMENSION: u32 = 16_384;
 /// Maximum pixel count accepted when decoding an image.
 const MAX_IMAGE_PIXELS: u64 = 64 * 1024 * 1024;
 
-/// Maximum decoded image buffer size in bytes.
-const MAX_IMAGE_ALLOC: u64 = 128 * 1024 * 1024;
+/// A 16-bit RGBA pixel needs eight bytes.
+const MAX_IMAGE_ALLOC: u64 = MAX_IMAGE_PIXELS * 8;
 
 /// Why a picture could not be made into another.
 #[derive(Debug, thiserror::Error)]
@@ -116,9 +116,15 @@ pub(crate) fn validate_png(bytes: &[u8]) -> Result<(), PictureError> {
 }
 
 fn decode_bounded(bytes: &[u8], format: Option<ImageFormat>) -> Result<DynamicImage, PictureError> {
-    let limits = decode_limits();
-    let probe = reader_for(bytes, format, limits.clone())?;
-    let (width, height) = probe.into_dimensions()?;
+    check_dimensions(bytes, format)?;
+    Ok(reader_for(bytes, format)?.decode()?)
+}
+
+pub(crate) fn check_dimensions(
+    bytes: &[u8],
+    format: Option<ImageFormat>,
+) -> Result<(), PictureError> {
+    let (width, height) = reader_for(bytes, format)?.into_dimensions()?;
     if width == 0
         || height == 0
         || width > MAX_IMAGE_DIMENSION
@@ -127,7 +133,7 @@ fn decode_bounded(bytes: &[u8], format: Option<ImageFormat>) -> Result<DynamicIm
     {
         return Err(PictureError::TooLarge);
     }
-    Ok(reader_for(bytes, format, limits)?.decode()?)
+    Ok(())
 }
 
 fn decode_limits() -> Limits {
@@ -141,7 +147,6 @@ fn decode_limits() -> Limits {
 fn reader_for(
     bytes: &[u8],
     format: Option<ImageFormat>,
-    limits: Limits,
 ) -> Result<ImageReader<Cursor<&[u8]>>, ImageError> {
     let mut reader = match format {
         Some(known) => ImageReader::with_format(Cursor::new(bytes), known),
@@ -149,7 +154,7 @@ fn reader_for(
             .with_guessed_format()
             .map_err(ImageError::IoError)?,
     };
-    reader.limits(limits);
+    reader.limits(decode_limits());
     Ok(reader)
 }
 
@@ -260,4 +265,18 @@ fn same_area(width: u32, height: u32) -> (u32, u32) {
     let ratio = f64::from(width) / f64::from(height.max(1));
     let side = |length: f64| (length.round() as u32).max(1);
     (side((area * ratio).sqrt()), side((area / ratio).sqrt()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_IMAGE_PIXELS, decode_limits};
+
+    #[test]
+    fn decoder_accepts_rgba16_at_the_pixel_limit() {
+        let side = 8192;
+        assert_eq!(u64::from(side) * u64::from(side), MAX_IMAGE_PIXELS);
+        decode_limits()
+            .reserve_buffer(side, side, image::ColorType::Rgba16)
+            .expect("the largest supported pixel buffer");
+    }
 }

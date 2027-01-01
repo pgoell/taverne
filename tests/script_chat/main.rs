@@ -94,18 +94,16 @@ impl Scene {
     /// Gives the card `stem` a nickname, making the card where there is none.
     pub fn nickname(&self, stem: &str, nickname: &str) {
         let characters = Characters::new(self.state.data().clone());
-        let mut card = match characters.read(stem) {
-            Ok(found) => found.card,
-            Err(_) => {
-                let card = Card {
-                    name: stem.to_owned(),
-                    ..Card::default()
-                };
-                characters.create(&card, None).expect("the card").card
-            }
-        };
-        card.nickname = Some(nickname.to_owned());
-        characters.edit(stem, &card).expect("the card is written");
+        if characters.read(stem).is_err() {
+            let card = Card {
+                name: stem.to_owned(),
+                ..Card::default()
+            };
+            characters.create(&card, None).expect("the card");
+        }
+        characters
+            .change(stem, |card| card.nickname = Some(nickname.to_owned()))
+            .expect("the card is written");
     }
 
     /// Starts the chat's variables off as `held`, which is what a card or an

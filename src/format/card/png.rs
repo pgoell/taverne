@@ -94,8 +94,8 @@ pub fn write(png: &[u8], card: &Card) -> Result<Vec<u8>, CardError> {
     {
         return Err(CardError::Truncated);
     }
-    crate::format::picture::validate_png(png)
-        .map_err(|_| CardError::Invalid("the PNG image cannot be decoded"))?;
+    crate::format::picture::check_dimensions(png, Some(image::ImageFormat::Png))
+        .map_err(|_| CardError::Invalid("the PNG header or dimensions are invalid"))?;
     kept.retain(|chunk| chunk.card_keyword().is_none());
     let end = kept.pop().ok_or(CardError::Truncated)?;
 

@@ -73,12 +73,14 @@ async fn allowed_preset_and_card_scripts_follow_the_settings_own() {
     data.write(&path, &mut preset.to_string().as_bytes())
         .expect("the preset is written");
     let characters = taverne::store::characters::Characters::new(data.clone());
-    let mut card = characters.read(CARD).expect("the card").card;
-    card.extensions.unknown.insert(
-        "regex_scripts".to_owned(),
-        json!([script("/card/g", &json!({"markdownOnly": true}))]),
-    );
-    characters.edit(CARD, &card).expect("the card is written");
+    characters
+        .change(CARD, |card| {
+            card.extensions.unknown.insert(
+                "regex_scripts".to_owned(),
+                json!([script("/card/g", &json!({"markdownOnly": true}))]),
+            );
+        })
+        .expect("the card is written");
     change(&fixture, |settings| {
         settings.set(
             &["extension_settings", "regex"],

@@ -1,12 +1,12 @@
 use std::fs;
-use std::sync::Arc;
+use std::sync::{Arc, Barrier};
 use std::thread;
 
 use axum::http::StatusCode;
 use serde_json::json;
 use taverne::format::card::Card;
 use taverne::store::characters::Characters;
-use taverne::store::chats::{Chats, Overwrite};
+use taverne::store::chats::{ChatError, Chats, Overwrite};
 use taverne::store::data_dir::Kind;
 use taverne::store::worlds::Worlds;
 
@@ -80,6 +80,27 @@ fn chat_mutations_refuse_corrupt_lines_invalid_utf8_and_malformed_headers() {
             .delete_seen("Ada", &renamed, &opened.revision)
             .expect("delete_seen still works");
     }
+}
+
+#[test]
+fn an_empty_chat_skips_an_unchanged_update_but_refuses_a_set() {
+    let scratch = Scratch::new("chat-empty");
+    let chats = Chats::new(scratch.data.clone());
+    let path = scratch
+        .data
+        .file(Kind::Chats, &["Ada", "empty.jsonl"])
+        .unwrap();
+    scratch.data.write(&path, &mut &b""[..]).unwrap();
+
+    assert!(
+        !chats
+            .update_metadata("Ada", "empty", "k", |_| None)
+            .unwrap()
+    );
+    assert!(matches!(
+        chats.set_metadata("Ada", "empty", "k", None),
+        Err(ChatError::NoHeader(_))
+    ));
 }
 
 #[tokio::test]
@@ -480,4 +501,45 @@ async fn parallel_character_creates_and_patches_preserve_all_writes() {
             json!(idx)
         );
     }
+}
+
+#[tokio::test]
+async fn linking_a_world_preserves_a_concurrent_card_change() {
+    let scratch = Scratch::new("link-change");
+    let cards = Characters::new(scratch.data.clone());
+    cards
+        .create(
+            &Card {
+                name: "Ada".to_owned(),
+                ..Card::default()
+            },
+            None,
+        )
+        .unwrap();
+    let app = scratch.app();
+    let editing = Arc::new(Barrier::new(2));
+    let ready = Arc::clone(&editing);
+    let writer = cards.clone();
+    let change = thread::spawn(move || {
+        writer
+            .change("Ada", |card| {
+                card.description = "Updated".to_owned();
+                ready.wait();
+            })
+            .unwrap();
+    });
+
+    editing.wait();
+    let (status, _) = send_json(
+        app,
+        "PUT",
+        "/api/characters/Ada/world",
+        Some(json!({"name":"Atlas"})),
+    )
+    .await;
+    change.join().unwrap();
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let card = cards.read("Ada").unwrap().card;
+    assert_eq!(card.description, "Updated");
+    assert_eq!(card.extensions.world, "Atlas");
 }

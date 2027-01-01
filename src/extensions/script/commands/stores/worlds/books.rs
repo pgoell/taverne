@@ -189,10 +189,8 @@ fn char_book(call: &mut Call<'_, '_>) -> Result<Piped, Error> {
                 worlds::add_extra_book(settings, &stem, &added)
             })?;
         } else {
-            let mut card = found.card.clone();
-            card.extensions.world = name.clone();
             site::characters(call)
-                .edit(&found.stem, &card)
+                .change(&found.stem, |card| card.extensions.world = name.clone())
                 .map_err(site::refused)?;
         }
         books.push(name);

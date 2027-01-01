@@ -48,34 +48,32 @@ impl Characters {
     /// `<character>'s Lorebook`, choosing a unique numbered name when a
     /// lorebook of that name already exists.
     pub fn import_world(&self, stem: &str) -> Result<Character, CharacterError> {
-        let _writing = self.writing();
-        let mut found = self.read_unlocked(stem)?;
-        let book = found
-            .card
-            .character_book
-            .clone()
-            .ok_or_else(|| CharacterError::NoBook(stem.to_owned()))?;
-        let converted = lorebook::from_character_book(&book).map_err(|_| {
-            CharacterError::Given(CardError::Invalid(
-                "the embedded lorebook has no valid entries",
-            ))
-        })?;
-        let fallback = format!("{}'s Lorebook", found.card.name);
-        let worlds = Worlds::new(&self.data);
-        let candidate = book
-            .get("name")
-            .and_then(Value::as_str)
-            .filter(|name| !name.is_empty());
-        let base_name = candidate
-            .and_then(|name| worlds.file_name(name).ok())
-            .filter(|name| !name.is_empty())
-            .map(Ok)
-            .unwrap_or_else(|| worlds.file_name(&fallback))?;
-        let saved_name = self.free_world_name(&worlds, &base_name)?;
-        worlds.save(&saved_name, &converted)?;
-        found.card.extensions.world = saved_name;
-        self.edit_unlocked(stem, &found.card)?;
-        Ok(found)
+        self.try_change(stem, |card| {
+            let book = card
+                .character_book
+                .as_ref()
+                .ok_or_else(|| CharacterError::NoBook(stem.to_owned()))?;
+            let converted = lorebook::from_character_book(book).map_err(|_| {
+                CharacterError::Given(CardError::Invalid(
+                    "the embedded lorebook has no valid entries",
+                ))
+            })?;
+            let fallback = format!("{}'s Lorebook", card.name);
+            let worlds = Worlds::new(&self.data);
+            let candidate = book
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|name| !name.is_empty());
+            let base_name = candidate
+                .and_then(|name| worlds.file_name(name).ok())
+                .filter(|name| !name.is_empty())
+                .map(Ok)
+                .unwrap_or_else(|| worlds.file_name(&fallback))?;
+            let saved_name = self.free_world_name(&worlds, &base_name)?;
+            worlds.save(&saved_name, &converted)?;
+            card.extensions.world = saved_name;
+            Ok(())
+        })
     }
 
     fn free_world_name(&self, worlds: &Worlds<'_>, base: &str) -> Result<String, CharacterError> {
@@ -134,10 +132,9 @@ impl Characters {
             chats.push(self.store_chat(&made, scenario, user, background, now)?);
         }
         if let Some(first) = chats.first() {
-            made.card
-                .unknown
-                .insert("chat".to_owned(), first.clone().into());
-            self.edit(&made.stem, &made.card)?;
+            made = self.change(&made.stem, |card| {
+                card.unknown.insert("chat".to_owned(), first.clone().into());
+            })?;
         }
         for image in found.images.iter().skip(1) {
             self.store_icon(&made.stem, image)?;

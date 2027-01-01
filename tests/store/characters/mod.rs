@@ -149,11 +149,9 @@ fn an_edit_keeps_the_picture() {
     let cards = Characters::new(data.clone());
     let made = cards.create(&named("Ada"), Some(PIXEL)).expect("Ada");
 
-    let changed = Card {
-        description: "a sharp one".to_owned(),
-        ..made.card.clone()
-    };
-    cards.edit("Ada", &changed).expect("the edit");
+    cards
+        .change("Ada", |card| card.description = "a sharp one".to_owned())
+        .expect("the edit");
 
     let png = fs::read(card_path(&data, "Ada")).expect("the file");
     assert!(png.starts_with(picture_of(PIXEL)), "the picture changed");
@@ -283,7 +281,7 @@ fn an_operation_on_a_card_that_is_not_there_says_so() {
     let cards = Characters::new(scratch.open());
 
     let read = cards.read("Ada");
-    let edited = cards.edit("Ada", &named("Ada"));
+    let edited = cards.change("Ada", |_| {});
     let pictured = cards.set_picture("Ada", PIXEL);
     let renamed = cards.rename("Ada", "Bo");
     let deleted = cards.delete("Ada", Chats::Delete);

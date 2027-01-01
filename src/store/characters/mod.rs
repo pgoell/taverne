@@ -90,7 +90,7 @@ impl Characters {
         Self { data, writing }
     }
 
-    pub(super) fn writing(&self) -> MutexGuard<'_, ()> {
+    fn writing(&self) -> MutexGuard<'_, ()> {
         self.writing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -116,10 +116,6 @@ impl Characters {
 
     /// The card `<stem>.png` holds.
     pub fn read(&self, stem: &str) -> Result<Character, CharacterError> {
-        self.read_unlocked(stem)
-    }
-
-    pub(super) fn read_unlocked(&self, stem: &str) -> Result<Character, CharacterError> {
         let path = self.picture(stem)?;
         let png = read_file(&path, stem)?;
         Ok(Character {
@@ -153,22 +149,6 @@ impl Characters {
         Ok(Character { stem, card: fresh })
     }
 
-    /// Writes `card` into `<stem>.png`, keeping the picture. The card goes in
-    /// as it is: a key SillyTavern keeps on the card, such as `chat` or
-    /// `create_date`, survives because [`Card`] carries the keys it read, and
-    /// a card built from nothing drops them, as a SillyTavern edit without
-    /// them does.
-    pub fn edit(&self, stem: &str, card: &Card) -> Result<(), CharacterError> {
-        let _writing = self.writing();
-        self.edit_unlocked(stem, card)
-    }
-
-    pub(super) fn edit_unlocked(&self, stem: &str, card: &Card) -> Result<(), CharacterError> {
-        let path = self.picture(stem)?;
-        let png = read_file(&path, stem)?;
-        self.store(&path, &png_of(&png, card, &path)?)
-    }
-
     /// Reads `<stem>.png`, applies `edit` to its card, and writes it back
     /// under the store's write lock so concurrent updates do not overwrite each
     /// other.
@@ -177,11 +157,23 @@ impl Characters {
         stem: &str,
         edit: impl FnOnce(&mut Card),
     ) -> Result<Character, CharacterError> {
+        self.try_change(stem, |card| {
+            edit(card);
+            Ok(())
+        })
+    }
+
+    /// Checks and applies an edit under the same lock, leaving the file alone on error.
+    pub(crate) fn try_change<E: From<CharacterError>>(
+        &self,
+        stem: &str,
+        edit: impl FnOnce(&mut Card) -> Result<(), E>,
+    ) -> Result<Character, E> {
         let _writing = self.writing();
         let path = self.picture(stem)?;
         let png = read_file(&path, stem)?;
         let mut card = card_of(&png, &path)?;
-        edit(&mut card);
+        edit(&mut card)?;
         self.store(&path, &png_of(&png, &card, &path)?)?;
         Ok(Character {
             stem: stem.to_owned(),
@@ -194,7 +186,7 @@ impl Characters {
     /// the kept thumbnail of the old picture.
     pub fn set_picture(&self, stem: &str, picture: &[u8]) -> Result<(), CharacterError> {
         let _writing = self.writing();
-        let found = self.read_unlocked(stem)?;
+        let found = self.read(stem)?;
         let path = self.picture(stem)?;
         self.store(&path, &given(picture, &found.card)?)?;
         self.forget_thumbnail(stem)
@@ -430,6 +422,9 @@ fn png_of(picture: &[u8], card: &Card, path: &Path) -> Result<Vec<u8>, Character
 }
 
 fn given(picture: &[u8], card: &Card) -> Result<Vec<u8>, CharacterError> {
+    crate::format::picture::validate_png(picture).map_err(|_| {
+        CharacterError::Given(CardError::Invalid("the PNG image cannot be decoded"))
+    })?;
     card::write(picture, card).map_err(CharacterError::Given)
 }
 

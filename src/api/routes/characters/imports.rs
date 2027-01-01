@@ -112,7 +112,9 @@ async fn duplicate(
 /// Saves the lorebook a card embeds as a lorebook and links the card to it.
 ///
 /// The lorebook is named after the embedded book's `name`, else
-/// `<character>'s Lorebook`, and replaces a lorebook of that name.
+/// `<character>'s Lorebook`. If the name is taken, the first free name among
+/// `<name> (1)`, `<name> (2)` and so on is used. Existing lorebooks stay intact.
+/// The embedded book must have an `entries` array or object.
 #[utoipa::path(
     post,
     path = "/characters/{card}/world",
@@ -121,7 +123,7 @@ async fn duplicate(
     params(("card" = String, Path, description = "The card's file name without `.png`.")),
     responses(
         (status = OK, description = "The card, linked to the lorebook by `data.extensions.world`.", body = Shown),
-        (status = BAD_REQUEST, description = "The card embeds no lorebook.", body = Failure),
+        (status = BAD_REQUEST, description = "The card embeds no lorebook, or its `entries` field is missing or is neither an array nor an object.", body = Failure),
         (status = NOT_FOUND, description = "No such card.", body = Failure),
     ),
 )]
