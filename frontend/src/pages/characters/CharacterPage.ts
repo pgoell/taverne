@@ -337,6 +337,7 @@ export const CharacterPageNoDeps = CharacterDef.make({
         }),
       }),
     ClickedSave: ($) => {
+      if ($.model.leaving !== null) return $.model;
       const card = $.props.card;
       const step = $.evolve({ status: "", error: "" });
       return card === null
@@ -365,7 +366,7 @@ export const CharacterPageNoDeps = CharacterDef.make({
     ClosedLightbox: ($) => $.evolve({ viewing: false }),
     ClickedDelete: ($) => {
       const card = $.props.card;
-      if (card === null) return $.model;
+      if (card === null || $.model.leaving !== null) return $.model;
       return $.model.confirmingDelete
         ? $.evolve({ confirmingDelete: false, error: "", leaving: "deleting" }).run(
             DeleteCard.make({ card }),

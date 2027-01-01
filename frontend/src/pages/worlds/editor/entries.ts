@@ -184,3 +184,10 @@ export const matchesFilter = (entry: Entry, needle: string): boolean => {
     keys(entry, "keysecondary").some((key) => key.toLowerCase().includes(needle))
   );
 };
+
+/** Splits a comma-separated keyword box into non-empty trimmed keys. */
+export const splitKeys = (value: string): ReadonlyArray<string> =>
+  value
+    .split(",")
+    .map((key) => key.trim())
+    .filter((key) => key !== "");

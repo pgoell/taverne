@@ -56,7 +56,27 @@ describe("saves of the conversation", () => {
       s.resolve(SaveConversation, AssistantMessage.FailedSaveConversation({ reason: "offline" }));
       s.expectHas(saving([question, answer], "rev-0"));
       s.resolve(SaveConversation, savedAs("rev-1"));
-      expect(s.model.saving).toBe(false);
+      expect(s.model).toMatchObject({ saving: false, error: "" });
+    }).pipe(Effect.scoped, Effect.runSync);
+  });
+
+  it("keeps an answer error when the follow-up save succeeds", () => {
+    Effect.gen(function* () {
+      const s = yield* Story.make(AssistantPageNoDeps, {
+        card: null,
+        group: null,
+        chat: null,
+        world: null,
+      });
+      s.loaded("stored", { turns: [], revision: "rev-0" });
+      for (const query of ["models", "connection"] as const) s.keepPending(query);
+      s.send(AssistantMessage.ClickedSuggestion({ text: question.text }));
+      s.expectHas(saving([question], "rev-0")).keepPending(SaveConversation);
+      s.resolve(AskAssistant, AssistantMessage.FailedAnswer({ reason: "provider down" }));
+      s.resolve(SaveConversation, savedAs("rev-1"));
+      expect(s.model.error).toBe("provider down");
+      s.resolve(SaveConversation, savedAs("rev-2"));
+      expect(s.model.error).toBe("provider down");
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });
