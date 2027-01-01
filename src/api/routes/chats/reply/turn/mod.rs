@@ -211,7 +211,7 @@ pub(super) async fn prepare(
 ) -> Result<Turn, Error> {
     let kind = wanted.kind;
     let settings = shared.settings()?;
-    let mut thinking = Thinking::read(&settings);
+    let thinking = Thinking::read(&settings);
     let card = cast.speaker.as_str();
     let character = cast.card(shared)?;
     let server = Server::selected(shared, &settings, wanted.model.clone())?;
@@ -267,7 +267,6 @@ pub(super) async fn prepare(
         clock,
         random_seed,
     );
-    policy.cap_reasoning(&mut thinking);
     let context_of = |chat: &Chat, variables: &mut Variables| {
         let persona = persona_of(&settings, chat);
         let inputs = Inputs {
@@ -380,6 +379,7 @@ pub(super) async fn prepare(
         scripts: &scripts,
         context: &context,
         continuing,
+        cache_depth: policy.cache_depth,
     };
     let rewritten = history::add(&rewritten, &reasoned, &mut variables);
     let continued = match plan {
@@ -414,10 +414,7 @@ pub(super) async fn prepare(
         member_depth_prompts: &member_depth_prompts,
         persona: persona.as_ref(),
         world_info: activated.as_ref(),
-        user_messages: prompted
-            .messages()
-            .filter(|message| message.speaker().is_user())
-            .count(),
+        user_messages: lore::user_messages(&prompted),
         summary: summary.as_ref(),
     }
     .gather();

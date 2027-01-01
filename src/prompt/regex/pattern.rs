@@ -3,13 +3,20 @@
 //! `String.prototype.replace` runs a `RegExp`
 //! (<https://tc39.es/ecma262/#sec-regexp.prototype-@@replace>).
 
+use std::collections::HashMap;
+
 use fancy_regex::{Captures, Regex, RegexBuilder};
 
+use super::scripts::MAX_OUTPUT_BYTES;
 use super::translate::{self, Flags};
 
 /// The steps one search may backtrack before it gives up. A pattern that
 /// needs more runs away on its input, and the script leaves the text alone.
 pub const STEP_LIMIT: usize = 1_000_000;
+
+/// The most matches and groups, counted together, one search keeps. A pattern
+/// that matches the empty string would otherwise keep one for every character.
+pub const CAPTURE_LIMIT: usize = 1 << 18;
 
 /// The flags `regexFromString` lets through to the `RegExp` constructor.
 const KNOWN_FLAGS: &str = "gmixXsuUAJ";
@@ -25,7 +32,7 @@ pub struct Pattern {
     /// `g`: every match is replaced, not only the first.
     global: bool,
     pub(super) groups: usize,
-    pub(super) names: Vec<(String, usize)>,
+    pub(super) names: HashMap<String, usize>,
 }
 
 /// One match: the text of the match and of each group, where it starts in
@@ -35,7 +42,8 @@ pub(super) struct Found<'t> {
     pub offset: usize,
 }
 
-/// A search that took more steps than [`STEP_LIMIT`].
+/// A search that took more steps than [`STEP_LIMIT`] or found more than
+/// [`CAPTURE_LIMIT`].
 #[derive(Debug)]
 pub(super) struct RanAway;
 
@@ -102,6 +110,9 @@ impl Pattern {
                 break;
             };
             let whole = captures.get(0).map_or(at..at, |m| m.range());
+            if (found.len() + 1) * (self.groups + 1) > CAPTURE_LIMIT {
+                return Err(RanAway);
+            }
             let offset = counted.1 + text[counted.0..whole.start].encode_utf16().count();
             counted = (whole.start, offset);
             found.push(Found { captures, offset });
@@ -123,7 +134,7 @@ impl Pattern {
     /// `RegExp.prototype.test`. A search that runs away counts as no match.
     #[must_use]
     pub fn test(&self, text: &str) -> bool {
-        self.matches(text).is_ok_and(|found| !found.is_empty())
+        self.regex.is_match(text).unwrap_or(false)
     }
 
     /// `g`: whether every match counts, not only the first.
@@ -134,18 +145,30 @@ impl Pattern {
 
     /// The groups of each match: the whole match first, then one entry per
     /// capturing group, which is `None` where the group matched nothing.
-    /// `None` for a search that ran away.
+    /// `None` for a search that ran away and for groups that hold more than
+    /// [`MAX_OUTPUT_BYTES`] together.
     #[must_use]
     pub fn groups_in(&self, text: &str) -> Option<Vec<Vec<Option<String>>>> {
         let found = self.matches(text).ok()?;
+        let groups = |one: &Found<'_>| -> Vec<Option<std::ops::Range<usize>>> {
+            (0..=self.groups)
+                .map(|at| one.captures.get(at).map(|group| group.range()))
+                .collect()
+        };
+        let held: usize = found
+            .iter()
+            .flat_map(groups)
+            .flatten()
+            .map(|group| group.len())
+            .sum();
+        if held > MAX_OUTPUT_BYTES {
+            return None;
+        }
+        let owned = |group: Option<std::ops::Range<usize>>| group.map(|at| text[at].to_owned());
         Some(
             found
                 .iter()
-                .map(|one| {
-                    (0..=self.groups)
-                        .map(|at| one.captures.get(at).map(|group| group.as_str().to_owned()))
-                        .collect()
-                })
+                .map(|one| groups(one).into_iter().map(owned).collect())
                 .collect(),
         )
     }
@@ -153,8 +176,7 @@ impl Pattern {
     /// `text` with each match replaced by `with`, which may hold `$1`,
     /// `$<name>`, `$&`, `` $` `` and `$'` as JavaScript's
     /// `String.prototype.replace` reads them. `None` when the search runs away
-    /// or the answer would pass
-    /// [`MAX_OUTPUT_BYTES`](super::scripts::MAX_OUTPUT_BYTES).
+    /// or the answer would pass [`MAX_OUTPUT_BYTES`].
     #[must_use]
     pub fn replace_in(&self, text: &str, with: &str) -> Option<String> {
         let found = self.matches(text).ok()?;
@@ -162,20 +184,23 @@ impl Pattern {
         let mut last = 0;
         for one in &found {
             let whole = one.captures.get(0)?;
-            out.push_str(text.get(last..whole.start())?);
-            let budget = super::scripts::MAX_OUTPUT_BYTES.saturating_sub(out.len());
+            push_within(&mut out, text.get(last..whole.start())?)?;
+            let budget = MAX_OUTPUT_BYTES - out.len();
             let mut keep = |value: &str| value.to_owned();
             out.push_str(&super::replace::expand(
                 with, one, text, self, budget, &mut keep,
             )?);
-            if out.len() > super::scripts::MAX_OUTPUT_BYTES {
-                return None;
-            }
             last = whole.end();
         }
-        out.push_str(text.get(last..)?);
+        push_within(&mut out, text.get(last..)?)?;
         Some(out)
     }
+}
+
+/// Adds `part` to `out`, or answers `None` where that would pass
+/// [`MAX_OUTPUT_BYTES`].
+pub(super) fn push_within(out: &mut String, part: &str) -> Option<()> {
+    (out.len() + part.len() <= MAX_OUTPUT_BYTES).then(|| out.push_str(part))
 }
 
 /// The body and the flags of `source`, as `regexFromString` takes them from

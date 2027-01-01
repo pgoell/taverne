@@ -36,22 +36,24 @@ fn nearest_markable(messages: &[Message], at: usize, floor: usize) -> Option<usi
 /// request opens with, so that the whole run of them is cached together.
 pub fn breakpoints(messages: &[Message], caching: &Caching) -> BTreeSet<usize> {
     let mut out = BTreeSet::new();
-    if caching.system_prompt {
-        let leading = messages
-            .iter()
-            .take_while(|message| message.role == Role::System)
-            .count();
-        if let Some(last) = leading
+    let leading = messages
+        .iter()
+        .take_while(|message| message.role == Role::System)
+        .count();
+    if caching.system_prompt
+        && let Some(last) = leading
             .checked_sub(1)
             .and_then(|last| nearest_markable(messages, last, 0))
-        {
-            out.insert(last);
-        }
+    {
+        out.insert(last);
     }
     if let Some(depth) = caching.at_depth {
-        let roles: Vec<Role> = messages.iter().map(|message| message.role).collect();
+        let roles: Vec<Role> = messages[leading..]
+            .iter()
+            .map(|message| message.role)
+            .collect();
         for index in at_depth(&roles, depth) {
-            if let Some(target) = nearest_markable(messages, index, 0) {
+            if let Some(target) = nearest_markable(messages, leading + index, leading) {
                 out.insert(target);
             }
         }
@@ -61,6 +63,8 @@ pub fn breakpoints(messages: &[Message], caching: &Caching) -> BTreeSet<usize> {
 
 /// Walking back from the newest message, past a reply the prompt ends on, the
 /// newest message of the `depth`th run of one role and of the `depth + 2`th.
+/// Everything but a reply counts as the user's, so that an instruction after
+/// the history or a tool's result opens no run of its own.
 /// A turn adds a user message and a reply, so the deeper mark lands where this
 /// turn's shallower one did, and the next request reads what this one wrote.
 pub(crate) fn at_depth(roles: &[Role], depth: usize) -> Vec<usize> {
@@ -73,7 +77,8 @@ pub(crate) fn at_depth(roles: &[Role], depth: usize) -> Vec<usize> {
         .rev()
         .skip_while(|(_, role)| **role == Role::Assistant);
     for (index, role) in newest_first {
-        if previous == Some(*role) {
+        let replied = *role == Role::Assistant;
+        if previous == Some(replied) {
             continue;
         }
         if runs == depth || runs == depth + 2 {
@@ -83,7 +88,7 @@ pub(crate) fn at_depth(roles: &[Role], depth: usize) -> Vec<usize> {
             break;
         }
         runs += 1;
-        previous = Some(*role);
+        previous = Some(replied);
     }
     out
 }

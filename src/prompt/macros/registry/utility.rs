@@ -228,20 +228,21 @@ fn conditional(call: &mut Lookup) -> Option<String> {
     Some(call.engine.trim_content(&kept))
 }
 
-/// The condition's value: the text with its own macros resolved, and then, when
-/// that text is a variable shorthand or the name of a macro that takes no
-/// argument, what reading it through that gives.
+/// The condition's value: what a variable shorthand or the name of a macro that
+/// takes no argument reads, and the text with its own macros resolved
+/// otherwise. Only the condition as written is read as a name, so a variable
+/// whose value looks like one stays a value.
 fn read_condition(call: &mut Lookup, written: &str, at: usize) -> String {
-    let resolved = call.engine.resolve(written, at);
-    if let Some((family, name)) = shorthand(&resolved) {
+    let named = written.trim();
+    if let Some((family, name)) = shorthand(named) {
         return call
             .engine
             .resolve(&format!("{{{{{family}::{name}}}}}"), at);
     }
-    if super::find(&resolved).is_some_and(|found| found.def.min_args == 0) {
-        return call.engine.resolve(&format!("{{{{{resolved}}}}}"), at);
+    if super::find(named).is_some_and(|found| found.def.min_args == 0) {
+        return call.engine.resolve(&format!("{{{{{named}}}}}"), at);
     }
-    resolved
+    call.engine.resolve(written, at)
 }
 
 /// The macro and the variable name a `.name` or `$name` shorthand stands for

@@ -96,9 +96,8 @@ fn resolve(reference: &Reference<'_>, found: &Found<'_>, text: &str, pattern: &P
         },
         Reference::Name(name) => pattern
             .names
-            .iter()
-            .find(|(known, _)| known == name)
-            .map(|(_, number)| group(*number))
+            .get(*name)
+            .map(|number| group(*number))
             .unwrap_or_default(),
     }
 }

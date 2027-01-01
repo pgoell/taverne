@@ -22,7 +22,6 @@ use crate::prompt::build::chat_completion::request::processing::{Processed, Prom
 use crate::prompt::build::chat_completion::settings::Processing;
 use crate::prompt::build::tools::stored::{self, Invocation};
 use crate::provider::backend::{Message, Role};
-use crate::store::chats::ChatError;
 
 /// How many rounds of tool calls one reply may make. The request after the
 /// last round may call no tool, so the reply ends in text.
@@ -93,10 +92,8 @@ impl Reply {
             |chat| {
                 if !arrived.text.is_empty() || !arrived.reasoning.is_empty() {
                     self.apply(&plan, chat, &arrived.text, extra, true)?;
-                } else if let Plan::Replace(index) = plan
-                    && !chat.delete(index)
-                {
-                    return Err(ChatError::NoMessage(index));
+                } else {
+                    plan.make_way(chat)?;
                 }
                 self.keep_state(chat);
                 let index = chat.append(stored::message(&invocations, now()));

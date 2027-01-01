@@ -16,6 +16,7 @@ use crate::api::state::Shared;
 use crate::format::card::Card;
 use crate::format::chat::{Chat, Header};
 use crate::prompt::build::context::Inputs;
+use crate::prompt::injection::note::Note;
 use crate::prompt::injection::vectors::recall::Recalled;
 use crate::prompt::macros::context::variables::Variables;
 use crate::prompt::macros::context::{Clock, Context};
@@ -185,7 +186,8 @@ pub(in crate::api::routes::chats::reply) async fn prepare(
     if input.stabilize
         && let Some(found) = activated.as_mut()
     {
-        defer_dynamic(&books, found);
+        let note = Note::read(prompted.header().and_then(Header::metadata), input.settings);
+        defer_dynamic(&books, found, note.fires(user_messages(prompted)));
     }
     apply_outlets(activated.as_ref(), context);
     let automations = activated
@@ -204,11 +206,22 @@ pub(in crate::api::routes::chats::reply) async fn prepare(
     })
 }
 
+/// How many of the chat's messages the persona sent, which the author's
+/// note's interval counts.
+pub(in crate::api::routes::chats::reply) fn user_messages(chat: &Chat) -> usize {
+    chat.messages()
+        .filter(|message| message.speaker().is_user())
+        .count()
+}
+
 /// Moves non-static entries out of `before`, `after`, `an_top`, `an_bottom`,
-/// `em_top`, and `em_bottom` into `AtDepth(0, System)`, and clamps any
-/// `at_depth` groups with `depth > 0` to depth 0 so activations and depth
+/// `em_top`, `em_bottom` and the outlets into `AtDepth(0, System)`, and clamps
+/// any `at_depth` groups with `depth > 0` to depth 0 so activations and depth
 /// shifts leave the cached prefix intact.
-fn defer_dynamic(books: &[Book], found: &mut Activated) {
+///
+/// The entries around the author's note stay with it on a turn the note does
+/// not fire, which is what keeps them out of that turn's prompt.
+fn defer_dynamic(books: &[Book], found: &mut Activated, note_fires: bool) {
     let is_static = |active: &Active| {
         books
             .iter()
@@ -218,14 +231,14 @@ fn defer_dynamic(books: &[Book], found: &mut Activated) {
             .is_some_and(Entry::is_static)
     };
     let mut deferred = Vec::new();
-    for bucket in [
-        &mut found.before,
-        &mut found.after,
-        &mut found.an_top,
-        &mut found.an_bottom,
-        &mut found.em_top,
-        &mut found.em_bottom,
-    ] {
+    let around_note = [&mut found.an_top, &mut found.an_bottom];
+    let outlets = found.outlets.iter_mut().map(|outlet| &mut outlet.entries);
+    for bucket in [&mut found.before, &mut found.after]
+        .into_iter()
+        .chain(around_note.into_iter().filter(|_| note_fires))
+        .chain([&mut found.em_top, &mut found.em_bottom])
+        .chain(outlets)
+    {
         let mut kept = Vec::with_capacity(bucket.len());
         for active in std::mem::take(bucket) {
             if is_static(&active) {
@@ -236,6 +249,7 @@ fn defer_dynamic(books: &[Book], found: &mut Activated) {
         }
         *bucket = kept;
     }
+    found.outlets.retain(|outlet| !outlet.entries.is_empty());
     let mut merged: Vec<DepthGroup> = Vec::new();
     if !deferred.is_empty() {
         merged.push(DepthGroup {

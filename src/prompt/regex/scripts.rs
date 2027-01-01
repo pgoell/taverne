@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::Value;
 
-use super::pattern::{Found, Pattern};
+use super::pattern::{Found, Pattern, push_within};
 use super::replace;
 use super::script::{Placement, Script, Substitute};
 use crate::format::card::Card;
@@ -259,7 +259,8 @@ impl Scripts {
     /// A script runs when its placement lists `at.placement`, its stage
     /// matches, and `at.depth` lies within its bounds. A pattern JavaScript
     /// would refuse leaves the text as it was, and so does one whose search
-    /// backtracks past [`STEP_LIMIT`](super::pattern::STEP_LIMIT).
+    /// backtracks past [`STEP_LIMIT`](super::pattern::STEP_LIMIT) or finds more
+    /// than [`CAPTURE_LIMIT`](super::pattern::CAPTURE_LIMIT).
     pub fn apply(
         &self,
         text: &str,
@@ -411,7 +412,7 @@ impl Scripts {
         let found = match pattern.matches(text) {
             Ok(found) => found,
             Err(_) => {
-                tracing::warn!(script = ?script.name, "a regex script ran past its step limit");
+                tracing::warn!("a regex script ran past its search limit");
                 return text.to_owned();
             }
         };
@@ -422,7 +423,7 @@ impl Scripts {
             script, text, &pattern, &found, character, context, variables,
         )
         .unwrap_or_else(|| {
-            tracing::warn!(script = ?script.name, "a regex script wrote past its output limit");
+            tracing::warn!("a regex script wrote past its output limit");
             text.to_owned()
         })
     }
@@ -460,23 +461,20 @@ fn replace_matches(
         let Some(whole) = one.captures.get(0) else {
             continue;
         };
-        out.push_str(&text[last..whole.start()]);
+        push_within(&mut out, &text[last..whole.start()])?;
         let replaced = {
             let mut trim = |value: &str| {
                 script.trim.iter().fold(value.to_owned(), |kept, trim| {
                     kept.replace(&evaluate(trim, trim_context, variables), "")
                 })
             };
-            let budget = MAX_OUTPUT_BYTES.saturating_sub(out.len());
+            let budget = MAX_OUTPUT_BYTES - out.len();
             replace::expand(&script.replace, one, text, pattern, budget, &mut trim)?
         };
-        out.push_str(&evaluate(&replaced, context, variables));
-        if out.len() > MAX_OUTPUT_BYTES {
-            return None;
-        }
+        push_within(&mut out, &evaluate(&replaced, context, variables))?;
         last = whole.end();
     }
-    out.push_str(&text[last..]);
+    push_within(&mut out, &text[last..])?;
     Some(out)
 }
 

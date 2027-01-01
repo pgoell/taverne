@@ -160,3 +160,60 @@ async fn a_merged_prompt_sends_the_picture_with_its_message() {
     let golden: Value = serde_json::from_str(VISION).unwrap();
     assert_eq!(last_sent(&scene), golden);
 }
+
+/// Sends a picture with no words and answers the reply's events.
+async fn send_bare_picture(scene: &Scene, revision: &str) -> Vec<(String, Value)> {
+    let image = upload(&scene.fixture, "/api/user/images/Bea", &pixel()).await;
+    scene
+        .reply(json!({
+            "revision": revision,
+            "text": "",
+            "model": MODEL,
+            "attachments": {"media": [image]},
+        }))
+        .await
+}
+
+#[tokio::test]
+async fn a_picture_with_no_words_reaches_the_model() {
+    for mode in ["", "merge", "strict"] {
+        let (scene, revision) = Scene::new(
+            &format!("reply-bare-picture-{mode}"),
+            vec![catalog(&["text", "image"]), quick(&["A pixel."], 0)],
+        )
+        .await;
+        inline_images(&scene, true);
+        post_process(&scene, mode);
+
+        let events = send_bare_picture(&scene, &revision).await;
+
+        assert_eq!(done(&events)["left_out"], json!([]), "{mode}");
+        let sent = last_sent(&scene);
+        assert_eq!(sent["role"], "user", "{mode}: {sent}");
+        let parts = sent["content"].as_array().unwrap();
+        assert!(
+            parts.iter().any(|part| part["type"] == "image_url"),
+            "{mode}: {sent}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_picture_with_no_words_that_is_left_out_sends_no_empty_message() {
+    let (scene, revision) = Scene::new(
+        "reply-bare-picture-blind",
+        vec![catalog(&["text"]), quick(&["Hm?"], 0)],
+    )
+    .await;
+    inline_images(&scene, true);
+
+    let events = send_bare_picture(&scene, &revision).await;
+
+    assert_eq!(done(&events)["left_out"][0]["message"], 1);
+    let bodies = scene.fake.bodies();
+    let sent = bodies.last().unwrap()["messages"].as_array().unwrap();
+    assert!(
+        sent.iter().all(|message| message["content"] != ""),
+        "{sent:?}"
+    );
+}

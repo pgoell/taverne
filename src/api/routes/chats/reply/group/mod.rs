@@ -20,13 +20,14 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 pub(super) use pick::quiet_speaker;
-use pick::{Choice, First, drop_last_round, first_turn, picked};
+use pick::{Choice, First, first_turn, picked};
 use streamed::{GroupEvent, GroupStreamed};
 
 use super::run::Reply;
 use super::summary;
 use super::turn;
 use super::turn::cast::{Cast, Ensemble, Home};
+use super::turn::plan::{Plan, take_off};
 use super::{Asked, Ended, Kind, Prompt, Slot, opened, save_user};
 use crate::api::error::{Code, Error, Failure, Json};
 use crate::api::routes::characters::groups::{GROUP, holding};
@@ -147,6 +148,8 @@ struct Rounds {
     pending: Option<NewMessage>,
     /// The first round's members and the turn already built for the first.
     first: Option<First>,
+    /// The round a regenerate replaces, until an answer has replaced it.
+    replaced: Vec<Value>,
     choice: Owned,
     model: Option<String>,
 }
@@ -200,6 +203,7 @@ impl Rounds {
             if paused {
                 break;
             }
+            self.replaced.clear();
             self.choice.kind = Kind::Send;
             self.choice.input.clear();
             self.choice.member = None;
@@ -212,7 +216,10 @@ impl Rounds {
     /// whether it was stopped or failed, which ends the rounds.
     async fn round(&mut self) -> bool {
         let (members, mut ready) = match self.first.take() {
-            Some(first) => (first.members, first.turn),
+            Some(first) => {
+                self.replaced = first.replaced;
+                (first.members, first.turn)
+            }
             None => match self.members() {
                 Some(members) => (members, None),
                 None => return true,
@@ -308,6 +315,9 @@ impl Rounds {
             }
         };
         turn.gen_id = Some(round_id);
+        if !self.replaced.is_empty() {
+            turn.plan = Some(Plan::ReplaceRound(self.replaced.clone()));
+        }
         turn.ready(&self.line.shared).await;
         let speaker = Speaker {
             member: member.to_owned(),
@@ -325,9 +335,13 @@ impl Rounds {
         .await;
         let done = self.line.answer(turn, &self.revision).await;
         self.revision = Revision::new(done.revision.clone());
+        let kept = done.index.is_some();
+        if kept {
+            self.replaced.clear();
+        }
         Said {
             ended: matches!(done.finish, Ended::Stopped | Ended::Failed),
-            kept: done.index.is_some(),
+            kept,
         }
     }
 
@@ -348,11 +362,12 @@ impl Rounds {
     }
 
     async fn prepare(&self, stem: &str, kind: Kind) -> Result<turn::Turn, Error> {
-        let opened = self
+        let mut opened = self
             .line
             .shared
             .chats()
             .open(Home::Group.folder(), &self.chat)?;
+        take_off(&mut opened.chat, &self.replaced);
         let cast = Cast {
             speaker: stem.to_owned(),
             ensemble: Some(self.ensemble.clone()),
@@ -451,7 +466,6 @@ async fn reply(
     let (out, events) = mpsc::unbounded_channel();
     let mut kind = asked.asked.kind;
     if matches!(kind, Kind::Regenerate) {
-        revision = drop_last_round(&shared, &chat, revision)?;
         kind = Kind::Send;
     }
     let rounds = Rounds {
@@ -467,6 +481,7 @@ async fn reply(
         revision,
         pending: sent,
         first: Some(first),
+        replaced: Vec::new(),
         choice: Owned {
             kind,
             input: asked.asked.text,

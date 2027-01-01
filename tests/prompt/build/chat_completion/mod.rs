@@ -8,6 +8,7 @@
 //! no tokenizer for so that both sides count alike.
 
 mod caching;
+mod once;
 mod variables;
 
 use std::path::Path;

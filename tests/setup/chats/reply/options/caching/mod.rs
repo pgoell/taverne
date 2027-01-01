@@ -1,3 +1,4 @@
+mod lore;
 mod stabilize;
 
 use axum::http::StatusCode;

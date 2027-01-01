@@ -78,6 +78,10 @@ async fn lorebooks_wire_st_settings_persona_charlore_tags_outlets_and_examples()
         json!("PersonaBook"),
     );
     settings.set(&["user_avatar"], json!("ada.png"));
+    settings.set(
+        &["extension_settings", "taverne", "caching"],
+        json!({"stabilizePrefix": false}),
+    );
     settings.save(&data).unwrap();
 
     let events = scene
