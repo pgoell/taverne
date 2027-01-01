@@ -55,8 +55,16 @@ export const startTaverne = async (providerUrl: string) => {
     if (!answer.ok) throw new Error(`${method} ${path}: ${answer.status} ${text}`);
     return (text === "" ? undefined : JSON.parse(text)) as T;
   };
-  await api("PUT", "/keys/custom", { key: KEY });
-  await api("PUT", "/connection", { provider: "custom", model: MODEL, url: providerUrl });
+  try {
+    await api("PUT", "/keys/custom", { key: KEY });
+    await api("PUT", "/connection", { provider: "custom", model: MODEL, url: providerUrl });
+  } catch (failed) {
+    kill();
+    await exited;
+    process.off("exit", kill);
+    await rm(data, { recursive: true, force: true });
+    throw failed;
+  }
 
   return {
     url,
