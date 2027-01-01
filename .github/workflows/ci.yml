@@ -42,6 +42,24 @@ jobs:
       - name: Nextest and vitest
         run: mise run test
 
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-mise
+      - name: Build, install Chromium and run Playwright
+        run: mise run test:e2e
+      - name: Keep the traces and screenshots of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-failures
+          path: verify-out/e2e
+          if-no-files-found: ignore
+          retention-days: 7
+
   commits:
     name: Commits
     runs-on: ubuntu-latest
