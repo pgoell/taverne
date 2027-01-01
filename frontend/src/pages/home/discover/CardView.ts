@@ -207,7 +207,9 @@ export const SwipeCardBody = <M>(
             ),
           )
           .children(
-            h.h2.class(cn("font-serif text-2xl leading-tight sm:text-3xl")).children(card.name),
+            h.h2
+              .class(cn("line-clamp-2 break-words font-serif text-2xl leading-tight sm:text-3xl"))
+              .children(card.name),
             h.div
               .class(
                 cn("mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground"),

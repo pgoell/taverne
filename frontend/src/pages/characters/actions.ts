@@ -93,16 +93,27 @@ export class ReplacePicture extends Command.Service<ReplacePicture>()("character
   );
 }
 
+/** Copies the card and writes `edits`, not yet saved on the original, to the copy alone. */
 export class DuplicateCard extends Command.Service<DuplicateCard>()("characters/DuplicateCard", {
-  args: { card: Schema.String },
+  args: { card: Schema.String, edits: CardData },
   success: CharacterMessage,
   invalidates: () => [CharactersTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const taverne = yield* Taverne;
-      return ({ card }) =>
-        withReason(taverne.duplicateCharacter(card, undefined)).pipe(
+      return ({ card, edits }) =>
+        withReason(
+          taverne
+            .duplicateCharacter(card, undefined)
+            .pipe(
+              Effect.tap(({ stem }) =>
+                Object.keys(edits).length === 0
+                  ? Effect.void
+                  : taverne.changeCharacter(stem, { payload: edits }),
+              ),
+            ),
+        ).pipe(
           Effect.match({
             onSuccess: ({ stem }) => CharacterMessage.OpenedCard({ card: stem }),
             onFailure: failed,

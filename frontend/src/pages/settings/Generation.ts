@@ -182,7 +182,7 @@ const lengths: ReadonlyArray<Setting> = [
     hint: "Tokens a reply may use.",
     min: 16,
     max: 8192,
-    step: 16,
+    step: 1,
   },
   {
     key: "openai_max_context",
@@ -190,7 +190,7 @@ const lengths: ReadonlyArray<Setting> = [
     hint: "Tokens of card, lore and chat sent each time.",
     min: 1024,
     max: 200_000,
-    step: 1024,
+    step: 1,
   },
 ];
 

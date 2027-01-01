@@ -45,6 +45,7 @@ import {
   toAnswer,
   toChoice,
   withKeptExistingItems,
+  withResolved,
 } from "./conversation.ts";
 import { formatForEdit, parseEditedValue } from "./proposal/FieldView.ts";
 import { ProposalCard, type ProposalViewState } from "./proposal/ProposalCard.ts";
@@ -65,6 +66,10 @@ const AssistantModel = Schema.Struct({
   revision: Schema.String,
   /** Whether the saved conversation was read, without which a save would replace it unseen. */
   read: Schema.Boolean,
+  /** Whether a save is under way, whose answer names the revision the next one goes over. */
+  saving: Schema.Boolean,
+  /** Whether `turns` changed since the save under way was sent. */
+  unsaved: Schema.Boolean,
   /** Optional model override over the active chat connection's model. */
   modelOverride: Schema.NullOr(Schema.String),
   editing: Schema.NullOr(EditingField),
@@ -113,6 +118,8 @@ const AssistantDef = Html.component({
     asking: false,
     thinking: false,
     read: false,
+    saving: false,
+    unsaved: false,
     editing: null,
   }),
 });
@@ -272,12 +279,22 @@ const sending = (model: AssistantModel, ready: boolean, scope: ScopeProps, text:
   };
 };
 
-const saving = (model: AssistantModel, scope: ScopeProps, turns: ReadonlyArray<Turn>) =>
-  SaveConversation.make({
-    scope: scopeKeyOf(scope),
-    turns: kept(turns),
-    base: model.revision,
-  });
+type Updating = Component.Update<AssistantModel, AssistantMessage, never, ScopeProps>;
+
+/**
+ * Takes `model` and saves its turns. While another save is under way they
+ * wait for its answer, since a save over an outdated revision is refused.
+ */
+const saved = ($: Updating, model: AssistantModel) =>
+  model.saving
+    ? $.set({ ...model, unsaved: true })
+    : $.set({ ...model, saving: true, unsaved: false }).run(
+        SaveConversation.make({
+          scope: scopeKeyOf($.props),
+          turns: kept(model.turns),
+          base: model.revision,
+        }),
+      );
 
 const quieted = (turns: ReadonlyArray<Turn>) =>
   turns.filter((turn, at) => at < turns.length - 1 || !silent(turn));
@@ -295,6 +312,8 @@ export const AssistantPageNoDeps = AssistantDef.make({
     error: "",
     revision: "",
     read: false,
+    saving: false,
+    unsaved: false,
     modelOverride: null,
     editing: null,
     finalViewKeys: [],
@@ -310,26 +329,24 @@ export const AssistantPageNoDeps = AssistantDef.make({
       const sent = sending($.model, readyOf($.model, $.queries.stored), $.props, $.model.draft);
       return sent === undefined
         ? $.model
-        : $.evolve({ turns: sent.turns, draft: "", asking: true, error: "" }).run(
-            sent.command,
-            saving($.model, $.props, sent.turns),
-          );
+        : saved($, {
+            ...$.model,
+            turns: sent.turns,
+            draft: "",
+            asking: true,
+            error: "",
+          }).run(sent.command);
     },
     ClickedSuggestion: ($, { text }) => {
       const sent = sending($.model, readyOf($.model, $.queries.stored), $.props, text);
       return sent === undefined
         ? $.model
-        : $.evolve({ turns: sent.turns, asking: true, error: "" }).run(
-            sent.command,
-            saving($.model, $.props, sent.turns),
-          );
+        : saved($, { ...$.model, turns: sent.turns, asking: true, error: "" }).run(sent.command);
     },
     ClickedNewConversation: ($) =>
       $.model.asking || !readyOf($.model, $.queries.stored)
         ? $.model
-        : $.evolve({ turns: [], error: "", draft: "", editing: null }).run(
-            saving($.model, $.props, []),
-          ),
+        : saved($, { ...$.model, turns: [], error: "", draft: "", editing: null }),
     ToggledField: ($, { id, key, kept: keep }) =>
       $.evolve({
         turns: (turns) =>
@@ -368,12 +385,12 @@ export const AssistantPageNoDeps = AssistantDef.make({
           edits: { ...choice.edits, [editing.key]: nextValue },
         };
       });
-      return $.evolve({ turns, editing: null }).run(saving($.model, $.props, turns));
+      return saved($, { ...$.model, turns, editing: null });
     },
     CancelledEditField: ($) => $.evolve({ editing: null }),
     KeptExistingListItems: ($, { id, key }) => {
       const turns = toChoice($.model.turns, id, (choice) => withKeptExistingItems(choice, key));
-      return $.evolve({ turns }).run(saving($.model, $.props, turns));
+      return saved($, { ...$.model, turns });
     },
     ToggledDiffMode: ($, { id, key }) =>
       $.evolve({ finalViewKeys: (list) => toggleList(list, `${id}:${key}`) }),
@@ -415,9 +432,8 @@ export const AssistantPageNoDeps = AssistantDef.make({
     },
     ClickedDismiss: ($, { id }) => {
       const turns = toChoice($.model.turns, id, (choice) => ({ ...choice, standing: "dismissed" }));
-      return $.evolve({ turns, editing: $.model.editing?.id === id ? null : $.model.editing }).run(
-        saving($.model, $.props, turns),
-      );
+      const editing = $.model.editing?.id === id ? null : $.model.editing;
+      return saved($, { ...$.model, turns, editing });
     },
     ClickedReopen: ($, { id }) => {
       const turns = toChoice($.model.turns, id, (choice) => {
@@ -431,7 +447,7 @@ export const AssistantPageNoDeps = AssistantDef.make({
         }
         return choice;
       });
-      return $.evolve({ turns }).run(saving($.model, $.props, turns));
+      return saved($, { ...$.model, turns });
     },
     ReceivedText: ($, { text }) =>
       $.evolve({
@@ -449,20 +465,16 @@ export const AssistantPageNoDeps = AssistantDef.make({
         turns: (turns) =>
           toAnswer(turns, (turn) => ({ ...turn, choices: [...turn.choices, choiceOf(proposal)] })),
       }),
-    EndedAnswer: ($) =>
-      $.evolve({ asking: false, thinking: false }).run(saving($.model, $.props, $.model.turns)),
+    EndedAnswer: ($) => saved($, { ...$.model, asking: false, thinking: false }),
     FailedAnswer: ($, { reason }) => {
       const turns = quieted($.model.turns);
-      return $.evolve({ asking: false, thinking: false, error: reason, turns }).run(
-        saving($.model, $.props, turns),
-      );
+      return saved($, { ...$.model, asking: false, thinking: false, error: reason, turns });
     },
     ClickedStop: ($) => {
       if (!$.model.asking) return $.model;
       const turns = quieted($.model.turns);
-      return $.evolve({ asking: false, thinking: false, turns }).run(
+      return saved($, { ...$.model, asking: false, thinking: false, turns }).run(
         Command.interrupt(AskAssistant),
-        saving($.model, $.props, turns),
       );
     },
     SucceededApply: ($, { id, written, appliedKeys }) => {
@@ -475,12 +487,12 @@ export const AssistantPageNoDeps = AssistantDef.make({
           appliedKeys: allApplied,
         };
       });
-      return $.evolve({ turns }).run(saving($.model, $.props, turns));
+      return saved($, { ...$.model, turns });
     },
     ChangedStoredConversation: ($) => {
       const stored = AsyncResult.getOrElse($.queries.stored, () => undefined);
       if (stored === undefined) return $.model;
-      return $.model.asking || stored.revision === $.model.revision
+      return $.model.asking || $.model.saving || stored.revision === $.model.revision
         ? $.evolve({ read: true })
         : $.evolve({
             turns: mergeRemoteTurns($.model.turns, stored.turns),
@@ -488,11 +500,15 @@ export const AssistantPageNoDeps = AssistantDef.make({
             read: true,
           });
     },
-    SucceededSaveConversation: ($, { revision, merged }) =>
-      merged === null
-        ? $.evolve({ revision })
-        : $.evolve({ revision, turns: mergeRemoteTurns($.model.turns, merged) }),
-    FailedSaveConversation: ($, { reason }) => $.evolve({ error: `Not saved: ${reason}` }),
+    SucceededSaveConversation: ($, { revision, merged }) => {
+      const turns = merged === null ? $.model.turns : withResolved($.model.turns, merged);
+      const model = { ...$.model, turns, revision, saving: false };
+      return model.unsaved ? saved($, model) : model;
+    },
+    FailedSaveConversation: ($, { reason }) => {
+      const model = { ...$.model, error: `Not saved: ${reason}`, saving: false };
+      return model.unsaved ? saved($, model) : model;
+    },
     FailedApply: ($, { id, reason }) =>
       $.evolve({
         turns: (turns) =>

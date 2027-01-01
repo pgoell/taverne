@@ -48,30 +48,24 @@ test("a change the assistant proposes through a tool call is written once it is 
   expect(await description()).toBe("Mira keeps the inn and a grey cat.");
 });
 
-test.fail(
-  "an answer that ends before its question is saved does not conflict with it",
-  {
-    annotation: {
-      type: "bug",
-      description: "a queued save keeps the revision from before the save ahead of it",
-    },
-  },
-  async ({ page, provider }) => {
-    provider.reply("Ask away.");
-    await page.goto("/assistant");
-    const answered = page.getByText("Ask away.");
-    let held = false;
-    await page.route("**/api/assistant/conversation*", async (route) => {
-      if (route.request().method() === "PUT" && !held) {
-        held = true;
-        await answered.waitFor();
-      }
-      await route.continue();
-    });
-    const questionSaved = conversationSaved(page);
-    await ask(page, "May I ask?");
-    await questionSaved;
-    const answerSaved = await conversationSaved(page);
-    expect(answerSaved.status()).toBe(200);
-  },
-);
+test("an answer that ends before its question is saved does not conflict with it", async ({
+  page,
+  provider,
+}) => {
+  provider.reply("Ask away.");
+  await page.goto("/assistant");
+  const answered = page.getByText("Ask away.");
+  let held = false;
+  await page.route("**/api/assistant/conversation*", async (route) => {
+    if (route.request().method() === "PUT" && !held) {
+      held = true;
+      await answered.waitFor();
+    }
+    await route.continue();
+  });
+  const questionSaved = conversationSaved(page);
+  await ask(page, "May I ask?");
+  await questionSaved;
+  const answerSaved = await conversationSaved(page);
+  expect(answerSaved.status()).toBe(200);
+});

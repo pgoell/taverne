@@ -355,7 +355,7 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
   return h.article
     .class(
       cn(
-        "group flex flex-row-reverse flex-wrap items-start gap-x-3 gap-y-1 self-end",
+        "group relative flex flex-row-reverse flex-wrap items-start gap-x-3 gap-y-1 self-end",
         edited === undefined ? "max-w-[88%] sm:max-w-[75%]" : "w-[94%] sm:w-[75%]",
       ),
     )
@@ -376,7 +376,10 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
         .children(
           h.header
             .class(
-              cn("mb-1 flex items-center gap-2 text-[11.5px] text-muted-foreground sm:text-xs"),
+              cn(
+                "mb-1 flex items-center gap-2 text-[11.5px] text-muted-foreground sm:text-xs",
+                shown.stored && "max-sm:min-h-6 max-sm:pr-11",
+              ),
             )
             .children(
               h.span.class(cn("hidden sm:inline")).children(shown.message.name),
@@ -384,10 +387,6 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
                 h.span.class(cn("hidden sm:inline")).attr("aria-hidden", "true").children("·"),
               time !== "" && h.span.class(cn("tabular-nums")).children(time),
               hidden && HiddenPill(h),
-              shown.stored &&
-                h.div
-                  .class(cn("ml-auto -my-1.5 sm:hidden"))
-                  .children(Toolbar(h, shown, controls, "justify-end", true)),
             ),
           Prose(h, prose, cn("text-[15px] sm:text-[15.5px]", edited !== undefined && "hidden")),
           prose.blocked && edited === undefined && BlockedMedia(h, media.card),
@@ -402,7 +401,7 @@ const UserMessage = (h: H, shown: Shown, options: Drawn) => {
         h.div
           .class(
             cn(
-              "hidden sm:flex sm:w-auto sm:self-center",
+              "flex max-sm:absolute max-sm:top-1 max-sm:right-3.5 sm:self-center",
               !actionable(shown, controls) && "invisible",
             ),
           )

@@ -33,12 +33,10 @@ import {
 } from "./actions.ts";
 import { EntryView } from "./EntryView.ts";
 import {
-  type Entry,
   entriesOf,
-  keys,
+  matchesFilter,
   nameTaken,
   storedName,
-  text,
   validWorldName,
   type World,
   withField,
@@ -61,6 +59,7 @@ const WorldsModel = Schema.Struct({
   filter: Schema.String,
   renaming: Schema.NullOr(Schema.String),
   confirmingDelete: Schema.Boolean,
+  deleting: Schema.Boolean,
   newName: Schema.String,
   nameError: Schema.String,
   status: Schema.String,
@@ -77,12 +76,15 @@ const WorldsDef = Html.component({
     worlds: { query: ListWorlds, args: () => ({}) },
     world: {
       query: ReadWorld,
-      args: ({ props }) => (props.name === null ? undefined : { name: props.name }),
+      args: ({ props, model }) =>
+        props.name === null || model.deleting ? undefined : { name: props.name },
     },
   },
 });
 
 type H = Html.H<WorldsMessage>;
+
+const settingsUrl = AppRoute.print(AppRoute.Settings({ search: { section: "worlds" } }));
 
 const worldUrl = (name: string) => AppRoute.print(AppRoute.Worlds({ search: { name } }));
 
@@ -107,7 +109,7 @@ const List = (
         h.a
           .class(cn(quietButton, "h-9 px-2.5 text-xs"))
           .attrs({
-            href: AppRoute.print(AppRoute.Settings({ search: { section: "worlds" } })),
+            href: settingsUrl,
             title: "Global lorebook settings",
           })
           .children(Icon(h, SlidersHorizontal, "size-3.5"), "Settings"),
@@ -152,7 +154,7 @@ const List = (
         h.a
           .class(cn(quietButton, "hidden px-2 text-xs sm:h-8 md:inline-flex"))
           .attrs({
-            href: AppRoute.print(AppRoute.Settings({ search: { section: "worlds" } })),
+            href: settingsUrl,
             title: "Global lorebook settings",
             "aria-label": "Global lorebook settings",
           })
@@ -197,16 +199,6 @@ const List = (
           );
       }),
     );
-
-const matchesFilter = (entry: Entry, needle: string): boolean => {
-  if (needle === "") return true;
-  return (
-    text(entry, "comment").toLowerCase().includes(needle) ||
-    text(entry, "content").toLowerCase().includes(needle) ||
-    keys(entry, "key").some((key) => key.toLowerCase().includes(needle)) ||
-    keys(entry, "keysecondary").some((key) => key.toLowerCase().includes(needle))
-  );
-};
 
 const WorldActions = (h: H, name: string, model: WorldsModel, compact: boolean) => [
   model.renaming === null &&
@@ -293,7 +285,9 @@ const Editor = (h: H, name: string, world: World, model: WorldsModel) => {
                 h.h2.class(cn("min-w-0 truncate font-serif text-lg")).children(name),
                 h.span
                   .class(cn("shrink-0 text-xs text-muted-foreground tabular-nums sm:text-sm"))
-                  .children(`${allEntries.length}`),
+                  .children(
+                    `${allEntries.length} ${allEntries.length === 1 ? "entry" : "entries"}`,
+                  ),
               ),
         model.renaming === null &&
           h.div
@@ -384,10 +378,10 @@ const view = WorldsDef.fragment((h, model: WorldsModel) => {
               .class(cn("m-auto text-destructive"))
               .attr("role", "alert")
               .children("This lorebook could not be read.")
-          : world === undefined
+          : world === undefined || model.deleting
             ? h.p.class(cn("m-auto text-muted-foreground")).children("Loading…")
             : Editor(h, name, world, model),
-      Unsaved(h, { props: { dirty: model.draft !== null } }),
+      Unsaved(h, { props: { dirty: model.draft !== null && !model.deleting } }),
     );
 });
 
@@ -395,6 +389,9 @@ const current = ($: {
   model: WorldsModel;
   queries: { world: AsyncResult.AsyncResult<World, string> };
 }) => $.model.draft ?? AsyncResult.getOrElse($.queries.world, () => undefined);
+
+const openWorld = (search: { readonly name?: string }) =>
+  Router.push(AppRoute, AppRoute.Worlds({ search })).pipe(Command.asNoop);
 
 /** The lorebooks: a list at the left, and the open one's entries to edit. */
 export const WorldsPageNoDeps = WorldsDef.make({
@@ -405,6 +402,7 @@ export const WorldsPageNoDeps = WorldsDef.make({
     filter: "",
     renaming: null,
     confirmingDelete: false,
+    deleting: false,
     newName: "",
     nameError: "",
     status: "",
@@ -445,6 +443,8 @@ export const WorldsPageNoDeps = WorldsDef.make({
       if (!validWorldName(raw)) return $.evolve({ error: "That name is not valid." });
       const to = storedName(raw);
       if (to === from) return $.evolve({ renaming: null });
+      if ($.model.draft !== null)
+        return $.evolve({ error: "Save or discard your changes before renaming." });
       return $.evolve({ renaming: null, error: "", status: "" }).run(
         RenameWorld.make({ from, to }),
       );
@@ -453,13 +453,12 @@ export const WorldsPageNoDeps = WorldsDef.make({
       const name = $.props.name;
       if (name === null) return $.model;
       return $.model.confirmingDelete
-        ? $.evolve({ confirmingDelete: false, error: "" }).run(DeleteWorld.make({ name }))
+        ? $.evolve({ confirmingDelete: false, deleting: true, error: "" }).run(
+            DeleteWorld.make({ name }),
+          )
         : $.evolve({ confirmingDelete: true, renaming: null });
     },
-    DeletedWorld: ($) =>
-      $.evolve({ draft: null, confirmingDelete: false }).run(
-        Router.push(AppRoute, AppRoute.Worlds({ search: {} })).pipe(Command.asNoop),
-      ),
+    DeletedWorld: ($) => $.run(openWorld({})),
     ChoseImport: ($, { files }) => {
       const file = files[0];
       return file === undefined
@@ -508,9 +507,8 @@ export const WorldsPageNoDeps = WorldsDef.make({
     ClickedDiscard: ($) => $.evolve({ draft: null, rawKeys: {}, status: "", error: "" }),
     SucceededSave: ($) => $.evolve({ draft: null, rawKeys: {}, status: "Saved.", error: "" }),
     PickedGlobal: ($) => $.evolve({ error: "" }),
-    OpenedWorld: ($, { name }) =>
-      $.run(Router.push(AppRoute, AppRoute.Worlds({ search: { name } })).pipe(Command.asNoop)),
-    FailedChange: ($, { reason }) => $.evolve({ error: reason, status: "" }),
+    OpenedWorld: ($, { name }) => $.run(openWorld({ name })),
+    FailedChange: ($, { reason }) => $.evolve({ error: reason, status: "", deleting: false }),
   },
   head: ({ props }) => [Head.title(props.name ?? "Lorebooks")],
   view,

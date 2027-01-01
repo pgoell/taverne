@@ -212,14 +212,18 @@ export const MembersPanel = (
             ),
           ),
         h.div.class(cn("flex items-start justify-between gap-2")).children(
-          h.div.children(
-            h.h2.class(cn("font-serif text-2xl")).children(options.group.name),
-            h.p
-              .class(cn("text-xs text-muted-foreground"))
-              .children(
-                `${options.cast.length} members - ${options.messages} messages - ${strategyNames[options.group.strategy]}`,
-              ),
-          ),
+          h.div
+            .class(cn("min-w-0"))
+            .children(
+              h.h2
+                .class(cn("line-clamp-2 break-words font-serif text-2xl"))
+                .children(options.group.name),
+              h.p
+                .class(cn("text-xs text-muted-foreground"))
+                .children(
+                  `${options.cast.length} members - ${options.messages} messages - ${strategyNames[options.group.strategy]}`,
+                ),
+            ),
           h.div.class(cn("flex shrink-0 items-center gap-1")).children(
             h.a
               .class(

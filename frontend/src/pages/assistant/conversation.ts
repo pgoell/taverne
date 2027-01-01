@@ -194,6 +194,21 @@ export const mergeRemoteTurns = (
   }));
 };
 
+/** `local` with every open choice that `remote` has applied or dismissed taken from there. */
+export const withResolved = (
+  local: ReadonlyArray<Turn>,
+  remote: ReadonlyArray<Turn>,
+): ReadonlyArray<Turn> =>
+  local.map((turn) => ({
+    ...turn,
+    choices: turn.choices.map((choice) => {
+      const theirs = findChoice(remote, choice.proposal.id);
+      return choice.standing === "open" && theirs !== undefined && theirs.standing !== "open"
+        ? theirs
+        : choice;
+    }),
+  }));
+
 /**
  * Resolves a 409 save conflict by preserving resolved proposal states from the
  * remote conversation while keeping local turns (or appending remote turns if
@@ -202,25 +217,7 @@ export const mergeRemoteTurns = (
 export const mergeConflictTurns = (
   remote: ReadonlyArray<Turn>,
   local: ReadonlyArray<Turn>,
-): ReadonlyArray<Turn> => {
-  if (local.length === 0) return [];
-  const remoteChoices = new Map<string, Choice>();
-  for (const turn of remote) {
-    for (const choice of turn.choices) {
-      remoteChoices.set(choice.proposal.id, choice);
-    }
-  }
-  const merged = local.map((turn) => ({
-    ...turn,
-    choices: turn.choices.map((choice) => {
-      const theirs = remoteChoices.get(choice.proposal.id);
-      if (theirs === undefined) return choice;
-      if (choice.standing === "open" && theirs.standing !== "open") return theirs;
-      return choice;
-    }),
-  }));
-  return kept(merged);
-};
+): ReadonlyArray<Turn> => kept(withResolved(local, remote));
 
 const MAX_DIGEST_FIELD_CHARS = 500;
 

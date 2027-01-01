@@ -234,7 +234,6 @@ export class SaveConversation extends Command.Service<SaveConversation>()(
       base: Schema.String,
     },
     success: AssistantMessage,
-    mode: "queue",
   },
 ) {
   static readonly layer = this.toLayer(

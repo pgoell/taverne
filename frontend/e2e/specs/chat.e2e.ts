@@ -81,21 +81,18 @@ test("a character made in the editor answers in a new chat, token by token", asy
   expect(asked?.body.messages.at(-1)).toEqual({ role: "user", content: "Any room left?" });
 });
 
-test.fail(
-  "what is typed before the first chat starts is still there once it has",
-  {
-    annotation: { type: "bug", description: "the new chat's URL remounts the page and its draft" },
-  },
-  async ({ page, taverne }) => {
-    await page.goto(`/chat/${await seedCharacter(taverne, "Mira")}`);
-    const box = page.getByRole("textbox", { name: "Message" });
-    await box.fill("Any room left?");
-    await page.getByRole("button", { name: "Start a chat" }).click();
-    await expect(page).toHaveURL(/\?chat=/);
-    await expect(messages(page)).toHaveCount(1);
-    await expect(box).toHaveValue("Any room left?", { timeout: 3_000 });
-  },
-);
+test("what is typed before the first chat starts is still there once it has", async ({
+  page,
+  taverne,
+}) => {
+  await page.goto(`/chat/${await seedCharacter(taverne, "Mira")}`);
+  const box = page.getByRole("textbox", { name: "Message" });
+  await box.fill("Any room left?");
+  await page.getByRole("button", { name: "Start a chat" }).click();
+  await expect(page).toHaveURL(/\?chat=/);
+  await expect(messages(page)).toHaveCount(1);
+  await expect(box).toHaveValue("Any room left?", { timeout: 3_000 });
+});
 
 test("a reader above the end stays there while a reply streams and when it ends", async ({
   page,

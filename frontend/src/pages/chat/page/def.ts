@@ -21,6 +21,7 @@ import { AppRoute, chatRoute } from "../../../routes.ts";
 import { ReadCaptionSettings } from "../../settings/extensions/caption/queries.ts";
 import {
   type AskedKind,
+  ChatPageEvents,
   ChatPageMessage,
   DeleteMessage,
   PickSwipe,
@@ -165,6 +166,7 @@ export const ChatPageDef = Html.component({
   }),
   model: ChatPageModel,
   message: ChatPageMessage,
+  events: ChatPageEvents,
   queries: {
     chats: { query: ListChats, args: ({ props }) => ({ owner: props.owner }) },
     character: {
