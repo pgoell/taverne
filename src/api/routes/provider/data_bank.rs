@@ -295,13 +295,6 @@ fn chat_entries(shared: &Shared, card: &str, chat: &str) -> Result<Vec<Value>, E
     Ok(listed(metadata.and_then(|metadata| metadata.get(CHAT_KEY))))
 }
 
-fn write_chat(shared: &Shared, card: &str, chat: &str, list: Value) -> Result<(), Error> {
-    shared
-        .chats()
-        .set_metadata(card, chat, CHAT_KEY, Some(list))?;
-    Ok(())
-}
-
 /// The files of the Data Bank one chat alone draws on.
 #[utoipa::path(
     get,
@@ -341,13 +334,11 @@ async fn add_chat(
     Json(given): Json<Shelved>,
 ) -> Result<axum::Json<Vec<Listed>>, Error> {
     let entry = checked(&shared, given)?;
-    let entries = chat_entries(&shared, &card, &chat)?;
-    write_chat(
-        &shared,
-        &card,
-        &chat,
-        added(Some(&Value::from(entries)), entry),
-    )?;
+    shared
+        .chats()
+        .update_metadata(card.as_str(), &chat, CHAT_KEY, |list| {
+            Some(added(list, entry))
+        })?;
     listing(&shared, chat_entries(&shared, &card, &chat)?)
 }
 
@@ -369,12 +360,17 @@ async fn remove_chat(
     Path((card, chat)): Path<(String, String)>,
     Query(named): Query<Named>,
 ) -> Result<StatusCode, Error> {
-    let entries = chat_entries(&shared, &card, &chat)?;
-    let (list, found) = removed(Some(&Value::from(entries)), &named.url);
+    let mut found = false;
+    shared
+        .chats()
+        .update_metadata(card.as_str(), &chat, CHAT_KEY, |list| {
+            let (left, held) = removed(list, &named.url);
+            found = held;
+            if held { Some(left) } else { list.cloned() }
+        })?;
     if !found {
         return Err(missing(&named.url));
     }
-    write_chat(&shared, &card, &chat, list)?;
     Settings::change::<_, Error>(shared.data(), |settings| {
         bank::set_disabled(settings, &named.url, false);
         Ok(())

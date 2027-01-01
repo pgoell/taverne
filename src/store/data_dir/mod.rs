@@ -415,7 +415,6 @@ fn temp_name() -> String {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Durability {
     Full,
-    FileOnly,
     None,
 }
 
@@ -450,7 +449,7 @@ impl Writing {
             copy_stream(source, &mut file, reserved, path)?;
             None
         };
-        if self.durability != Durability::None {
+        if self.durability == Durability::Full {
             file.sync_all().map_err(io_err)?;
         }
         drop(file);

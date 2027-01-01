@@ -8,6 +8,7 @@ use std::time::Duration;
 use rusqlite::{Connection, TransactionBehavior, params, params_from_iter};
 
 use super::IndexError;
+use super::capped::capped;
 use crate::store::data_dir::DataDir;
 
 /// Bumped whenever [`SCHEMA`] changes; a store of another version is emptied,
@@ -65,7 +66,7 @@ pub struct Found {
 #[derive(Clone, Debug)]
 pub struct Vectors {
     path: PathBuf,
-    max_vectors: Option<usize>,
+    data: DataDir,
     open: Arc<Mutex<Option<Open>>>,
 }
 
@@ -79,7 +80,7 @@ impl Vectors {
     pub fn new(data: &DataDir) -> Self {
         Self {
             path: data.vectors(),
-            max_vectors: data.max_vectors(),
+            data: data.clone(),
             open: Arc::default(),
         }
     }
@@ -120,13 +121,14 @@ impl Vectors {
         collection: &str,
         items: &[(Item, Vec<f32>)],
     ) -> Result<(), IndexError> {
-        self.with(|db| {
-            let transaction = if self.max_vectors.is_some() {
+        let max_vectors = self.data.max_vectors();
+        self.write(|db| {
+            let transaction = if max_vectors.is_some() {
                 db.transaction_with_behavior(TransactionBehavior::Immediate)?
             } else {
                 db.transaction()?
             };
-            if let Some(limit) = self.max_vectors {
+            if let Some(limit) = max_vectors {
                 let existing = usize::try_from(transaction.query_row(
                     "SELECT COUNT(*) FROM item",
                     [],
@@ -160,7 +162,7 @@ impl Vectors {
 
     /// Takes the items of `hashes` out of `collection`.
     pub fn remove(&self, model: &str, collection: &str, hashes: &[i64]) -> Result<(), IndexError> {
-        self.with(|db| {
+        self.write(|db| {
             let transaction = db.transaction()?;
             {
                 let mut statement = transaction.prepare_cached(
@@ -178,7 +180,7 @@ impl Vectors {
     /// Empties `collection` for every model, as when the file it was made of
     /// is deleted.
     pub fn purge(&self, collection: &str) -> Result<(), IndexError> {
-        self.with(|db| {
+        self.write(|db| {
             db.execute("DELETE FROM item WHERE collection = ?1", [collection])?;
             Ok(())
         })
@@ -253,6 +255,13 @@ impl Vectors {
             found.sort_by(|a, b| b.score.total_cmp(&a.score));
             Ok(found)
         })
+    }
+
+    fn write<T>(
+        &self,
+        work: impl FnOnce(&mut Connection) -> Result<T, IndexError>,
+    ) -> Result<T, IndexError> {
+        self.with(|db| capped(&self.data, db, work))
     }
 
     fn with<T>(

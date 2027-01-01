@@ -249,12 +249,14 @@ pub struct Builder {
 
 impl Builder {
     /// Starts a builder enforcing `policy`, installing rustls' `ring` provider
-    /// once and attaching the safe DNS resolver under [`Policy::PublicOnly`].
+    /// once. Under [`Policy::PublicOnly`] it attaches the safe DNS resolver and
+    /// ignores `HTTP_PROXY` and its kin: a proxy resolves the host itself, so
+    /// the resolver would never see the address.
     pub fn new(policy: Policy) -> Self {
         install_rustls();
         let mut inner = reqwest::Client::builder();
         if policy == Policy::PublicOnly {
-            inner = inner.dns_resolver(Arc::new(SafeResolver));
+            inner = inner.no_proxy().dns_resolver(Arc::new(SafeResolver));
         }
         Self {
             policy,

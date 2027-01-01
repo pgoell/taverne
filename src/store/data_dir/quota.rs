@@ -3,19 +3,25 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use super::DataDirError;
+use super::{DataDir, DataDirError};
 
 const COPY_BUFFER: usize = 64 * 1024;
+
+/// The part of the quota, one in this many bytes, that the stores under
+/// `_taverne` leave free, so that filling them up never keeps a chat from
+/// being saved.
+const KEPT_FROM_STORES: u64 = 10;
 
 /// A workspace-wide byte ceiling enforced across `default-user` and `_taverne`.
 ///
 /// The mutex serializes quota-checked writes across clones of a [`super::DataDir`]
 /// so concurrent writers cannot both measure the same free space and overshoot
 /// the cap, and so one write's temp file is not counted against another write.
-/// `_taverne`, which SQLite writes to directly, is measured on every write.
+/// `_taverne`, which SQLite writes to directly, is measured on every write, and
+/// the stores there take their room from [`Held::room_for_store`].
 #[derive(Debug)]
 pub(super) struct DiskQuota {
-    max_bytes: u64,
+    pub(super) max_bytes: u64,
     user_bytes: Mutex<Option<u64>>,
 }
 
@@ -123,6 +129,57 @@ impl DiskQuota {
     }
 }
 
+/// The disk quota with every other write it checks held off.
+pub(crate) struct Held<'a> {
+    user_bytes: MutexGuard<'a, Option<u64>>,
+    user: &'a Path,
+    limit: u64,
+}
+
+impl DataDir {
+    /// Holds off every other write the disk quota checks, or answers `None`
+    /// when there is no quota.
+    pub(crate) fn hold_quota(&self) -> Option<Held<'_>> {
+        self.disk_quota.as_deref().map(|quota| Held {
+            user_bytes: quota.lock(),
+            user: &self.user,
+            limit: quota.max_bytes,
+        })
+    }
+}
+
+impl Held<'_> {
+    pub(crate) fn limit(&self) -> u64 {
+        self.limit
+    }
+
+    /// The bytes a store under `_taverne` may still grow by.
+    pub(crate) fn room_for_store(&mut self) -> Result<u64, DataDirError> {
+        let share = self.limit - self.limit / KEPT_FROM_STORES;
+        Ok(share.saturating_sub(self.measure()?))
+    }
+
+    /// Checks that the files staged under the user folder fit once they have
+    /// taken the place of files of `replaced` bytes.
+    pub(super) fn admit_staged(&mut self, replaced: u64) -> Result<(), DataDirError> {
+        if self.measure()?.saturating_sub(replaced) > self.limit {
+            return Err(DataDirError::QuotaExceeded { limit: self.limit });
+        }
+        Ok(())
+    }
+
+    /// Has the next write measure the user folder again, after files went from
+    /// it without [`DiskQuota::release`].
+    pub(super) fn forget(&mut self) {
+        *self.user_bytes = None;
+    }
+
+    fn measure(&mut self) -> Result<u64, DataDirError> {
+        let used = *self.user_bytes.insert(dir_bytes(self.user)?);
+        Ok(used.saturating_add(dir_bytes(&self.user.with_file_name("_taverne"))?))
+    }
+}
+
 pub(super) fn copy_bounded(
     source: &mut dyn Read,
     dest: &mut dyn Write,
@@ -154,7 +211,7 @@ pub(super) fn copy_bounded(
     }
 }
 
-fn file_bytes(path: &Path) -> u64 {
+pub(super) fn file_bytes(path: &Path) -> u64 {
     fs::symlink_metadata(path)
         .ok()
         .filter(fs::Metadata::is_file)

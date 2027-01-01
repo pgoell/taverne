@@ -1,3 +1,4 @@
+mod capped;
 /// Durable Discover recommender store, local TF-IDF, and hybrid ranking.
 pub mod discover;
 mod refresh;

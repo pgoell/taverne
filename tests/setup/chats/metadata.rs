@@ -328,6 +328,36 @@ async fn locks_a_background_to_one_chat_as_sillytavern_writes_it() {
 }
 
 #[tokio::test]
+async fn an_svg_background_is_served_so_that_it_cannot_run() {
+    let fixture = Fixture::new("background-svg");
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>"#;
+    let (stored, _, _) = send(
+        fixture.app(),
+        "PUT",
+        "/api/backgrounds/evil.svg",
+        "image/svg+xml",
+        svg.to_vec(),
+    )
+    .await;
+    assert_eq!(stored, StatusCode::OK);
+
+    for path in [
+        "/api/backgrounds/evil.svg",
+        "/api/backgrounds/evil.svg/thumbnail",
+    ] {
+        let (status, headers, _) = fetch(fixture.app(), path).await;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], "image/svg+xml");
+        assert_eq!(
+            headers[header::CONTENT_SECURITY_POLICY],
+            "sandbox; default-src 'none'"
+        );
+        assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    }
+}
+
+#[tokio::test]
 async fn uploads_lists_renames_and_deletes_backgrounds() {
     let fixture = Fixture::new("backgrounds");
     let app = || fixture.app();

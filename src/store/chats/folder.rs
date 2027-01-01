@@ -325,7 +325,8 @@ impl Chats {
 
     /// Sets one `chat_metadata` key to what `edit` makes of the value the file
     /// holds now, under the same lock as every other write, so a change made
-    /// between reading the chat and writing it is not lost.
+    /// between reading the chat and writing it is not lost. A value `edit`
+    /// leaves as it was writes nothing.
     pub fn update_metadata<'a>(
         &self,
         folder: impl Into<Folder<'a>>,
@@ -341,8 +342,12 @@ impl Chats {
             .and_then(|header| header.metadata())
             .and_then(|metadata| metadata.get(key));
         let value = edit(now);
+        let same = now == value.as_ref();
         if !held.set_metadata(key, value) {
             return Err(ChatError::NoHeader(chat.to_owned()));
+        }
+        if same {
+            return Ok(());
         }
         let path = self.path(folder, chat)?;
         self.data.write(&path, &mut held.render().as_bytes())?;
