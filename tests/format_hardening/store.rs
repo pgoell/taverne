@@ -1,6 +1,7 @@
 use std::fs;
 use std::sync::{Arc, Barrier};
 use std::thread;
+use std::time::Duration;
 
 use axum::http::StatusCode;
 use serde_json::json;
@@ -472,35 +473,40 @@ async fn parallel_character_creates_and_patches_preserve_all_writes() {
     stems.dedup();
     assert_eq!(stems.len(), 12);
 
-    let app = Arc::new(scratch.app());
-    let mut tasks = Vec::new();
-    for idx in 0..8 {
-        let app = Arc::clone(&app);
-        tasks.push(tokio::spawn(async move {
-            let key = format!("x_concurrent_{idx}");
-            let (status, _) = send_json(
-                (*app).clone(),
-                "PATCH",
-                "/api/characters/Ada",
-                Some(json!({"extensions": {key: idx}})),
-            )
-            .await;
-            assert_eq!(status, StatusCode::OK);
-        }));
-    }
-    for task in tasks {
-        task.await.unwrap();
-    }
-    let stored = Characters::new(scratch.data.clone())
-        .read("Ada")
-        .unwrap()
-        .card;
-    for idx in 0..8 {
-        assert_eq!(
-            stored.extensions.unknown[&format!("x_concurrent_{idx}")],
-            json!(idx)
-        );
-    }
+    let app = scratch.app();
+    let cards = Characters::new(data);
+    let writer = cards.clone();
+    let editing = Arc::new(Barrier::new(2));
+    let held = Arc::clone(&editing);
+    let change = thread::spawn(move || {
+        writer
+            .change("Ada", |card| {
+                held.wait();
+                held.wait();
+                card.description = "Updated".to_owned();
+            })
+            .unwrap();
+    });
+
+    editing.wait();
+    let patch = send_json(
+        app,
+        "PATCH",
+        "/api/characters/Ada",
+        Some(json!({"extensions": {"x_concurrent": 42}})),
+    );
+    tokio::pin!(patch);
+    let waiting = tokio::time::timeout(Duration::from_millis(100), &mut patch)
+        .await
+        .is_err();
+    editing.wait();
+    change.join().unwrap();
+    assert!(waiting, "PATCH completed while the writer held the lock");
+    let (status, shown) = patch.await;
+    assert_eq!(status, StatusCode::OK, "{shown}");
+    let card = cards.read("Ada").unwrap().card;
+    assert_eq!(card.description, "Updated");
+    assert_eq!(card.extensions.unknown["x_concurrent"], json!(42));
 }
 
 #[tokio::test]
