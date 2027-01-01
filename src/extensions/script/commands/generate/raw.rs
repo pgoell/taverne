@@ -4,9 +4,9 @@
 
 use tokio::sync::mpsc;
 
-use super::{length, refused, stops};
+use super::{LENGTH, STOP, TRIM, length, refused, stops};
 use crate::api::routes::chats::reply::{Bare, bare};
-use crate::extensions::script::commands::{Act, Answer, Call, Command};
+use crate::extensions::script::commands::{Act, Answer, Arg, Call, Command, Kind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -25,13 +25,26 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["genraw"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("system"),
+            Arg::text("prefill"),
+            LENGTH,
+            STOP,
+            TRIM,
+        ],
         act: Act::Later(genraw),
     },
     Command {
         names: &["profile-genstream"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("system"),
+            Arg::text("profile"),
+            LENGTH,
+            STOP,
+            Arg::text("reasoning").of(Kind::Bool),
+            Arg::text("onComplete").of(Kind::Closure),
+        ],
         act: Act::Later(genstream),
     },
 ];

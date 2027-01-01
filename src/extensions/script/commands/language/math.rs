@@ -1,6 +1,6 @@
 use serde_json::Value as Json;
 
-use crate::extensions::script::commands::{Act, Call, Command};
+use crate::extensions::script::commands::{Act, Arg, Call, Command, Kind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::{self, Value};
@@ -106,7 +106,11 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["rand"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("from").of(Kind::Number),
+            Arg::text("to").of(Kind::Number),
+            Arg::text("round").among(&["round", "ceil", "floor"]),
+        ],
         act: Act::Now(rand),
     },
 ];

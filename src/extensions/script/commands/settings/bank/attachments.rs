@@ -1,8 +1,8 @@
 use serde_json::Value as Json;
 
 use super::super::{Command, change, given, refused, settings};
-use super::{Shelf, every, found, store, url_of};
-use crate::extensions::script::commands::{Act, Call};
+use super::{SOURCE, Shelf, every, found, store, url_of};
+use crate::extensions::script::commands::{Act, Arg, Call};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -16,43 +16,43 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["db-list", "databank-list", "data-bank-list"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[SOURCE, Arg::text("field").among(&["url", "name"])],
         act: Act::Now(list),
     },
     Command {
         names: &["db-get", "databank-get", "data-bank-get"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[SOURCE],
         act: Act::Now(get),
     },
     Command {
         names: &["db-add", "databank-add", "data-bank-add"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[SOURCE, Arg::text("name")],
         act: Act::Now(add),
     },
     Command {
         names: &["db-update", "databank-update", "data-bank-update"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[SOURCE, Arg::text("url"), Arg::text("name")],
         act: Act::Later(|call| Box::pin(update(call))),
     },
     Command {
         names: &["db-delete", "databank-delete", "data-bank-delete"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[SOURCE],
         act: Act::Later(|call| Box::pin(delete(call))),
     },
     Command {
         names: &["db-disable", "databank-disable", "data-bank-disable"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[SOURCE],
         act: Act::Now(disable),
     },
     Command {
         names: &["db-enable", "databank-enable", "data-bank-enable"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[SOURCE],
         act: Act::Now(enable),
     },
 ];

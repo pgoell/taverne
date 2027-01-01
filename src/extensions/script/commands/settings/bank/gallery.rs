@@ -2,7 +2,7 @@ use serde_json::Value as Json;
 
 use super::super::{Command, refused};
 use crate::extensions::script::commands::chat::card_named;
-use crate::extensions::script::commands::{Act, Call};
+use crate::extensions::script::commands::{Act, Arg, Call};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -13,7 +13,7 @@ use crate::store::data_dir::attachments::Attachments;
 pub const COMMANDS: &[Command] = &[Command {
     names: &["list-gallery", "lg"],
     shape: Shape::NONE,
-    named: &[],
+    named: &[Arg::text("char"), Arg::text("group")],
     act: Act::Now(list),
 }];
 

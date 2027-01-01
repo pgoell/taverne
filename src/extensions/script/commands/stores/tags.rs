@@ -5,7 +5,7 @@
 use std::slice;
 
 use super::site;
-use crate::extensions::script::commands::{Act, Call, Command};
+use crate::extensions::script::commands::{Act, Arg, Call, Command};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value as Piped;
@@ -70,31 +70,35 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["tag-add"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("name")],
         act: Act::Now(add),
     },
     Command {
         names: &["tag-remove"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("name")],
         act: Act::Now(remove),
     },
     Command {
         names: &["tag-exists"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("name")],
         act: Act::Now(exists),
     },
     Command {
         names: &["tag-list"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[Arg::text("name")],
         act: Act::Now(list),
     },
     Command {
         names: &["tag-import"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[
+            Arg::text("char"),
+            Arg::text("name"),
+            Arg::text("mode").among(&["ask", "none", "all", "existing"]),
+        ],
         act: Act::Now(import),
     },
 ];

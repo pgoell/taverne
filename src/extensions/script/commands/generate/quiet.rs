@@ -4,10 +4,10 @@
 
 use serde_json::Value as Json;
 
-use super::{asking, length, refused, speaker, stops, taken};
+use super::{LENGTH, STOP, TRIM, asking, length, refused, speaker, stops, taken};
 use crate::api::routes::chats::now;
 use crate::api::routes::chats::reply::{Kind, generate};
-use crate::extensions::script::commands::{Act, Answer, Call, Command};
+use crate::extensions::script::commands::{Act, Answer, Arg, Call, Command, Kind as ArgKind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -26,19 +26,32 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["gen"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("name"),
+            LENGTH,
+            STOP,
+            TRIM,
+            Arg::text("lock").of(ArgKind::Bool),
+        ],
         act: Act::Later(generated),
     },
     Command {
         names: &["ask"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("name").needed(), STOP],
         act: Act::Later(ask),
     },
     Command {
         names: &["sysgen"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("name"),
+            LENGTH,
+            STOP,
+            TRIM,
+            Arg::text("compact").of(ArgKind::Bool),
+            Arg::text("return").among(&["none", "pipe"]),
+        ],
         act: Act::Later(sysgen),
     },
 ];

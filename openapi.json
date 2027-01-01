@@ -9864,7 +9864,7 @@
           "scripts"
         ],
         "summary": "Every name a script can call, sorted, each with the arguments its command\nreads.",
-        "description": "This is what a command input completes against, so the server holds the\none registry rather than the frontend keeping a copy of it: `/sen`\ncompletes to `/send`, and `/sendas ` offers `name=`. An alias is a name of\nits own here, with `command` naming what it calls. A command whose\narguments are not declared yet lists none.",
+        "description": "This is what a command input completes against, so the server holds the\none registry rather than the frontend keeping a copy of it: `/sen`\ncompletes to `/send`, and `/sendas ` offers `name=`. An alias is a name of\nits own here, with `command` naming what it calls. Commands such as\n`/run` that forward arbitrary arguments list only fixed names.",
         "operationId": "listScriptCommands",
         "responses": {
           "200": {

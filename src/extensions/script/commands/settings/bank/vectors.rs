@@ -1,8 +1,8 @@
 use serde_json::Value as Json;
 
 use super::super::{Command, change, given, refused, settings, switch as flag};
-use super::{Shelf, every, url_of};
-use crate::extensions::script::commands::{Act, Call};
+use super::{SOURCE, Shelf, every, url_of};
+use crate::extensions::script::commands::{Act, Arg, Call, Kind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::{Value, from_json, number, written};
@@ -34,7 +34,12 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["db-search", "databank-search", "data-bank-search"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            SOURCE,
+            Arg::text("threshold").of(Kind::Number),
+            Arg::text("count").of(Kind::Number),
+            Arg::text("return").among(&["urls", "chunks"]),
+        ],
         act: Act::Later(|call| Box::pin(search(call))),
     },
     Command {

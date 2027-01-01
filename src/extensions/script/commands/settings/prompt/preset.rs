@@ -1,7 +1,7 @@
 use serde_json::{Map, Value as Json};
 
 use super::super::{Command, given, refused, settings};
-use crate::extensions::script::commands::{Act, Call, is_off, is_on};
+use crate::extensions::script::commands::{Act, Arg, Call, Kind as ArgKind, is_off, is_on};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -33,13 +33,20 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["getpromptentry", "getpromptentries"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[
+            Arg::text("identifier").of(ArgKind::List),
+            Arg::text("name").of(ArgKind::List),
+            Arg::text("return").among(&["simple", "list", "dict"]),
+        ],
         act: Act::Now(get_entries),
     },
     Command {
         names: &["setpromptentry", "setpromptentries"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("identifier").of(ArgKind::List),
+            Arg::text("name").of(ArgKind::List),
+        ],
         act: Act::Now(set_entries),
     },
     Command {

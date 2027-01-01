@@ -1,12 +1,15 @@
 use serde_json::{Map, Value as Json};
 
-use super::returned;
-use crate::extensions::script::commands::{Act, Answer, Call, Command};
+use super::{RETURN, returned};
+use crate::extensions::script::commands::{AS_TYPE, Act, Answer, Arg, Call, Command, Kind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::scope::convert;
 use crate::extensions::script::run::value::{Value, from_json};
 use crate::prompt::macros::context::variables::Store;
+
+const KEY: Arg = Arg::text("key").of(Kind::VarName);
+const NAME: Arg = Arg::text("name").of(Kind::VarName);
 
 /// The chat's own variables and the ones every chat shares: the two stores
 /// `public/scripts/variables.js` keeps, which the `{{setvar}}` family of
@@ -20,37 +23,37 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["setvar", "setchatvar"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[KEY, NAME, Arg::text("index"), AS_TYPE],
         act: Act::Now(|call| set(call, Store::Chat)),
     },
     Command {
         names: &["setglobalvar"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[KEY, NAME, Arg::text("index"), AS_TYPE],
         act: Act::Now(|call| set(call, Store::Global)),
     },
     Command {
         names: &["getvar", "getchatvar"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[KEY, Arg::text("index")],
         act: Act::Now(|call| get(call, Store::Chat)),
     },
     Command {
         names: &["getglobalvar"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[KEY, Arg::text("index")],
         act: Act::Now(|call| get(call, Store::Global)),
     },
     Command {
         names: &["addvar", "addchatvar"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[KEY, NAME],
         act: Act::Now(|call| add(call, Store::Chat)),
     },
     Command {
         names: &["addglobalvar"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[KEY, NAME],
         act: Act::Now(|call| add(call, Store::Global)),
     },
     Command {
@@ -92,7 +95,10 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["listvar", "listchatvar"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[
+            Arg::text("scope").among(&["all", "local", "global"]),
+            RETURN,
+        ],
         act: Act::Later(list),
     },
 ];

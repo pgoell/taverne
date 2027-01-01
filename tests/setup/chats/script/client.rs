@@ -172,24 +172,27 @@ async fn the_command_list_names_every_command_with_the_arguments_it_reads() {
     assert_eq!(severity["kind"], "text");
     assert_eq!(severity["required"], false);
     assert_eq!(severity["values"][1], "warning");
-    let sendas = named("sendas");
-    let sendas: Vec<&str> = sendas["named"]
-        .as_array()
-        .expect("sendas reads named arguments")
-        .iter()
-        .filter_map(|arg| arg["name"].as_str())
-        .collect();
-    assert!(sendas.contains(&"name"), "{sendas:?}");
-    let create = named("qr-create");
-    let create: Vec<&str> = create["named"]
-        .as_array()
-        .expect("qr-create reads named arguments")
-        .iter()
-        .filter_map(|arg| arg["name"].as_str())
-        .collect();
-    assert!(create.contains(&"set"), "{create:?}");
-    assert!(create.contains(&"label"), "{create:?}");
-    assert!(create.contains(&"startup"), "{create:?}");
+    for (command, key) in [
+        ("if", "left"),
+        ("gen", "lock"),
+        ("char-get", "field"),
+        ("messages", "role"),
+        ("sendas", "name"),
+        ("db-search", "threshold"),
+        ("qr-create", "set"),
+        ("qr-create", "label"),
+        ("qr-create", "startup"),
+        ("qr-update", "automationid"),
+    ] {
+        assert!(
+            named(command)["named"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|arg| arg["name"] == key),
+            "/{command} should offer {key}="
+        );
+    }
     let set = named("qr-create")["named"]
         .as_array()
         .expect("qr-create reads named arguments")

@@ -18,7 +18,7 @@ mod vars;
 
 use serde_json::Value as Json;
 
-use super::{Call, Command};
+use super::{Arg, Call, Command};
 use crate::api::routes::chats::now;
 use crate::extensions::script::run::Runtime;
 use crate::extensions::script::run::error::Error;
@@ -282,6 +282,19 @@ fn whole(found: f64) -> Option<i64> {
     }
     Some(cut as i64)
 }
+
+const RETURN: Arg = Arg::text("return").among(&[
+    "pipe",
+    "object",
+    "none",
+    "console",
+    "popup-html",
+    "popup-text",
+    "chat-html",
+    "chat-text",
+    "toast-html",
+    "toast-text",
+]);
 
 /// SillyTavern's `slashCommandReturnHelper.doReturn`
 /// (<https://github.com/SillyTavern/SillyTavern/blob/1.19.0/public/scripts/slash-commands/SlashCommandReturnHelper.js#L49>):

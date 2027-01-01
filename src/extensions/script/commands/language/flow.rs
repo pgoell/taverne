@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::compare::{holds, operands};
-use crate::extensions::script::commands::{Act, Answer, Call, Command, is_off};
+use super::compare::{comparison, holds, operands};
+use crate::extensions::script::commands::{Act, Answer, Arg, Call, Command, Kind, is_off};
 use crate::extensions::script::parse::{self, Shape};
 use crate::extensions::script::quick_replies::{self, sets};
 use crate::extensions::script::run::error::Error;
@@ -15,12 +15,14 @@ const MAX_LOOPS: usize = 100;
 /// long wait still ends when the run is stopped.
 const SLICE: Duration = Duration::from_millis(50);
 
+const GUARD: Arg = Arg::text("guard").of(Kind::Bool);
+
 /// Flow control and the calls: what runs, how often, and when the run stops.
 pub const COMMANDS: &[Command] = &[
     Command {
         names: &["abort"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("quiet").of(Kind::Bool)],
         act: Act::Now(abort),
     },
     Command {
@@ -38,19 +40,19 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["if"],
         shape: Shape::SPLIT,
-        named: &[],
+        named: &comparison(Arg::text("else").of(Kind::Closure)),
         act: Act::Later(iff),
     },
     Command {
         names: &["while"],
         shape: Shape::SPLIT,
-        named: &[],
+        named: &comparison(GUARD),
         act: Act::Later(whilst),
     },
     Command {
         names: &["times"],
         shape: Shape::split_count(1),
-        named: &[],
+        named: &[GUARD],
         act: Act::Later(times),
     },
     Command {

@@ -1,6 +1,6 @@
 use super::{change, read, warned};
 use crate::api::routes::chats::now;
-use crate::extensions::script::commands::{Act, Answer, Call, Command};
+use crate::extensions::script::commands::{Act, Answer, Arg, Call, Command, Kind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::value::{self, Value};
 use crate::store::chats::ChatError;
@@ -14,7 +14,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["addswipe", "swipeadd"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("switch").of(Kind::Bool)],
         act: Act::Later(add),
     },
     Command {

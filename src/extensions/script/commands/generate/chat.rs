@@ -2,7 +2,7 @@
 
 use super::{asking, refused, site, taken};
 use crate::api::routes::chats::reply::{Kind, generate, interrupt};
-use crate::extensions::script::commands::{Act, Answer, Call, Command};
+use crate::extensions::script::commands::{Act, Answer, Arg, Call, Command, Kind as ArgKind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -12,25 +12,25 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["trigger"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("await").of(ArgKind::Bool)],
         act: Act::Later(trigger),
     },
     Command {
         names: &["continue", "cont"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("await").of(ArgKind::Bool)],
         act: Act::Later(carry_on),
     },
     Command {
         names: &["regenerate", "regen"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[Arg::text("await").of(ArgKind::Bool)],
         act: Act::Later(regenerate),
     },
     Command {
         names: &["impersonate", "imp"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("await").of(ArgKind::Bool)],
         act: Act::Later(impersonate),
     },
     Command {

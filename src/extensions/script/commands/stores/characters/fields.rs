@@ -9,6 +9,8 @@
 
 use serde_json::Value;
 
+use crate::extensions::script::commands::{Arg, Kind};
+
 use crate::extensions::script::commands::is_on;
 use crate::format::card::Card;
 
@@ -25,6 +27,17 @@ enum Access {
     Whole(fn(&Card) -> &i64, fn(&mut Card) -> &mut i64),
     /// A flag, `isTrueBoolean`.
     Flag(fn(&Card) -> &bool, fn(&mut Card) -> &mut bool),
+}
+
+impl Access {
+    const fn kind(&self) -> Kind {
+        match self {
+            Self::Text(..) => Kind::Text,
+            Self::List(..) => Kind::List,
+            Self::Fraction(..) | Self::Whole(..) => Kind::Number,
+            Self::Flag(..) => Kind::Bool,
+        }
+    }
 }
 
 /// One field of a card: what the commands call it, and how it is read and
@@ -86,117 +99,46 @@ pub(super) fn list(value: &str) -> Vec<String> {
         .collect()
 }
 
-/// Every field, in the order `/char-get` writes them into its JSON.
-pub(super) const FIELDS: &[Field] = &[
-    Field {
-        arg: "name",
-        key: "name",
-        access: Access::Text(|card| &card.name, |card| &mut card.name),
-    },
-    Field {
-        arg: "description",
-        key: "description",
-        access: Access::Text(|card| &card.description, |card| &mut card.description),
-    },
-    Field {
-        arg: "personality",
-        key: "personality",
-        access: Access::Text(|card| &card.personality, |card| &mut card.personality),
-    },
-    Field {
-        arg: "scenario",
-        key: "scenario",
-        access: Access::Text(|card| &card.scenario, |card| &mut card.scenario),
-    },
-    Field {
-        arg: "firstMessage",
-        key: "first_mes",
-        access: Access::Text(|card| &card.first_mes, |card| &mut card.first_mes),
-    },
-    Field {
-        arg: "messageExamples",
-        key: "mes_example",
-        access: Access::Text(|card| &card.mes_example, |card| &mut card.mes_example),
-    },
-    Field {
-        arg: "creatorNotes",
-        key: "creator_notes",
-        access: Access::Text(|card| &card.creator_notes, |card| &mut card.creator_notes),
-    },
-    Field {
-        arg: "systemPrompt",
-        key: "system_prompt",
-        access: Access::Text(|card| &card.system_prompt, |card| &mut card.system_prompt),
-    },
-    Field {
-        arg: "postHistoryInstructions",
-        key: "post_history_instructions",
-        access: Access::Text(
-            |card| &card.post_history_instructions,
-            |card| &mut card.post_history_instructions,
-        ),
-    },
-    Field {
-        arg: "creator",
-        key: "creator",
-        access: Access::Text(|card| &card.creator, |card| &mut card.creator),
-    },
-    Field {
-        arg: "characterVersion",
-        key: "character_version",
-        access: Access::Text(
-            |card| &card.character_version,
-            |card| &mut card.character_version,
-        ),
-    },
-    Field {
-        arg: "tags",
-        key: "tags",
-        access: Access::List(|card| &card.tags, |card| &mut card.tags),
-    },
-    Field {
-        arg: "talkativeness",
-        key: "talkativeness",
-        access: Access::Fraction(
-            |card| &card.extensions.talkativeness,
-            |card| &mut card.extensions.talkativeness,
-        ),
-    },
-    Field {
-        arg: "favorite",
-        key: "fav",
-        access: Access::Flag(|card| &card.extensions.fav, |card| &mut card.extensions.fav),
-    },
-    Field {
-        arg: "world",
-        key: "world",
-        access: Access::Text(
-            |card| &card.extensions.world,
-            |card| &mut card.extensions.world,
-        ),
-    },
-    Field {
-        arg: "depthPrompt",
-        key: "depth_prompt_prompt",
-        access: Access::Text(
-            |card| &card.extensions.depth_prompt.prompt,
-            |card| &mut card.extensions.depth_prompt.prompt,
-        ),
-    },
-    Field {
-        arg: "depthPromptDepth",
-        key: "depth_prompt_depth",
-        access: Access::Whole(
-            |card| &card.extensions.depth_prompt.depth,
-            |card| &mut card.extensions.depth_prompt.depth,
-        ),
-    },
-    Field {
-        arg: "depthPromptRole",
-        key: "depth_prompt_role",
-        access: Access::Text(
-            |card| &card.extensions.depth_prompt.role,
-            |card| &mut card.extensions.depth_prompt.role,
-        ),
-    },
-];
+writable_fields! {
+    update: "char",
+    create: [],
+    "name" => Access::Text(|card| &card.name, |card| &mut card.name),
+    "description" => Access::Text(|card| &card.description, |card| &mut card.description),
+    "personality" => Access::Text(|card| &card.personality, |card| &mut card.personality),
+    "scenario" => Access::Text(|card| &card.scenario, |card| &mut card.scenario),
+    "firstMessage" | "first_mes" => Access::Text(|card| &card.first_mes, |card| &mut card.first_mes),
+    "messageExamples" | "mes_example" => Access::Text(|card| &card.mes_example, |card| &mut card.mes_example),
+    "creatorNotes" | "creator_notes" => Access::Text(|card| &card.creator_notes, |card| &mut card.creator_notes),
+    "systemPrompt" | "system_prompt" => Access::Text(|card| &card.system_prompt, |card| &mut card.system_prompt),
+    "postHistoryInstructions" | "post_history_instructions" => Access::Text(
+        |card| &card.post_history_instructions,
+        |card| &mut card.post_history_instructions,
+    ),
+    "creator" => Access::Text(|card| &card.creator, |card| &mut card.creator),
+    "characterVersion" | "character_version" => Access::Text(
+        |card| &card.character_version,
+        |card| &mut card.character_version,
+    ),
+    "tags" => Access::List(|card| &card.tags, |card| &mut card.tags),
+    "talkativeness" => Access::Fraction(
+        |card| &card.extensions.talkativeness,
+        |card| &mut card.extensions.talkativeness,
+    ),
+    "favorite" | "fav" => Access::Flag(|card| &card.extensions.fav, |card| &mut card.extensions.fav),
+    "world" => Access::Text(
+        |card| &card.extensions.world,
+        |card| &mut card.extensions.world,
+    ),
+    "depthPrompt" | "depth_prompt_prompt" => Access::Text(
+        |card| &card.extensions.depth_prompt.prompt,
+        |card| &mut card.extensions.depth_prompt.prompt,
+    ),
+    "depthPromptDepth" | "depth_prompt_depth" => Access::Whole(
+        |card| &card.extensions.depth_prompt.depth,
+        |card| &mut card.extensions.depth_prompt.depth,
+    ),
+    "depthPromptRole" | "depth_prompt_role" => Access::Text(
+        |card| &card.extensions.depth_prompt.role,
+        |card| &mut card.extensions.depth_prompt.role,
+    ),
+}

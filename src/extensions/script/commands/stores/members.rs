@@ -10,7 +10,7 @@
 use serde_json::Value;
 
 use super::site;
-use crate::extensions::script::commands::{Act, Call, Command};
+use crate::extensions::script::commands::{Act, Arg, Call, Command};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value as Piped;
@@ -48,24 +48,26 @@ struct Member {
     avatar: String,
 }
 
+const GROUP: Arg = Arg::text("group").needed();
+
 /// The eight commands over a group's members.
 pub const COMMANDS: &[Command] = &[
     Command {
         names: &["member-add", "addmember", "memberadd"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[GROUP],
         act: Act::Now(add),
     },
     Command {
         names: &["member-remove", "removemember", "memberremove"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[GROUP],
         act: Act::Now(remove),
     },
     Command {
         names: &["member-enable", "enable", "enablemember", "memberenable"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[GROUP],
         act: Act::Now(enable),
     },
     Command {
@@ -76,31 +78,34 @@ pub const COMMANDS: &[Command] = &[
             "memberdisable",
         ],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[GROUP],
         act: Act::Now(disable),
     },
     Command {
         names: &["member-up", "upmember", "memberup"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[GROUP],
         act: Act::Now(up),
     },
     Command {
         names: &["member-down", "downmember", "memberdown"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[GROUP],
         act: Act::Now(down),
     },
     Command {
         names: &["member-get", "getmember", "memberget"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            GROUP,
+            Arg::text("field").among(&["name", "index", "id", "avatar"]),
+        ],
         act: Act::Now(get),
     },
     Command {
         names: &["member-count", "countmember", "membercount"],
         shape: Shape::NONE,
-        named: &[],
+        named: &[GROUP],
         act: Act::Now(count),
     },
 ];

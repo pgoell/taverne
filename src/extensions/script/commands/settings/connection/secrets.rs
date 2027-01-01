@@ -1,5 +1,5 @@
 use super::super::{Command, Refused, given, refused, settings};
-use crate::extensions::script::commands::{Act, Call};
+use crate::extensions::script::commands::{Act, Arg, Call, Kind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -13,25 +13,29 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["secret-write"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[
+            Arg::text("key"),
+            Arg::text("empty").of(Kind::Bool),
+            Arg::text("label"),
+        ],
         act: Act::Now(write),
     },
     Command {
         names: &["secret-id", "secret-rotate"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("key")],
         act: Act::Now(active),
     },
     Command {
         names: &["secret-rename"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("key"), Arg::text("id")],
         act: Act::Now(rename),
     },
     Command {
         names: &["secret-delete"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("key")],
         act: Act::Now(delete),
     },
 ];

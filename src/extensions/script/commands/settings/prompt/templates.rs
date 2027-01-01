@@ -1,5 +1,5 @@
 use super::super::{Command, template};
-use crate::extensions::script::commands::{Act, Call};
+use crate::extensions::script::commands::{Act, Arg, Call, Kind as ArgKind};
 use crate::extensions::script::parse::Shape;
 use crate::extensions::script::run::error::Error;
 use crate::extensions::script::run::value::Value;
@@ -11,7 +11,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["instruct"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("forceGet").of(ArgKind::Bool)],
         act: Act::Now(instruct),
     },
     Command {
@@ -23,7 +23,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         names: &["sysprompt", "system-prompt"],
         shape: Shape::WHOLE,
-        named: &[],
+        named: &[Arg::text("forceGet").of(ArgKind::Bool)],
         act: Act::Now(sysprompt),
     },
 ];
