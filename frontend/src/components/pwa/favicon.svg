@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>Taverne</title>
+  <defs>
+    <radialGradient id="bg" cx="28%" cy="18%" r="85%">
+      <stop offset="0%" stop-color="#1e2438"/>
+      <stop offset="58%" stop-color="#11131c"/>
+      <stop offset="100%" stop-color="#0b0c11"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="12" y1="4" x2="52" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7fafe2" stop-opacity="0.58"/>
+      <stop offset="55%" stop-color="#7fafe2" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#dfbe92" stop-opacity="0.34"/>
+    </linearGradient>
+    <linearGradient id="serif" x1="32" y1="15" x2="32" y2="51" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f6f8fc"/>
+      <stop offset="100%" stop-color="#d2dbe9"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)" stroke="url(#rim)" stroke-width="2"/>
+  <path d="M13.5 15.5 H50.5 V25 H47.1 C46.3 21.3 44.5 19.6 40.3 19.6 H35.2 V45.6 C35.2 47.6 36.4 48.5 39.5 48.7 V51.5 H24.5 V48.7 C27.6 48.5 28.8 47.6 28.8 45.6 V19.6 H23.7 C19.5 19.6 17.7 21.3 16.9 25 H13.5 V15.5 Z" fill="url(#serif)"/>
+  <path d="M46 32.5 C46.6 36.5 48 37.9 52 38.5 C48 39.1 46.6 40.5 46 44.5 C45.4 40.5 44 39.1 40 38.5 C44 37.9 45.4 36.5 46 32.5 Z" fill="#dfbe92"/>
+</svg>
