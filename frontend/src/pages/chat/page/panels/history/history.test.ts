@@ -3,7 +3,7 @@ import type { Mount, View } from "@effect/ui";
 import { HtmlScene } from "@effect/ui/html/testing";
 import { Locator } from "@effect/ui/testing";
 import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Chats_Summary } from "../../../../../api/generated.ts";
 import {
   ChatsPanelEvents,
@@ -137,6 +137,15 @@ const collectMounts = (node: View.Node<unknown, unknown>, found: Array<Mount.Any
 };
 
 describe("ChatsPanel", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const sampleChats: ReadonlyArray<Chats_Summary> = [
     chat({
       name: "Alice - 2026-12-30@09h00m00s",
