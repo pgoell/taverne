@@ -203,7 +203,7 @@ fn oldest_key(entries: &HashMap<String, Entry>) -> Option<String> {
 
 fn random_token() -> String {
     let mut bytes = [0u8; 32];
-    getrandom::getrandom(&mut bytes).expect("the system has a random source");
+    getrandom::fill(&mut bytes).expect("the system has a random source");
     URL_SAFE_NO_PAD.encode(bytes)
 }
 

@@ -533,6 +533,6 @@ fn stored(
 /// scan draws afresh.
 pub(super) fn random() -> u64 {
     let mut bytes = [0u8; 8];
-    getrandom::getrandom(&mut bytes).expect("the system has a random source");
+    getrandom::fill(&mut bytes).expect("the system has a random source");
     u64::from_le_bytes(bytes)
 }

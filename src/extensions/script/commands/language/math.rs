@@ -260,7 +260,7 @@ fn written(value: f64) -> String {
 /// A fresh fraction in `[0, 1)`, which is what `Math.random` answers.
 fn fraction() -> f64 {
     let mut bytes = [0u8; 8];
-    getrandom::getrandom(&mut bytes).expect("the system has a random source");
+    getrandom::fill(&mut bytes).expect("the system has a random source");
     let drawn = (u64::from_le_bytes(bytes) >> 11) as f64;
     drawn / 9_007_199_254_740_992.0
 }

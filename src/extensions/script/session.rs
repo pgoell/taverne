@@ -230,6 +230,6 @@ fn user_name(settings: &Settings, persona: Option<&Persona>) -> String {
 /// the script's arguments draws afresh.
 fn seed() -> u64 {
     let mut bytes = [0u8; 8];
-    getrandom::getrandom(&mut bytes).expect("the system has a random source");
+    getrandom::fill(&mut bytes).expect("the system has a random source");
     u64::from_le_bytes(bytes)
 }

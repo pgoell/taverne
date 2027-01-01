@@ -176,7 +176,7 @@ impl SecretsCipher {
     /// self-describing JSON envelope.
     pub(crate) fn encrypt(&self, plaintext: &[u8]) -> Result<String, SecretsCipherError> {
         let mut nonce = [0u8; NONCE_LEN];
-        getrandom::getrandom(&mut nonce).map_err(|_| SecretsCipherError::EncryptionFailed)?;
+        getrandom::fill(&mut nonce).map_err(|_| SecretsCipherError::EncryptionFailed)?;
         let cipher = XChaCha20Poly1305::new((&self.key.0).into());
         let ciphertext = cipher
             .encrypt(

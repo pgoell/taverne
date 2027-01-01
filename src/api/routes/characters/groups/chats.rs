@@ -70,7 +70,7 @@ fn roll(count: usize) -> usize {
         return 0;
     }
     let mut bytes = [0u8; 8];
-    getrandom::getrandom(&mut bytes).expect("the system has a random source");
+    getrandom::fill(&mut bytes).expect("the system has a random source");
     usize::try_from(u64::from_le_bytes(bytes) % count).unwrap_or(0)
 }
 

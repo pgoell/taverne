@@ -352,7 +352,7 @@ async fn delete_prompt(
 fn fresh_identifier(preset: &Preset) -> String {
     let mut bytes = [0u8; 8];
     loop {
-        getrandom::getrandom(&mut bytes).expect("the system has a random source");
+        getrandom::fill(&mut bytes).expect("the system has a random source");
         let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
         let candidate = format!("taverne-{hex}");
         if preset.prompt(&candidate).is_none() {

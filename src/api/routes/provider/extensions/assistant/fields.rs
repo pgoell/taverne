@@ -369,7 +369,7 @@ pub(super) fn chosen(
 /// prompt.
 pub(super) fn fresh_id() -> String {
     let mut bytes = [0_u8; 16];
-    getrandom::getrandom(&mut bytes).expect("the system has a random source");
+    getrandom::fill(&mut bytes).expect("the system has a random source");
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
