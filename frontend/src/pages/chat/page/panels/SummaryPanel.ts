@@ -265,7 +265,12 @@ const Current = (h: H, model: SummaryPanelModel, shown: Summary_Shown | undefine
   const edited = model.draft !== null && model.draft !== held;
   return Section(h, "Story so far").children(
     h.textarea
-      .class(cn(field, "min-h-44 resize-y py-2.5 font-serif text-base leading-7 sm:text-[0.95rem]"))
+      .class(
+        cn(
+          field,
+          "h-auto min-h-44 resize-y py-2.5 font-serif text-base leading-7 sm:text-[0.95rem]",
+        ),
+      )
       .attrs({
         rows: "8",
         placeholder: "No summary yet. One is written after enough messages, or summarize now.",
@@ -392,7 +397,7 @@ const Placement = (h: H, settings: Summary_Settings, open: boolean) => {
       h.div.class(cn("flex flex-col gap-3 border-t border-border p-3.5")).children(
         Labelled(h, "Instruction", "{{words}} stands for the length.").children(
           h.textarea
-            .class(cn(field, "resize-y py-2 leading-6"))
+            .class(cn(field, "h-auto resize-y py-2 leading-6"))
             .attr("rows", "5")
             .value(settings.prompt ?? "")
             .on("change", ({ value }) =>

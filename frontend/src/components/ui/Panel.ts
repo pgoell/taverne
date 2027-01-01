@@ -3,7 +3,7 @@ import { cn } from "../../components/ui/cn.ts";
 
 /** The look of a text box on the settings page. */
 export const input = cn(
-  "h-10 w-full rounded-md border border-border bg-input px-3 text-base outline-none placeholder:text-muted-foreground focus:border-primary/50 sm:h-9 sm:text-sm",
+  "h-10 w-full rounded-md border border-border bg-input px-3 text-sm outline-none placeholder:text-muted-foreground focus:border-primary/50 max-sm:text-base",
 );
 
 /** The look of the button that saves a section. */

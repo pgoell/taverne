@@ -150,7 +150,7 @@ const List = (
               .on("change", ({ files }) => WorldsMessage.ChoseImport({ files })),
           ),
         h.a
-          .class(cn(quietButton, "hidden h-8 px-2 text-xs md:inline-flex"))
+          .class(cn(quietButton, "hidden px-2 text-xs sm:h-8 md:inline-flex"))
           .attrs({
             href: AppRoute.print(AppRoute.Settings({ search: { section: "worlds" } })),
             title: "Global lorebook settings",
